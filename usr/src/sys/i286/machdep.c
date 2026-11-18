@@ -62,8 +62,17 @@ startup()
 
 	cninit();
 	printf("\n%s\n", version);
-	/* The root is the RAM disk the boot program loaded, or a disk. */
-	bootdev = bootinfo.bi_rdsize ? makedev(0, 0) : diskroot;
+	/*
+	 * The root is the RAM disk the boot program loaded, if any.
+	 * Otherwise it is the disk the boot program says it loaded the
+	 * kernel from.  If the boot program does not say, it is diskroot.
+	 */
+	if (bootinfo.bi_rdsize)
+		bootdev = makedev(0, 0);
+	else if (bootinfo.bi_root)
+		bootdev = bootinfo.bi_root;
+	else
+		bootdev = diskroot;
 	/* (not a null pointer: converted to far, it is still null) */
 	kdbase = fartophys(&kdbase) - (u_int)&kdbase;
 	ldtbase = fartophys(ldt);
