@@ -33,13 +33,26 @@ onlyread(cp)
 	return (cp < end);
 }
 
+/*
+ * Free memory that malloc gave, but not a string in the program's data
+ * or on its stack.  On the PDP-11 the heap lies between the end of the
+ * data and the stack.  On the 286 the stack follows the data, and the
+ * heap is the memory above the initial break (docs/processes.md).
+ */
 xfree(cp)
 	char *cp;
 {
+#ifdef i286
+	extern char *_minbrk;
+
+	if (cp >= _minbrk)
+		free(cp);
+#else
 	extern char end[];
 
 	if (cp >= end && cp < (char *) &cp)
 		free(cp);
+#endif
 }
 
 char *

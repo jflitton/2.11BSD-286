@@ -743,12 +743,21 @@ defchar:
 	}
 }
 
+/*
+ * s is the offset of the message in the error message file, the same
+ * kind of value that error takes.  It is passed on to error unchanged.
+ * Printed with "%s", it would be taken for a string.
+ */
 cerror(s)
+#ifdef lint
 	char *s;
+#else
+	int s;
+#endif
 {
 
 	expbuf[0] = 0;
-	error("%s", s);
+	error(s);
 }
 
 same(a, b)
