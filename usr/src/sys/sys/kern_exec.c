@@ -501,11 +501,14 @@ getxdata(ip, n, size, offset)
  * Read in and set up memory for executed file.
  * u.u_error set on error
  *
- * The program's code segments become, or already are, the memory of the
- * file's text structure, one after another, and the process's table
- * says where in it each is.  Every data segment is a segment of the
- * process's own.  The one the header names holds the stack as well,
- * after the data, and above that is where the break starts.
+ * The program's code segments are placed one after another in the
+ * memory of the file's text structure, unless they are there already.
+ * The process's segment table says where each one is in that memory.
+ * Each data segment is a segment of the process's own.  The data
+ * segment the header names also holds the stack, after the data.  The
+ * break starts above the stack.  The stack's size is the size the
+ * header gives, plus nargc bytes for the arguments and environment,
+ * rounded up to a click.  execve copies those to the top of the stack.
  */
 getxfile(ip, ep, nargc, uid, gid)
 	register struct inode *ip;
@@ -518,7 +521,7 @@ getxfile(ip, ep, nargc, uid, gid)
 	struct exseg xs;
 	register int n;
 	u_int ts, startc;
-	long size, total;
+	long size, total, stack;
 	off_t offset;
 
 	if (ep->a_nseg == 0 || ep->a_nseg >= NSEG ||
@@ -550,6 +553,7 @@ getxfile(ip, ep, nargc, uid, gid)
 	 * find text and data sizes try; them out for possible
 	 * overflow of max sizes
 	 */
+	stack = ctob(btoc((long)ep->a_stack + nargc));
 	ts = 0;
 	total = 0;
 	for (n = 1; n <= ep->a_nseg; n++) {
@@ -557,13 +561,14 @@ getxfile(ip, ep, nargc, uid, gid)
 			return;
 		size = xs.xs_memsz;
 		if (n == ep->a_dseg) {
-			size += ep->a_stack;
 			if (xs.xs_type != XS_DATA)
 				size = 0;
-			else if (ep->a_stack < nargc) {
+			else if (size + ep->a_stack <= 0x10000L &&
+			    size + stack > 0x10000L) {
 				u.u_error = E2BIG;
 				return;
 			}
+			size += stack;
 		}
 		if (size == 0 || size > 0x10000L || xs.xs_filesz > xs.xs_memsz ||
 		    (xs.xs_type != XS_CODE && xs.xs_type != XS_DATA) ||
@@ -608,7 +613,7 @@ getxfile(ip, ep, nargc, uid, gid)
 			ts += sp->ps_size;
 		} else {
 			if (n == ep->a_dseg)
-				size += ep->a_stack;
+				size += stack;
 			expand((int)btoc(size), n);
 			sp->ps_limit = size - 1;
 			sp->ps_flag = PS_USED;
@@ -643,12 +648,12 @@ getxfile(ip, ep, nargc, uid, gid)
 
 	u.u_tsize = ts;
 	u.u_dsize = p->p_dsize;
-	u.u_ssize = btoc(ep->a_stack);
+	u.u_ssize = btoc(stack);
 	u.u_model = ep->a_model;
 	u.u_dseg = ep->a_dseg;
 	sp = &PSEG(p)[ep->a_dseg];
 	u.u_break = sp->ps_limit + 1;
-	u.u_stack0 = u.u_break - ep->a_stack;
+	u.u_stack0 = u.u_break - stack;
 
 	/*
 	 * The registers the program starts with.  BX holds the break.  The
