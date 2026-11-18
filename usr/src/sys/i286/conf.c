@@ -21,9 +21,21 @@ int	rawrw();
 int	rdopen(), rdstrategy(), rdroot();
 daddr_t	rdsize();
 
+int	wdopen(), wdclose(), wdstrategy(), wdioctl();
+daddr_t	wdsize();
+
+/*
+ * The root file system when the boot program loaded no RAM disk: the
+ * first partition of the first hard disk.  (patchable)
+ */
+dev_t	diskroot = makedev(1, 0);
+
 struct bdevsw	bdevsw[] = {
 /* rd = 0 */
 	rdopen,		nulldev,	rdstrategy,	rdroot,		rdsize,
+	0,
+/* wd = 1 */
+	wdopen,		wdclose,	wdstrategy,	nulldev,	wdsize,
 	0,
 };
 int	nblkdev = sizeof(bdevsw) / sizeof(bdevsw[0]);
@@ -95,6 +107,10 @@ struct cdevsw	cdevsw[] = {
 	rdopen,		nulldev,	rawrw,		rawrw,
 	nodev,		nulldev,	0,		seltrue,
 	rdstrategy,
+/* rwd = 8 */
+	wdopen,		wdclose,	rawrw,		rawrw,
+	wdioctl,	nulldev,	0,		seltrue,
+	wdstrategy,
 };
 int	nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
 
@@ -122,14 +138,16 @@ isdisk(dev, type)
 {
 	switch (major(dev)) {
 	case 0:			/* rd */
+	case 1:			/* wd */
 		return (type == IFBLK);
 	case 7:			/* rrd */
+	case 8:			/* rwd */
 		return (type == IFCHR);
 	}
 	return (0);
 }
 
-#define MAXDEV	8
+#define MAXDEV	9
 static char chrtoblktbl[MAXDEV] =  {
       /* CHR */      /* BLK */
 	/* 0 */		NODEV,
@@ -140,6 +158,7 @@ static char chrtoblktbl[MAXDEV] =  {
 	/* 5 */		NODEV,
 	/* 6 */		NODEV,
 	/* 7 */		0,		/* rd */
+	/* 8 */		1,		/* wd */
 };
 
 /*
