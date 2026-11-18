@@ -689,7 +689,7 @@ tvsub(out, in)
 void
 finish()
 {
-	register int i;
+	long i;		/* microseconds: may not fit in an int */
 
 	(void)signal(SIGINT, SIG_IGN);
 	(void)putchar('\n');

@@ -135,15 +135,27 @@ struct sockproto {
 #define	SOMAXCONN	5
 
 /*
- * Message header for recvmsg and sendmsg calls.
+ * Message header for recvmsg and sendmsg calls.  The kernel always uses
+ * the first form, with far pointers, as with struct iovec (uio.h).  For
+ * a program in a model with near data pointers, its library passes far
+ * pointers to the kernel.
  */
 struct msghdr {
+#ifdef KERNEL
+	char __far *msg_name;		/* optional address */
+	int	msg_namelen;		/* size of address */
+	struct	iovec __far *msg_iov;	/* scatter/gather array */
+	int	msg_iovlen;		/* # elements in msg_iov */
+	char __far *msg_accrights;	/* access rights sent/received */
+	int	msg_accrightslen;
+#else
 	caddr_t	msg_name;		/* optional address */
 	int	msg_namelen;		/* size of address */
 	struct	iovec *msg_iov;		/* scatter/gather array */
 	int	msg_iovlen;		/* # elements in msg_iov */
 	caddr_t	msg_accrights;		/* access rights sent/received */
 	int	msg_accrightslen;
+#endif
 };
 
 #define	MSG_OOB		0x1		/* process out-of-band data */

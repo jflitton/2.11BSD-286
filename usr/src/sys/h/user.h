@@ -147,6 +147,16 @@ struct user {
 #include <sys/errno.h>
 
 #ifdef KERNEL
+#ifdef SUPERVISOR
+/*
+ * The network's copy of uptr, which KScall and SKcall keep up to date
+ * (mch_net.s).  The kernel's own uptr is not in the network's data
+ * segment, so the network cannot use it.
+ */
+extern	struct user KSPACE *netuptr;
+#define	u	(*netuptr)
+#else
 extern	struct user *uptr;	/* the running process's user structure */
 #define	u	(*uptr)
+#endif
 #endif
