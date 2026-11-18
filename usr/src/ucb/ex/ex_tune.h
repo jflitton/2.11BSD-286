@@ -96,6 +96,19 @@
  * terminals like adm3's (glass tty's) where it switches to pseudo
  * hardcopy mode when a line gets longer than 80 characters.
  */
+#ifdef i286
+/*
+ * A window that logs in over telnet is often far bigger than an old
+ * terminal.  The medium model's 64K of data has room for a screen
+ * buffer of, say, 200 columns by 80 lines.  The line pointers, two
+ * bytes per line of the file, get the rest.  OPENCOLS takes over the
+ * job the comment above gives TUBECOLS, so open mode works as before.
+ */
+#define	TUBELINES	128
+#define	TUBECOLS	256
+#define	TUBESIZE	16384
+#define	OPENCOLS	160
+#else
 #ifndef VMUNIX
 #define	TUBELINES	70	/* Number of screen lines for visual */
 #define	TUBECOLS	160	/* Number of screen columns for visual */
@@ -104,6 +117,8 @@
 #define	TUBELINES	70
 #define	TUBECOLS	160
 #define	TUBESIZE	7000	/* 70 * 100 */
+#endif
+#define	OPENCOLS	TUBECOLS
 #endif
 
 /*
