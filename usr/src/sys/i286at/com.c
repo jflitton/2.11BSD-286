@@ -42,6 +42,7 @@ static	int comport[NCOM] = { 0x3F8, 0x2F8 };
 static	char comirq[NCOM] = { 4, 3 };
 static	char compresent[NCOM];
 static	char comattached[NCOM];
+static	char comcurspeed[NCOM];	/* the speed the port is set to, or B0 */
 struct	tty com_tty[NCOM];
 int	comstart();
 static	int comintr();
@@ -53,20 +54,34 @@ static	u_short comdiv[16] = {
 	192, 96, 64, 48, 24, 12, 6, 3
 };
 
-/* Set a port to send and receive at the speed the tty layer numbers so. */
+/*
+ * Set a port to send and receive at speed, a tty layer speed number
+ * such as B9600.  The divisor is written only if the port is not at
+ * that speed already.  Every TIOCSETN sets the speed, and a shell's
+ * line editor sends one at each prompt.  An 8250 whose divisor is
+ * written while a character is going out may garble that character.
+ * While DLAB is set, a character written to the port goes into the
+ * divisor and is never sent.  So interrupts are off meanwhile.
+ * Otherwise comintr, seeing the port still ready, would empty the
+ * output queue into it.
+ */
 static
 comspeed(unit, speed)
 	int unit, speed;
 {
 	register int port = comport[unit];
 	register u_int div = comdiv[speed & 017];
+	int s;
 
-	if (div == 0)
+	if (div == 0 || (speed & 017) == comcurspeed[unit])
 		return;
+	s = intsoff();
 	outb(port + LCR, LCR_DLAB);
 	outb(port + DATA, div);
 	outb(port + IER, div >> 8);
 	outb(port + LCR, LCR_8N1);
+	intson(s);
+	comcurspeed[unit] = speed & 017;
 }
 
 /*
