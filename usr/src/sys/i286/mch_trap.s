@@ -5,18 +5,19 @@
 ; common path saves the registers, sets DS and ES to the kernel's data
 ; segment and calls
 ;
-;       trap(frame)             or, for the system call vector,
-;       syscall(frame)
+;       trap(frame)             for an exception,
+;       syscall(frame)          for the system call vector, or
+;       intr(frame)        for a device's interrupt request
 ;       struct trapframe *frame;
 ;
 ; The frame is on the kernel stack, which is in the kernel's data
 ; segment, so the pointer is an ordinary near one.  Any change the
 ; function makes in the frame goes back to the interrupted code.
 ;
-; The registers are pushed one by one, not with PUSHA, to put the six
-; that carry a system call's arguments next to each other in the order of
-; the arguments.  syscall then has its argument list in place in the
-; frame, with nothing fetched from the process and nothing copied.
+; The registers are pushed one by one, not with PUSHA.  This puts the six
+; that carry a system call's arguments next to each other, in the order
+; of the arguments.  So syscall finds its argument list in the frame,
+; with nothing to fetch from the process.
 ;
 ; When a process is interrupted, the processor first switches to the
 ; kernel stack named in the task state segment, which is empty then.  So
@@ -24,8 +25,16 @@
 
 %include "mch_defs.inc"
 
-        extern  _trap, _syscall
-        global  _idt, trapret
+        extern  _trap, _syscall, _intr, _ast, _spllower
+        extern  _runrun, _cpl, _ipending, _spending
+        global  _idt, trapret, _intnest
+        global  _tr_popes, _tr_popds, _tr_iret
+
+        BSS
+        resb    INTSTACK        ; the stack interrupts are handled on
+intstack:
+_intnest:
+        resw    1               ; not zero: that stack is in use
 
         TEXT
 
@@ -58,6 +67,8 @@ vec %+ v:
         push    v
   %if v = T_SYSCALL
         jmp     allsys
+  %elif v >= T_IRQ0 && v < T_IRQ0 + 16
+        jmp     allintr
   %else
         jmp     alltraps
   %endif
@@ -78,6 +89,9 @@ alltraps:
 return: pop     ax
 ; Go where the frame at the top of the stack says.  The start-up code
 ; comes here to run the first process.
+; If the frame is a process's, the three instructions with names can
+; fault: on a selector that is no longer good, or a place to continue
+; that is outside its segment.  trap() knows them by their addresses.
 trapret:
         pop     bx
         pop     cx
@@ -86,10 +100,131 @@ trapret:
         pop     di
         pop     bp
         pop     ax
+_tr_popes:
         pop     es
+_tr_popds:
         pop     ds
         add     sp, 4           ; the vector and the error code
+_tr_iret:
         iret
+
+; A device wants service.  Its handler runs on a separate kernel stack,
+; so a process's kernel stack need not have room for every device's
+; handler on top of whatever the process was doing.  Interrupts that
+; arrive meanwhile stay on that stack.  intr() is called and returns
+; with interrupts off, and turns them on in between.
+;
+; On the way back to a process, if a switch to another process was
+; requested (runrun), ast() handles that first.  It runs on the
+; process's own kernel stack again, with interrupts on.
+allintr:
+        SAVE
+        mov     bx, sp
+        inc     word [_intnest]
+        cmp     word [_intnest], 1
+        jne     .on
+        mov     sp, intstack
+.on:    push    bx              ; frame address: saved, and the argument
+        call    far _intr
+        pop     sp
+        dec     word [_intnest]
+        jnz     trapret
+        mov     bx, sp
+        test    byte [bx+TF_CS], 3
+        jz      trapret
+        cmp     word [_runrun], 0
+        je      trapret
+        sti
+        push    bx
+        call    far _ast
+        pop     ax
+        cli
+        jmp     trapret
+
+; Interrupt priority.  cpl is the level; an interrupt whose level is not
+; above it is put off by intr(), which notes it in ipending.  These
+; raise the level, and return what it was for splx to put back.
+%macro  SPL 2
+ENTRY %1
+ENTRY _%1
+        mov     ax, %2
+        jmp     short raise
+%endmacro
+
+        SPL     splsoftclock, IPL_SOFTCLOCK
+        SPL     splnet, IPL_NET
+        SPL     splbio, IPL_BIO
+        SPL     splimp, IPL_IMP
+        SPL     spltty, IPL_TTY
+        SPL     spl5, IPL_TTY
+        SPL     splclock, IPL_CLOCK
+        SPL     splhigh, IPL_HIGH
+
+raise:  cmp     ax, [_cpl]
+        jbe     .keep
+        xchg    ax, [_cpl]
+        retf
+.keep:  mov     ax, [_cpl]
+        retf
+
+; spl0(): allow all interrupts.  splx(s): restore the level to s.  If
+; anything was deferred meanwhile, spllower() runs what the new level
+; allows, on the interrupt stack, as if it had just arrived.
+ENTRY spl0
+ENTRY _spl0
+        xor     ax, ax
+        jmp     short lower
+ENTRY splx
+        mov     bx, sp
+        mov     ax, [bx+4]
+lower:  xchg    ax, [_cpl]
+        mov     bx, [_ipending]
+        or      bx, [_spending]
+        jnz     .run
+        retf
+.run:   push    ax
+        pushf
+        cli
+        call    runpend
+        popf
+        pop     ax
+        retf
+
+; Call spllower() on the interrupt stack, unless already on it.  Entered
+; and left with interrupts off.
+runpend:
+        mov     bx, sp
+        inc     word [_intnest]
+        cmp     word [_intnest], 1
+        jne     .on
+        mov     sp, intstack
+.on:    push    bx
+        call    far _spllower
+        pop     sp
+        dec     word [_intnest]
+        ret
+
+; idle(): there is nothing to run; wait for an interrupt.  Whatever level
+; the caller is at, everything is let in meanwhile, as if by spl0.  If
+; nothing was put off, the processor halts: STI takes effect after the
+; next instruction, so an interrupt cannot slip in between the two and
+; leave the processor halted with work to do.
+ENTRY idle
+        cli
+        xor     ax, ax
+        xchg    ax, [_cpl]
+        push    ax
+        mov     bx, [_ipending]
+        or      bx, [_spending]
+        jz      .wait
+        call    runpend
+        sti
+        jmp     short .out
+.wait:  sti
+        hlt
+.out:   pop     ax
+        mov     [_cpl], ax
+        retf
 
 ; The interrupt descriptor table.  Every gate except the system call's
 ; turns interrupts off.  A process may use that gate and the two for the
