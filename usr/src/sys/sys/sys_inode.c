@@ -253,7 +253,16 @@ rwip(ip, uio, ioflag)
 				bp = bread(dev, bn);
 			ip->i_lastr = lbn;
 		} else {
-			if (n == DEV_BSIZE) 
+			/*
+			 * When a pipe writes at the start of a block,
+			 * nothing before it in the block needs keeping:
+			 * a pipe is always written at its end.  So the
+			 * block is not read first.  Reading it first, as
+			 * for a file, cost a disk read for each byte sent
+			 * through an emptied pipe whose buffer the reader
+			 * had given up (B_AGE, below).
+			 */
+			if (n == DEV_BSIZE || on == 0 && (ip->i_flag & IPIPE))
 				bp = getblk(dev, bn);
 			else
 				bp = bread(dev, bn);
