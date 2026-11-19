@@ -71,6 +71,12 @@ u_long	ntohl(), htonl();
 #define	UBYTES		(USIZE * NBPG)
 
 /*
+ * Routines that the machine-independent code has in C, but that are in
+ * assembly here (mch_xxx.s).
+ */
+#define	MCH_NAMECOMP		/* namecomp, for namei */
+
+/*
  * Interrupt priority levels.  The 286 has no priority levels of its
  * own.  Here the level is a variable.  An interrupt that arrives while
  * the level is too high is deferred until the level drops (machdep.c).

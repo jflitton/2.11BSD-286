@@ -229,6 +229,94 @@ ENTRY _remque
         pop     si
         retf
 
+; The two loops below scan text a byte at a time: a terminal's output,
+; and file names.  The compiler's code for the same loops takes three
+; times as long.  Each has its C version beside it.
+
+; scanc(size, cp, table, mask): of the size bytes at cp, return how many
+; are left from the first byte whose entry in table has a bit of mask.
+;       u_int size; u_char *cp, table[]; int mask;
+; ttwrite uses it to find how many characters can go to the output queue
+; unchanged.  In C:
+;       end = &cp[size];
+;       while (cp < end && (table[*cp] & mask) == 0)
+;               cp++;
+;       return (end - cp);
+ENTRY scanc
+        push    bp
+        mov     bp, sp
+        push    si
+        mov     cx, [bp+6]
+        mov     si, [bp+8]
+        mov     bx, [bp+10]
+        mov     ah, [bp+12]
+        jcxz    .done
+        cld
+.next:  lodsb
+        xlatb
+        test    al, ah
+        loopz   .next
+        jz      .done           ; no byte matched
+        inc     cx              ; the matching byte counts as left
+.done:  mov     ax, cx
+        pop     si
+        pop     bp
+        retf
+
+; namecomp(cp, name, strict, hp): copy to name the pathname component
+; that starts at cp and ends before a slash or the null.  Add a null
+; after it.
+;       u_char *cp; char *name; int strict; unsigned *hp;
+; Returns the component's length, and stores its hash through hp.  On an
+; error it returns the negative of the error namei gives.  The C version,
+; and the definition of the hash, are in sys/ufs_namei.c, which calls
+; this.
+ENTRY namecomp
+        push    bp
+        mov     bp, sp
+        push    si
+        push    di
+        mov     si, [bp+6]
+        mov     di, [bp+8]
+        push    ds
+        pop     es
+        xor     ax, ax
+        xor     bx, bx          ; the sum of the characters
+        xor     dx, dx          ; running sum of those sums
+        mov     cx, MAXNAMLEN + 1
+        cld
+.next:  lodsb
+        cmp     al, '/'
+        je      .end
+        test    al, al
+        jz      .end
+        js      .high
+.keep:  stosb
+        add     bx, ax
+        add     dx, bx
+        loop    .next
+        mov     ax, -ENAMETOOLONG       ; a character beyond MAXNAMLEN
+        jmp     short .out
+.high:  cmp     al, '/' | 0x80
+        je      .inval
+        cmp     word [bp+10], 0
+        je      .keep
+.inval: mov     ax, -EINVAL
+        jmp     short .out
+.end:   mov     byte [di], 0
+        sub     di, [bp+8]      ; the length, n
+        mov     cx, dx
+        lea     ax, [di+1]
+        mul     bx
+        sub     ax, cx          ; (n + 1) * sum - sum of sums
+        mov     bx, [bp+12]
+        mov     [bx], ax
+        mov     ax, di
+.out:   pop     di
+        pop     si
+        pop     bp
+        retf
+
 ; cpustop(): halt the processor, with interrupts off so it stays halted.
 ENTRY cpustop
         cli
