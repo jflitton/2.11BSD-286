@@ -165,13 +165,16 @@ char *spoolfile;
 	}
 
 	/*
-	 * Grab the 4-line header out of the spoolfile.
+	 * Grab the 4-line header out of the spoolfile.  When the wanted
+	 * word is the last thing on a line, "%*[^\n]" has nothing to
+	 * match.  fscanf then stops there and leaves the newline unread.
+	 * The later formats begin with a blank, which skips over it.
 	 */
 	if (
 	    (fscanf(infile,"# owner: %127s%*[^\n]\n",owner) != 1) ||
-	    (fscanf(infile,"# jobname: %127s%*[^\n]\n",jobname) != 1) ||
-	    (fscanf(infile,"# shell: %3s%*[^\n]\n",shell) != 1) ||
-	    (fscanf(infile,"# notify by mail: %3s%*[^\n]\n",mailvar) != 1)
+	    (fscanf(infile," # jobname: %127s%*[^\n]\n",jobname) != 1) ||
+	    (fscanf(infile," # shell: %3s%*[^\n]\n",shell) != 1) ||
+	    (fscanf(infile," # notify by mail: %3s%*[^\n]\n",mailvar) != 1)
 	    ) {
 		fprintf(stderr, "%s: bad spool header\n", spoolfile);
 		exit(1);
