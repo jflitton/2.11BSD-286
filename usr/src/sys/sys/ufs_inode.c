@@ -660,16 +660,28 @@ indirtrunc(ip, bn, lastbn, level, aflags)
 	if (level == SINGLE)
 		trsingle(ip, bp, last, aflags);
 	else {
-		register daddr_t __far *bstart, __far *bstop;
+		register daddr_t __far *bap;
+		register int i;
 
-		bstart = (daddr_t __far *)mapin(bp);
-		bstop = &bstart[last];
-		bstart += NINDIR - 1;
+		/*
+		 * The loop counts the entries with an index, from the last
+		 * down to the one after last.  Upstream walks a pointer
+		 * down and compares pointers.  That fails when last is -1,
+		 * to free them all, and the buffer starts at the beginning
+		 * of its segment.  The address of the entry before the
+		 * first then wraps to the top of the segment instead of
+		 * lying below the first.  The loop ended before it
+		 * started, and every block under this one was left in no
+		 * file and not free.  That hit one in sixty-four of the
+		 * removed files that had a double indirect block,
+		 * depending on which buffer the copy got.
+		 */
+		bap = (daddr_t __far *)mapin(bp);
 		/*
 		 * Recursively free totally unused blocks.
 		 */
-		for (;bstart > bstop;--bstart) {
-			nb = *bstart;
+		for (i = NINDIR - 1; i > (int)last; i--) {
+			nb = bap[i];
 			if (nb) {
 				mapout(bp);
 				indirtrunc(ip,nb,(daddr_t)-1, level-1, aflags);
@@ -685,7 +697,7 @@ indirtrunc(ip, bn, lastbn, level, aflags)
 		if (lastbn >= 0) {
 
 			mapin(bp);
-			nb = *bstop;
+			nb = bap[(int)last];
 			mapout(bp);
 			last = lastbn % factor;
 			if (nb != 0)
