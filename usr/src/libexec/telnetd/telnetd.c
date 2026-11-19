@@ -373,6 +373,16 @@ gotpty:
 	if (terminaltype && *terminaltype)
 		knowntype(terminaltype);
 
+	/*
+	 * Set the modes that echoing needs here, before login starts.
+	 * telnet() used to set them afterwards.  But setting a
+	 * pseudo-terminal's modes from this side throws away whatever
+	 * is waiting to be read from it.  On a busy machine login ran
+	 * first, and what was thrown away was its prompt.
+	 */
+	if (!myopts[TELOPT_ECHO])
+		dooption(TELOPT_ECHO);
+
 	if ((i = fork()) < 0)
 		fatalperror(f, "fork");
 	if (i)
