@@ -52,8 +52,9 @@
 
 struct	tty cons[NCONS];
 static	struct vt vt[NCONS];
-static	int ncons;		/* NCONS, or 0 with no display */
-static	int shown;		/* the screen on the display */
+int	ncons;			/* NCONS, or 0 if there is no display.
+				   pstat reads it */
+static	int shown;		/* the screen being displayed */
 static	int crtc;		/* the CRT controller's index register */
 static	int curstart;		/* CRTC_CURSTART as the BIOS left it */
 static	int curoff;		/* the cursor is hidden now */

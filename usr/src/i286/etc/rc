@@ -61,6 +61,11 @@ fi
 umount -a
 mount -a					>/dev/console 2>&1
 
+# Make the database of device names for devname(3), and the database
+# of kernel symbols that ps needs, so ps does not read /unix each time.
+dev_mkdb
+ps -U						>/dev/console 2>&1
+
 rm -f /etc/nologin
 
 # The network, as /etc/rc.conf describes it (/etc/netstart), and inetd,

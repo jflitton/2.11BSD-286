@@ -38,20 +38,25 @@ clkstart()
 }
 
 /*
- * tf is what the clock interrupted, or 0 if the tick was put off, which
- * only the kernel can have done.
+ * tf is the frame of the code the clock interrupted.  It is 0 if the
+ * tick was deferred, which only the kernel can do.  If the kernel was
+ * interrupted at level 0, it was either idle (idle(), mch_trap.s) or
+ * running a system call for a process.  gatherstats tells these two
+ * apart (noproc).  At a higher level the kernel was busy with a device.
  */
 static
 clkintr(arg, tf)
 	int arg;
 	register struct trapframe *tf;
 {
+	extern int intrcpl;
+
 	if (tf == 0)
 		hardclock(0, 0);
 	else if (USERMODE(tf->tf_cs))
 		hardclock(tf->tf_ip, CLK_USER | CLK_BASE);
 	else
-		hardclock(tf->tf_ip, 0);
+		hardclock(tf->tf_ip, intrcpl == 0 ? CLK_BASE : 0);
 }
 
 static

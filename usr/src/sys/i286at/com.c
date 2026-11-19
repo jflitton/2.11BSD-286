@@ -44,6 +44,7 @@ static	char compresent[NCOM];
 static	char comattached[NCOM];
 static	char comcurspeed[NCOM];	/* the speed the port is set to, or B0 */
 struct	tty com_tty[NCOM];
+int	ncom = NCOM;		/* for pstat */
 int	comstart();
 static	int comintr();
 extern	char partab[];

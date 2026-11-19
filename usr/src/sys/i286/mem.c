@@ -1,6 +1,13 @@
 /*
- * Memory special files: minor device 0 is physical memory, 1 the
- * kernel's data segment, 2 the null device and 3 a source of zeros.
+ * Memory special files.  Minor device 0 is physical memory, 1 is kernel
+ * memory, 2 is the null device and 3 is a source of zeros.
+ *
+ * A file offset in kernel memory works like a far pointer.  The high 16
+ * bits hold a kernel segment number, counting from 1 as in the kernel's
+ * executable.  The low 16 bits hold the offset in that segment.  nlist
+ * gives a symbol's value in this form (n_ovly is the segment, n_value
+ * the offset).  Segment 0 is the kernel's data segment, so an offset
+ * below 64K is an address in the data segment, as on the PDP-11.
  */
 #include "param.h"
 #include "user.h"
@@ -46,15 +53,37 @@ mmrw(dev, uio, flag)
 			break;
 
 /* minor device 1 is kernel memory (/dev/kmem) */
-		case 1:
-			c = iov->iov_len;
-			if (uio->uio_offset >= 0x10000L)
+		case 1: {
+			u_int seg = (u_int)(uio->uio_offset >> 16);
+			u_int off = (u_int)uio->uio_offset;
+			register struct segdesc *sd;
+			char __far *kp;
+			long lim;
+
+			if (uio->uio_offset < 0 || seg > NKSEG)
 				return (EFAULT);
-			if (c > 0x10000L - uio->uio_offset)
-				c = 0x10000L - uio->uio_offset;
-			error = uiomove((caddr_t)(u_int)uio->uio_offset, c,
-			    uio);
+			if (seg == 0) {
+				kp = (caddr_t)off;
+				lim = 0x10000L;
+			} else {
+				sd = &gdt[GDT_KERNEL + seg - 1];
+				if ((sd->sd_access & SD_P) == 0)
+					return (EFAULT);
+				/* refuse writes to code segments */
+				if (uio->uio_rw == UIO_WRITE &&
+				    (sd->sd_access & SD_EXEC))
+					return (EFAULT);
+				kp = UADDR(SEL(GDT_KERNEL + seg - 1), off);
+				lim = (long)sd->sd_limit + 1;
+			}
+			if (off >= lim)
+				return (EFAULT);
+			c = iov->iov_len;
+			if (c > lim - off)
+				c = lim - off;
+			error = uiomove(kp, c, uio);
 			break;
+		}
 
 /* minor device 2 is EOF/RATHOLE (/dev/null) */
 		case 2:

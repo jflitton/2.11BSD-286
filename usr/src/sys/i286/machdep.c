@@ -561,8 +561,10 @@ fpdrop()
  * and done the same way.
  */
 int	cpl;
-u_int	ipending;		/* requests put off, a bit a line */
-u_int	spending;		/* software interrupts wanted */
+u_int	ipending;		/* deferred requests, one bit per line */
+int	intrcpl;		/* the level the last interrupt arrived at,
+				   which the clock needs (clock.c) */
+u_int	spending;		/* software interrupts requested */
 #define	SP_CLOCK	1
 #define	SP_NET		2		/* setsoftnet (mch_net.s) */
 #ifdef INET
@@ -648,11 +650,15 @@ intr(tf)
 	outb(PIC1, PIC_EOI);
 	if (irqhand[irq] == 0)
 		return;			/* and its line stays masked */
+#ifdef UCB_METER
+	cnt.v_intr++;
+#endif
 	if (irqlevel[irq] <= cpl) {
 		ipending |= bit;
 		return;
 	}
 	s = cpl;
+	intrcpl = s;
 	cpl = irqlevel[irq];
 	enable();
 	callirq(irq, tf);
@@ -692,6 +698,9 @@ again:
 #ifdef INET
 	if ((spending & SP_NET) && cpl < IPL_NET) {
 		spending &= ~SP_NET;
+#ifdef UCB_METER
+		cnt.v_soft++;
+#endif
 		s = cpl;
 		cpl = IPL_NET;
 		enable();
@@ -703,6 +712,9 @@ again:
 #endif
 	if ((spending & SP_CLOCK) && cpl < IPL_SOFTCLOCK) {
 		spending &= ~SP_CLOCK;
+#ifdef UCB_METER
+		cnt.v_soft++;
+#endif
 		s = cpl;
 		cpl = IPL_SOFTCLOCK;
 		enable();
