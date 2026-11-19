@@ -347,17 +347,25 @@ usage(void)
  * of the bloated 4.4BSD mktime()
 */
 
+/*
+ * Return the number of days from 1 January 1970 to the given day, not
+ * counting the given day.  isleap takes the full year, not the years
+ * since 1900.  When it was given the years since 1900, it treated 2000
+ * as an ordinary year.  This function also used to count one day too
+ * many.  From March 2000 on the two errors cancelled out.  Before then
+ * the time came out a day late.
+ */
 static int ndays (struct tm *p) {
-    int n = p->tm_mday;
+    int n = p->tm_mday - 1;
     register m, y;
     static char md[] = "\37\34\37\36\37\36\37\37\36\37\36\37";
 
     for (y = 70; y < p->tm_year; ++y) {
 	n += 365;
-	if (isleap(y)) ++n;
+	if (isleap(y + TM_YEAR_BASE)) ++n;
     }
     for (m = 0; m < p->tm_mon; ++m)
-	n += md[m] + (m == 1 && isleap(y));
+	n += md[m] + (m == 1 && isleap(y + TM_YEAR_BASE));
     return (n);
 }
 

@@ -39,7 +39,8 @@ main(argc, argv)
 		fprintf(stderr, "usage: chroot newroot [command]\n");
 		exit(1);
 	}
-	if (chdir(argv[1]) || chroot(argv[1]))
+	/* After the chdir, a relative newroot no longer names the new root. */
+	if (chdir(argv[1]) || chroot("."))
 		fatal(argv[1]);
 	setuid(getuid());
 	if (argv[2]) {
