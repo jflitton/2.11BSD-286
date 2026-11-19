@@ -230,13 +230,17 @@ rwip(ip, uio, ioflag)
 				if (diff < n)
 					n = diff;
 			/*
-			 * A file read in order is read ahead of: by one
-			 * block at each block, or on a disk whose driver
-			 * makes one command of several transfers (D_RUNS)
-			 * by several blocks at some of them, and there
-			 * bmap is asked how many it can be.
+			 * A file read in order gets read-ahead.  Usually
+			 * that is one block ahead at each block.  On a
+			 * disk whose driver can do several transfers in
+			 * one command (D_RUNS), it is several blocks ahead
+			 * at some blocks, and bmap is asked how many it can
+			 * be.  A pipe gets no read-ahead: its blocks are in
+			 * the buffers, or were written from them one at a
+			 * time.
 			 */
-			seq = lbn == 0 || ip->i_lastr + 1 == lbn;
+			seq = (ip->i_flag & IPIPE) == 0 &&
+			    (lbn == 0 || ip->i_lastr + 1 == lbn);
 			bn = bmap(ip, lbn, B_READ, seq && RATIME(lbn) &&
 			    (bdevsw[major(dev)].d_flags & D_RUNS) ?
 			    flags | B_RUN : flags);
