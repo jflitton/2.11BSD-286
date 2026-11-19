@@ -26,7 +26,7 @@
 %include "mch_defs.inc"
 
         extern  _trap, _syscall, _intr, _ast, _spllower
-        extern  _runrun, _cpl, _ipending, _spending
+        extern  _runrun, _cpl, _ipending, _spending, _noproc
         global  _idt, trapret, _intnest
         global  _tr_popes, _tr_popds, _tr_iret
 
@@ -213,13 +213,16 @@ runpend:
         dec     word [_intnest]
         ret
 
-; idle(): there is nothing to run; wait for an interrupt.  Whatever level
-; the caller is at, everything is let in meanwhile, as if by spl0.  If
-; nothing was put off, the processor halts: STI takes effect after the
-; next instruction, so an interrupt cannot slip in between the two and
-; leave the processor halted with work to do.
+; idle(): there is nothing to run, so wait for an interrupt.  Whatever
+; level the caller is at, all interrupts are allowed meanwhile, as if by
+; spl0.  If nothing was deferred, the processor halts.  STI takes effect
+; only after the next instruction, so an interrupt cannot arrive between
+; STI and HLT and leave the processor halted with work to do.  noproc
+; says that no process is running, so the clock charges the time to no
+; process (swtch clears it).
 ENTRY idle
         cli
+        mov     word [_noproc], 1
         xor     ax, ax
         xchg    ax, [_cpl]
         push    ax
