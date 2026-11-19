@@ -671,11 +671,18 @@ telnet(f, p)
 					*nfrontp++ = '\0';
 			}
 		}
-		if (FD_ISSET(f, &obits) && (nfrontp - nbackp) > 0)
+		/*
+		 * Send what there is to send now, without first asking
+		 * select whether it can go.  Both sides are set not to
+		 * block, and whatever cannot go waits for select as
+		 * before.  It nearly always can go.  A key and its echo
+		 * took four calls of select; now they take two.
+		 */
+		if ((nfrontp - nbackp) > 0)
 			netflush();
 		if (ncc > 0)
 			telrcv();
-		if (FD_ISSET(p, &obits) && (pfrontp - pbackp) > 0)
+		if ((pfrontp - pbackp) > 0)
 			ptyflush();
 	}
 	cleanup();
