@@ -22,11 +22,12 @@ extern int trapret(), tr_popes(), tr_popds(), tr_iret();
 
 /*
  * Called from mch_trap.s when the processor takes an exception.  The
- * frame's tf_vec says which.  From a process most of them are a signal
- * to it.  From the kernel only two things are expected: a fault in one
- * of the routines that copy to and from a process, which have left a
- * recovery address in nofault; and a fault on the way back to a process,
- * loading a selector that is no longer good.
+ * frame's tf_vec says which one.  An exception in a process usually
+ * becomes a signal to it.  In the kernel only two kinds are expected.
+ * One is a fault in a routine that copies to or from a process.  Those
+ * routines leave a recovery address in nofault.  The other is a fault
+ * while returning from the kernel, to a process or to the kernel itself
+ * after an interrupt, when a selector being loaded is no longer valid.
  */
 trap(tf)
 	register struct trapframe *tf;
@@ -203,6 +204,21 @@ ktrap(tf)
 			utf = (struct trapframe *)
 			    ((caddr_t)&tf->tf_sp - offsetof(struct trapframe, tf_es));
 			utf->tf_es = 0;
+			/*
+			 * The frame may be the kernel's own, from an
+			 * interrupt that arrived while the kernel ran.
+			 * The kernel leaves in ES whatever its last far
+			 * pointer put there, often a process's selector.
+			 * It may then switch to another process, or exec
+			 * a new program in the same one, where that
+			 * segment does not exist.  The interrupted kernel
+			 * code was not using ES, or it would have loaded
+			 * ES since.  So it goes on with the null selector.
+			 * The process gets no signal, as it did nothing
+			 * wrong.
+			 */
+			if (!USERMODE(utf->tf_cs))
+				return;
 		} else if (ip == (u_int)tr_popds) {
 			utf = (struct trapframe *)
 			    ((caddr_t)&tf->tf_sp - offsetof(struct trapframe, tf_ds));

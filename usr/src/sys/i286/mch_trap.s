@@ -87,11 +87,14 @@ alltraps:
         push    ax
         call    far _trap
 return: pop     ax
-; Go where the frame at the top of the stack says.  The start-up code
-; comes here to run the first process.
-; If the frame is a process's, the three instructions with names can
-; fault: on a selector that is no longer good, or a place to continue
-; that is outside its segment.  trap() knows them by their addresses.
+; Return to where the frame at the top of the stack says.  The start-up
+; code comes here to run the first process.
+; If the frame is a process's, the three labelled instructions can
+; fault: on a selector that is no longer valid, or on a return address
+; outside its segment.  trap() knows them by their addresses.  The first
+; can fault for the kernel's own frame too.  The kernel leaves whatever
+; selector it last used in ES, and that may have been stale when the
+; interrupt came.
 trapret:
         pop     bx
         pop     cx
