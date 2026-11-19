@@ -126,8 +126,14 @@ if ! grep -q "^checks: $n ok, 0 bad" "$serial"; then
     echo "network: not all $n checks ran" >&2
     exit 1
 fi
+# What is typed at an rlogin's "Last login" is typed before the shell
+# there has written its prompt.  All of it may be echoed before the
+# prompt too, and then what the command writes follows the prompt on
+# the same line.  So rl-pw and rl-two are not looked for at a line's
+# start.  The quotes in the typed commands keep the echo from matching
+# them.
 for want in "^rl-in vt100 /dev/ttyp0" "pc286.guest  *ttyp0 .*(localhost)" \
-    "Connection closed\." "^rl-pw" "^rsh-equiv" "^rl-two /dev/ttyp1" \
+    "Connection closed\." "rl-pw" "^rsh-equiv" "rl-two /dev/ttyp1" \
     "^Closed connection." "Waiting for your party to respond" \
     "Connection established" "hello-from-guest" "^after-talk" \
     "^root  *tty00" "halting"; do
