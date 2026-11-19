@@ -22,6 +22,10 @@
 
         global  _nofault
         extern  _gdt:wrt DGROUP
+; Nothing links to these.  They are in the symbol table so that a
+; profile (tools/kprof.py) charges the code after each label to that
+; label, not to the function before it.
+        global  copy, str, window
 
         BSS
 _nofault:

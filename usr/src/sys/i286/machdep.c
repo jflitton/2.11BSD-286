@@ -33,6 +33,12 @@
 #include "../machine/cpu.h"
 
 struct user *uptr;		/* the running process's user structure */
+/*
+ * The offset of the program name in a user structure.  Nothing in the
+ * kernel uses it.  A profiler outside the machine does: it reads the
+ * running program's name from memory at each sample (tools/kprof.py).
+ */
+int	ucomm = (int)((struct user *)0)->u_comm;
 extern char uslot[][UBYTES];	/* param.c */
 extern struct proc *slotproc[];	/* the process in each slot */
 extern int nslot;
