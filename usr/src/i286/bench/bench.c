@@ -1,5 +1,6 @@
 /*
- * bench [-m] [-s scale] [test ...]: time the things a system does most.
+ * bench [-m] [-s scale] [-u users] [-l account] [test ...]: time the
+ * things a system does most.
  *
  * This port's own program (docs/performance.md).  2.11BSD has no
  * benchmark.  Each test does a fixed amount of one kind of work.  It
@@ -11,6 +12,11 @@
  * test named, all tests run, in the table's order.  -s multiplies the
  * work by scale, for a machine too fast for the clock, which ticks 60
  * times a second.
+ *
+ * The last two tests simulate users who came in by telnet: -u of them
+ * at once (4 by default), logged in to the account that -l names (root
+ * by default).  The account must have no password, and its shell must
+ * be sh.
  *
  * With -m each test writes "@@" when it starts its work and when it
  * ends it, for a harness that times the run from outside the machine
@@ -28,6 +34,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/telnet.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -42,7 +49,9 @@ static int	 bad;			/* a test failed */
 static char	*self;			/* this program, for exec */
 static char	*name;			/* the test that is running */
 static char	 buf[4096];
-static char	 file[40];		/* a file of the test's, in /tmp */
+static char	 file[40];		/* the test's file, in /tmp */
+static int	 users = 4;		/* -u */
+static char	*account = "root";	/* -l */
 
 static struct timeval	t0;
 static long		u0, s0;		/* processor time, ms, at the start */
@@ -59,6 +68,15 @@ void	 reap(int);
 int	 writeall(int, long);
 int	 listener(int *);
 int	 dial(int);
+int	 tnproto(int);
+int	 tnread(void);
+int	 tnwait(char **);
+int	 tnfail(char *);
+int	 tnlogin(void);
+int	 tnkeys(long);
+int	 tncmds(long);
+void	 tnlate(int);
+void	 sessions(long, long, int (*)(long));
 
 /*
  * The processor time spent in this process and in the children it has
@@ -634,6 +652,330 @@ tcprr(long n)
 }
 
 /*
+ * Users on the network.  For a user who comes in by telnet, the server,
+ * telnetd, sits between the connection and a pseudo-terminal, and a
+ * shell runs on the terminal.  So a key goes through TCP, the server
+ * and the terminal input code, and its echo comes back through the
+ * terminal output code, the server and TCP.  Several users' servers and
+ * shells take turns.  Here each user is a process that connects to this
+ * machine's own telnet server, logs in and types as fast as the system
+ * answers.  So this machine also does the work that the users' own
+ * machines would have done, and nothing goes through a network
+ * interface.
+ *
+ * What follows is the code for one user, which runs in a process of
+ * its own.
+ */
+#define	MAXUSERS	8
+#define	NSEEN		16
+
+static int	 tn;			/* the connection */
+static int	 tnready;		/* where to tell bench how it went */
+static char	 in[512];		/* what the server sent last */
+static char	 seen[NSEEN];		/* the last bytes the server sent */
+static int	 tnstate;		/* telnet state: 0, IAC, WILL, SB, SE */
+
+static char	*atlogin[] = { "login: ", 0 };
+static char	*atshell[] = { "# ", "$ ", "Password:", "\nlogin: ", 0 };
+static char	*atprompt[] = { "\nbench:", 0 };
+
+/* A line that the shell does nothing with: 32 keys, with Return. */
+static char	 typed[] = ": abcdefghijklmnopqrstuvwxyz012";
+
+/*
+ * Strip the telnet protocol from the n bytes in in, and return how many
+ * bytes are left.  Answer the server's requests: it may echo, and it
+ * need not send go-aheads.  Nothing else is agreed to, so the terminal
+ * has no type and no size.
+ */
+int
+tnproto(int n)
+{
+	static int cmd;
+	register int state = tnstate;
+	unsigned char say[3];
+	register char *p, *q;
+	int c;
+
+	for (p = q = in; n > 0; n--) {
+		c = *p++ & 0377;
+		switch (state) {
+		case 0:
+			if (c == IAC)
+				state = IAC;
+			else
+				*q++ = c;
+			break;
+		case IAC:
+			state = 0;
+			if (c == IAC)
+				*q++ = c;
+			else if (c == SB)
+				state = SB;
+			else if (c >= WILL)
+				cmd = c, state = WILL;
+			break;
+		case WILL:
+			state = 0;
+			if (cmd == WONT || cmd == DONT)
+				break;
+			say[0] = IAC;
+			if (cmd == DO)
+				say[1] = WONT;
+			else
+				say[1] = c == TELOPT_ECHO || c == TELOPT_SGA ?
+				    DO : DONT;
+			say[2] = c;
+			(void)write(tn, (char *)say, 3);
+			break;
+		case SB:
+			if (c == IAC)
+				state = SE;
+			break;
+		case SE:
+			state = c == SE ? 0 : SB;
+			break;
+		}
+	}
+	tnstate = state;
+	return (q - in);
+}
+
+/*
+ * Read as much as the server has sent.  Return the number of bytes a
+ * user would see, which are left in in, or -1 if no more will come.
+ * The data is read a piece at a time, not a byte at a time, so that
+ * the simulated user costs the machine little.
+ */
+int
+tnread(void)
+{
+	register int i;
+	int n;
+
+	if ((n = read(tn, in, sizeof (in))) <= 0)
+		return (-1);
+	if (tnstate || memchr(in, (char)IAC, n) != 0)
+		n = tnproto(n);
+	if (n >= NSEEN)
+		(void)memcpy(seen, in + n - NSEEN, NSEEN);
+	else if (n > 0) {
+		for (i = 0; i < NSEEN - n; i++)
+			seen[i] = seen[i + n];
+		(void)memcpy(seen + NSEEN - n, in, n);
+	}
+	return (n);
+}
+
+/*
+ * Read until everything received so far ends with one of the texts,
+ * and return its index, or -1 if the connection ends first.  The server
+ * stops sending where it waits for the user, so a piece ends there.
+ */
+int
+tnwait(char **texts)
+{
+	register char *s;
+	int i, n;
+
+	for (;;) {
+		if (tnread() < 0)
+			return (-1);
+		for (i = 0; (s = texts[i]) != 0; i++) {
+			n = strlen(s);
+			if (memcmp(seen + NSEEN - n, s, n) == 0)
+				return (i);
+		}
+	}
+}
+
+/* This user could not do its part: tell bench, and exit. */
+int
+tnfail(char *what)
+{
+	fprintf(stderr, "bench: %s: %s\n", name, what);
+	(void)write(tnready, "x", 1);
+	_exit(1);
+	return (-1);
+}
+
+/* The same when the server does not answer. */
+void
+tnlate(int sig)
+{
+	(void)tnfail("no answer from the telnet server");
+}
+
+/*
+ * Log in, and set the shell's prompt to a text that no output ends
+ * with.
+ */
+int
+tnlogin(void)
+{
+	if ((tn = dial(htons(23))) < 0)
+		return (tnfail("no telnet server"));
+	if (tnwait(atlogin) < 0)
+		return (tnfail("no login:"));
+	(void)write(tn, account, strlen(account));
+	(void)write(tn, "\r\n", 2);
+	switch (tnwait(atshell)) {
+	case 0:
+	case 1:
+		break;
+	case 2:
+		return (tnfail("the account has a password: see -l"));
+	case 3:
+		return (tnfail("the account cannot log in: see -l"));
+	default:
+		return (tnfail("the connection ended at login"));
+	}
+	(void)write(tn, "PS1=bench:\r\n", 12);
+	if (tnwait(atprompt) < 0)
+		return (tnfail("no prompt from the shell"));
+	return (0);
+}
+
+/*
+ * Type n lines a key at a time.  Send each key once the one before has
+ * been echoed, as the fastest typist would.
+ */
+int
+tnkeys(long n)
+{
+	register char *p;
+	long i;
+
+	for (i = 0; i < n; i++) {
+		for (p = typed; *p; p++)
+			if (write(tn, p, 1) != 1 || tnread() != 1 || in[0] != *p)
+				return (tnfail("a key was not echoed"));
+		if (write(tn, "\r\n", 2) != 2 || tnwait(atprompt) < 0)
+			return (tnfail("no prompt after a line"));
+	}
+	return (0);
+}
+
+/* Run n commands, each cat of the test's file, and read what they write. */
+int
+tncmds(long n)
+{
+	char cmd[sizeof (file) + 8];
+	long i;
+	int len;
+
+	(void)sprintf(cmd, "cat %s\r\n", file);
+	len = strlen(cmd);
+	for (i = 0; i < n; i++)
+		if (write(tn, cmd, len) != len || tnwait(atprompt) < 0)
+			return (tnfail("no prompt after a command"));
+	return (0);
+}
+
+/*
+ * The users.  Each logs in.  When all have, they all do the work, and
+ * the time taken is for all of them together.  They log out after the
+ * time is taken, and bench waits for them, so the next test starts with
+ * their servers gone.  count is the pieces of work done by all of them;
+ * each user is given per.
+ */
+void
+sessions(long count, long per, int (*work)(long))
+{
+	int ready[2], go[2], pid[MAXUSERS], i, ok = 1;
+	char c;
+
+	if (pipe(ready) < 0 || pipe(go) < 0) {
+		(void)failed("pipe");
+		return;
+	}
+	for (i = 0; i < users; i++) {
+		if ((pid[i] = fork()) < 0) {
+			(void)failed("fork");
+			break;
+		}
+		if (pid[i] == 0) {
+			(void)close(ready[0]);
+			(void)close(go[1]);
+			tnready = ready[1];
+			(void)signal(SIGALRM, tnlate);
+			(void)alarm(120);
+			(void)tnlogin();
+			(void)alarm(0);
+			(void)write(tnready, "r", 1);
+			(void)read(go[0], &c, 1);
+			(void)(*work)(per);
+			(void)write(tnready, "d", 1);
+			(void)alarm(60);
+			(void)write(tn, "\004", 1);
+			while (tnread() >= 0)
+				;
+			_exit(0);
+		}
+	}
+	(void)close(ready[1]);
+	(void)close(go[0]);
+	if (i < users)
+		ok = 0;
+	for (i = 0; i < users && ok; i++)
+		ok = read(ready[0], &c, 1) == 1 && c == 'r';
+	if (ok) {
+		begin();
+		(void)close(go[1]);
+		for (i = 0; i < users && ok; i++)
+			ok = read(ready[0], &c, 1) == 1 && c == 'd';
+		if (ok)
+			finish(count, 0);
+	}
+	if (!ok) {
+		/* The user that could not go on has said why. */
+		(void)fflush(stdout);
+		bad = 1;
+		for (i = 0; i < users; i++)
+			if (pid[i] > 0)
+				(void)kill(pid[i], SIGTERM);
+		(void)close(go[1]);
+	}
+	(void)close(ready[0]);
+	while (wait((int *)0) != -1)
+		;
+}
+
+/*
+ * Typing: n lines from each user, one key and its echo at a time.  At
+ * the end of each line the shell reads the line and does nothing with
+ * it.
+ */
+void
+telkey(long n)
+{
+	sessions(n * users * sizeof (typed), n, tnkeys);
+}
+
+/*
+ * Commands: n from each user, each a cat of one screenful, 24 lines of
+ * 80.  So the shell makes a process that runs a program, and the
+ * program's output goes out through the terminal, the server and TCP.
+ */
+void
+telcmd(long n)
+{
+	int fd, i;
+
+	(void)memset(buf, 'x', 24 * 79);
+	for (i = 78; i < 24 * 79; i += 79)
+		buf[i] = '\n';
+	if ((fd = creat(file, 0644)) < 0 || write(fd, buf, 24 * 79) != 24 * 79 ||
+	    close(fd) < 0) {
+		(void)failed(file);
+		(void)unlink(file);
+		return;
+	}
+	sessions(n * users, n, tncmds);
+	(void)unlink(file);
+}
+
+/*
  * The tests, and how much each does: enough to take a few seconds on a
  * 10 MHz 286.
  */
@@ -659,6 +1001,8 @@ static struct test {
 	{ "pty",	pty,		16,	"kilobytes through a pseudo-terminal" },
 	{ "tcp",	tcp,		256,	"kilobytes over TCP to this machine" },
 	{ "tcprr",	tcprr,		500,	"a byte over TCP and one back" },
+	{ "telkey",	telkey,		5,	"lines typed by each user on telnet" },
+	{ "telcmd",	telcmd,		10,	"commands by each user on telnet" },
 	{ 0 }
 };
 
@@ -667,7 +1011,8 @@ usage(void)
 {
 	struct test *t;
 
-	fprintf(stderr, "usage: bench [-m] [-s scale] [test ...]\n");
+	fprintf(stderr,
+	    "usage: bench [-m] [-s scale] [-u users] [-l account] [test ...]\n");
 	for (t = tests; t->name; t++)
 		fprintf(stderr, "\t%-8s %s, %ld\n", t->name, t->what, t->n);
 	exit(2);
@@ -681,13 +1026,21 @@ main(int argc, char **argv)
 	long scale = 1;
 	int ch, i;
 
-	while ((ch = getopt(argc, argv, "ms:x")) != EOF)
+	while ((ch = getopt(argc, argv, "l:ms:u:x")) != EOF)
 		switch (ch) {
+		case 'l':
+			account = optarg;
+			break;
 		case 'm':
 			marks = 1;
 			break;
 		case 's':
 			if ((scale = atol(optarg)) < 1)
+				usage();
+			break;
+		case 'u':
+			users = atoi(optarg);
+			if (users < 1 || users > MAXUSERS)
 				usage();
 			break;
 		case 'x':		/* the exec test's program */
