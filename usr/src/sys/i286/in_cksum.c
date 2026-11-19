@@ -9,8 +9,10 @@
  * An mbuf may hold an odd number of bytes.  Its last byte is then the
  * low half of a word, and the next mbuf's first byte is the high half.
  *
- * This is the reference C; docs/memory-model.md has it among the paths
- * to get an assembly version.
+ * This is the reference C version.  The kernel is built with the
+ * assembly version, mch_cksum.s, which is about five times as fast.
+ * `make CKSUM=in_cksum.o` in sys/PC builds the kernel with this one
+ * instead.
  */
 #include "param.h"
 #include "mbuf.h"
