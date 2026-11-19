@@ -35,11 +35,12 @@
 #define	IF_MASK		0x8F
 
 /* Adapter commands. */
-#define	AC_MBINIT	0x01	/* count, address: its mailboxes */
-#define	AC_START	0x02	/* look in the mailboxes out */
-#define	AC_INQUIRY	0x04	/* replies board, options, two of firmware */
-#define	AC_BUSON	0x07	/* how long it holds the AT bus, */
-#define	AC_BUSOFF	0x08	/*   and lets it go, microseconds */
+#define	AC_MBINIT	0x01	/* count, address: set up mailboxes */
+#define	AC_START	0x02	/* check the mailboxes out */
+#define	AC_INQUIRY	0x04	/* replies board, options, 2-byte firmware */
+#define	AC_BUSON	0x07	/* microseconds it holds the AT bus, */
+#define	AC_BUSOFF	0x08	/*   and then lets it go */
+#define	AC_SPEED	0x09	/* code for its speed on the AT bus */
 #define	AC_RETCONF	0x0B	/* replies DMA channel, interrupt, SCSI id */
 #define	AC_RETSETUP	0x0D	/* count: replies count bytes of setup */
 #define	AC_EXTBIOS	0x28	/* C and later: replies flags, lock code */
