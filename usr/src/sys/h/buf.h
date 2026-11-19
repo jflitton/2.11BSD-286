@@ -77,9 +77,21 @@ struct buf
  */
 #define	NBUFMIN		64
 
+/*
+ * RAMAX is the most blocks read ahead of a file that is being read in
+ * order (breada).  RATIME says at which of the file's blocks the
+ * read-ahead is done: the first block, the first block that an
+ * indirect block maps, and every RAMAX/2 blocks after that one.
+ */
+#define	RAMAX		16
+#define	RATIME(lbn)	((lbn) == 0 || \
+			    ((int)(lbn) & (RAMAX / 2 - 1)) == NADDR - 3)
+
 /* Flags to low-level allocation routines. */
 #define B_CLRBUF	0x01	/* Request allocated buffer be cleared. */
 #define B_SYNC		0x02	/* Do all allocations synchronously. */
+#define B_RUN		0x04	/* bmap, when reading: count the blocks
+				   that can be read ahead (rasize) */
 
 #define	bawrite(bp)	{(bp)->b_flags |= B_ASYNC; bwrite(bp);}
 #define	bfree(bp)	(bp)->b_bcount = 0
@@ -101,6 +113,7 @@ extern struct	buf buf[];		/* the buffer pool itself */
 extern int	nbuf;			/* number of buffer headers */
 extern int	nbufmax;		/* number of headers declared */
 extern int	bufshare;		/* buffers get 1/bufshare of memory */
+extern int	bioplug;		/* transfers are being queued together */
 extern int	nage;			/* on the aged queue with data */
 extern int	agekeep;		/* how many of those to keep */
 extern struct	bufhd bufhash[];	/* heads of hash lists */

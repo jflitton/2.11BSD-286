@@ -44,6 +44,19 @@ u_long tracebuf[TR_NUM_210];
 int	nage;
 int	agekeep;
 
+/* The most blocks breada reads ahead, RAMAX or fewer.  (patchable) */
+int	ramax = RAMAX;
+
+/*
+ * Not zero while breadrun puts transfers that are to go together in a
+ * driver's queue.  Meanwhile, a driver that can do several transfers in
+ * one command (D_RUNS) does not start an idle disk.  It starts the disk
+ * when its strategy routine is called with no buffer.
+ */
+int	bioplug;
+
+static struct buf *breadrun();
+
 /*
  * Read in (if necessary) the block and return a buffer pointer.
  */
@@ -70,16 +83,20 @@ bread(dev, blkno)
 
 /*
  * Read in the block, like bread, but also start I/O on the
- * read-ahead block (which is not allocated to the caller)
+ * read-ahead block (which is not allocated to the caller).
+ * With more than one block to read ahead, breadrun does the work.
  */
 struct buf *
-breada(dev, blkno, rablkno)
+breada(dev, blkno, rablkno, n)
 	register dev_t dev;
 	daddr_t blkno;
 	daddr_t rablkno;
+	int n;
 {
 	register struct buf *bp, *rabp;
 
+	if (n > 1 && ramax > 1 && (bdevsw[major(dev)].d_flags & D_RUNS))
+		return (breadrun(dev, blkno, rablkno, n));
 	bp = NULL;
 	/*
 	 * If the block isn't in core, then allocate
@@ -125,6 +142,89 @@ breada(dev, blkno, rablkno)
 	 * If block wasn't in core, then the read was started
 	 * above, and just wait for it.
 	 */
+	if (bp == NULL)
+		return (bread(dev, blkno));
+	biowait(bp);
+	return (bp);
+}
+
+/*
+ * breada with n blocks to read ahead, from rablkno on.  The blocks
+ * follow one another on the disk, and the disk's driver sends waiting
+ * transfers for consecutive blocks as one command (D_RUNS, sdstart).
+ * A disk command costs as much for one block as for sixteen, so the
+ * blocks are not read one at a time as the reader reaches each.
+ * Instead the caller comes here only at some of a file's blocks
+ * (RATIME, rwip), RAMAX/2 apart.  After the first time, half of the
+ * RAMAX blocks ahead are not here yet, and the reader still has the
+ * other half to go through.  So the disk and the reader work at the
+ * same time.
+ *
+ * The block itself, if it has to be read, and the blocks ahead go to
+ * the driver together.  The driver is held back (bioplug) until all are
+ * in its queue, then told to go by a call with no transfer.  A buffer is
+ * taken for a block ahead only if one is free without waiting.  So
+ * nothing here waits while it holds buffers that no command has been
+ * sent for.
+ */
+static struct buf *
+breadrun(dev, blkno, rablkno, n)
+	register dev_t dev;
+	daddr_t blkno;
+	daddr_t rablkno;
+	int n;
+{
+	register struct buf *bp, *rabp;
+	register int k;
+	struct buf *dp, *rab[RAMAX];
+	int (*strategy)() = bdevsw[major(dev)].d_strategy;
+	int nra, start;
+
+	bp = NULL;
+	start = 0;
+	if (!incore(dev, blkno)) {
+		bp = getblk(dev, blkno);
+		if ((bp->b_flags&(B_DONE|B_DELWRI)) == 0) {
+			bp->b_flags |= B_READ;
+			bp->b_bcount = DEV_BSIZE;
+			start = 1;
+			trace(TR_BREADMISS);
+			u.u_ru.ru_inblock++;		/* pay for read */
+		}
+		else
+			trace(TR_BREADHIT);
+	}
+	if (n > ramax)
+		n = ramax;
+	if (n > RAMAX)
+		n = RAMAX;
+	for (nra = 0, k = 0; k < n; k++, rablkno++) {
+		if (incore(dev, rablkno)) {
+			trace(TR_BREADHITRA);
+			continue;
+		}
+		if ((rabp = getnewbuf(1)) == NULL)
+			break;
+		dp = BUFHASH(dev, rablkno);
+		bfree(rabp);
+		bremhash(rabp);
+		binshash(rabp, dp);
+		rabp->b_dev = dev;
+		rabp->b_blkno = fsbtodb(rablkno);
+		rabp->b_error = 0;
+		rabp->b_flags |= B_READ|B_ASYNC;
+		rabp->b_bcount = DEV_BSIZE;
+		rab[nra++] = rabp;
+		trace(TR_BREADMISSRA);
+		u.u_ru.ru_inblock++;		/* pay in advance */
+	}
+	bioplug++;
+	if (start)
+		(*strategy)(bp);
+	for (k = 0; k < nra; k++)
+		(*strategy)(rab[k]);
+	bioplug--;
+	(*strategy)((struct buf *)NULL);
 	if (bp == NULL)
 		return (bread(dev, blkno));
 	biowait(bp);
@@ -297,7 +397,7 @@ loop:
 		notavail(bp);
 		return (bp);
 	}
-	bp = getnewbuf();
+	bp = getnewbuf(0);
 	bfree(bp);
 	bremhash(bp);
 	binshash(bp, dp);
@@ -316,7 +416,7 @@ geteblk()
 {
 	register struct buf *bp, *flist;
 
-	bp = getnewbuf();
+	bp = getnewbuf(0);
 	bp->b_flags |= B_INVAL;
 	bfree(bp);
 	bremhash(bp);
@@ -330,12 +430,14 @@ geteblk()
 /*
  * Find a buffer which is available for use.
  * Select something from a free list.
- * Preference is to the AGE list while it has a buffer with nothing in
- * it or more than agekeep that have, then to the LRU list, then to the
- * AGE list again.
+ * Preference is to the AGE list while it has an empty buffer, or more
+ * than agekeep buffers with data in them.  Next comes the LRU list,
+ * then the AGE list again.  If no buffer is free now, wait for one, or
+ * with nowait return NULL.
  */
 struct buf *
-getnewbuf()
+getnewbuf(nowait)
+	int nowait;
 {
 	register struct buf *bp, *dp;
 	int s;
@@ -348,6 +450,10 @@ loop:
 		if (bfreelist[BQ_LRU].av_forw != &bfreelist[BQ_LRU])
 			dp = &bfreelist[BQ_LRU];
 	if (dp->av_forw == dp) {
+		if (nowait) {
+			splx(s);
+			return (NULL);
+		}
 		dp = bfreelist;		/* no free blocks */
 		dp->b_flags |= B_WANTED;
 		sleep((caddr_t)dp, PRIBIO+1);
