@@ -1,6 +1,7 @@
 /*	ldefs.c	4.1	83/08/11	*/
 
 # include <stdio.h>
+# include <stdarg.h>
 # define PP 1
 # ifdef unix
 
@@ -80,6 +81,23 @@
 # define PC 1
 # define PS 1
 
+/*
+ * INTPTR holds a number or a pointer to characters.  The left and right
+ * of a node in the parse tree are one or the other, and so are the
+ * values of the grammar's symbols.  INTPTR is an int where a pointer
+ * fits in an int, as on every machine lex was written for.  When lex is
+ * built to run on another kind of machine, the compiler is given INTPTR
+ * as a type that holds either.  The functions that take an INTPTR are
+ * then declared with prototypes, so a number passed to them is
+ * converted to INTPTR.
+ */
+# ifndef INTPTR
+# define INTPTR int
+# else
+int mn1(int, INTPTR), mn2(int, INTPTR, INTPTR);
+# endif
+# define YYSTYPE INTPTR
+
 # ifdef DEBUG
 # define LINESIZE 110
 extern int yydebug;
@@ -111,8 +129,8 @@ extern int prev;	/* previous input character */
 extern int pres;	/* present input character */
 extern int peek;	/* next input character */
 extern int *name;
-extern int *left;
-extern int *right;
+extern INTPTR *left;
+extern INTPTR *right;
 extern int *parent;
 extern char *nullstr;
 extern int tptr;
@@ -162,3 +180,4 @@ extern int scon;
 extern char *psave;
 extern char *calloc(), *myalloc();
 extern int buserr(), segviol();
+extern int error(char *, ...), warning(char *, ...);

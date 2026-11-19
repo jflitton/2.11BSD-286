@@ -14,6 +14,7 @@ main(argc,argv)
   int argc;
   char **argv; {
 	register int i;
+	errorf = stdout;	/* not set where defined: stdout is not a constant everywhere */
 # ifdef DEBUG
 #include <signal.h>
 	signal(SIGBUS,buserr);

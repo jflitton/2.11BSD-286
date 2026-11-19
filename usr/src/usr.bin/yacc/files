@@ -13,8 +13,14 @@
  * #endif
  */
 	/* location of the parser text file */
+	/* (a different one may be given when yacc is compiled, and HUGE
+	/* may be too.  The yacc that builds the system is given both.) */
+# ifndef PARSER
 # define PARSER "/usr/share/misc/yaccpar"
+# endif
 
 	/* basic size of the Yacc implementation */
 /* # define HUGE */
+# ifndef HUGE
 #define MEDIUM
+# endif
