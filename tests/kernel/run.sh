@@ -141,13 +141,18 @@ grep -q "no such file" "$top/obj/tests/kernel-wdlba/serial.txt"
 # a diskette.
 diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000"
 
-# A SCSI disk on an Adaptec adapter set as it comes, shared by a
-# partition table, booted from through the adapter's BIOS.  The label
-# says it is a SCSI disk, from which /boot tells the kernel its root is
-# sd0a.  An eighth of the memory is buffers here and not a sixteenth,
-# 128 of them, so that there are some to keep what files had in them:
-# the other boots from a disk have the 64 of a machine with 1 MB.
-diskboot sd sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" bufshare=8
+# A SCSI disk on an Adaptec adapter in its default setup, divided by a
+# partition table, and booted through the adapter's BIOS.  The label
+# says it is a SCSI disk, so /boot tells the kernel its root is sd0a.
+# Here an eighth of the memory is buffers, not a sixteenth: 128 of them,
+# so that some are left to keep file contents.  The other boots from a
+# disk have the 64 of a machine with 1 MB.  Also, the driver does not
+# see a command's end until the clock's next tick (ahatest).  So
+# transfers wait in the queue behind the one in progress, as on a real
+# disk, and are sent several to a command, writes as well as reads,
+# while others arrive.  The emulator's disk answers too soon for any of
+# that to happen otherwise.
+diskboot sd sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" bufshare=8 ahatest=8
 grep -q "^buffers   = 131072" "$top/obj/tests/kernel-sd/serial.txt"
 
 # Another SCSI disk, of 2.6 GB with the system at its end, at another
@@ -162,7 +167,7 @@ diskboot sdlost sd scsi:334:10:6:5:0 diskette "-g 2600,64,32 -p -o 5000000" \
     diskroot=512 ahatest=7 ahatimeout=5
 grep -q "aha: an interrupt did not arrive" "$top/obj/tests/kernel-sdlost/serial.txt"
 grep -q "aha: no answer in 5 seconds" "$top/obj/tests/kernel-sdlost/serial.txt"
-grep -q "sd0: a command for [0-9]* transfers failed" "$top/obj/tests/kernel-sdlost/serial.txt"
+grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/kernel-sdlost/serial.txt"
 grep -q "^buffers   = 65536" "$top/obj/tests/kernel-sdlost/serial.txt"
 
 echo "kernel: all six boots passed"

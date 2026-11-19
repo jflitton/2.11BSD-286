@@ -31,11 +31,17 @@ static int ahaports[] = { 0x330, 0x334, 0x230, 0x234, 0x130, 0x134 };
 int	ahatimeout = 30;
 
 /*
- * For testing what is otherwise seen only when hardware fails, a sum
- * of: 1, the 20th interrupt is ignored as if it had not arrived; 2, the
- * 30th command is never given to the adapter; 4, the first command for
- * several of a disk's transfers at once is taken to have failed each
- * time it is tried (sdintr).  (patchable)
+ * Test switches, for code that otherwise runs only when hardware fails.
+ * The value is a sum of these bits:
+ *	1	the 20th interrupt is ignored, as if it never arrived.
+ *	2	the 30th command is never given to the adapter.
+ *	4	the first command that carries several of a disk's
+ *		transfers fails each time it is tried (sdintr).
+ *	8	a finished command is not handled until the next clock
+ *		tick, as if the disk took that long.  Transfers then
+ *		queue up behind the one that is out, as they do on a real
+ *		disk but not on an emulator.
+ * (patchable)
  */
 int	ahatest = 0;
 
@@ -63,7 +69,7 @@ static struct {
 #define	A_ABSENT	1
 #define	A_PRESENT	2
 
-static int ahaintr(), ahawatch(), ahacmd();
+static int ahaintr(), ahawatch(), ahacmd(), ahalate();
 
 /*
  * How the adapter shares the AT bus.  When the SCSI bus is as fast as
@@ -565,6 +571,32 @@ ahapoll()
 	return (st == MBI_FREE ? AHA_LOST : st);
 }
 
+/* Handle every full mailbox in.  Called at splbio. */
+static
+ahadone()
+{
+	register int st;
+	long pa;
+
+	while ((st = ahaget(&pa)) != MBI_FREE) {
+		if (!aha.a_busy || pa != aha.a_ccbpa || st == MBI_NOTFOUND) {
+			printf("aha: stray completion %d for %X\n", st, pa);
+			continue;
+		}
+		aha.a_busy = 0;
+		(*aha.a_done)(st);
+	}
+}
+
+static
+ahalate()
+{
+	register int s = splbio();
+
+	ahadone();
+	splx(s);
+}
+
 static
 ahaintr(arg, tf)
 	int arg;
@@ -583,15 +615,11 @@ ahaintr(arg, tf)
 		return;
 	outb(aha.a_base + AHA_CTRL, CTRL_IRST);
 	if (fl & IF_SCRD)
-		printf("aha: the SCSI bus was reset\n");
-	while ((st = ahaget(&pa)) != MBI_FREE) {
-		if (!aha.a_busy || pa != aha.a_ccbpa || st == MBI_NOTFOUND) {
-			printf("aha: stray answer %d for %X\n", st, pa);
-			continue;
-		}
-		aha.a_busy = 0;
-		(*aha.a_done)(st);
-	}
+		printf("aha: SCSI bus reset\n");
+	if ((ahatest & 8) && tf)
+		timeout(ahalate, (caddr_t)0, 1);
+	else
+		ahadone();
 }
 
 /*
