@@ -168,6 +168,17 @@ again:
 
 		if (so->so_rcv.sb_cc == 0 && adv >= 2 * tp->t_maxseg)
 			goto send;
+		/*
+		 * With 16-bit ints this test is never true.  100 * adv
+		 * overflows an int once adv reaches 328 bytes, and what
+		 * is left of the product is a few percent of the buffer
+		 * at most.  So a window update is sent only when the
+		 * buffer has been emptied.  A working test (adv >=
+		 * sb_hiwat / 20 * 7) was tried.  A file copied from
+		 * another machine came no faster, and TCP to this one
+		 * was 16% slower: 182 K/s instead of 216.  Each update
+		 * is one more segment to send and to receive.
+		 */
 		if (100 * adv / so->so_rcv.sb_hiwat >= 35)
 			goto send;
 	}
