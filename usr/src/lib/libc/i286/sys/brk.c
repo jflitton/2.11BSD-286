@@ -8,6 +8,14 @@
  *
  * The break cannot be moved to the very end of a 64K segment this way,
  * because that address is 0 in 16 bits.
+ *
+ * sbrk's increment is an int, so 32768 or more arrives as a negative
+ * number.  The PDP-11's sbrk adds it to the break in 16 bits and checks
+ * nothing else.  So such an increment grows the segment when
+ * subtracting it would go below zero.  dd, whose buffer may be 54K,
+ * relies on this, and this sbrk does the same.  It refuses only an
+ * increment that would carry the break past the end of the segment and
+ * leave it lower than before.
  */
 #include <errno.h>
 
@@ -34,8 +42,7 @@ sbrk(incr)
 	char *old = _curbrk;
 	unsigned new = (unsigned)old + incr;
 
-	if (incr > 0 && new <= (unsigned)old ||
-	    incr < 0 && new > (unsigned)old) {
+	if (incr > 0 && new <= (unsigned)old) {
 		errno = ENOMEM;
 		return ((char *)-1);
 	}
