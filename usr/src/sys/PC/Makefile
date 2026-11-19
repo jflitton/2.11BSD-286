@@ -104,13 +104,17 @@ space:=	$(empty) $(empty)
 # netcheck finds calls and references between the kernel and the network
 # code that do not go through KScall and SKcall (docs/network.md).
 #
-# Message 1014 is the lack of a stack segment: the stacks are in the
-# kernel's data.  1027 is a variable defined in two files, which a header
-# that declares one without "extern" causes in every file that includes
-# it; the linker keeps the first and goes on, and here that is an error.
+# Linker message 1014 says there is no stack segment.  That is expected:
+# the stacks are in the kernel's data (uslot, param.c).  The linker
+# would still count 4K of stack against the data segment's 64K, so it is
+# given a stack of 2 bytes.  Message 1172 says that is under 512.  Both
+# messages are turned off.  Message 1027 is a variable defined in two
+# files.  A header that declares a variable without "extern" causes it
+# in every file that includes the header.  The linker keeps the first
+# definition and goes on, but here it is treated as an error.
 $(O)/unix: $(addprefix $(O)/,$(OBJS))
-	@cd $(O) && { wlink op q format os2 name unix.ne disable 1014 \
-	    op nodefaultlibs,map=unix.map \
+	@cd $(O) && { wlink op q format os2 name unix.ne disable 1014,1172 \
+	    op nodefaultlibs,stack=2,map=unix.map \
 	    file $(subst $(space),$(comma),$(OBJS)) > unix.log 2>&1; r=$$?; \
 	    cat unix.log; \
 	    if [ $$r != 0 ] || grep -q 'W1027' unix.log; \

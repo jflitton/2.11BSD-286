@@ -70,6 +70,13 @@ struct buf
 #define	BQ_AGE		2		/* rubbish */
 #define	BQ_EMPTY	3		/* buffer headers with no memory */
 
+/*
+ * The fewest buffers there are.  This was all of them when the number
+ * of buffers was fixed.  Buffers beyond these are used to keep what is
+ * on the aged queue (getnewbuf).
+ */
+#define	NBUFMIN		64
+
 /* Flags to low-level allocation routines. */
 #define B_CLRBUF	0x01	/* Request allocated buffer be cleared. */
 #define B_SYNC		0x02	/* Do all allocations synchronously. */
@@ -81,10 +88,21 @@ struct buf
 #define	bfpaddr(bp)	((long)(u_char)(bp)->b_xmem << 16 | (u_int)(bp)->b_un.b_addr)
 
 #if defined(KERNEL) && !defined(SUPERVISOR)
+#ifdef i286
+#define	BUFHSZ	128	/* must be power of 2.  With the most
+			   buffers there can be (param.c), each
+			   chain has two.  With four per chain, a
+			   file was read 3% slower */
+#else
 #define	BUFHSZ	16	/* must be power of 2 */
+#endif
 #define	BUFHASH(dev,blkno)	((struct buf *)&bufhash[((long)(dev) + blkno) & ((long)(BUFHSZ - 1))])
 extern struct	buf buf[];		/* the buffer pool itself */
 extern int	nbuf;			/* number of buffer headers */
+extern int	nbufmax;		/* number of headers declared */
+extern int	bufshare;		/* buffers get 1/bufshare of memory */
+extern int	nage;			/* on the aged queue with data */
+extern int	agekeep;		/* how many of those to keep */
 extern struct	bufhd bufhash[];	/* heads of hash lists */
 extern struct	buf bfreelist[];	/* heads of available lists */
 
@@ -106,6 +124,8 @@ struct	buf *breada();
 #define	B_BUSY		0x00008		/* not on av_forw/back list */
 #define	B_PHYS		0x00010		/* physical IO */
 #define	B_MAP		0x00020		/* alloc UNIBUS */
+#define	B_AGED		0x00020		/* (no UNIBUS here) on the aged queue
+					   and holds data: counted in nage */
 #define	B_WANTED 	0x00040		/* issue wakeup when BUSY goes off */
 #define	B_AGE		0x00080		/* delayed write for correct aging */
 #define	B_ASYNC		0x00100		/* don't wait for I/O completion */
@@ -158,6 +178,10 @@ struct	buf *breada();
 #define	notavail(bp) { \
 	register int x = splbio(); \
 	bremfree(bp); \
+	if ((bp)->b_flags & B_AGED) { \
+		(bp)->b_flags &= ~B_AGED; \
+		nage--; \
+	} \
 	(bp)->b_flags |= B_BUSY; \
 	splx(x); \
 }

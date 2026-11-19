@@ -34,7 +34,15 @@
  * a segment of its own.
  */
 #define	MAXUSERS 6
-#define	NBUF 64
+
+/*
+ * The largest number of buffers, each with 1K of data.  The actual
+ * number is nbuf, which the kernel works out at startup from the memory
+ * it finds (startup, machdep.c).  The buffer data is outside the
+ * kernel's data segment.  The headers are inside it, 28 bytes each, and
+ * they are what keeps this number from being larger.
+ */
+#define	NBUF 256
 
 /*
  * Slots are places in the kernel's data segment that hold a process's
@@ -59,7 +67,9 @@ int	ninode = NINODE;
 int	nfile = NFILE;
 #define NCALL (16 + MAXUSERS)
 int	ncallout = NCALL;
-int	nbuf = NBUF;
+int	nbuf;			/* set at startup from the memory found: */
+int	bufshare = 16;		/* 1/bufshare of it, 1/16 (patchable), */
+int	nbufmax = NBUF;		/* and at most this (patchable, only lower) */
 int	nslot = NSLOT;
 
 /*

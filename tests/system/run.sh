@@ -1,21 +1,26 @@
 #!/bin/sh
-# Test the system: boot it from a hard disk whose root file system was
-# not unmounted cleanly, which /etc/rc has fsck check before it starts
-# the system again, to multi-user; log in on the first serial port as
-# root, use the shell, the C shell, the editor, tcsh and some programs;
-# log in on two of the console's screens with the keyboard, and use the
-# editor there; make the password database as tools/mkpasswd.py made the
-# one on the disk, which must be the same; add a user with adduser, and
-# make, check and mount a file system; look at the processes, the
-# kernel's tables, the system's counts and the disk's with ps, pstat,
-# vmstat and iostat; find in the log what the kernel printed as it
-# started, a line from logger, and the kernel's complaint when a small
-# file system is filled; use find, and read the accounting with lastcomm
-# and sa; reckon with expr, awk, bc and dc, search with egrep, make a
-# file with make, and have yacc and lex make of awk's grammar and
-# scanner what the ones the system was built with made; ping the
-# loopback interface and log in over it with
-# telnet as that user, in the C shell, who looks at its processes, the
+# Test the system.  It boots from a hard disk whose root file system
+# was not unmounted cleanly.  /etc/rc has fsck check it, and the
+# system restarts and comes up to multi-user mode.  Then the test does
+# the following.  It logs in on the first serial port as root and uses
+# the shell, the C shell, the editor, tcsh and some programs.  In the
+# C shell, a file read a second time must be read without reading a
+# block from the disk (the "0+" in time's line): the kernel's buffers
+# keep file data when there are more than 64 of them.  It logs in on
+# two of the console's screens with the keyboard and uses the editor
+# there.  It makes the password database the way tools/mkpasswd.py
+# made the one on the disk, and the two must be the same.  It adds a
+# user with adduser, and makes, checks and mounts a file system.  It
+# looks at the processes, the kernel's tables, the system's counters
+# and the disk's with ps, pstat, vmstat and iostat.  It finds in the
+# log what the kernel printed as it started, a line from logger, and
+# the kernel's complaint when a small file system fills up.  It uses
+# find, and reads the accounting with lastcomm and sa.  It calculates
+# with expr, awk, bc and dc, searches with egrep, and makes a file with
+# make.  It has yacc and lex process awk's grammar and scanner, which
+# must give what the yacc and lex the system was built with gave.
+# It pings the loopback interface and logs in over it with telnet as
+# the new user, in the C shell.  That user looks at its processes, the
 # users and the connections with ps, w and netstat, gives cron a table
 # and at a job, changes the full name with chfn and the password with
 # passwd and logs in again with the new one; set up its Ethernet
@@ -140,7 +145,8 @@ TIMEOUT=${TIMEOUT:-500} python3 -I "$top/tests/harness/runtest.py" \
     --type "/etc /tmp" 'sleep 30 &' \
     --type "[1] " 'kill %1' \
     --type "Terminated" 'time sleep 1' \
-    --type "sw" 'exit' \
+    --type "sw" 'cat /usr/share/misc/termcap > /dev/null; time cat /usr/share/misc/termcap > /dev/null' \
+    --type "% 0+" 'exit' \
     --type "# " 'ex /tmp/e' \
     --type "[New file]" "a${CR}alpha beta${CR}gamma${CR}.${CR}1s/beta/delta/p" \
     --type "alpha delta" 's/a\(/x/' \
