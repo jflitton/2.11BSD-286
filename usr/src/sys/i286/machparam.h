@@ -185,6 +185,21 @@ int	_splset(int);
 #else
 #define	ANYSPACE
 #endif
+/*
+ * The character blocks of the terminal queues (clist.h) are in a
+ * segment of their own, CLIST.  A pointer to a block, or to a character
+ * in one, is CLSPACE: a 16-bit offset in that segment.  Wherever such a
+ * pointer is followed, the compiler loads ES with the CLIST segment.
+ * The compiler gives no warning when one is assigned to an ordinary
+ * pointer, which then points at whatever is at that offset in the
+ * kernel's data.  To a program, a queue's pointers are just numbers,
+ * like any other kernel pointer.
+ */
+#ifdef KERNEL
+#define	CLSPACE		__based(__segname("CLIST"))
+#else
+#define	CLSPACE
+#endif
 #define	SUPERADD(add)	((int)(add)|01)
 #define	KERNELADD(add)	((int)(add)&~01)
 #define	ISSUPERADD(add)	((int)(add)&01)

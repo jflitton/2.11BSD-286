@@ -49,7 +49,7 @@ struct timeval	boottime;
 struct callout	*callfree;
 struct callout	calltodo;
 int	cfreecount;
-struct cblock	*cfreelist;
+struct cblock	CLSPACE *cfreelist;
 char	curpri;
 dev_t	dumpdev;
 size_t	freemem;
@@ -366,11 +366,20 @@ static
 cinit()
 {
 	register int ccp;
-	register struct cblock *cp;
+	register struct cblock CLSPACE *cp;
 
 	ccp = (int)cfree;
 	ccp = (ccp + CROUND) & ~CROUND;
-	for (cp = (struct cblock *)ccp; cp <= &cfree[nclist - 1]; cp++) {
+#ifdef i286
+	/*
+	 * The blocks start at the beginning of their segment, so a
+	 * pointer to the first block would be a null pointer.  That block
+	 * is not used.
+	 */
+	if (ccp == 0)
+		ccp = CROUND + 1;
+#endif
+	for (cp = (struct cblock CLSPACE *)ccp; cp <= &cfree[nclist - 1]; cp++) {
 		cp->c_next = cfreelist;
 		cfreelist = cp;
 		cfreecount += CBSIZE;
@@ -378,16 +387,13 @@ cinit()
 #ifdef i286
 	/*
 	 * No terminal's output may wait in more than an eighth of the
-	 * character blocks.  The high water marks are for lines of each
-	 * speed, and the fastest's, which is a pseudo-terminal's, was as
-	 * much as all the blocks hold: one program writing to one took
-	 * them all, each time its queue emptied, and another's output
-	 * then waited for whole seconds, with nothing for what was typed
-	 * at any terminal to be kept in, or echoed with.  What is typed
-	 * when there is no block for it is lost (ttyinput): at a quarter
-	 * each, six users' output on telnet took them all and a command
-	 * one of them typed never came to its shell.  Eight terminals at
-	 * an eighth still can; the cure is more blocks.
+	 * character blocks.  There is a high water mark for each line
+	 * speed.  The mark for the fastest speed, which pseudo-terminals
+	 * use, was as much as all the blocks held when there were 68 of
+	 * them.  One program writing to a pseudo-terminal took them all,
+	 * and input typed when no block is free is lost (ttyinput).  There
+	 * are now enough blocks for every terminal's mark (param.c), so
+	 * this changes nothing.  It is for a kernel built with few blocks.
 	 */
 	{
 		register int i;

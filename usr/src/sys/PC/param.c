@@ -62,7 +62,19 @@ int	ncallout = NCALL;
 int	nbuf = NBUF;
 int	nslot = NSLOT;
 
-#define NCLIST (20 + 8 * MAXUSERS)
+/*
+ * The character blocks for the terminal queues.  Each is 32 bytes and
+ * holds 30 characters.  They have a segment of their own (CLSPACE,
+ * machparam.h), which could hold 2047.  This many is enough for every
+ * terminal to fill its queues at once, so typed input is never lost for
+ * lack of a block (ttyinput).  Each of the 8 pseudo-terminals needs 90
+ * blocks: 2100 characters of output, which is its high water mark plus
+ * one piece of a write past it, and twice TTYHOG (255) of typed input.
+ * The four screens and two serial lines, whose high water mark is 650,
+ * need 44 each.  That makes 984, and the first block is not used
+ * (cinit).
+ */
+#define NCLIST 1024
 int	nclist = NCLIST;
 
 #define	NNCH (NINODE * 11 / 10)
@@ -81,7 +93,7 @@ struct	callout callout[NCALL];
 struct	mount mount[NMOUNT];
 struct	buf buf[NBUF], bfreelist[BQUEUES];
 struct	bufhd bufhash[BUFHSZ];
-struct	cblock cfree[NCLIST];
+struct	cblock CLSPACE cfree[NCLIST];
 struct	namecache namecache[NNCH];
 char	uslot[NSLOT][UBYTES];
 struct	proc *slotproc[NSLOT];
