@@ -445,6 +445,18 @@ itrunc(oip,length, ioflags)
 	long bytesreleased;
 #endif
 
+	/*
+	 * A device's inode holds the device number where a file's inode
+	 * holds its block addresses, and it has no size.  Lengthening a
+	 * device with ftruncate, as dd does to its output unless told
+	 * notrunc, gave its inode a size.  The next open with O_TRUNC then
+	 * freed the device number as if it were a block, and left the
+	 * device as 0, 0: the console.  As in 4.4BSD, truncating a device
+	 * does nothing.
+	 */
+	if ((oip->i_mode & IFMT) == IFCHR || (oip->i_mode & IFMT) == IFBLK)
+		return;
+
 	aflags = B_CLRBUF;
 	if (ioflags & IO_SYNC)
 		aflags |= B_SYNC;
