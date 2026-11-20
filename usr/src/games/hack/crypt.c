@@ -716,6 +716,26 @@ main ()
     while  ((c = getchar ()) != EOF)
     {  putchar (c);
 
+#ifdef i286
+      /*
+       * Pass a preprocessor line through unchanged.  The 286's
+       * compiler gets its calling conventions from #pragma lines that
+       * hold instructions in strings.  Those strings are not hack's
+       * messages and must not be translated.
+       */
+      if  (c == '#'  &&  (lastc == '\n'  ||  lastc == '\0')  &&
+           !incomment  &&  !incharacter)
+      { while  ((c = getchar ()) != EOF)
+        { putchar (c);
+          if  (c == '\n'  &&  lastc != '\\')
+            break;
+          lastc = c;
+        }
+        lastc = c;
+        continue;
+      }
+#endif
+
       if  (incomment)
         incomment = !(lastc == '*'  &&  c == '/');
       else
