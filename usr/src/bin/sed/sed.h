@@ -101,11 +101,15 @@ char	*reend;
 char	*lbend;
 
 /*
- * A command.  This was a union of two structures, A and B, with the same
- * members but the third, re1 in one and lb1 in the other, and the
- * members are used without either's name, which PCC allowed.  So it is
- * one structure with no name, and those two a union with none.
+ * A command.  For the system's compiler this is a union of two
+ * structures, A and B.  They have the same members except the third,
+ * which is re1 in one and lb1 in the other.  The code uses the members
+ * without naming A or B, which the system's compiler allows, as PCC
+ * did.  The cross compiler does not allow that.  For it this is one
+ * structure with no name, in which re1 and lb1 are a union with no
+ * name.  The system's compiler in turn has no members without names.
  */
+#ifdef __WATCOMC__
 union	reptr {
 	struct {
 		char	*ad1;
@@ -123,6 +127,34 @@ union	reptr {
 		char	negfl;
 	};
 } ptrspace[PTRSIZE], *rep;
+#else
+union	reptr {
+	struct reptr1 {
+		char	*ad1;
+		char	*ad2;
+		char	*re1;
+		char	*rhs;
+		FILE	*fcode;
+		char	command;
+		char	gfl;
+		char	pfl;
+		char	inar;
+		char	negfl;
+	} A;
+	struct reptr2 {
+		char	*ad1;
+		char	*ad2;
+		union reptr	*lb1;
+		char	*rhs;
+		FILE	*fcode;
+		char	command;
+		char	gfl;
+		char	pfl;
+		char	inar;
+		char	negfl;
+	} B;
+} ptrspace[PTRSIZE], *rep;
+#endif
 
 
 char	respace[RESIZE];

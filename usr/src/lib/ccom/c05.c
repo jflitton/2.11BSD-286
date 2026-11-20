@@ -143,7 +143,20 @@ int opdope[] = {
 	000000, /* 126 */
 	000000, /* 127 */
 	026061,	/* 128 - << unsigned long */
-	012253	/* 129 - <<= unsigned long */
+	012253,	/* 129 - <<= unsigned long */
+#ifdef	i286
+	/*
+	 * From 110 on, each entry's real index is one more than its
+	 * comment says.  So the last entry above is really 130, FSTAR.
+	 * FSTAR is in no tree of this pass.
+	 */
+	000001,	/* 131 - far + */
+	000001,	/* 132 - far - */
+	000001,	/* 133 - far += */
+	000001,	/* 134 - far -= */
+	000000,	/* 135 - near->far */
+	000000,	/* 136 - near->far, function pointer */
+#endif
 };
 
 /*

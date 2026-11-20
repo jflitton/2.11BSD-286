@@ -13,6 +13,10 @@
 # are built as they would be for a real machine, as tests/system has
 # them.
 #
+# With ROOTFS set, that root file system is booted in place of the one
+# made here: tests/ccom/programs.sh makes one of programs that the
+# system's own compiler compiled.
+#
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 if [ "$EMU" = qemu ]; then
@@ -27,15 +31,18 @@ quiet() { grep -v '^cc \|^as \|^wlib \|Warning!\|Note!\|^unix:' || true; }
 make -s -C "$top/usr/src/sys/PC" | quiet
 make -s -C "$top/usr/src/sys/i286stand" | quiet
 make -s -C "$top/usr/src/lib/libc/i286" | quiet
-make -s -C "$top/usr/src/i286" all | quiet
-make -s -C "$top/usr/src/i286" root | quiet
+if [ -z "$ROOTFS" ]; then
+    make -s -C "$top/usr/src/i286" all | quiet
+    make -s -C "$top/usr/src/i286" root | quiet
+    ROOTFS=$top/obj/root/root.fs
+fi
 
 # The file system of checks.  Each check's shell lines go in /t, the
 # output they must write in /x, and the files they read in /d.
 # check.sh runs them all.  For each check it says whether the output
 # was right, and prints what the check wrote if not.
 cd "$out"
-cp "$top/obj/root/root.fs" root.fs
+cp "$ROOTFS" root.fs
 rm -rf checks
 python3 -I "$top/tests/harness/checks.py" "$top/tests/programs/checks" checks
 # The kernel as tools/strip.py strips it.  The system's strip must
