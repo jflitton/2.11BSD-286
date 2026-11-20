@@ -23,6 +23,7 @@ struct	inodesc idesc;
 
 	bzero(&idesc, sizeof (idesc));
 	idesc.id_type = ADDR;
+	inocount();
 
 	if(sflag)
 		fixfree = 1;
@@ -75,6 +76,31 @@ struct	inodesc idesc;
 	}
 }
 
+/*
+ * Correct the superblock's count of free inodes.  Nothing else does: the
+ * kernel only adds to it and subtracts from it.  An inode is free if the
+ * earlier passes left it USTATE.  Inode 1 is never counted as free.
+ * This must run before the free map is built, because the free map uses
+ * the state map's memory.
+ */
+inocount()
+{
+	struct inodesc idesc;
+	register ino_t ino;
+	ino_t nifree;
+
+	bzero(&idesc, sizeof (idesc));
+	nifree = 0;
+	for (ino = ROOTINO; ino <= imax; ino++)
+		if (getstate(ino) == USTATE)
+			nifree++;
+	if (nifree != sblock.fs_tinode &&
+	    dofix(&idesc, "FREE INODE COUNT WRONG IN SUPERBLOCK")) {
+		sblock.fs_tinode = nifree;
+		sbdirty();
+	}
+}
+
 ifreechk() {
 	register int i;
 	ino_t	inum;
@@ -90,7 +116,7 @@ ifreechk() {
 			if (preen)
 				printf(" (FIXED)\n");
 			if (preen || reply("FIX") == 1) {
-				sblock.fs_ninode = i-1;
+				sblock.fs_ninode = i;
 				sbdirty();
 			}
 			return;
