@@ -322,9 +322,11 @@ rdload: cmp     word [_bootinfo + BI_RDSIZE], 0
 .fail:  mov     word [_bootinfo + BI_RDSIZE], 0
 .done:  ret
 
-; Is address line 20 working?  Returns "not equal" if it is.  With it held
-; low, FFFF:7E0E is the same memory as 0000:7DFE, the end of the boot
-; sector.
+; Is address line 20 working?  Returns "not equal" if it is.  With the
+; line held low, FFFF:7E0E is the same memory as 0000:7DFE, the end of
+; the boot sector.  With the line working, that word is part of the RAM
+; disk, which rdload has filled by now.  So the old contents are put
+; back in either case.
 a20:    push    ds
         push    es
         xor     ax, ax
@@ -333,9 +335,11 @@ a20:    push    ds
         mov     es, ax
         mov     ax, [0x7DFE]
         push    ax
+        push    word [es:0x7E0E]
         not     ax
         mov     [es:0x7E0E], ax
         cmp     ax, [0x7DFE]
+        pop     word [es:0x7E0E]        ; (the flags stay as they are)
         pop     ax
         mov     [0x7DFE], ax
         pop     es
