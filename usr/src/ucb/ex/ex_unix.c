@@ -325,17 +325,22 @@ recover()
 }
 
 /*
- * Wait for the process (pid an external) to complete.
+ * Wait for the process (pid an external) to complete.  Every child is
+ * waited for.  Then rpid is pid if pid was among them, and -1 if not.
+ * preserve and revocer test rpid for this.
  */
 waitfor()
 {
-	int stat = 0;
+	int stat = 0, found = -1;
 
 	do {
 		rpid = wait(&stat);
-		if (rpid == pid)
+		if (rpid == pid) {
 			status = stat;
+			found = pid;
+		}
 	} while (rpid != -1);
+	rpid = found;
 	status = (status >> 8) & 0377;
 }
 
