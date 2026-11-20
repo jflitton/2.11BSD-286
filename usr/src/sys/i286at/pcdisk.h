@@ -27,8 +27,9 @@ struct pcpart {
 };
 
 /*
- * What a driver knows of a drive before anything has been read from
- * it, for pcdkopen.
+ * What a driver knows of a drive before reading anything from it, for
+ * pcdkopen.  It also holds the size of this system's PC partition,
+ * which pcdkopen finds on the drive's first open.
  */
 struct pcgeom {
 	daddr_t	pg_size;	/* sectors on the whole drive */
@@ -36,4 +37,5 @@ struct pcgeom {
 	u_int	pg_heads;
 	u_int	pg_sects;	/* per track */
 	int	pg_type;	/* DTYPE_... */
+	daddr_t	pg_part;	/* sectors in this system's PC partition */
 };
