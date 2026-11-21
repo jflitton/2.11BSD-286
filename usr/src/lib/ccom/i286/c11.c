@@ -83,6 +83,13 @@ arlength(t)
  * "int x = 1;", or the first may be in a header.  The first pass asks
  * for common storage at the first and defines x at the second, and the
  * definition is what x then is.
+ *
+ * The names are kept in the same memory as the trees.  Both come from
+ * the break, and nothing else may: malloc would take memory that
+ * getblk is about to use (c12.c).  A name first met in the middle of an
+ * expression lies among that expression's trees.  Before those trees
+ * are freed, the name is moved down to where they began, and the next
+ * trees begin above it (xsettle).
  */
 struct	xsym {
 	struct	xsym *xnext;
@@ -97,22 +104,55 @@ xlook(s)
 register char *s;
 {
 	register struct xsym *xp;
-	char *malloc();
 
 	for (xp = xsyms; xp; xp = xp->xnext)
 		if (strcmp(xp->xname, s)==0)
 			return(xp);
-	xp = (struct xsym *)malloc(sizeof(*xp) + strlen(s));
-	if (xp==NULL) {
-		error("Out of space-- c1");
-		exit(1);
-	}
+	xp = (struct xsym *)getblk(sizeof(*xp) + strlen(s));
 	strcpy(xp->xname, s);
 	xp->xdefd = 0;
 	xp->xsize = 0;
 	xp->xnext = xsyms;
 	xsyms = xp;
 	return(xp);
+}
+
+/*
+ * Free the trees, but keep the names that lie among them.  Those names
+ * are at the head of the list, newest and so highest in memory first.
+ * The lowest is moved first, so that no name is moved onto one that
+ * has not been moved yet.
+ */
+xsettle()
+{
+	register struct xsym *xp, *next, *old;
+	register char *to, *from;
+	int n;
+
+	old = NULL;
+	for (xp = xsyms; xp && (char *)xp >= funcbase; xp = next) {
+		next = xp->xnext;
+		xp->xnext = old;
+		old = xp;
+	}
+	next = old;
+	old = xp;
+	for (xp = next; xp; xp = next) {
+		next = xp->xnext;
+		n = sizeof(*xp) + strlen(xp->xname);
+		if (n&01)
+			n++;
+		to = funcbase;
+		funcbase += n;
+		xp->xnext = old;
+		old = (struct xsym *)to;
+		from = (char *)xp;
+		if (to != from)
+			while (--n >= 0)
+				*to++ = *from++;
+	}
+	xsyms = old;
+	curbase = funcbase;
 }
 
 xref(s)
@@ -738,7 +778,7 @@ getree()
 	int lbl, cond, jump;
 	double atof();
 
-	curbase = funcbase;
+	xsettle();
 	sp = expstack;
 	jump = 0;
 	for (;;) {
@@ -870,7 +910,7 @@ getree()
 	case SWIT:
 		t = geti();
 		line = geti();
-		curbase = funcbase;
+		xsettle();
 		while(swp=(struct swtab *)getblk(sizeof(*swp)), swp->swlab = geti())
 			swp->swval = geti();
 		pswitch((struct swtab *)funcbase, swp, t);
@@ -901,7 +941,7 @@ getree()
 			rcexpr(tp, FOREFF);
 		else
 			error("The arithmetic IF is not done yet");
-		curbase = funcbase;
+		xsettle();
 		break;
 
 	case NAME:

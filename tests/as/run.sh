@@ -1,0 +1,74 @@
+#!/bin/sh
+# Test the system's assembler (usr/src/bin/as/i286) against NASM, whose
+# syntax it reads.  Each is given the same files, and the two outputs
+# must match (objcmp.py): the text and data byte for byte, and the
+# relocations and symbols in their effect.  Nothing is run, and no
+# emulator is needed.
+#
+# The files are all.s, which has every instruction the assembler knows
+# in each of the ways its operands may be written, and its directives;
+# the C library's own assembly, for both models, with the start-up
+# code; the system call stubs as tools/mkstubs.py writes them, for
+# both; and what the system's C compiler writes for the programs of
+# tests/ccom, in both models, as its second pass leaves it and as the
+# object code improver does.
+#
+# If a jump is one byte too far for the short form in NASM's layout but
+# not in the assembler's, NASM keeps the long form and the assembler uses
+# the short one, so the outputs differ.  No file here has such a jump.
+#
+# Run from the top of the repository after `. tools/env.sh`.
+set -e
+top=$(cd "$(dirname "$0")/../.." && pwd)
+here=$top/tests/as
+out=$top/obj/tests/as
+libc=$top/usr/src/lib/libc/i286
+as=$top/obj/host/ccom/as
+mkdir -p "$out/stubs"
+make -s -C "$top/usr/src/lib/ccom/i286" host
+
+n=0
+bad=0
+# both FILE [FLAG ...]: assemble FILE with each assembler, passing the
+# flags, and compare the objects
+both() {
+    src=$1
+    shift
+    n=$((n + 1))
+    rm -f "$out/cmp"
+    if nasm -f obj "$@" -o "$out/n.o" "$src" &&
+        "$as" "$@" -o "$out/a.o" "$src" &&
+        python3 -I "$here/objcmp.py" "$out/n.o" "$out/a.o" > "$out/cmp" 2>&1
+    then
+        return
+    fi
+    bad=$((bad + 1))
+    echo "BAD $src $*"
+    [ ! -f "$out/cmp" ] || cat "$out/cmp"
+}
+
+both "$here/all.s"
+for f in $(find "$libc" -name '*.s' | sort); do
+    both "$f" -I "$libc/crt/"
+    both "$f" -I "$libc/crt/" -DFAR
+done
+for m in s m; do
+    rm -rf "$out/stubs/$m"
+    mkdir -p "$out/stubs/$m"
+    python3 -I "$top/tools/mkstubs.py" --model $m -d "$out/stubs/$m" \
+        "$libc/sys/syscalls.tab" "$top/usr/include/syscall.h"
+    for f in "$out/stubs/$m"/*.s; do
+        both "$f"
+    done
+done
+for f in "$top"/tests/ccom/t_*.c "$top/tests/ccom/prog.c"; do
+    b=$(basename "$f" .c)
+    for m in s m; do
+        for o in "" -O; do
+            "$top/tools/ncc" -S $o -m$m -DMEDIUM=0 -o "$out/$b.s" "$f"
+            both "$out/$b.s"
+        done
+    done
+done
+echo "as: $n files, $bad not as NASM has them"
+[ $bad = 0 ]
