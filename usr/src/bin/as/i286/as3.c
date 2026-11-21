@@ -7,6 +7,9 @@
  * the size of the text's relocation is known.  The contents of a named
  * segment, which are small, are written at their place in the file as
  * they come.
+ *
+ * An image (-b) is the text and nothing else.  Its addresses are those
+ * of the place it is loaded at (org).
  */
 #include "as.h"
 #include <a.out.h>
@@ -95,6 +98,13 @@ register struct expr *e;
 
 	if (sect == SBSS)
 		return;
+	if (flat) {
+		/* an image is not linked: it can refer only to its
+		   own text */
+		if (type != R_OFF || e->e_sect != STEXT)
+			error("an image has no segments and no other files", "");
+		return;
+	}
 	r.r_addr = loc[sect];
 	if (e->e_sect == SUNDEF) {
 		if (e->e_sym == NULL || e->e_sym->s_index < 0)
@@ -115,8 +125,9 @@ register struct expr *e;
 }
 
 /*
- * A value in a word: a number, an address, or the selector of an
- * address's segment.
+ * Write a value as a word: a number, an address, or the selector of an
+ * address's segment.  In an image an address includes the load
+ * address (origin).
  */
 oword(e)
 register struct expr *e;
@@ -129,7 +140,7 @@ register struct expr *e;
 	}
 	if (pass == 2 && e->e_sect != SABS)
 		reloc(R_OFF, e);
-	ow((int)e->e_val);
+	ow((int)e->e_val + (flat && e->e_sect == STEXT ? origin : 0));
 }
 
 obyte(e)
@@ -204,6 +215,13 @@ outstart()
 
 	for (i = 0; i < nsect; i++)
 		size[i] = loc[i];
+	if (flat) {
+		if (origin + (long)size[STEXT] > 0200000L)
+			fatal("an image cannot go past 64K", "");
+		if ((sfp[STEXT] = fopen(outfile, "w")) == NULL)
+			fatal("cannot create %s", outfile);
+		return;
+	}
 	nsym = 0;
 	for (i = SNAMED; i < nsect; i++)
 		nsym += sectgrp[i] ? 2 : 1;
@@ -284,6 +302,13 @@ outfinish()
 	for (i = STEXT; i < nsect; i++)
 		if (loc[i] != size[i])
 			fatal("the passes do not agree (phase error)", "");
+	if (flat) {
+		/* only the bytes, with no header or symbols */
+		if (ferror(sfp[STEXT]))
+			fatal("error writing %s", outfile);
+		fclose(sfp[STEXT]);
+		return;
+	}
 	for (i = STEXT; i <= SDATA; i++) {
 		if (size[i] & 1)
 			putc(0, sfp[i]);

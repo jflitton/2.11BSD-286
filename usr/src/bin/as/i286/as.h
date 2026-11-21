@@ -1,10 +1,11 @@
 /*
  * The assembler for the 80286.
  *
- * It reads what the C compiler's second pass writes (lib/ccom/i286)
- * and what the C library's own assembly is written in: the syntax of
- * NASM, as much of it as those use, so that either assembler does for
- * them.  It writes an object file (a.out.h).
+ * It reads the output of the C compiler's second pass (lib/ccom/i286)
+ * and the C library's assembly files.  Both are in NASM syntax.  This
+ * assembler reads as much of that syntax as they use, so either
+ * assembler handles them.  It writes an object file (a.out.h).  With
+ * -b it writes only the bytes, as NASM's -f bin does, for a boot block.
  *
  * It makes two passes over the source.  The first pass finds the size
  * of everything, taking every jump to be short, and records the jumps.
@@ -79,6 +80,7 @@ struct opnd {
 	char	o_dist;		/* far, near or short, as written */
 	char	o_rm;		/* K_MEM: its r/m, or -1 with no register */
 	char	o_over;		/* K_MEM: a segment override prefix, or 0 */
+	unsigned o_segv;	/* K_FAR: the segment */
 	struct	expr o_e;	/* the displacement, or the value */
 };
 
@@ -89,6 +91,7 @@ struct opnd {
 #define	K_MEM	4
 #define	K_IMM	5
 #define	K_ST	6		/* st0 ... st7 */
+#define	K_FAR	7		/* SEG:OFF, with SEG a number */
 
 #define	D_FAR	1
 #define	D_NEAR	2
@@ -151,11 +154,14 @@ struct insn {
 #define	D_COMMON 6
 #define	D_SEGMENT 7
 #define	D_IGNORE 8		/* bits, cpu */
-#define	D_GROUP	9		/* its name: the selector of the data */
+#define	D_GROUP	9		/* its name means the data's selector */
+#define	D_ORG	10		/* the image's load address (-b) */
 
 /*
- * A jump whose length is not known until all of them are.  An `align'
- * in the text is here too, since what it puts in changes as they do.
+ * A jump whose length is not known until the lengths of all the jumps
+ * are known.  An `align' in the text is recorded here too, since the
+ * padding it adds changes as the jumps grow.  So is a `times' whose
+ * count is computed from $: it fills up to a fixed place.
  */
 struct jump {
 	unsigned j_loc;		/* its address, with all jumps before it
@@ -171,6 +177,7 @@ struct jump {
 #define	J_JMP	0		/* 2 bytes, or 3 */
 #define	J_COND	1		/* 2 bytes, or 5: a jump over a jump */
 #define	J_ALIGN	2		/* j_off is the boundary */
+#define	J_FILL	3
 
 #define	JBLK	128
 struct jblk {
@@ -199,6 +206,9 @@ extern	struct	opnd op[3];
 extern	int	nop;
 extern	unsigned here;
 extern	int	model;
+extern	int	flat;
+extern	unsigned origin;
+extern	int	usedhere;
 
 #define	P_ADD	8		/* how tightly + and - bind (binary) */
 
