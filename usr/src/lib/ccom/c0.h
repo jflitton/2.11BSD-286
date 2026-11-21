@@ -466,6 +466,8 @@ int	mossym;
 #define	NEAR	35
 #define	SSKW	36	/* __ss */
 #define	BASED	37	/* __based(segment) */
+#define	INLINE	38	/* __inline: a function whose body is copied
+			   to each call (c02.c) */
 #endif
 
 /*
@@ -507,9 +509,10 @@ int	mossym;
 #define	SETSTK	219
 #define	SINIT	220
 #define	ASSEM	223
-#define	FARSEG	224	/* what follows is in the file's far segment */
-#define	SEGNAME	225	/* the based segment's name */
-#define	BASEDSEG 226	/* what follows is in the based segment */
+#define	FARSEG	224	/* what follows goes in the file's far segment */
+#define	SEGNAME	225	/* the name of the based segment */
+#define	BASEDSEG 226	/* what follows goes in the based segment */
+#define	INLDEF	227	/* an inline function's name and body */
 
 /*
   Flag bits

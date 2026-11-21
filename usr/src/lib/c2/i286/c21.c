@@ -1074,9 +1074,12 @@ char *a, *b;
 }
 
 /*
- * The address in a memory operand: what is between the brackets goes
- * to base, less a number added to it or taken from it at the end,
- * which is returned.
+ * Split the address in a memory operand.  What is between the
+ * brackets is copied to base, except a number added or subtracted at
+ * the end, which is returned.  An ss: prefix is dropped.  [ss:_x] may
+ * be the same place as [_x], where DS is SS, and the body of an
+ * in-line function writes ss: where the compiler does not
+ * (../../ccom/i286/c10.c).
  */
 maddr(s, base)
 register char *s;
@@ -1085,7 +1088,10 @@ char *base;
 	register char *p, *e;
 	register n;
 
-	for (p = base, s = index(s, '[')+1; *s && *s!=']';)
+	s = index(s, '[')+1;
+	if (s[0]=='s' && s[1]=='s' && s[2]==':')
+		s += 3;
+	for (p = base; *s && *s!=']';)
 		*p++ = *s++;
 	*p = 0;
 	e = p;

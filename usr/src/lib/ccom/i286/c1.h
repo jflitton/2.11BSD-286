@@ -218,6 +218,7 @@ union	tree *fmem();
 char	*fname();
 char	*opname();
 char	*opname2();
+char	*inlbody();
 
 /*
 	operators
@@ -401,9 +402,11 @@ char	*opname2();
 #define	GLOBAL	221
 #define	C3BRANCH	222
 #define	ASSEM	223
-#define	FARSEG	224	/* what follows is in the file's far segment */
-#define	SEGNAME	225	/* the based segment's name */
-#define	BASEDSEG 226	/* what follows is in the based segment */
+#define	FARSEG	224	/* what follows goes in the file's far segment */
+#define	SEGNAME	225	/* the name of the based segment */
+#define	BASEDSEG 226	/* what follows goes in the based segment */
+#define	INLDEF	227	/* an inline function's name and body */
+#define	INLMAX	512	/* the largest body, as in ../c02.c */
 
 /*
  *	types
