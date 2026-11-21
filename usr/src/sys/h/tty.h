@@ -72,6 +72,9 @@ struct tty {
 	char	t_col;			/* tty */
 	char	t_ispeed, t_ospeed;	/* device */
 	char	t_rocount, t_rocol;	/* tty */
+	char	t_spare;		/* so that both compilers put t_chars
+					   on a word boundary, as the
+					   system's own compiler does */
 	struct	ttychars t_chars;	/* tty */
 	struct	winsize t_winsize;	/* window size */
 /* be careful of tchars & co. */
