@@ -159,8 +159,16 @@ struct blok {
 	struct symtab *sp;
 };
 struct blok *blokx[L2MAX];
-#define	BLKPTR(x)	((x) & ((CPPBUF/sizeof(struct blok))-1))
-#define	BLKBUF(x)	((x) / (CPPBUF/sizeof(struct blok)))
+/*
+ * A page of bloks holds CPPBUF/4 entries: the number that fit in
+ * CPPBUF bytes when an int and a pointer are two bytes each.  The count
+ * must be a power of two.  CPPBUF divided by the size of a blok is not
+ * one when a pointer is four bytes, as in the 286's large model.  So
+ * the count is fixed, and is the same wherever cpp is compiled.
+ */
+#define	NBLKPG		(CPPBUF/4)
+#define	BLKPTR(x)	((x) & (NBLKPG-1))
+#define	BLKBUF(x)	((x) / NBLKPG)
 int blkidp;
 
 static struct iobuf *readargs(struct iobuf *, struct symtab *, const usch **);
@@ -620,7 +628,9 @@ macsav(int ch)
 	if ((mp = macptr[cpos]) == NULL)
 		mp = macptr[cpos] = xmalloc(CPPBUF);
 #endif
-	mp[cptr] = ch, macpos++;
+	mp[cptr] = ch;
+	if (++macpos == 0)	/* wrapped: would overwrite the first macro */
+		error("too many macros");
 }
 
 static void                     
@@ -1545,7 +1555,7 @@ blkget(struct symtab *sp, int id)
 	if (upper == L2MAX)
 		error("too complex macro");
 	if (blokx[upper] == NULL)
-		blokx[upper] = xmalloc(CPPBUF);
+		blokx[upper] = xmalloc(NBLKPG * sizeof(struct blok));
 	blokx[upper][off].sp = sp;
 	blokx[upper][off].nidx = id;
 	return blkidp++;
