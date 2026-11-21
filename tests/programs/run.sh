@@ -71,8 +71,8 @@ cp "$top/usr/src/usr.bin/spell/stop" checks/d
 python3 -I "$top/tools/mkfs.py" -s 800 checks.proto checks.fs >/dev/null
 
 stand=$top/obj/stand
-geometry=$(python3 -I "$top/tools/mkdisk.py" -p -b "$stand/hdboot.bin" \
-    -m "$stand/mbr.bin" programs.img a=root.fs b=swap:4000 d=checks.fs | tail -1)
+geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
+    -b "$stand/hdboot.bin" -m "$stand/mbr.bin" programs.img a=root.fs b=swap:4000 d=checks.fs | tail -1)
 # A second disk of 3.4 MB, the second drive on the AT disk controller,
 # for disklabel to write a label on.  In multi-user mode the kernel
 # will not let disklabel write the first disk's label, because that

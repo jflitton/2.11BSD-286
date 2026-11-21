@@ -615,9 +615,14 @@ char *name;
 	register char *p;
 	register unsigned h;
 
+	/*
+	 * The symbols are written out in hash table order.  So the hash
+	 * is kept to 16 bits, the size of an int on the 286, and the
+	 * object is the same on whatever machine it is assembled.
+	 */
 	h = 0;
 	for (p = name; *p; p++)
-		h = h * 31 + *p;
+		h = (h * 31 + *p) & 0177777;
 	h %= NHASH;
 	for (sp = hashtab[h]; sp; sp = sp->s_next)
 		if (strcmp(sp->s_name, name) == 0)
