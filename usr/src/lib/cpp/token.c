@@ -1422,6 +1422,20 @@ redo:	Cflag = 0;
 		return;
 	}
 	Cflag = oldC;
+	if (ISDIGIT(ch) && Aflag == 0) {
+		/*
+		 * # 12 "file", as prtline() writes it, means #line 12
+		 * "file".  cpp may read its own output again: hack's
+		 * Makefile filters the output of cc -E and compiles it.
+		 */
+		if (flslvl == 0) {
+			unch(ch);
+			line();
+			return;
+		}
+		flscan();
+		goto redo;
+	}
 	if ((spechr[ch] & C_ID0) == 0)
 		goto out;
 	bp = readid(ch);

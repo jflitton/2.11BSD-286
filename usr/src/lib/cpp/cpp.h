@@ -35,18 +35,22 @@ static	char	sccsid[] = "@(#)cpp.h	1.1 (2.11BSD) 2025/8/29";
 typedef unsigned char usch;
 
 /*
- * What #if reckons in.  The compiler this is the preprocessor of takes
- * long long for long, on the PDP-11 and on the 286; a compiler that
- * has more for it would call routines to do sums in it that the C
- * library of a 16-bit machine has not got.
+ * The type that #if arithmetic uses.  On the PDP-11 and the 286 the C
+ * compiler treats long long as long.  A compiler with a longer long
+ * long would call helper routines for the arithmetic, and the C
+ * library of a 16-bit machine does not have them.  When cpp is built
+ * for another machine to behave as it does on the 286 (i286/Makefile),
+ * CPPLONG is set to that machine's 32-bit type.
  */
+#ifndef CPPLONG
 #if defined(pdp11) || defined(i286)
-typedef	long cpplong;
-typedef	unsigned long ucpplong;
+#define	CPPLONG	long
 #else
-typedef	long long cpplong;
-typedef	unsigned long long ucpplong;
+#define	CPPLONG	long long
 #endif
+#endif
+typedef	CPPLONG cpplong;
+typedef	unsigned CPPLONG ucpplong;
 
 extern	int	trulvl;
 extern	int	flslvl;
