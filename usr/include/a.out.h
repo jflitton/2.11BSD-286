@@ -51,7 +51,7 @@
  * entries for the first segment (xs_nrel of them, sys/exec.h), then
  * those for the second, each in the order of r_addr.  An entry is for
  * a word of the segment, which is to have something done to it that
- * depends on where a symbol, or one of the file's own three segments,
+ * depends on where a symbol, or one of the file's own segments,
  * is put when the program is linked.
  *
  * The PDP-11 has a relocation word for each word of the text and the
@@ -74,6 +74,22 @@ struct reloc {
 			   at which the word ends */
 #define	R_TYPE	0x0f
 #define	R_EXT	0x10	/* r_sym is a symbol */
+
+/*
+ * An object has three segments, the text, the data and the bss.  It
+ * may have more after them: named segments for data that is not in the
+ * program's data segment, such as a far variable or the kernel's
+ * network data (NET_GROUP).  A symbol of type N_SEGNAME names each
+ * named segment, and its n_ovly is the segment's number.  If the
+ * segment is in a group, a symbol of type N_GRPNAME with the same
+ * n_ovly names the group.  These symbols come first in the symbol
+ * table.  The linker joins every file's part of a named segment, in the
+ * order the files are linked.  All the segments of one group become one
+ * segment of the program.  Other named segments share the program's
+ * segments as space allows.  A symbol in a named segment has type
+ * N_DATA, and the segment's number in n_ovly.  n_ovly is 0 for a symbol
+ * in one of the three standard segments.
+ */
 
 #define	N_TXTOFF(x) \
 	((off_t)sizeof(struct exec) + (x).a_nseg * (off_t)sizeof(struct exseg))

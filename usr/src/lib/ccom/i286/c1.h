@@ -178,6 +178,12 @@ int	lflag;			/* the large model: DS is scratch (c10.c) */
 char	*dseg;			/* the data's segment register: ds or ss */
 char	*ovr;			/* its override where it is not DS: "ss:" */
 char	*textseg;		/* the name of the segment the code is in */
+char	*farseg;		/*	and of the one for far variables */
+char	basedseg[32];		/*	and of the based segment (__based) */
+char	*datseg, *bssseg;	/* the names of the data and bss segments */
+int	ssflag;			/* -N: DS is not SS (c10.c) */
+char	*sovr;			/* the override for the stack reached
+				   through BX: "ss:" where DS is not SS */
 int	cursect;		/* PROG, DATA or BSS: the segment being filled */
 char	*funcbase;
 char	*curbase;
@@ -205,6 +211,8 @@ union	tree *operands();
 union	tree *loperands();
 union	tree *bxform();
 union	tree *faradr();
+union	tree *xbase();
+union	tree *xfind();
 union	tree *adrof();
 union	tree *fmem();
 char	*fname();
@@ -364,9 +372,13 @@ char	*opname2();
 #define	FMINUS	132
 #define	ASFPLUS	133
 #define	ASFMINUS 134
-#define	NTOF	135	/* a near pointer made far: the data segment's */
-#define	CTOF	136	/* a near pointer to a function made far */
-#define	MAXOP	136
+#define	NTOF	135	/* near pointer to far, in the data segment */
+#define	CTOF	136	/* near pointer to a function, to far */
+#define	XTOF	137	/* address of a far variable, to far, in the
+			   variable's own segment */
+#define	STOF	138	/* pointer into SS, to far */
+#define	BTOF	139	/* pointer into the based segment, to far */
+#define	MAXOP	139
 
 #define	BDATA	200
 #define	PROG	202
@@ -389,6 +401,9 @@ char	*opname2();
 #define	GLOBAL	221
 #define	C3BRANCH	222
 #define	ASSEM	223
+#define	FARSEG	224	/* what follows is in the file's far segment */
+#define	SEGNAME	225	/* the based segment's name */
+#define	BASEDSEG 226	/* what follows is in the based segment */
 
 /*
  *	types

@@ -18,11 +18,11 @@
  * with a selector that is fixed when the file is made (LSEL(N),
  * machine/seg.h).
  *
- * An object file, which the assembler writes and the linker reads, is
- * the same with A_OBJECT for its magic number and three segments: the
- * text, the data, and the bss, of which nothing is in the file.  It has
- * relocation between the segments' contents and the symbol table
- * (a.out.h).
+ * An object file, which the assembler writes and the linker reads, has
+ * the same layout with A_OBJECT as its magic number.  It has three
+ * segments, the text, the data and the bss (which has no contents in
+ * the file), and then any named segments.  Its relocation lies between
+ * the segments' contents and the symbol table (a.out.h).
  */
 struct	exec {
 unsigned short	a_magic;	/* magic number */

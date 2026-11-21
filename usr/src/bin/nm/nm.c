@@ -215,6 +215,12 @@ psyms(symp, nsyms)
 		case N_REG:
 			c = 'r';
 			break;
+		case N_SEGNAME:		/* name of a named segment */
+			c = 's';
+			break;
+		case N_GRPNAME:		/* name of a segment group */
+			c = 'g';
+			break;
 		default:
 			c = '?';
 			break;
