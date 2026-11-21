@@ -112,9 +112,14 @@ struct pseg {
 /* ps_flag */
 #define	PS_USED		0x01		/* the slot holds a segment */
 #define	PS_TEXT		0x02		/* shared code, part of p_textp */
-#define	PS_WTEXT	0x04		/* code that is writable for now:
-					   being loaded, or traced */
-#define	PS_CODE		0x08		/* the process's own, but code */
+#define	PS_WTEXT	0x04		/* code that is writable for now,
+					   while being loaded or traced */
+#define	PS_CODE		0x08		/* code, private to the process */
+#define	PS_ALLOC	0x10		/* allocated by segalloc, not loaded
+					   with the program */
+#define	PS_MORE		0x20		/* with PS_ALLOC: the next slot
+					   continues the same piece of
+					   memory, which is over 64K */
 
 #if defined(KERNEL) && !defined(LOCORE)
 extern struct segdesc	gdt[NGDT];

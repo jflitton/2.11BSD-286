@@ -96,8 +96,13 @@ void	*alloca(size_t);
  * stack pointer, and a function that calls alloca restores the stack
  * pointer from its frame pointer.
  */
+#ifdef __LARGE__
+#pragma aux alloca = "inc ax" "and al, 0feh" "sub sp, ax" "mov ax, sp" \
+	"mov dx, ss" parm [ax] value [dx ax] modify [sp];
+#else
 #pragma aux alloca = "inc ax" "and al, 0feh" "sub sp, ax" "mov ax, sp" \
 	parm [ax] value [ax] modify [sp];
+#endif
 #endif
 
 int	daemon(int, int);

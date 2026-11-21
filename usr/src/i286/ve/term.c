@@ -1,0 +1,567 @@
+/*
+ * ve: the terminal.  Output goes through termcap, so any terminal with
+ * cursor addressing will do.  Input is turned into keys, including the
+ * arrow keys and the like.  Most terminals send the same few ANSI
+ * sequences for those, whatever termcap says, so ve knows them without
+ * termcap.
+ */
+#include <sys/types.h>
+#include <sys/time.h>
+#include <sys/ioctl.h>
+#include <sgtty.h>
+#include <signal.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "ve.h"
+
+int	rows, cols;
+int	resized;		/* the window size changed, not yet handled */
+int	intr;			/* the interrupt key was struck */
+
+extern char	*tgetstr(), *tgoto();
+extern short	ospeed;
+extern char	PC;
+
+static char	tbuf[1024], area[512];
+static char	*CM, *CE, *CL, *SO, *SE, *AL, *DL, *CS, *SF, *SR, *TI, *TE;
+static char	obuf[1024];
+static int	olen;
+static int	crow = -1, ccol;	/* where the terminal's cursor is */
+static int	cattr;
+static int	raw;
+static struct sgttyb osg;
+static struct tchars otc;
+static struct ltchars oltc;
+static int	olocal;
+
+void
+t_flush(void)
+{
+	if (olen)
+		(void)write(1, obuf, olen);
+	olen = 0;
+}
+
+static int
+outc(int c)
+{
+	if (olen == sizeof (obuf))
+		t_flush();
+	obuf[olen++] = c;
+	return (c);
+}
+
+static void
+cap(char *s, int lines)
+{
+	if (s)
+		tputs(s, lines, outc);
+}
+
+static void
+winch(int sig)
+{
+	resized = 1;
+}
+
+/*
+ * Get the window size from the system, or else from termcap.
+ */
+void
+t_size(void)
+{
+	struct winsize ws;
+
+	rows = cols = 0;
+	if (ioctl(1, TIOCGWINSZ, (char *)&ws) == 0) {
+		rows = ws.ws_row;
+		cols = ws.ws_col;
+	}
+	if (rows <= 0)
+		rows = tgetnum("li");
+	if (cols <= 0)
+		cols = tgetnum("co");
+	if (rows <= 0)
+		rows = 24;
+	if (cols <= 0)
+		cols = 80;
+	if (rows > ROWMAX)
+		rows = ROWMAX;
+	if (cols > COLMAX)
+		cols = COLMAX;
+	if (rows < 2)
+		rows = 2;
+	if (cols < 8)
+		cols = 8;
+	/* the screen is kept in two segments, a byte per cell in each */
+	while ((long)rows * cols > 65000L)
+		rows--;
+}
+
+void
+t_open(void)
+{
+	char *term, *p = area;
+
+	if ((term = getenv("TERM")) == 0 || tgetent(tbuf, term) <= 0) {
+		(void)write(2, "ve: this terminal is not known\n", 31);
+		exit(1);
+	}
+	CM = tgetstr("cm", &p);
+	CE = tgetstr("ce", &p);
+	CL = tgetstr("cl", &p);
+	SO = tgetstr("so", &p);
+	SE = tgetstr("se", &p);
+	AL = tgetstr("al", &p);
+	DL = tgetstr("dl", &p);
+	CS = tgetstr("cs", &p);
+	SF = tgetstr("sf", &p);
+	SR = tgetstr("sr", &p);
+	TI = tgetstr("ti", &p);
+	TE = tgetstr("te", &p);
+	if (tgetstr("pc", &p))
+		PC = p[-2];
+	if (SF == 0)
+		SF = "\n";
+	if (tgetnum("sg") > 0)
+		SO = SE = 0;		/* standout that takes up a column */
+	if (CM == 0 || CL == 0) {
+		(void)write(2, "ve: this terminal cannot move its cursor\n", 41);
+		exit(1);
+	}
+	t_size();
+	(void)signal(SIGWINCH, winch);
+	(void)siginterrupt(SIGWINCH, 1);
+}
+
+/*
+ * Set the terminal up for ve: each key is read as it is struck,
+ * nothing is echoed, and no character is turned into a signal (except
+ * ^C, below) or changed on the way.  With quiet, the terminal itself
+ * is not told yet (t_ti).
+ */
+void
+t_raw(int quiet)
+{
+	struct sgttyb sg;
+	struct tchars tc;
+	struct ltchars ltc;
+	int local;
+
+	if (raw)
+		return;
+	(void)ioctl(0, TIOCGETP, (char *)&osg);
+	(void)ioctl(0, TIOCGETC, (char *)&otc);
+	(void)ioctl(0, TIOCGLTC, (char *)&oltc);
+	(void)ioctl(0, TIOCLGET, (char *)&olocal);
+	sg = osg;
+	sg.sg_flags |= CBREAK;
+	sg.sg_flags &= ~(ECHO | CRMOD | XTABS);
+	ospeed = sg.sg_ospeed;
+	tc = otc;
+	/*
+	 * ^C stays the interrupt, so that it stops what takes long; it
+	 * must not throw away what is on its way to the screen.
+	 */
+	tc.t_intrc = CTL('C');
+	tc.t_quitc = tc.t_eofc = tc.t_brkc = -1;
+	ltc.t_suspc = ltc.t_dsuspc = ltc.t_rprntc = ltc.t_flushc =
+	    ltc.t_werasc = ltc.t_lnextc = -1;
+	local = olocal | LLITOUT | LPASS8 | LNOFLSH;
+	(void)ioctl(0, TIOCSETN, (char *)&sg);
+	(void)ioctl(0, TIOCSETC, (char *)&tc);
+	(void)ioctl(0, TIOCSLTC, (char *)&ltc);
+	(void)ioctl(0, TIOCLSET, (char *)&local);
+	raw = 1;
+	crow = -1;
+	cattr = 0;
+	if (!quiet)
+		t_ti();
+}
+
+/*
+ * Send the terminal what it needs before the editor takes over the
+ * screen (termcap ti).  Some terminals save what is on the screen, to
+ * bring it back afterwards.
+ */
+void
+t_ti(void)
+{
+	cap(TI, 1);
+	crow = -1;
+}
+
+/*
+ * Put the terminal back as it was, with the cursor on the last line.
+ */
+void
+t_cooked(void)
+{
+	if (!raw)
+		return;
+	t_attr(0);
+	t_move(rows - 1, 0);
+	t_clreol();
+	cap(TE, 1);
+	t_flush();
+	(void)ioctl(0, TIOCSETN, (char *)&osg);
+	(void)ioctl(0, TIOCSETC, (char *)&otc);
+	(void)ioctl(0, TIOCSLTC, (char *)&oltc);
+	(void)ioctl(0, TIOCLSET, (char *)&olocal);
+	raw = 0;
+}
+
+void
+t_close(void)
+{
+	t_cooked();
+}
+
+/*
+ * Can the editor be suspended, to go on later?  It can if the terminal
+ * has a suspend key, because then the shell knows how to do it.
+ */
+int
+t_cansusp(void)
+{
+	return ((oltc.t_suspc & 0377) != 0377);
+}
+
+void
+t_move(int r, int c)
+{
+	if (r == crow && c == ccol)
+		return;
+	cap(tgoto(CM, c, r), 1);
+	crow = r;
+	ccol = c;
+}
+
+/*
+ * Standout, on or off.
+ */
+void
+t_attr(int a)
+{
+	if (a == cattr)
+		return;
+	cap(a ? SO : SE, 1);
+	cattr = a;
+}
+
+/*
+ * Write a character at the cursor.  After the last column, the cursor
+ * may stay there or move to the next line, depending on the terminal.
+ * So its position is marked unknown, and it is moved before more is
+ * written.
+ */
+void
+t_putc(int c)
+{
+	outc(c);
+	if (++ccol >= cols)
+		crow = -1;
+}
+
+void
+t_puts(char *s)
+{
+	while (*s)
+		t_putc(*s++);
+}
+
+/*
+ * Clear from the cursor to the end of its line.
+ */
+void
+t_clreol(void)
+{
+	register int n;
+
+	if (CE) {
+		t_attr(0);
+		cap(CE, 1);
+		return;
+	}
+	n = cols - ccol - (crow == rows - 1);
+	t_attr(0);
+	while (n-- > 0)
+		outc(' ');
+	crow = -1;
+}
+
+void
+t_clear(void)
+{
+	cattr = -1;
+	t_attr(0);
+	cap(CL, rows);
+	crow = -1;
+}
+
+void
+t_bell(void)
+{
+	outc(007);
+}
+
+/*
+ * Scroll rows top to bot up n rows, or down if n is negative, and leave
+ * the rows that come free blank.  Use a scrolling region if the
+ * terminal has one, or else insert and delete lines.  Return 0, doing
+ * nothing, if it has neither.
+ */
+int
+t_scroll(int top, int bot, int n)
+{
+	register int i;
+
+	if (n == 0)
+		return (1);
+	t_attr(0);
+	if (CS && (n > 0 || SR)) {
+		cap(tgoto(CS, bot, top), 1);
+		crow = -1;
+		if (n > 0) {
+			t_move(bot, 0);
+			for (i = 0; i < n; i++)
+				cap(SF, 1);
+		} else {
+			t_move(top, 0);
+			for (i = 0; i < -n; i++)
+				cap(SR, 1);
+		}
+		cap(tgoto(CS, rows - 1, 0), 1);
+		crow = -1;
+		return (1);
+	}
+	if (AL == 0 || DL == 0)
+		return (0);
+	if (n > 0) {
+		t_move(top, 0);
+		for (i = 0; i < n; i++)
+			cap(DL, rows - top);
+		t_move(bot - n + 1, 0);
+		for (i = 0; i < n; i++)
+			cap(AL, rows - bot + n);
+	} else {
+		n = -n;
+		t_move(bot - n + 1, 0);
+		for (i = 0; i < n; i++)
+			cap(DL, rows - bot + n);
+		t_move(top, 0);
+		for (i = 0; i < n; i++)
+			cap(AL, rows - top);
+	}
+	crow = -1;
+	return (1);
+}
+
+/*
+ * Keys.  Stuffed keys are read before the terminal: they are the keys
+ * of the change that . repeats.  While a command is being typed, its
+ * keys are recorded so that it can be repeated.
+ */
+short	redo[REDOMAX];
+int	nredo;
+static short	rec[REDOMAX];
+static int	nrec, recording, recover;
+static short	stuffbuf[REDOMAX];
+static int	nstuff, stuffpos;
+static int	ungot = -1;
+static unsigned char ibuf[64];
+static int	icnt, ipos;
+
+void
+rec_start(void)
+{
+	nrec = recover = 0;
+	recording = 1;
+}
+
+/*
+ * The command is over.  If keep, make it the one that . repeats.
+ */
+void
+rec_end(int keep)
+{
+	recording = 0;
+	if (keep && !recover && nrec) {
+		memcpy((char *)redo, (char *)rec, nrec * sizeof (short));
+		nredo = nrec;
+	}
+}
+
+void
+stuff(short *keys, int n)
+{
+	if (n > REDOMAX)
+		n = REDOMAX;
+	memcpy((char *)stuffbuf, (char *)keys, n * sizeof (short));
+	nstuff = n;
+	stuffpos = 0;
+}
+
+int
+stuffed(void)
+{
+	return (stuffpos < nstuff);
+}
+
+void
+ungetkey(int k)
+{
+	ungot = k;
+}
+
+/*
+ * Return whether there is typed input not yet read, or something else
+ * to handle before reading more.
+ */
+int
+t_pending(void)
+{
+	fd_set r;
+	struct timeval tv;
+
+	if (ipos < icnt || ungot >= 0 || stuffpos < nstuff || gone || resized)
+		return (1);
+	t_flush();
+	FD_ZERO(&r);
+	FD_SET(0, &r);
+	tv.tv_sec = 0;
+	tv.tv_usec = 0;
+	return (select(1, &r, (fd_set *)0, (fd_set *)0, &tv) != 0);
+}
+
+/*
+ * Read a byte from the terminal.  Return -1 if none came because the
+ * window size changed, and ^C if the interrupt signal came.  If wait
+ * is 0, return a byte that is already there or comes within a fifth of
+ * a second, or else -1.  If the terminal goes away, the editor ends.
+ */
+static int
+rdchar(int wait)
+{
+	fd_set r;
+	struct timeval tv;
+
+	if (ipos < icnt)
+		return (ibuf[ipos++]);
+	t_flush();
+	if (!wait) {
+		FD_ZERO(&r);
+		FD_SET(0, &r);
+		tv.tv_sec = 0;
+		tv.tv_usec = 200000L;
+		if (select(1, &r, (fd_set *)0, (fd_set *)0, &tv) <= 0)
+			return (-1);
+	}
+	icnt = read(0, (char *)ibuf, sizeof (ibuf));
+	ipos = 0;
+	if (icnt == 0 && !wait)
+		return (-1);		/* EOF: the next read reports it */
+	if (icnt <= 0) {
+		if (icnt < 0 && errno == EINTR && !gone) {
+			icnt = 0;
+			if (intr) {
+				intr = 0;
+				return (CTL('C'));
+			}
+			return (-1);
+		}
+		quit(-1);
+	}
+	return (ibuf[ipos++]);
+}
+
+/*
+ * Read a key from the terminal.  ESC by itself is a key.  It also
+ * begins what the arrow keys and the like send: ESC [ or ESC O, an
+ * optional number, and a letter or ~.  Whether more follows at once
+ * tells which it is.
+ */
+static int
+readkey(void)
+{
+	register int c, n;
+
+	if ((c = rdchar(1)) < 0)
+		return (K_NONE);
+	if (c != ESC)
+		return (c);
+	if ((c = rdchar(0)) < 0)
+		return (ESC);
+	if (c != '[' && c != 'O') {
+		ipos--;			/* it is the next key */
+		return (ESC);
+	}
+	n = 0;
+	while ((c = rdchar(0)) >= 0 && (c >= '0' && c <= '9' || c == ';'))
+		if (c != ';' && n < 100)
+			n = n * 10 + c - '0';
+	switch (c) {
+	case 'A':
+		return (K_UP);
+	case 'B':
+		return (K_DOWN);
+	case 'C':
+		return (K_RIGHT);
+	case 'D':
+		return (K_LEFT);
+	case 'H':
+		return (K_HOME);
+	case 'F':
+		return (K_END);
+	case '~':
+		switch (n) {
+		case 1:
+		case 7:
+			return (K_HOME);
+		case 4:
+		case 8:
+			return (K_END);
+		case 2:
+			return (K_INS);
+		case 3:
+			return (K_DEL);
+		case 5:
+			return (K_PGUP);
+		case 6:
+			return (K_PGDN);
+		}
+	}
+	return (K_NONE);
+}
+
+int
+getkey(void)
+{
+	register int k;
+
+	if (ungot >= 0) {
+		k = ungot;
+		ungot = -1;
+		return (k);
+	}
+	if (stuffpos < nstuff)
+		k = stuffbuf[stuffpos++];
+	else
+		k = readkey();
+	if (recording && k != K_NONE) {
+		if (nrec < REDOMAX)
+			rec[nrec++] = k;
+		else
+			recover = 1;
+	}
+	return (k);
+}
+
+void
+rec_key(int k)
+{
+	if (recording && nrec < REDOMAX)
+		rec[nrec++] = k;
+}

@@ -11,6 +11,15 @@
 ;       RA      is the size of a return address: 4 with -DFAR, 2
 ;               without.  On entry the first argument is at [SP+RA].
 ;               After PUSH BP and MOV BP, SP it is at [BP+2+RA].
+;
+; For the large model, also assemble with -DFARDATA.  In the large model a
+; data pointer is far (four bytes), and compiled code keeps nothing in DS.
+; Code loads DS with the segment of whatever it points at, as it does ES,
+; and a function need not restore DS.  The program's own data, which holds
+; the stack, is reached through SS.  So in a file assembled for the large
+; model, memory addressed through BX, SI or DI is in the segment last
+; loaded into DS.  The stack and the program's variables are reached with
+; an SS: prefix or through BP.
 
         bits    16
         cpu     286
