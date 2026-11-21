@@ -12,8 +12,18 @@
  * Between the passes, relax() makes long each jump that does not reach
  * its target, and moves the labels to match.  The second pass writes
  * the object.
+ *
+ * On the 286 the assembler's tables must fit in its 64K data segment,
+ * and its own variables, stack and file buffers use about 27K of that.
+ * So the compiler's labels, of which one file may have a thousand or
+ * two, are stored by number, not by name.  The jumps are kept in
+ * segments of their own (segalloc), outside that 64K.
  */
 #include <stdio.h>
+
+#ifndef i286
+#define	__far			/* when not built on the 286 */
+#endif
 
 #define	LINESZ	512		/* a source line, macros expanded */
 #define	NAMESZ	64		/* a name */
@@ -40,7 +50,10 @@
 struct sym {
 	struct	sym *s_next;	/* the next with the same hash */
 	struct	sym *s_link;	/* the next label in the text, by address */
-	char	*s_name;
+	union {
+		char	*u_name;
+		unsigned u_num;	/* FNUM: the number after L or LL */
+	} s_u;
 	unsigned s_value;
 	unsigned s_stmt;	/* the line that defined it; 0 for none yet */
 	int	s_index;	/* its number in the object, or -1 */
@@ -52,8 +65,14 @@ struct sym {
 #define	FEXTERN	02		/* extern */
 #define	FCOMMON	04		/* common: s_value is its size */
 #define	FUSED	010		/* something refers to it */
-#define	FLOCAL	020		/* a label of the compiler's, or one with
-				   a dot: not for the symbol table */
+#define	FLOCAL	020		/* a compiler label, or a name with a dot:
+				   kept out of the symbol table */
+#define	FNUM	040		/* a compiler label, L12 or LL12: only its
+				   number is stored, not its name */
+#define	FLL	0100		/*	LL12 */
+
+#define	s_name	s_u.u_name
+#define	s_num	s_u.u_num
 
 /*
  * A value.  It is a number, or an address in one of this file's
@@ -179,9 +198,14 @@ struct jump {
 #define	J_ALIGN	2		/* j_off is the boundary */
 #define	J_FILL	3
 
-#define	JBLK	128
+/*
+ * The jumps, in the order the first pass meets them.  A block holds
+ * 1024 jumps (12K) in a segment of its own.  A file from the compiler
+ * needs one or two blocks.
+ */
+#define	JBLK	1024
 struct jblk {
-	struct	jblk *jb_next;
+	struct	jblk __far *jb_next;
 	struct	jump jb_j[JBLK];
 };
 
@@ -214,6 +238,6 @@ extern	int	usedhere;
 
 struct	sym *lookup(), *symbol();
 struct	insn *findinsn();
-struct	jump *newjump(), *nextjump();
-char	*alloc(), *save();
+struct	jump __far *newjump(), __far *nextjump();
+char	*alloc(), *save(), *symname();
 long	number();
