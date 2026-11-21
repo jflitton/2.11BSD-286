@@ -64,6 +64,11 @@ build(op)
 		t2 = UNSIGN;
 	pcvn = 0;
 	t = INT;
+#ifdef	i286
+	if ((op==CAST || op==ASSIGN) && (t2&XTYPE)==SPTR
+	 && (t1&XTYPE)!=SPTR && !ISFAR(t1) && t1!=VOID)
+		ssnear();
+#endif
 	switch (op) {
 
 	case CAST:
@@ -148,6 +153,10 @@ build(op)
 			error("Call of non-function");
 		if (p1->t.subsp)
 			p2 = protochk(p1->t.subsp[0], p2);
+#ifdef	i286
+		else if (p2->t.op!=NULLOP)
+			ssargs(p2);
+#endif
 		*cp++ = block(CALL,decref(t1),p1->t.subsp+1,p1->t.strp,p1,p2);
 		return;
 
@@ -858,6 +867,44 @@ lintyp(t)
 		return(3);
 	}
 }
+
+#ifdef	i286
+/*
+ * Warn about a pointer into SS that becomes an ordinary near pointer.
+ * With -S, SS is not DS, and the address of anything in the stack
+ * frame is a pointer into SS.  An ordinary near pointer is taken to
+ * point into DS.  The change happens in a cast, an assignment, a
+ * return, or an argument that a prototype declares as another kind of
+ * pointer.  It also happens when the pointer is passed with no
+ * prototype in sight: the called function then uses it as whatever
+ * kind it declares.  Either is wrong unless the pointer goes to code
+ * whose DS is this SS (the kernel, for the network code), or is only
+ * followed through SS.  The code does not show which.  So with -S
+ * each case gets a warning that names the function it is in.
+ * tools/netcheck.py counts these warnings in the kernel's network
+ * code.
+ */
+ssnear()
+{
+	if (ssflag)
+		werror("pointer into SS made near, in %s",
+		    funcsym? funcsym->name: "?");
+}
+
+/*
+ * Warn about each pointer into SS among the arguments of a call that
+ * no prototype checks (see ssnear).
+ */
+ssargs(p)
+register union tree *p;
+{
+	if (p->t.op==COMMA) {
+		ssargs(p->t.tr1);
+		ssargs(p->t.tr2);
+	} else if ((p->t.type&XTYPE)==SPTR)
+		ssnear();
+}
+#endif
 
 /*
  * Report an error.
