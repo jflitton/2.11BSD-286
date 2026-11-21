@@ -175,6 +175,7 @@ struct insn {
 #define	D_IGNORE 8		/* bits, cpu */
 #define	D_GROUP	9		/* its name means the data's selector */
 #define	D_ORG	10		/* the image's load address (-b) */
+#define	D_INCBIN 11		/* a file's bytes */
 
 /*
  * A jump whose length is not known until the lengths of all the jumps
