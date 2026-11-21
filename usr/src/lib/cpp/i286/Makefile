@@ -2,8 +2,10 @@
 # built on.
 #
 # ../Makefile is the PDP-11's.  On the 286 cpp is made by
-# usr/src/i286/Makefile, of the large model, keeping what it has in
-# memory (cpp_FLAGS there).  From the top of the repository:
+# usr/src/i286/Makefile, of the small model, keeping what it has in
+# memory (cpp_FLAGS there): the text of its macros and their names in
+# segments it asks the system for (segalloc(2)), and the rest in its own
+# data.  From the top of the repository:
 #
 #	make -C usr/src/lib/cpp/i286 host
 #
@@ -12,14 +14,16 @@
 # compiler compiles there, as cc runs /lib/cpp on the 286.  The host
 # target in ../../ccom/i286 builds it too.  This Makefile needs GNU make.
 #
-# It is to write what /lib/cpp writes.  It is given what it is given on
-# the 286, with i286 defined, so that it defines i286 and nothing else of
-# its own; the tree's headers for its own directory of them, which is
-# /usr/include there (STDINC); and a type of 32 bits for what #if
-# reckons in, which is a long on the 286 and more here (CPPLONG).  Its
-# buffers and tables are those of a machine whose int is 16 bits, which
-# i286 says, and as large as there; and a sum in #if that overflows does
-# here what it does there.
+# The host cpp must write exactly what /lib/cpp writes.  So it gets the
+# same settings as on the 286.  i286 is defined, so cpp predefines i286
+# and none of the build machine's own names.  STDINC is the tree's
+# usr/include, which is /usr/include on the 286.  CPPLONG is the 32-bit
+# type for #if arithmetic: long on the 286, but here long is longer, so
+# int.  NOSEGS is set because there are no segments to ask for here.
+# What the 286 keeps in segments goes in ordinary memory instead.
+# Because i286 is defined, the buffers and tables are those of a machine
+# with a 16-bit int, and the same size as on the 286.  An #if sum that
+# overflows gives the same result here as on the 286.
 
 TOP:=	$(abspath ../../../../..)
 H=	$(TOP)/obj/host/ccom
@@ -36,7 +40,7 @@ $(H):
 
 $(H)/cpp: ../cpp.c ../cpc.c ../token.c ../cpp.h | $(H)
 	@echo hostcc cpp
-	@$(HOSTCC) $(HOSTCFLAGS) -Di286 -DLIBVMF=0 \
+	@$(HOSTCC) $(HOSTCFLAGS) -Di286 -DLIBVMF=0 -DNOSEGS \
 	    -DCPPLONG=int '-DSTDINC="$(TOP)/usr/include"' -I.. -o $@ \
 	    ../cpp.c ../cpc.c ../token.c
 

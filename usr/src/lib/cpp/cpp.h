@@ -76,6 +76,8 @@ typedef	unsigned int mvtyp;
 #endif
 
 #define	CPPBUF		(1 << CPPL2)
+#define	CPPIBUF		1024	/* bytes read from a file at once: a block */
+#define	CPPOBUF		2048	/* bytes written at once */
 #define	VALPTR(x)	((x) & (CPPBUF-1))
 #define	VALBUF(x)	((x) >> CPPL2)
 #define	MKVAL(b, c)	(((b) << CPPL2) + (c))
@@ -177,9 +179,15 @@ struct includ {
 
 extern struct includ *ifiles;
 
-/* Symbol table entry  */
+/*
+ * Symbol table entry.  Entries whose names hash to the same slot of
+ * the table are chained through next.  The name itself is in the name
+ * space (cpp.c), at offset namep.
+ */
 struct symtab {
-	const usch *namep;
+	struct symtab *next;
+	unsigned short hash;
+	mvtyp namep;
 	mvtyp valoff;
 	const usch *file;
 	int line;
@@ -212,6 +220,15 @@ enum { NUMBER = 257, UNUMBER, LS, RS, EQ, NE, STRING, WSPACE, CMNT, IDENT,
 #define	SLO_IGNOREWS	001
 
 struct symtab *lookup(const usch *namep, int enterf);
+struct symtab *lookuph(const usch *key, int len, unsigned h, int enterf);
+
+/*
+ * The table of names (cpp.c).  HASHC adds one character to a name's
+ * 16-bit hash.  HASHIX gives the slot in the table for a hash.
+ */
+#define	NHASH		1024
+#define	HASHC(h, c)	(((h) << 1) + (c))
+#define	HASHIX(h)	(((h) ^ ((h) >> 10)) & (NHASH-1))
 struct blocker;
 struct iobuf *submac(struct symtab *nl, int, struct iobuf *, int);
 struct iobuf *kfind(struct symtab *nl);
@@ -229,13 +246,15 @@ void cunput(int);
 int yyparse(void);
 void putch(int);
 void putstr(const usch *s);
+void putnstr(const usch *s, int n);
 usch *sheap(const char *fmt, ...);
 struct iobuf *bsheap(struct iobuf *, const char *fmt, ...);
 struct iobuf *strtobuf(const usch *str, struct iobuf *iob);
 struct iobuf *buftobuf(struct iobuf *in, struct iobuf *iob);
 void warning(const char *fmt, ...);
 void error(const char *fmt, ...);
-int cinput(void);
+int qcchar(void);
+#define	cinput()	qcchar()
 int inc2(void);
 void Ccmnt2(struct iobuf *, int);
 usch *bufid(int ch, struct iobuf *);
