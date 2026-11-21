@@ -476,7 +476,11 @@ struct nmlist *atptr, *absname;
 	if (tptr->hstrp)
 		dsym->hstrp = tptr->hstrp;
 #ifdef	i286
-	if (farsym)
+	/*
+	 * A function said to be far is what every function is in the
+	 * medium and large models.
+	 */
+	if (farsym && !(mflag && (type&XTYPE)==FUNC))
 		dsym->hflag |= FFAR;
 #endif
 	if (skw==TYPEDEF) {
@@ -635,13 +639,15 @@ more:	switch(o=symbol()) {
 		}
 #ifdef	i286
 		/*
-		 * __far before a * makes the pointer a far one; before
-		 * a name, it says that what is named is not in the data
-		 * segment, or is a function called far.  __near is what
-		 * everything is without it.
+		 * __far before a * makes the pointer far.  Before a
+		 * name, it says that the named object is not in the data
+		 * segment, or that the named function is called far.
+		 * Without __far everything is near, except in the large
+		 * model.  There a pointer is far unless it is declared
+		 * __near.
 		 */
 		if (cval == FAR || cval == NEAR) {
-			far = cval==FAR;
+			far = cval==FAR? 1: -1;
 			mosflg = mossym;
 			mossym = 0;
 			goto more;
@@ -658,7 +664,7 @@ more:	switch(o=symbol()) {
 			type = 0;
 		}
 #ifdef	i286
-		if (far)
+		if (far>0 || far==0 && lflag)
 			return(type<<TYLEN | FPTR);
 #endif
 		return(type<<TYLEN | PTR);
@@ -682,7 +688,7 @@ more:	switch(o=symbol()) {
 	case NAME:
 		defsym = ds = csym;
 #ifdef	i286
-		if (far)
+		if (far>0)
 			farsym++;
 #endif
 	getf:

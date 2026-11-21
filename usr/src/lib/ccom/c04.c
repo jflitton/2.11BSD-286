@@ -48,8 +48,9 @@ fincref(t)
 }
 
 /*
- * The modifier m is to go on a type whose modifiers so far are in
- * type: in the medium model a pointer to a function is a far one.
+ * Return the modifier to use for m, added to a type whose modifiers so
+ * far are in type.  In the medium and large models a pointer to a
+ * function is far.
  */
 ptrto(type, m)
 {
@@ -59,14 +60,21 @@ ptrto(type, m)
 }
 
 /*
- * The type of the address of p.  It is far if p is reached through a
- * far pointer, or is a function in the medium model.
+ * Return the type of the address of p.  It is far if p is reached
+ * through a far pointer, or if p is a function in the medium model.
+ * In the large model it is also far unless p is reached through a near
+ * pointer.
  */
 adrtype(p)
 register union tree *p;
 {
-	if (p->t.op==STAR && ISFAR(p->t.tr1->t.type)
-	 || mflag && (p->t.type&XTYPE)==FUNC)
+	register far;
+
+	if (p->t.op==STAR)
+		far = ISFAR(p->t.tr1->t.type);
+	else
+		far = lflag;
+	if (far || mflag && (p->t.type&XTYPE)==FUNC)
 		return(fincref(p->t.type));
 	return(incref(p->t.type));
 }
@@ -186,6 +194,21 @@ register union tree *tp;
 
 	case AMPER:
 		treeout(tp->t.tr1, 1);
+#ifdef	i286
+		/*
+		 * In the large model the address of a variable is far.
+		 * The variable is in the program's own data, which is
+		 * the stack's segment.  So the second pass is given the
+		 * near address made far with NTOF, which it can take
+		 * apart again.
+		 */
+		if (lflag && ISFAR(tp->t.type) && tp->t.tr1->t.op!=STAR
+		 && (tp->t.tr1->t.type&XTYPE)!=FUNC) {
+			outcode("BN", AMPER, PTYPE(incref(tp->t.tr1->t.type)));
+			outcode("BN", NTOF, PTYPE(tp->t.type));
+			break;
+		}
+#endif
 		outcode("BN", tp->t.op, PTYPE(tp->t.type));
 		break;
 

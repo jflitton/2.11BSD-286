@@ -42,11 +42,16 @@ static	char	sccsid[] = "@(#)c0.h	2.1 (2.11BSD) 2026/1/26";
 int	STAUTO;
 #ifdef	i286
 /*
- * In the medium model a function is called far, and its arguments are
- * under a return address of two words.
+ * In the medium model every function is called far, so the return
+ * address takes two words and the arguments sit above it.  The large
+ * model is the medium model with far data pointers too.  There a
+ * pointer declared with * is far unless it is declared __near, and the
+ * address of anything is far (docs/memory-model.md).
  */
-int	mflag;			/* the medium model */
+int	mflag;			/* the medium or the large model */
+int	lflag;			/* the large model */
 #define	STARG	(mflag? 6: 4)	/* offset of first argument */
+#define	DPTR	(lflag? FPTR: PTR)	/* the pointer type * declares */
 #else
 #define	STARG	4	/* offset of first argument */
 #endif

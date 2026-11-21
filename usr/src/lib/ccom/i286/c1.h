@@ -173,7 +173,10 @@ char	*opntab[];
 char	*rname[];
 char	*bname[];
 int	ccof;			/* the overflow flag may be set */
-int	mflag;			/* the medium model: functions are far */
+int	mflag;			/* the medium or large model: functions are far */
+int	lflag;			/* the large model: DS is scratch (c10.c) */
+char	*dseg;			/* the data's segment register: ds or ss */
+char	*ovr;			/* its override where it is not DS: "ss:" */
 char	*textseg;		/* the name of the segment the code is in */
 int	cursect;		/* PROG, DATA or BSS: the segment being filled */
 char	*funcbase;

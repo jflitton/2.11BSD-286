@@ -16,14 +16,14 @@
 # assembled with -DFAR (crt/DEFS.inc), and the system call stubs are
 # generated for it.
 #
-# The large model has the medium's code, and data in as many segments
-# as it takes: every pointer is far, and DS is whatever was last
-# pointed at (docs/memory-model.md).  The C is compiled with -ml and
-# the assembly assembled with -DFARDATA as well.  Its malloc is
-# gen/lmalloc.c, which gets segments from the system where the others'
-# moves the break; and it has the routines compiled code calls for
-# arithmetic on __huge pointers (crt/pia.s).  The cross compiler alone
-# makes it: the system's own has no large model.
+# The large model has the medium model's code, and its data takes as
+# many segments as it needs.  Every pointer is far, and DS holds
+# whatever segment was used last (docs/memory-model.md).  The C is
+# compiled with -ml, and the assembly is assembled with -DFARDATA as
+# well.  Its malloc is gen/lmalloc.c, which gets segments from the
+# system; the other models' malloc moves the break instead.  The large
+# model also has the routines that compiled code calls for arithmetic
+# on __huge pointers (crt/pia.s).  Only the cross compiler has __huge.
 #
 # Each variable that a file defines without a value gets common storage
 # (tools/commonize.py), as for programs (tools/cc).
@@ -82,7 +82,7 @@ ifeq ($(MODEL),)
 all clean:
 	@$(MAKE) --no-print-directory MODEL=s $@
 	@$(MAKE) --no-print-directory MODEL=m $@
-	$(if $(CCOM),,@$(MAKE) --no-print-directory MODEL=l $@)
+	@$(MAKE) --no-print-directory MODEL=l $@
 
 .PHONY:	all clean
 
@@ -90,9 +90,6 @@ else
 
 ifeq ($(filter $(MODEL),s m l),)
 $(error MODEL is s, m or l)
-endif
-ifeq ($(MODEL)$(CCOM),l1)
-$(error the system's own compiler has no large model)
 endif
 # The flags that tell the assembly the model (crt/DEFS.inc).
 FAR=	$(if $(filter m l,$(MODEL)),-DFAR) $(if $(filter l,$(MODEL)),-DFARDATA)

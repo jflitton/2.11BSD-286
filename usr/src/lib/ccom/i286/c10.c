@@ -42,6 +42,16 @@
  * small model.  With -M, the medium model, they are far, and each
  * file's functions are in a segment of their own, named by the text
  * after the -M.
+ *
+ * -L in place of -M gives the large model.  Its functions are as in the
+ * medium model, and all its pointers are far (../c0.h).  The first pass
+ * has handled the pointers.  What is left for this pass is that DS
+ * does not hold the program's data.  DS is loaded with whatever segment
+ * is being pointed at, by the C library's assembly as by anything else,
+ * and a function need not restore it (lib/libc/i286/crt/DEFS.inc).  The
+ * program's own data is in the stack's segment.  So its variables, and
+ * whatever a near pointer points at, are reached through SS (pname).
+ * The address of such a variable is made far with SS as its segment.
  */
 
 #include "c1.h"
@@ -74,8 +84,16 @@ char	*argv[];
 		exit(1);
 	}
 	textseg = "_TEXT";
-	if (argc>4 && argv[4][0]=='-' && argv[4][1]=='M') {
+	dseg = "ds";
+	ovr = "";
+	if (argc>4 && argv[4][0]=='-'
+	 && (argv[4][1]=='M' || argv[4][1]=='L')) {
 		mflag++;
+		if (argv[4][1]=='L') {
+			lflag++;
+			dseg = "ss";
+			ovr = "ss:";
+		}
 		textseg = argv[4]+2;
 	}
 	if (freopen(argv[1], "r", stdin)==NULL) {
@@ -323,7 +341,7 @@ register union tree *tree;
 	case NTOF:
 	case CTOF:
 		rcexpr(l, FORREG);
-		printf("\tmov\tdx,%s\n", op==NTOF? "ds": "cs");
+		printf("\tmov\tdx,%s\n", op==NTOF? dseg: "cs");
 		return(INREG);
 
 	/*
@@ -1790,12 +1808,12 @@ register union tree *tree;
 		radr = adrble(r);
 		rcexpr(bxform(l), FORSP);
 		if (radr)
-			printf("\tmov\tbx,sp\n\t%s\tbx,[bx]\n",
-			    far? "les": "mov");
+			printf("\tmov\tbx,sp\n\t%s\tbx,[%sbx]\n",
+			    far? "les": "mov", ovr);
 		else {
 			rcexpr(r, FORSP);
-			printf("\tmov\tbx,sp\n\t%s\tbx,[bx+4]\n",
-			    far? "les": "mov");
+			printf("\tmov\tbx,sp\n\t%s\tbx,[%sbx+4]\n",
+			    far? "les": "mov", ovr);
 		}
 		load(l, AX);
 		if (radr)
@@ -1985,7 +2003,7 @@ register union tree *tree;
 		if (tree->t.op==FSTAR) {
 			rcexpr(tree->t.tr1, FORREG);
 			printf("\tsub\tsp,%d\n", size);
-			printf("\tmov\tbx,sp\n\tmov\tcx,ds\n");
+			printf("\tmov\tbx,sp\n\tmov\tcx,%s\n", dseg);
 			fmovs(size/2);
 			return(size);
 		}
@@ -2185,10 +2203,12 @@ register union tree *tree;
 	case UNLONG:
 	case LONG:
 		/*
-		 * A far pointer to a function: its address and its
-		 * segment, which is for whatever loads the program to
-		 * put there.
+		 * A far pointer to a function, or, in the large model,
+		 * to a variable: write its offset and its segment.  The
+		 * program's loader fills in the segment.
 		 */
+		if (tree->t.op==NTOF && lflag)
+			tree = tree->t.tr1;
 		if (tree->t.op==AMPER && adrble(tree)) {
 			printf("\tdw\t");
 			pname(tree, 0);
@@ -2283,6 +2303,13 @@ loop:
 		i = p->n.offset;
 		if (flag&HI)
 			i += 2;
+		/*
+		 * In the large model the program's own data is reached
+		 * through SS.  No override is needed where BP is the
+		 * base: that uses SS already.
+		 */
+		if (p->n.class!=FOFFS && (p->n.class!=OFFS || p->n.regno!=BP))
+			printf("%s", ovr);
 		switch(p->n.class) {
 
 		case OFFS:
