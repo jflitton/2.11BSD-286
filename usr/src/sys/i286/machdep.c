@@ -235,8 +235,15 @@ setldt(p, n)
 	register struct segdesc __far *dp;
 	long base;
 
-	sp = &PSEG(p)[n];
-	dp = &PLDT(p)[n];
+	/*
+	 * Work out the slot's index in both tables once.  The system's
+	 * own compiler, like upstream's, does not see that PSEG and PLDT
+	 * divide by the same value.  And this is called for every slot of
+	 * a process that forks or execs.
+	 */
+	n += (p - proc) * NSEG;
+	sp = &pseg[n];
+	dp = &ldt[n];
 	if ((sp->ps_flag & PS_USED) == 0) {
 		dp->sd_access = 0;
 		return;

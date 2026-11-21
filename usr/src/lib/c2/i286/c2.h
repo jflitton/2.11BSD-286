@@ -117,11 +117,13 @@ int	debug;
 extern	char revbr[];
 
 /*
- * What each register is known to hold: an operand as the compiler
- * writes it, "word [bp-4]" or "12" or "si", or "&[bp-4]" for an
- * address that lea made; SS, which is the same throughout, as "ss".
- * And in regs[ESBX], the far pointer that les gave ES and BX, "far
- * [bp+6]", while they have it still.
+ * regs[] holds what each register is known to contain, written as the
+ * compiler writes an operand: "word [bp-4]", "12" or "si".  An address
+ * that lea computed is "&[bp-4]".  A copy of SS, which never changes,
+ * is "ss".  regs[ESBX] holds the far pointer that les loaded into ES
+ * and BX, such as "far [bp+6]", while they still hold it.  regs[ES]
+ * holds what was moved into ES, such as "CLIST" or "word [bp-2]",
+ * while ES still holds it.
  */
 #define	AX	0
 #define	BX	1
@@ -131,7 +133,9 @@ extern	char revbr[];
 #define	DI	5
 #define	NREG	6
 #define	ESBX	6
-char	regs[NREG + 1][MAXCPS + 1];
+#define	ES	7
+#define	NTRACK	8
+char	regs[NTRACK][MAXCPS + 1];
 char	rt1[LSIZE];
 char	rt2[LSIZE];
 extern	char *rname[];

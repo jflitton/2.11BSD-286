@@ -173,6 +173,7 @@ char	*argv[];
 		setbuf(stdin,buf1);	/* sbrk problems */
 		getree();
 	}
+	nearrets();
 	xrefs();
 	if (totspace >= (unsigned)56000)
 		werror("possibly too much data");
@@ -528,7 +529,8 @@ register union tree *tree;
 	case ULTIMES:
 	case ULDIV:
 	case ULMOD:
-		lmulop(op, loperands(tree));
+		if (!lmulcon(tree))
+			lmulop(op, loperands(tree));
 		return(INREG);
 
 	case ASSIGN:
@@ -803,6 +805,18 @@ register union tree *l, *r;
 
 	if ((l->t.op==STAR || l->t.op==FSTAR) && !canbx(l)) {
 		far = l->t.op==FSTAR;
+		/*
+		 * If r can be computed without BX or ES, put the address
+		 * in them at once, not by way of the stack.
+		 */
+		if (adrble(r)) {
+			rcexpr(bxform(l), FORREG);
+			printf("\tmov\tbx,ax\n");
+			if (far)
+				printf("\tmov\tes,dx\n");
+			rcexpr(r, FORREG);
+			return;
+		}
 		rcexpr(bxform(l), FORSP);
 		rcexpr(r, FORREG);
 		printf("\tpop\tbx\n");
@@ -840,13 +854,15 @@ register union tree *p;
 		return(!CHR(p->t.type) && !isfloat(p));
 
 	/*
-	 * As a long, a constant, or an unsigned word with nothing above
-	 * it.
+	 * A word made long: a constant, or an unsigned word with zero
+	 * above it.  The word is a variable, or the address of one, as
+	 * used when the difference of two pointers is worked out.
 	 */
 	case ITOL:
 		q = p->t.tr1;
 		return(q->t.op==CON
-		    || q->t.op==NAME && uns(q) && !CHR(q->t.type));
+		    || q->t.op==NAME && uns(q) && !CHR(q->t.type)
+		    || q->t.op==AMPER && uns(q) && adrble(q));
 	}
 	return(0);
 }
@@ -1546,6 +1562,7 @@ mulop(op, r)
 register union tree *r;
 {
 	register char *s;
+	int d, i;
 
 	switch (op) {
 
@@ -1564,6 +1581,28 @@ register union tree *r;
 	case MOD:
 	case UDIV:
 	case UMOD:
+		/*
+		 * A signed division by a power of two is a shift.  If the
+		 * dividend is negative, first add one less than the
+		 * divisor to it.  CWD and a mask give that amount.  The
+		 * remainder is the low bits of the adjusted dividend,
+		 * less the same amount.
+		 */
+		if ((op==DIVIDE || op==MOD) && r && r->t.op==CON
+		 && (d = r->c.value) > 1 && (d&(d-1))==0) {
+			for (i = 0; (1<<i) != d; i++)
+				;
+			printf("\tcwd\n");
+			if (op==DIVIDE && d==2)
+				printf("\tsub\tax,dx\n");
+			else
+				printf("\tand\tdx,%d\n\tadd\tax,dx\n", d-1);
+			if (op==DIVIDE)
+				shiftc(RSHIFT, AX, i);
+			else
+				printf("\tand\tax,%d\n\tsub\tax,dx\n", d-1);
+			return;
+		}
 		if (r && (r->t.op==CON || r->t.op==AMPER)) {
 			insrp("mov", CX, r, 0);
 			r = NULL;
@@ -1931,7 +1970,11 @@ union tree *dest;
 			printf("\tpush\tcs\n\tcall\t");
 		else
 			printf("\tcall\tfar ");
-		pbase(p);
+		/* not pbase, which would mark the address as taken */
+		if (p->n.class==EXTERN)
+			printf("%s", p->x.name);
+		else
+			pbase(p);
 		poff(p->n.offset);
 		putchar('\n');
 	} else if (far==1) {
@@ -2266,8 +2309,10 @@ register union tree *p;
 
 	if (p->n.class==SOFFS || p->n.class==STATIC)
 		printf("L%d", p->n.nloc);
-	else
+	else {
 		printf("%s", p->x.name);
+		xaddrof(p->x.name);
+	}
 }
 
 /*

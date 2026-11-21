@@ -100,12 +100,17 @@ arlength(t)
  */
 struct	xsym {
 	struct	xsym *xnext;
-	unsigned xsize;		/* of common storage asked for */
+	unsigned xsize;		/* size of common storage asked for */
+	long	xretpos;	/* file offset of a static function's ret */
 	char	xdefd;
 	char	xinline;	/* an in-line function: the body follows */
+	char	xaddr;		/* the name is used but to be called */
 	char	xname[1];
 };
 struct	xsym	*xsyms;
+int	laststatic;		/* the last SYMDEF was of something static */
+char	statname[40];		/* the static function being compiled */
+char	*statfn;
 
 struct xsym *
 xlook(s)
@@ -120,6 +125,8 @@ register char *s;
 	strcpy(xp->xname, s);
 	xp->xdefd = 0;
 	xp->xinline = 0;
+	xp->xaddr = 0;
+	xp->xretpos = 0;
 	xp->xsize = 0;
 	xp->xnext = xsyms;
 	xsyms = xp;
@@ -161,9 +168,46 @@ char *s;
 	strcpy(xp->xname + strlen(s) + 1, body);
 	xp->xdefd = 0;
 	xp->xinline = 1;
+	xp->xaddr = 0;
+	xp->xretpos = 0;
 	xp->xsize = 0;
 	xp->xnext = xsyms;
 	xsyms = xp;
+}
+
+/*
+ * The name s is used other than in a call: as an address, or in an
+ * inline function's body.
+ */
+xaddrof(s)
+char *s;
+{
+	xlook(s)->xaddr = 1;
+}
+
+/*
+ * A static function is called by the functions of its own file, whose
+ * code is all in one segment.  The call is near with CS pushed, or far
+ * if it comes before the function is defined.  If nothing takes the
+ * function's address, it can return near and drop the pushed CS with
+ * the return: 11 clocks in protected mode, where a far return takes
+ * 25.  The function was written with a far return, because whether its
+ * address is taken is known only at the end of the file.  So each such
+ * return is patched here.
+ */
+nearrets()
+{
+	register struct xsym *xp;
+
+	fflush(stdout);
+	for (xp = xsyms; xp; xp = xp->xnext) {
+		if (xp->xretpos==0 || xp->xaddr)
+			continue;
+		fseek(stdout, xp->xretpos, 0);
+		printf("\tret 2");
+		fflush(stdout);
+	}
+	fseek(stdout, 0L, 2);
 }
 
 /*
@@ -254,7 +298,7 @@ register char *s;
 			*p = '\0';
 			if (!label) {
 				if (name[0]=='_')
-					xref(name);
+					xaddrof(name);
 				printf("%s", name);
 				continue;
 			}
@@ -1043,7 +1087,12 @@ retrn()
 		printf("\tpop\tdi\n");
 	if (minreg<=SI)
 		printf("\tpop\tsi\n");
-	printf(mflag? "\tleave\n\tretf\n": "\tleave\n\tret\n");
+	printf("\tleave\n");
+	if (mflag && statfn) {
+		fflush(stdout);
+		xlook(statfn)->xretpos = ftell(stdout);
+	}
+	printf(mflag? "\tretf \n": "\tret\n");
 }
 
 /*
@@ -1144,6 +1193,7 @@ getree()
 		outname(s);
 		if (*s)
 			printf("\tglobal\t%s\n", s);
+		laststatic = *s=='\0';
 		break;
 
 	case INLDEF:
@@ -1348,6 +1398,11 @@ getree()
 		outname(s);
 		xdef(s);
 		printf("%s:\n", s);
+		statfn = NULL;
+		if (laststatic) {
+			strncpy(statname, s, sizeof statname - 1);
+			statfn = statname;
+		}
 		break;
 
 	case BRANCH:
