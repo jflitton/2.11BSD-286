@@ -22,10 +22,13 @@ struct bootinfo {
 	unsigned short	bi_dseg;	/* data segment, from 1 */
 	unsigned short	bi_drive;	/* BIOS drive number */
 	unsigned short	bi_rdsect;	/* a RAM disk image on that drive: */
-	unsigned short	bi_rdsize;	/*   first sector, and how many */
-	unsigned short	bi_root;	/* the device the kernel came from, as
-					   the kernel numbers them, or 0 if
-					   the boot program cannot say */
+	unsigned short	bi_rdsize;	/*   first sector and sector count.
+					   If there is no first sector, the
+					   boot program has already loaded
+					   the image above 1M */
+	unsigned short	bi_root;	/* the device the kernel was loaded
+					   from, as a kernel dev_t, or 0 if
+					   the boot program cannot tell */
 	struct bootseg	bi_seg[BOOTNSEG];
 };
 

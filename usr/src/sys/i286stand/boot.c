@@ -17,12 +17,14 @@
  * shown.  The last line shows what is being loaded and the size in
  * memory of each of its segments.
  *
- * Disks are read through the BIOS, and only the one booted from: the
- * drive number typed is what the kernel is told, and no more.  From a
- * diskette the kernel is so told that its root is the first hard disk,
- * unless another is typed.  What
- * device the kernel will make of the BIOS's drive is a guess, shown in
- * the first line; docs/boot.md says how it is made and when it is wrong.
+ * Disks are read through the BIOS, and only the disk booted from is
+ * read.  The drive number typed is only passed on to the kernel.  When
+ * booted from a diskette, the kernel is told that its root is the first
+ * hard disk, unless another device is typed.  But if the diskette has a
+ * file miniroot beside the kernel, that file is loaded too, above 1M,
+ * and becomes the root.  Which device the kernel will make of the
+ * BIOS's drive is a guess, shown in the first line.  docs/boot.md says
+ * how the guess is made and when it is wrong.
  *
  * The console is the display and keyboard, through the BIOS.  It is also
  * the first serial port, if there is one, set up as the kernel sets it.
@@ -70,6 +72,7 @@ daddr_t	ind[2][NINDIR];		/* two of its indirect blocks, */
 daddr_t	indbn[2];		/*   and their file system block numbers */
 
 struct	bootinfo bi;
+int	quiet;			/* fopen does not report a missing file */
 
 int	printf(char *, ...);
 
@@ -496,7 +499,8 @@ fopen(path)
 			;
 		if ((ino.di_mode & IFMT) != IFDIR ||
 		    (n = dlook(path, cp - path)) == 0) {
-			printf("no such file\n");
+			if (!quiet)
+				printf("no such file\n");
 			return (-1);
 		}
 		path = cp;
@@ -506,6 +510,36 @@ fopen(path)
 		return (-1);
 	}
 	return (0);
+}
+
+/*
+ * A diskette may hold a root file system for the kernel to keep in
+ * memory: the file miniroot (made by buildmini).  Copy it above 1M,
+ * where the kernel has its RAM disk, a block at a time through the
+ * BIOS.  The kernel is in memory by now, so blk is the only buffer used.
+ */
+miniroot()
+{
+	long size, lbn;
+
+	quiet = 1;
+	lbn = fopen("miniroot");
+	quiet = 0;
+	if (lbn < 0)
+		return;
+	size = (ino.di_size + DEV_BSIZE - 1) / DEV_BSIZE;
+	printf(", miniroot %ldK", size);
+	if (size > biosext()) {
+		printf(": more than there is above 1M");
+		return;
+	}
+	for (lbn = 0; lbn < size; lbn++)
+		if (getblk(lbn) < 0 || extmove(blk, (u_int)(lbn << 10),
+		    0x10 + (u_int)(lbn >> 6)) < 0) {
+			printf(": not loaded");
+			return;
+		}
+	bi.bi_rdsize = size * (DEV_BSIZE / SECTOR);
 }
 
 /*
@@ -576,6 +610,8 @@ load(root)
 	bi.bi_drive = drive;
 	bi.bi_rdsect = bi.bi_rdsize = 0;
 	bi.bi_root = root;
+	if ((drive & 0x80) == 0)
+		miniroot();
 	printf("\n");
 	startkernel(&bi, bi.bi_seg[x.a_eseg - 1].bs_para, x.a_entry,
 	    bi.bi_seg[x.a_dseg - 1].bs_para);
