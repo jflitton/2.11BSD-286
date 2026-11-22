@@ -34,16 +34,16 @@
 # machine (usr/src/sys/PC, usr/src/sys/i286stand, usr/src/lib/libc/i286,
 # usr/src/i286).
 #
-# The Ethernet card is 86Box's NETCARD, ne2k8 if it is not set: an NE2000
-# that is 8 bits wide, as the PicoMEM's is.  ne2k is one 16 bits wide,
-# and novell_ne1k an NE1000, with half the memory (tests/harness/runtest.py
-# says what they are, and docs/network.md how the driver finds out).
-# The system is the cross compiler's work with NATIVE=0, and its own
-# compiler's, assembler's and linker's with NATIVE=1; NATIVE_KERNEL,
-# NATIVE_PROGRAMS and NATIVE_BOOT choose for the kernel, the programs or
-# the boot programs alone, and without any it is the default build
-# (tests/harness/system.sh).  Each case is in a directory of its own,
-# obj/tests/system-n and so on.
+# The Ethernet card is 86Box's NETCARD, ne2k8 by default: an 8-bit
+# NE2000, like the PicoMEM's.  ne2k is a 16-bit NE2000, and
+# novell_ne1k an NE1000, with half the memory (tests/harness/runtest.py
+# describes them, and docs/network.md says how the driver tells which
+# it has).  With TOOLS=cross the system is built by the cross compiler.
+# With TOOLS=native it is built by its own compiler, assembler and
+# linker.  TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT choose for the
+# kernel, the programs or the boot programs alone.  With none of these
+# set it is the default build (tests/harness/system.sh).  Each case has
+# a directory of its own, obj/tests/system-n and so on.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e

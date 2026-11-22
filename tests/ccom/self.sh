@@ -18,12 +18,11 @@
 # file's name appears in the compiler's messages about it and nowhere
 # else.
 #
-# NATIVE, NATIVE_KERNEL and NATIVE_PROGRAMS are as in tests/system
-# (tests/harness/system.sh): with NATIVE=1 the system is the system's
-# own tools' work throughout, and so are the tools it makes them with
-# the first time.
-# With ROOTFS set, that root file system is booted in place of the one
-# made here.
+# TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
+# (tests/harness/system.sh).  With TOOLS=native the whole system is
+# built by its own tools, and so are the tools it uses the first time.
+# With ROOTFS set, that root file system is booted instead of the one
+# built here.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e

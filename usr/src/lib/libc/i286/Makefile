@@ -4,10 +4,13 @@
 #
 #	make -C usr/src/lib/libc/i286
 #
-# makes, for each model, obj/lib/M/crt0.o, the start-up code every
-# program is linked with first, and obj/lib/M/libc.lib, the library: M
-# is s for the small model, m for the medium and l for the large.
-# MODEL=s, MODEL=m or MODEL=l makes only the one.  GNU make.
+# builds obj/nlib/M/crt0.o and obj/nlib/M/libc.a for each model M.
+# crt0.o is the start-up code that every program is linked with first,
+# and libc.a is the library.  M is s for the small model, m for the
+# medium and l for the large.  MODEL=s, MODEL=m or MODEL=l builds only
+# that one.  This file needs GNU make.  It uses the system's own tools
+# (TOOLS=native, below) unless TOOLS=cross selects the cross compiler.
+# Then it builds obj/lib/M/crt0.o and libc.lib.
 #
 # In the medium model the code is far: each file's code is a segment
 # of its own, and every function returns far.  The data is near, in one
@@ -28,17 +31,18 @@
 # Each variable that a file defines without a value gets common storage
 # (tools/commonize.py), as for programs (tools/cc).
 #
-# With CCOM=1 the library is made by the system's own tools, as built
-# for this machine: the C compiled by its compiler (tools/ncc -O,
-# ../../cpp/i286, ../../ccom/i286 and ../../c2/i286) and the assembly,
-# which is the same, assembled by its assembler (../../../bin/as/i286).
-# What is made goes to obj/nlib/M, crt0.o and libc.a: objects of the
-# system's own kind (a.out.h) in a library of its kind, with ranlib's
-# table (tools/ar.py), which tools/cc -ccom has the system's linker link
-# a program with.  That compiler gives such variables common storage
-# itself.  The library is made again when any of the tools is.  It has
-# alloca (gen/alloca.s), which the cross compiler has in line and its
-# library has not.
+# With TOOLS=native the library is built by the system's own tools,
+# compiled for this machine.  The system's compiler compiles the C
+# (tools/ncc -O, ../../cpp/i286, ../../ccom/i286 and ../../c2/i286),
+# and the system's assembler (../../../bin/as/i286) assembles the same
+# assembly source.  The output goes to obj/nlib/M: crt0.o and libc.a.
+# These are objects in the system's own format (a.out.h), in an
+# archive of the system's kind with ranlib's table (tools/ar.py).
+# tools/cc -ccom has the system's linker link programs with it.  That
+# compiler gives such variables common storage itself.  The library is
+# rebuilt whenever any of the tools is.  It includes alloca
+# (gen/alloca.s), which the cross compiler has inline and which its
+# library lacks.
 #
 # The library holds the tree's portable C, as ../Makefile and the
 # Makefiles of its subdirectories list it, with this directory in place
@@ -74,6 +78,14 @@
 # compat-2.9.
 
 TOP:=	$(abspath ../../../../..)
+# Whose tools make it: the system's own compiler, assembler and linker,
+# as built for this machine (TOOLS=native), or the cross compiler's
+# (TOOLS=cross).  CCOM is set for the first, and is not to be given.
+TOOLS?=	native
+ifeq ($(filter native cross,$(TOOLS)),)
+$(error TOOLS is native or cross)
+endif
+override CCOM:=	$(if $(filter native,$(TOOLS)),1)
 LIBC:=	$(TOP)/usr/src/lib/libc
 MD:=	$(LIBC)/i286
 

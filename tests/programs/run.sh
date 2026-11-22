@@ -13,10 +13,11 @@
 # are built as they would be for a real machine, as tests/system has
 # them.
 #
-# NATIVE, NATIVE_KERNEL and NATIVE_PROGRAMS are as in tests/system
-# (tests/harness/system.sh).  With ROOTFS set, that root file system is
-# booted in place of the one made here, with the kernel that is /unix
-# in it given as KERNEL, or the one the switches choose.
+# TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
+# (tests/harness/system.sh).  If ROOTFS is set, that root file system
+# is booted instead of the one made here.  Give the kernel that is
+# /unix in it as KERNEL.  Without KERNEL, the kernel the switches
+# choose is used.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e

@@ -10,11 +10,11 @@ usage: runtest.py NAME SOURCE...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
-.c is compiled with tools/cc286 and each .s assembled with NASM; they are
-linked behind tests/harness/start.s and converted with tools/ne2aout.py, as
-any program is.  With NATIVE_PROGRAMS=1 in the environment it is the
-system's own compiler, assembler and linker that make it, as they are
-built for this machine (tools/ncc, obj/host/ccom/as and ld -real).
+.c is compiled with tools/cc286 and each .s assembled with NASM.  They are
+linked after tests/harness/start.s and converted with tools/ne2aout.py,
+like any program.  With TOOLS_PROGRAMS=native in the environment, the
+system's own compiler, assembler and linker build it instead, as built
+for this machine (tools/ncc, obj/host/ccom/as and ld -real).
 
 The second form takes an executable already built, such as a kernel, that
 starts itself as docs/boot.md describes.  A file system image given with
@@ -90,12 +90,12 @@ automation socket only.
 
 A program given is put on a diskette image by tools/mkfd.py, after the
 boot sector, usr/src/sys/i286stand/fdboot.s, and the emulator boots it.
-The boot sector is NASM's work, or with NATIVE_BOOT=1 in the
-environment the system's own assembler's, as -b (obj/host/ccom/as).
-What the program writes to the serial port is printed.  The program ends by
-writing a line "@exit NN", two hex digits, which become the exit status;
-start.s writes it with the value main returns.  Everything built goes to
-obj/tests/NAME.
+The boot sector is assembled by NASM, or with TOOLS_BOOT=native in the
+environment by the system's own assembler, with -b (obj/host/ccom/as).
+What the program writes to the serial port is printed.  The program ends
+by writing a line "@exit NN", two hex digits, which become the exit
+status.  start.s writes it with the value main returns.  Everything built
+goes to obj/tests/NAME.
 
 The emulator is chosen by the environment variable EMU:
 
@@ -145,6 +145,12 @@ def run(*cmd, **kw):
     return r.stdout + r.stderr
 
 
+def tools(part):
+    """Which tools build that part, native or cross: the environment's
+    setting for the part, else TOOLS, else native."""
+    return os.environ.get(part) or os.environ.get("TOOLS") or "native"
+
+
 def build_native(name, sources, out):
     """Build the program with the system's own tools.  Returns its
     path."""
@@ -170,7 +176,7 @@ def build_native(name, sources, out):
 def build(name, sources, out):
     """Build the program and its diskette image.  Returns the image's
     path."""
-    if os.environ.get("NATIVE_PROGRAMS", "0") not in ("", "0"):
+    if tools("TOOLS_PROGRAMS") == "native":
         exe = build_native(name, sources, out)
         return build_image(name, exe, out)
     objs = []
@@ -215,7 +221,7 @@ def mkfd(exe, img, out, *options):
     """Make the diskette image IMG that boots the executable EXE."""
     bootbin = os.path.join(out, "fdboot.bin")
     src = os.path.join(TOP, "usr", "src", "sys", "i286stand", "fdboot.s")
-    if os.environ.get("NATIVE_BOOT", "0") not in ("", "0"):
+    if tools("TOOLS_BOOT") == "native":
         run(os.path.join(TOP, "obj", "host", "ccom", "as"), "-b", "-o",
             bootbin, src)
     else:
