@@ -12,10 +12,10 @@ hold structures from <phant.h> as the 286 lays them out: each member
 except a char at an even offset, little-endian numbers, and IEEE
 doubles, as the 287 stores them.
 
-setfiles never seeds rand(), so what it rolls is the library's sequence
-from its start, the same on the 286 as on the PDP-11: the character's
-place and gold, and then where the grail is.  It leaves the members it
-does not set as its stack had them; here they are zero.
+setfiles never seeds rand(), so its rolls follow the library's
+sequence from the start, the same on the 286 as on the PDP-11: the
+character's place and gold, and then where the grail is.  The members
+it does not set are zero, on the system as here.
 """
 import math
 import os
