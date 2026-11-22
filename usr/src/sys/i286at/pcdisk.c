@@ -68,8 +68,11 @@ pcpart(dev, strat, sizep)
 }
 
 /*
- * A label for a drive that has none, or before its own is read: one
- * partition, of size sectors.
+ * Make a label for a drive that has none, or for use until its own is
+ * read.  It has one partition, of size sectors.  The speed, the
+ * interleave, and the boot block and super block sizes are the ones
+ * tools/mkdisk.py writes in a label.  disklabel complains if they are
+ * missing.
  */
 static
 dfltlabel(dk, lp, gp, size)
@@ -88,6 +91,10 @@ dfltlabel(dk, lp, gp, size)
 	lp->d_ncylinders = gp->pg_cyls;
 	lp->d_secpercyl = gp->pg_heads * gp->pg_sects;
 	lp->d_secperunit = size;
+	lp->d_rpm = 3600;
+	lp->d_interleave = 1;
+	lp->d_bbsize = 512;
+	lp->d_sbsize = 1024;
 	lp->d_npartitions = 1;
 	pi->p_size = size;
 	pi->p_fstype = FS_V71K;
