@@ -382,6 +382,13 @@ fr_proto(char __far *p, int __far *q, int n)
 	return *p + 2L * q[n];
 }
 
+/*
+ * Two far functions.  The system's own compiler makes a function far
+ * only in a model where all functions are far: the medium and large
+ * models.  When it compiles this file for the small model, far.s
+ * supplies them.
+ */
+#if defined(__WATCOMC__) || defined(__MEDIUM__) || defined(__LARGE__)
 static int __far
 fr_add(a, b)
 	int a, b;
@@ -395,6 +402,9 @@ fr_mul(a, b)
 {
 	return a * b;
 }
+#else
+extern int fr_add(), fr_mul();	/* a far function is an error here */
+#endif
 
 int (__far *
 fr_func(which))()

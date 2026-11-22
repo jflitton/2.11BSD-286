@@ -4,15 +4,19 @@
 # this machine (tools/ncc), and run the generated code in an emulator
 # (tests/harness/runtest.py).
 #
-# Each t_NAME.c has a function t_NAME that works values out and gives
-# each, with what it ought to be, to check or lcheck in support.c, which
-# the cross compiler compiles, as it does the printing.  A check is
-# known by the line it is on.  They run in real mode, with nothing
-# under them, and as one program: a name that is not static is one
-# test's alone.  They are run twice, as the compiler's two passes leave
-# them and as the object code improver does (tools/ncc -O).  t_nd.c is
-# compiled with -nd=ND, so that its DS is not SS, as the kernel's
-# network's is not, and is entered by way of nd.s, which sets its DS.
+# Each t_NAME.c has a function t_NAME that works out values.  It passes
+# each value, with the value it ought to be, to check or lcheck in
+# support.c.  A check is identified by the line it is on.  support.c and
+# the printing code are compiled as the harness compiles any program
+# (TOOLS_PROGRAMS, tests/harness/runtest.py): by the system's own
+# compiler too, unless that is cross.  When the system's compiler builds
+# support.c, far.s supplies the two far functions that it cannot make in
+# the small model.  The tests run in real mode, with nothing under them,
+# as one program, so a name that is not static must belong to one test
+# only.  They are run twice: as the compiler's two passes leave them,
+# and after the object code improver (tools/ncc -O).  t_nd.c is compiled
+# with -nd=ND, so that its DS is not SS, as in the kernel's network
+# code.  It is entered through nd.s, which sets its DS.
 #
 # ssnear.c is not run.  It is compiled with -nd=ND to check the warning
 # the compiler gives for a pointer into SS made near, on the lines
@@ -34,10 +38,11 @@
 # usage: run.sh [NAME ...]	those tests alone; without, all of them
 #				and then init.c
 #
-# With REF=1 the tests are compiled by the cross compiler instead, which
-# says whether a test is itself right.  init.c is booted with the
-# kernel that TOOLS and TOOLS_KERNEL choose (tests/harness/system.sh),
-# in obj/tests/ccom-init-n or -nk if it is the system's own tools'.
+# With REF=1 the tests, and support.c with them, are compiled by the
+# cross compiler instead.  This shows whether a test is itself right.
+# init.c is booted with the kernel that TOOLS and TOOLS_KERNEL choose
+# (tests/harness/system.sh), in obj/tests/ccom-init-n, or -nk, if that
+# kernel is built by the system's own tools.
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
@@ -61,6 +66,9 @@ if [ "$got" != "$want" ]; then
     exit 1
 fi
 
+[ -z "$REF" ] || export TOOLS_PROGRAMS=cross
+far=
+[ "${TOOLS_PROGRAMS:-${TOOLS:-native}}" != native ] || far=$here/far.s
 all=
 if [ $# -eq 0 ]; then
     all=yes
@@ -96,7 +104,7 @@ for o in "" -O; do
     done
     python3 -I "$top/tests/harness/runtest.py" ccom$o \
         "$top/tests/harness/printf.c" "$here/support.c" "$out/src/tests.c" \
-        $srcs "$crt/i4m.s" "$crt/i4d.s" "$crt/chp.s"
+        $srcs $far "$crt/i4m.s" "$crt/i4d.s" "$crt/chp.s"
     [ -z "$REF" ] || break
 done
 
