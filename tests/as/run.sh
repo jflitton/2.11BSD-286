@@ -5,15 +5,19 @@
 # relocations and symbols in their effect.  Nothing is run, and no
 # emulator is needed.
 #
-# The files are all.s, which has every instruction the assembler knows
-# in each of the ways its operands may be written, and its directives;
-# the boot blocks, made images by each (as -b, nasm -f bin), and
-# /boot's start-up; the C library's own assembly, for each model, with
-# the start-up
-# code; the system call stubs as tools/mkstubs.py writes them, for
-# each; the kernel's assembly; and what the system's C compiler writes
-# for the programs of tests/ccom, in each model, as its second pass
-# leaves it and as the object code improver does.
+# The files are:
+# - all.s, which has every instruction the assembler knows, with each
+#   form its operands can take, and every directive;
+# - the boot blocks, assembled to flat images by each (as -b, nasm -f
+#   bin), and /boot's start-up code;
+# - the C library's own assembly, with the start-up code, for each
+#   model;
+# - the system call stubs as the library's mkstubs writes them, for
+#   each model;
+# - the kernel's assembly;
+# - the assembly the system's C compiler writes for the programs of
+#   tests/ccom, in each model, both as its second pass leaves it and
+#   after the object code improver.
 #
 # If a jump is one byte too far for the short form in NASM's layout but
 # not in the assembler's, NASM keeps the long form and the assembler uses
@@ -76,10 +80,11 @@ done
 # ve's assembly: ve is the only program with assembly of its own
 both "$top/usr/src/i286/ve/fmem.s" -I "$libc/crt/"
 both "$top/usr/src/i286/ve/fmem.s" -I "$libc/crt/" -DFAR
+${HOSTCC:-cc} -std=gnu89 -w -o "$out/mkstubs" "$libc/sys/mkstubs.c"
 for m in s m l; do
     rm -rf "$out/stubs/$m"
     mkdir -p "$out/stubs/$m"
-    python3 -I "$top/tools/mkstubs.py" --model $m -d "$out/stubs/$m" \
+    "$out/mkstubs" -m $m -d "$out/stubs/$m" \
         "$libc/sys/syscalls.tab" "$top/usr/include/syscall.h"
     for f in "$out/stubs/$m"/*.s; do
         both "$f"

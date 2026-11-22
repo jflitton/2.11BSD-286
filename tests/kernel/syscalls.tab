@@ -1,7 +1,7 @@
-# The system calls the kernel's test programs make: tools/mkstubs.py
-# turns this into their stubs.  Names beginning with an underscore are
-# the calls as the kernel has them, where a C library would put a
-# function of its own in front.
+# The system calls the kernel's test programs make.  The C library's
+# mkstubs (usr/src/lib/libc/i286/sys/mkstubs.c) turns this into their
+# stubs.  A name beginning with an underscore is the call as the kernel
+# has it, where a C library would put a function of its own in front.
 _exit=exit	i
 fork	-	fork
 read	ipi
