@@ -1,7 +1,9 @@
 #	@(#)Makefile	4.3.2 (2.11BSD)	2025/11/27
 
 CFLAGS= -O
-LDFLAGS= -i
+# 80286: link with half the usual 8K stack, to leave room for the data.
+# The table in spell.h nearly fills the 64K data segment.
+LDFLAGS= -i -stack 4096
 
 all:	spell hlist hlista hlistb hstop spellin spellout
 
