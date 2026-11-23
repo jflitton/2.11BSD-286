@@ -1,299 +1,47 @@
-# The C library for the 286: small, medium and large models.
 #
-# From the top of the repository, after `. tools/env.sh`:
+# Copyright (c) 1987 Regents of the University of California.
+# All rights reserved.  The Berkeley software License Agreement
+# specifies the terms and conditions for redistribution.
 #
-#	make -C usr/src/lib/libc/i286
+#	@(#)Makefile	5.6.2 (2.11BSD) 2025/11/29
 #
-# builds obj/nlib/M/crt0.o and obj/nlib/M/libc.a for each model M.
-# crt0.o is the start-up code that every program is linked with first,
-# and libc.a is the library.  M is s for the small model, m for the
-# medium and l for the large.  MODEL=s, MODEL=m or MODEL=l builds only
-# that one.  This file needs GNU make.  It uses the system's own tools
-# (TOOLS=native, below) unless TOOLS=cross selects the cross compiler.
-# Then it builds obj/lib/M/crt0.o and libc.lib.
+# Machine dependent routines for the 286 are located here, as the
+# PDP-11's are in ../pdp, whose Makefile this is, and they are made for
+# each of the 286's three models: a library for the small, i286lib, the
+# medium, i286lib_m, and the large, i286lib_l.  ../Makefile puts each
+# in that model's C library, and in the large model's, gen's malloc.o
+# in place of ../gen's.  The start-up code, csu, ../Makefile makes and
+# installs.  GNUmakefile is the C library of each model as the system
+# is made where it is built, which GNU make reads before this.
 #
-# In the medium model the code is far: each file's code is a segment
-# of its own, and every function returns far.  The data is near, in one
-# segment, as in the small model.  The C is the same for both models,
-# compiled with -ms or -mm.  For the medium model the assembly is
-# assembled with -DFAR (crt/DEFS.inc), and the system call stubs are
-# generated for it.
-#
-# The large model has the medium model's code, and its data takes as
-# many segments as it needs.  Every pointer is far, and DS holds
-# whatever segment was used last (docs/memory-model.md).  The C is
-# compiled with -ml, and the assembly is assembled with -DFARDATA as
-# well.  Its malloc is gen/lmalloc.c, which gets segments from the
-# system; the other models' malloc moves the break instead.  The large
-# model also has the routines that compiled code calls for arithmetic
-# on __huge pointers (crt/pia.s).  Only the cross compiler has __huge.
-#
-# Each variable that a file defines without a value gets common storage
-# (tools/commonize.py), as for programs (tools/cc).
-#
-# With TOOLS=native the library is built by the system's own tools,
-# compiled for this machine.  The system's compiler compiles the C
-# (tools/ncc -O, ../../cpp/i286, ../../ccom/i286 and ../../c2/i286),
-# and the system's assembler (../../../bin/as/i286) assembles the same
-# assembly source.  The output goes to obj/nlib/M: crt0.o and libc.a.
-# These are objects in the system's own format (a.out.h), in an
-# archive of the system's kind with ranlib's table (tools/ar.py).
-# tools/cc -ccom has the system's linker link programs with it.  That
-# compiler gives such variables common storage itself.  The library is
-# rebuilt whenever any of the tools is.  It includes alloca
-# (gen/alloca.s), which the cross compiler has inline and which its
-# library lacks.
-#
-# The library holds the tree's portable C, as ../Makefile and the
-# Makefiles of its subdirectories list it, with this directory in place
-# of ../pdp:
-#
-#	csu	start-up
+#	crt	the routines that compiled code calls for long arithmetic
+#	gen	setjmp and longjmp, alloca, and the PDP-11's floating-point
+#		routines; nlist's code to read this system's objects
+#	net	byte order
 #	sys	the system call stubs, generated from sys/syscalls.tab by
 #		sys/mkstubs.c, and the calls that need more than a stub
-#	gen	setjmp and longjmp, and the floating-point routines the
-#		PDP-11 has in assembly; its other assembly (strings, bcopy
-#		and the like) is replaced by the C in ../gen that it stood
-#		in for
-#	net	byte order
-#	crt	the routines that compiled code calls for long arithmetic
 #
-# Left out: gen/fakcu.c, an empty _cleanup for exit() to call in a
-# program without stdio.  It relies on the order of the PDP-11's
-# library, which ld reads once.  Here the linker took it in place of
-# stdio's _cleanup, so stdio output was not flushed at exit.  Every
-# program gets stdio's _cleanup.
-#
-# Left out: stdio/fpfcom.c, printf's floating-point code for a program
-# that uses no floating point.  On the PDP-11 ld takes it unless the
-# compiler's mark of a program with floating point, fltused, pulls in
-# stdio/pfcom.c.  This compiler makes no such mark, so every program
-# that formats gets the real pfcom.c.
-#
-# nlist is gen/nlist.c unchanged, with gen/nsym.c here in place of
-# ../pdp/gen/nsym.c.  nlist reads this system's object format, which
-# the headers describe (sys/exec.h, a.out.h).
-#
-# Left out for now: profiling (mcrt0, gmon), and the PDP-11's
-# compat-2.9.
+ALL=	crt gen net sys
+TAGSFILE=tags
 
-TOP:=	$(abspath ../../../../..)
-# Whose tools make it: the system's own compiler, assembler and linker,
-# as built for this machine (TOOLS=native), or the cross compiler's
-# (TOOLS=cross).  CCOM is set for the first, and is not to be given.
-TOOLS?=	native
-ifeq ($(filter native cross,$(TOOLS)),)
-$(error TOOLS is native or cross)
-endif
-override CCOM:=	$(if $(filter native,$(TOOLS)),1)
-LIBC:=	$(TOP)/usr/src/lib/libc
-MD:=	$(LIBC)/i286
+i286lib i286lib_m i286lib_l: ${ALL}
+	-mkdir tmp
+	for i in ${ALL}; do (cd tmp; ar x ../$$i/$${i}lib); done
+	ar cr i286lib `ls tmp/*.o | sort -t/ +1`
+	rm -f tmp/*
+	for i in ${ALL}; do (cd tmp; ar x ../$$i/$${i}lib_m); done
+	ar cr i286lib_m `ls tmp/*.o | sort -t/ +1`
+	rm -f tmp/*
+	for i in ${ALL}; do (cd tmp; ar x ../$$i/$${i}lib_l); done
+	ar cr i286lib_l `ls tmp/*.o | sort -t/ +1`
+	rm -rf tmp
 
-ifeq ($(MODEL),)
+${ALL}:	FRC
+	cd $@; make ${MFLAGS} DEFS=${DEFS}
 
-all clean:
-	@$(MAKE) --no-print-directory MODEL=s $@
-	@$(MAKE) --no-print-directory MODEL=m $@
-	@$(MAKE) --no-print-directory MODEL=l $@
-
-.PHONY:	all clean
-
-else
-
-ifeq ($(filter $(MODEL),s m l),)
-$(error MODEL is s, m or l)
-endif
-# The flags that tell the assembly the model (crt/DEFS.inc).
-FAR=	$(if $(filter m l,$(MODEL)),-DFAR) $(if $(filter l,$(MODEL)),-DFARDATA)
-
-O=	$(TOP)/obj/$(if $(CCOM),nlib,lib)/$(MODEL)
-OBJ=	$(O)/obj
-
-ifeq ($(CCOM),)
-CC=	$(TOP)/tools/cc286
-# 131 and 107: calls to functions with no prototype, and functions that
-# return nothing in particular; the tree's C is full of both.  121: a
-# name after #endif.
-CFLAGS=	-m$(MODEL) -I$(TOP)/usr/include -wcd=131 -wcd=107 -wcd=121
-else
-CC=	$(TOP)/tools/ncc
-CFLAGS=	-O -m$(MODEL) -I$(TOP)/usr/include
-NCC:=	$(TOP)/tools/ncc $(addprefix $(TOP)/obj/host/ccom/,cpp c0 c1 c2 as)
-endif
-ifeq ($(CCOM),)
-AS=	nasm -f obj -I$(MD)/crt/ $(FAR)
-SAS=	nasm -f obj
-LIBC_A=	$(O)/libc.lib
-else
-AS=	$(TOP)/obj/host/ccom/as -m$(MODEL) -I$(MD)/crt $(FAR)
-SAS=	$(TOP)/obj/host/ccom/as -m$(MODEL)
-LIBC_A=	$(O)/libc.a
-endif
-
-GEN=	abort alarm atoi atol calloc closedir crypt ctime ctype_ daemon \
-	devname disklabel err execvp fstab gcvt getenv getgrent \
-	getgrgid getgrnam getlogin getgrouplist gethostname getpagesize \
-	getpass getpwent getloadavg getmntinfo getttyent getttynam \
-	getusershell getwd initgroups isatty isctype malloc mktemp ndbm \
-	nlist opendir perror popen psignal qsort random readdir regex scandir \
-	seekdir setmode sethostname setenv siglist signal siginterrupt \
-	sigsetops sleep strcasecmp strftime swab sysctl syslog system \
-	swapdevname syserrlst telldir time timezone ttyname ttyslot ualarm \
-	usleep valloc strdup uname wait wait3 waitpid
-# what ../pdp/gen has in assembly
-GENC=	abs bcmp bcopy bzero fabs ffs frexp index insque remque rindex \
-	strcat strcmp strcpy strlen strncat strncmp strncpy
-# and what it has in C
-PDPGEN=	atof ecvt setjmperr
-STDIO=	clrerr exit fclose fdopen findfp fflush fopen fprintf fpurge fread \
-	freopen fseek ftell fwrite fscanf fvwrite getc getchar getw makebuf \
-	rget fputc printf putc putchar putw rewind scanf setbuf setbuffer \
-	setvbuf snprintf sscanf stdio tmpfile tmpnam tempnam sprintf ungetc \
-	vfprintf vfscanf vprintf vscanf vsnprintf vsprintf wbuf flags \
-	refill wsetup pfcom acvt puts fputs fgetc fgets gets fgetln
-STDLIB=	getopt getsubopt strtol strtoul imaxabs imaxdiv lconv localeconv \
-	setlocale strtomax
-STRING=	strcspn strpbrk strerror strsep strspn strstr strtok
-COMPAT41= ftime gtty nice pause rand stty times utime
-COMPAT43= creat gethostid sethostid sigcompat setregid setreuid setrgid \
-	setruid
-# ../pdp/gen has strchr and strrchr as other names for index and rindex
-COMPAT5= memccpy memchr memcmp memcpy memset strchr strrchr
-INET=	inet_addr inet_network inet_netof inet_ntoa inet_lnaof inet_maddr
-NET=	getnbyaddr getnbyname getnent getpent getpname getproto getsbyname \
-	getsbyport getsent herror rcmd res_comp res_debug res_init \
-	res_mkquery res_query res_send rexec ruserpass
-NAMED=	gethnamadr sethostent
-NS=	ns_addr ns_ntoa
-MDSYS=	brk execl execle execv iovec setlogin sigaction sigaltstack
-MDGENC=	nsym
-MDSYSS=	sigtramp
-MDGEN=	ldexp modf setjmp $(if $(CCOM),alloca)
-MDNET=	htons
-CRT=	i4m i4d chp $(if $(filter l,$(MODEL)),pia)
-
-COBJS=	$(GEN) $(GENC) $(PDPGEN) $(STDIO) $(STDLIB) $(STRING) $(COMPAT41) \
-	$(COMPAT43) $(COMPAT5) $(INET) $(NET) $(NAMED) $(NS) $(MDSYS) \
-	$(MDGENC)
-SOBJS=	$(MDSYSS) $(MDGEN) $(MDNET) $(CRT)
-OBJS=	$(addprefix $(OBJ)/,$(addsuffix .o,$(COBJS) $(SOBJS)))
-
-all:	$(O)/crt0.o $(LIBC_A)
-
-$(OBJ) $(OBJ)/sys:
-	mkdir -p $@
-
-# Every object is rebuilt when any header changes.  Crude, but never
-# wrong.
-HDRS:=	$(wildcard $(TOP)/usr/include/*.h $(TOP)/usr/src/sys/h/*.h \
-	$(TOP)/usr/src/sys/i286/*.h $(LIBC)/stdio/*.h) $(NCC)
-
-define compile
-	@echo cc $(notdir $<)
-	@cd $(OBJ) && { $(CC) $(CFLAGS) $(1) -o $*.o $< > $*.log 2>&1; r=$$?; \
-	    cat $*.log; \
-	    if [ $$r != 0 ] || grep -q 'Error!' $*.log; \
-	    then rm -f $*.o; exit 1; fi; }
-	$(if $(CCOM),,@python3 -I $(TOP)/tools/commonize.py $(OBJ)/$*.o)
-endef
-
-# the large model's own file: lmalloc.c in place of malloc.c
-ifeq ($(MODEL),l)
-$(OBJ)/%.o: $(MD)/gen/l%.c $(HDRS) | $(OBJ)
-	$(call compile)
-endif
-$(OBJ)/%.o: $(LIBC)/gen/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-# this directory's gen before ../pdp/gen, which has a nsym.c too
-$(OBJ)/%.o: $(MD)/gen/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/pdp/gen/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/stdio/%.c $(HDRS) | $(OBJ)
-	$(call compile,-I$(LIBC)/stdio)
-$(OBJ)/%.o: $(LIBC)/stdlib/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/string/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/compat-4.1/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/compat-43/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/compat-sys5/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/inet/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/net/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/net/named/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(LIBC)/ns/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-$(OBJ)/%.o: $(MD)/sys/%.c $(HDRS) | $(OBJ)
-	$(call compile)
-
-$(OBJ)/%.o: $(MD)/sys/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
-	@echo as $(notdir $<)
-	@$(AS) -o $@ $<
-$(OBJ)/%.o: $(MD)/gen/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
-	@echo as $(notdir $<)
-	@$(AS) -o $@ $<
-$(OBJ)/%.o: $(MD)/net/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
-	@echo as $(notdir $<)
-	@$(AS) -o $@ $<
-$(OBJ)/%.o: $(MD)/crt/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
-	@echo as $(notdir $<)
-	@$(AS) -o $@ $<
-
-$(O)/crt0.o: $(MD)/csu/crt0.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
-	$(AS) -o $@ $<
-
-# The system call stubs, one file each, so that a program gets only the
-# calls it makes.  Each is checked against the kernel's table of calls.
-# sys/mkstubs.c writes them.  Here it is compiled for this machine, as
-# the system compiles it for itself when it builds its library
-# (tools/srcmk.py).  STUBS lists their names, with the error path
-# (cerror) among them, in the order the library holds them.
-HOSTCC=	cc
-HOSTCFLAGS= -std=gnu89 -w
-MKSTUBS= $(TOP)/obj/host/mkstubs
-STUBS:=	$(shell { echo cerror; awk '$$1 !~ /^\#/ && NF { sub(/=.*/, "", $$1); \
-	print $$1 }' $(MD)/sys/syscalls.tab; } | LC_ALL=C sort)
-STUBOBJS= $(addprefix $(OBJ)/sys/,$(addsuffix .o,$(STUBS)))
-
-$(MKSTUBS): $(MD)/sys/mkstubs.c
-	@mkdir -p $(@D)
-	$(HOSTCC) $(HOSTCFLAGS) -o $@ $<
-
-$(OBJ)/sys/made: $(MD)/sys/syscalls.tab $(MKSTUBS) \
-		$(TOP)/usr/include/syscall.h $(TOP)/usr/src/sys/sys/init_sysent.c \
-		$(NCC) | $(OBJ)/sys
-	rm -f $(OBJ)/sys/*.s $(OBJ)/sys/*.o
-	$(MKSTUBS) -m $(MODEL) -k $(TOP)/usr/src/sys/sys/init_sysent.c \
-	    -d $(OBJ)/sys $(MD)/sys/syscalls.tab $(TOP)/usr/include/syscall.h
-	cd $(OBJ)/sys && for f in $(STUBS); do \
-	    $(SAS) -o $$f.o $$f.s || exit 1; done
-	touch $@
-
-$(O)/libc.lib: $(OBJS) $(OBJ)/sys/made $(MD)/Makefile
-	@echo wlib libc.lib
-	@rm -f $@ $(OBJ)/libc.rsp
-	@for f in $(OBJS) $(STUBOBJS); do echo "+$$f"; done > $(OBJ)/libc.rsp
-	@wlib -q -n -b $@ @$(OBJ)/libc.rsp
-
-$(O)/libc.a: $(OBJS) $(OBJ)/sys/made $(MD)/Makefile $(TOP)/tools/ar.py
-	@echo ar libc.a
-	@rm -f $@ $(O)/libc.lib
-	@python3 -I $(TOP)/tools/ar.py $@ $(OBJS) $(STUBOBJS)
-
-# What tools/srcmk.py writes the system's own Makefile for this model's
-# library from: its objects, in their order in the library, and the
-# stubs that follow them.
-table:
-	@echo OBJS $(COBJS) $(SOBJS)
-	@echo STUBS $(STUBS)
+FRC:
 
 clean:
-	rm -rf $(O)
-
-endif
+	for i in ${ALL} csu; do (cd $$i; make ${MFLAGS} clean); done
+	rm -f i286lib i286lib_m i286lib_l tmp/*.o;
+	-rmdir tmp
