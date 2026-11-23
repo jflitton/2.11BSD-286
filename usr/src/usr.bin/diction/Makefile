@@ -7,6 +7,11 @@
 #		dictionary file used by DICTION
 #
 LDFLAGS= -i
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  The stack shares the 64K data segment with the
+# program's data, so dprog gets a smaller stack to leave room for its
+# data.
+STACK=	-stack 4096
 SRCS = \
 	abbrev.c conp.h dict.c dict.d \
 	diction.c diction.sh edict.c ehash.c \
@@ -68,7 +73,7 @@ endlex.c: end.l
 
 diction: dprog
 dprog: diction.c
-	cc ${LDFLAGS} -O $(DICT) diction.c -o dprog
+	cc ${LDFLAGS} ${STACK} -O $(DICT) diction.c -o dprog
 
 srcs:	sources
 
