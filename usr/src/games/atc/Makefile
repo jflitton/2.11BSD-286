@@ -15,13 +15,17 @@ SRCS=	extern.c grammar.c graphics.c input.c lex.c list.c log.c \
 OBJS=	extern.o grammar.o input.o lex.o list.o log.o main.o tunable.o \
 	graphics.o update.o
 
-all: atc
+# Build the manual page too, as sail's Makefile does for sail.
+all: atc atc.0
 
 atc: ${OBJS}
 	${CC} ${LDFLAGS} ${OBJS} ${LIBS} -o $@
 
+atc.0: atc.6
+	/usr/man/manroff atc.6 > atc.0
+
 clean: FRC
-	rm -f ${OBJS} core atc grammar.c y.tab.h y.tab.c lex.yy.c lex.c
+	rm -f ${OBJS} core atc grammar.c y.tab.h y.tab.c lex.yy.c lex.c atc.0
 
 depend: lex.c grammar.c FRC
 	mkdep ${CFLAGS} ${SRCS}
@@ -34,6 +38,7 @@ install: FRC
 # There is no dm here to run atc from /usr/games/hide, so it goes in
 # /usr/games.
 	install -c -s -o games -g staff -m 4711 atc /usr/games/atc
+	install -c -o root -g staff -m 444 atc.0 /usr/man/cat6/atc.0
 
 lint: lex.c grammar.c FRC
 	lint ${CFLAGS} ${SRCS}
