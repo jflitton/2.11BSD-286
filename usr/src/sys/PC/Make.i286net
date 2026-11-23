@@ -1,0 +1,29 @@
+#
+# The 286's own part of the network, as Make.pdpnet is the PDP-11's.
+# It has the Internet checksum, in assembly, and the code that joins the
+# network to the kernel (docs/network.md).  The checksum was written from
+# the C in in_cksum.c.  If mch_cksum.o is in doubt, put in_cksum.o in
+# its place in NETOBJ.
+#
+M=	../machine
+VPATH=	../machine
+
+CFILES=	${M}/net_data.c ${M}/net_sys.c
+COBJS=	net_data.o net_sys.o
+
+SFILES=	${M}/mch_cksum.s
+SOBJS=	mch_cksum.o
+
+.c.o:
+	${CC} ${CFLAGS} -c $<
+
+.s.o:
+	${AS} -o $@ $<
+
+all: ${COBJS} ${SOBJS}
+
+depend:
+	mkdep -f Make.i286net ${CFLAGS} ${CFILES}
+
+# DO NOT DELETE THIS LINE -- mkdep uses it.
+# DO NOT PUT ANYTHING AFTER THIS LINE, IT WILL GO AWAY.

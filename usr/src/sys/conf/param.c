@@ -11,6 +11,7 @@
 #include "../h/buf.h"
 #include "../h/time.h"
 #include "../h/resource.h"
+#include "../h/user.h"
 #include "../h/proc.h"
 #include "../h/text.h"
 #include "../h/file.h"
@@ -21,22 +22,41 @@
 #include "../h/callout.h"
 #include "../h/map.h"
 #include "../h/clist.h"
+#include "../h/namei.h"
 #include "../machine/seg.h"
 
 /*
  * System parameter formulae.
  *
- * This file is copied into each directory where we compile
- * the kernel; it should be modified there to suit local taste
- * if necessary.
- *
+ * This file is copied into each directory where we compile the kernel.
+ * config fills in the values from the machine's configuration file.
+ * They set the sizes of this kernel's tables to suit the machine and
+ * its load.  Everything declared near here goes in the kernel's one
+ * data segment, 64K in all.  Each thing declared far gets a segment of
+ * its own.
  */
-
 #define	MAXUSERS %MAXUSERS%
+
+/*
+ * The largest number of buffers, each with 1K of data.  The actual
+ * number is nbuf, which the kernel works out at startup from the memory
+ * it finds (startup, machdep.c).  The buffer data is outside the
+ * kernel's data segment.  The headers are inside it, 28 bytes each, and
+ * they are what keeps this number from being larger.
+ */
 #define	NBUF %NBUF%
 
+/*
+ * Slots are places in the kernel's data segment that hold a process's
+ * user structure and kernel stack while it runs.  Slot 0 is the
+ * swapper's.  Processes that share one of the other slots are copied in
+ * and out of it as they take turns.  So more slots run faster, and each
+ * slot costs UBYTES bytes.
+ */
+#define	NSLOT %NSLOT%
+
 int	hz = %LINEHZ%;
-u_short	mshz = (1000000L + %LINEHZ% - 1) / %LINEHZ%;
+int	mshz = (1000000L + %LINEHZ% - 1) / %LINEHZ%;
 struct	timezone tz = { %TIMEZONE%, %DST% };
 
 #define	NPROC (10 + 7 * MAXUSERS)
@@ -49,36 +69,46 @@ int	ninode = NINODE;
 int	nfile = NFILE;
 #define NCALL (16 + MAXUSERS)
 int	ncallout = NCALL;
-int	nbuf = NBUF;
+int	nbuf;			/* set at startup from the memory found: */
+int	bufshare = 16;		/* 1/bufshare of it, 1/16 (patchable), */
+int	nbufmax = NBUF;		/* and at most this (patchable, only lower) */
+int	nslot = NSLOT;
 
-#define NCLIST (20 + 8 * MAXUSERS)
-#if NCLIST > (8192 / 32)		/* 8K / sizeof(struct cblock) */
-#undef NCLIST
-#define NCLIST (8192 / 32)
-#endif
+/*
+ * The character blocks for the terminal queues.  Each is 32 bytes and
+ * holds 30 characters.  They have a segment of their own (CLSPACE,
+ * machparam.h), which could hold 2047.  This many is enough for every
+ * terminal to fill its queues at once, so typed input is never lost for
+ * lack of a block (ttyinput).  Each of the 8 pseudo-terminals needs 90
+ * blocks: 2100 characters of output, which is its high water mark plus
+ * one piece of a write past it, and twice TTYHOG (255) of typed input.
+ * The four screens and two serial lines, whose high water mark is 650,
+ * need 44 each.  That makes 984, and the first block is not used
+ * (cinit).
+ */
+#define NCLIST 1024
 int	nclist = NCLIST;
+
+#define	NNCH (NINODE * 11 / 10)
+int	nchsize = NNCH;
 
 /*
  * These have to be allocated somewhere; allocating
  * them here forces loader errors if this file is omitted
  * (if they've been externed everywhere else; hah!).
  */
-struct	proc *procNPROC;
-struct	text *textNTEXT;
+struct	proc proc[NPROC], *procNPROC;
+struct	text text[NTEXT], *textNTEXT;
 struct	inode inode[NINODE], *inodeNINODE;
-struct	file *fileNFILE;
+struct	file file[NFILE], *fileNFILE;
 struct	callout callout[NCALL];
 struct	mount mount[NMOUNT];
 struct	buf buf[NBUF], bfreelist[BQUEUES];
 struct	bufhd bufhash[BUFHSZ];
-
-#ifdef UCB_CLIST
-	u_int clstdesc = ((((btoc(NCLIST*sizeof(struct cblock)))-1) << 8) | RW);
-	int ucb_clist = 1;
-#else
-	struct cblock	cfree[NCLIST];
-	int ucb_clist = 0;
-#endif
+struct	cblock CLSPACE cfree[NCLIST];
+struct	namecache namecache[NNCH];
+char	uslot[NSLOT][UBYTES];
+struct	proc *slotproc[NSLOT];
 
 #define CMAPSIZ	NPROC			/* size of core allocation map */
 #define SMAPSIZ	((9 * NPROC) / 10)	/* size of swap allocation map */
@@ -97,41 +127,11 @@ struct map	swapmap[1] = {
 	"swapmap",
 };
 
-#ifdef QUOTA
-#include "../h/quota.h"
-struct BigQ {
-	struct	quota xquota[NQUOTA];		/* the quotas themselves */
-	struct	dquot *ixdquot[NINODE];		/* 2.11 equiv of i_dquot */
-	struct	dquot xdquot[NDQUOT];		/* the dquots themselves */
-	struct	qhash xqhash[NQHASH];
-	struct	dqhead xdqhash[NDQHASH];
-};
-
-QUOini()
-{
-	extern struct qhash *qhash;
-	extern struct dqhead *dqhead;
-
-	quota = ((struct BigQ *)SEG5)->xquota;
-	dquot = ((struct BigQ *)SEG5)->xdquot;
-	qhash = ((struct BigQ *)SEG5)->xqhash;
-	dqhead = ((struct BigQ *)SEG5)->xdqhash;
-	ndquot = NDQUOT;
-	nquota = NQUOTA;
-	ix_dquot = ((struct BigQ *)SEG5)->ixdquot;
-	dquotNDQUOT = &dquot[ndquot];
-	quotaNQUOTA = &quota[nquota];
-}
-#endif
-
 /*
- * Declarations of structures loaded last and allowed to reside in the
- * 0120000-140000 range (where buffers and clists are mapped).  These
- * structures must be extern everywhere else, and the asm output of cc
- * is edited to move these structures from comm to bss (which is last)
- * (see the script :comm-to-bss).  They are in capital letters so that
- * the edit script doesn't find some other occurrence.
+ * These are outside the kernel's data segment: each process's list of
+ * segments and its descriptor table, and each mount's device and
+ * directory names.
  */
-struct proc	PROC[NPROC];
-struct file	FILE[NFILE];
-struct text	TEXT[NTEXT];
+struct pseg __far	pseg[NPROC * NSEG];
+struct segdesc __far	ldt[NPROC * NSEG];
+struct xmount __far	xmount[NMOUNT];

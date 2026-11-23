@@ -6,16 +6,13 @@
 #
 #	@(#)newvers.sh	1.7 (2.11BSD) 2025/12/26
 #
-if [ ! -r version ]; then echo 0 > version; fi
-touch version
-echo `cat version` ${USER-root} `pwd` `hostname` `date` | \
-awk ' {
-	version = $1 + 1; user = $2; host = $4; dir = $3; \
-	date = $5 " " $6 " " $7 " " $8 " " $9 " " $10 " " $11;
-}\
-END {
-	printf "char version[] = \"2.11 BSD UNIX #%d: %s\\n", \
-		version, date; \
-	printf "    %s@%s:%s\\n\";\n", user, host, dir;
-	printf "%d\n", version > "version";
-}' > vers.c
+# 80286: the version string gives the system's name and the day the
+# kernel was built, or DATE from the environment if that is set.  So the
+# same sources built on the same day, or with the same DATE, give the
+# same kernel on any machine.
+#
+if [ ! "$DATE" ]; then
+	DATE=`date | awk '{ m = index("JanFebMarAprMayJunJulAugSepOctNovDec", $2)
+	    printf "%s-%02d-%02d", $6, (m + 2) / 3, $3 }'`
+fi
+echo "char version[] = \"2.11 BSD UNIX for the 286 ($DATE)\";" > vers.c

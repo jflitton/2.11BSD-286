@@ -77,9 +77,13 @@ fi
 : > "$out/same"
 : > "$out/differs"
 : > "$out/unmade"
+# config writes a GNUmakefile for the host that builds the system.  It
+# is left out of the tree here, because this host's make would read it
+# (hostroot.py).
 sed -n 's/^f //p' want.proto | while read path mode from; do
     case $path in
     /rootbin/*|/check.sh|/self.sh|/install.sh|/installed.sh) continue ;;
+    */GNUmakefile) continue ;;
     esac
     case $from in /*) ;; *) from=$out/$from ;; esac
     if [ ! -f "$root/usr/src$path" ]; then

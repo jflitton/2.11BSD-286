@@ -28,10 +28,12 @@
 /*
  * System parameter formulae.
  *
- * This file is the sizes of this kernel's tables, to be changed to suit
- * the machine and its load.  What is declared near here is in the
- * kernel's one data segment, 64K for everything; what is declared far has
- * a segment of its own.
+ * This file is copied into each directory where we compile the kernel.
+ * config fills in the values from the machine's configuration file.
+ * They set the sizes of this kernel's tables to suit the machine and
+ * its load.  Everything declared near here goes in the kernel's one
+ * data segment, 64K in all.  Each thing declared far gets a segment of
+ * its own.
  */
 #define	MAXUSERS 6
 
