@@ -1,0 +1,20 @@
+# Files in the root that the running system changes, whatever it
+# builds.  tests/self/progs.py does not compare these.  Each line has
+# the name, then after # what changes it.
+/newer.list		# tests/self/progs.sh's list of what was installed
+/dev/tty00		# login, which gives the terminal to the user
+/dev/ttyv1		# getty, which makes the terminal writable by all
+/dev/ttyv2
+/dev/ttyv3
+/etc/acctd.cf		# accton, as /etc/rc starts it, which writes it
+/usr/adm/acct		# acctd, one accounting record per process
+/usr/adm/cron		# cron
+/usr/adm/daemonlog	# syslogd
+/usr/adm/messages	# syslogd
+/usr/adm/lastlog	# login
+/usr/adm/wtmp		# init and login
+/var/run/*		# the daemons, and dev_mkdb and ps -U in /etc/rc
+/var/log/sendmail.st	# sendmail
+/var/cron		# cron, which makes its directories
+/var/cron/tabs
+/usr/spool/at/lasttimedone	# atrun, which cron runs
