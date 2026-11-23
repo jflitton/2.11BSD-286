@@ -182,7 +182,7 @@ out:
 }
 
 /*
- * On to the end of a word.
+ * Move on to the end of a word.
  */
 static void
 eword(struct pos *p, long count, int big)

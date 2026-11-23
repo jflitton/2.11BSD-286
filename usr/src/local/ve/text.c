@@ -660,7 +660,7 @@ t_ins(register struct text *t, long n, char *from, int len)
 }
 
 /*
- * Take line n away.
+ * Delete line n.
  */
 void
 t_del(register struct text *t, long n)

@@ -1,20 +1,20 @@
 #!/bin/sh
-# Check ve, this port's editor (usr/src/i286/ve), on the machine the
-# system is built on.  It is built there from the same sources, with
-# that machine's C compiler (cc, or HOSTCC) and the system's own termcap
-# library, and with tests/ve/host in place of what it has from the 286:
-# its segments are from malloc, and it has no terminal.  Each check in
-# tests/ve/checks types keys at it and looks at the file it wrote, or
-# at the screen it drew (check.py).  What is checked is the editor's
-# own work, which is nearly all of it; that it runs on the system, with
-# a terminal and segments from the kernel, is tests/programs's to say.
+# Check ve, this port's editor (usr/src/local/ve), on the host that
+# builds the system.  ve is built there from the same sources, with the
+# host's C compiler (cc, or HOSTCC) and the system's own termcap
+# library.  tests/ve/host replaces what ve gets from the 286: its
+# segments come from malloc, and it has no terminal.  Each check in
+# tests/ve/checks types keys at ve and looks at the file it wrote, or
+# at the screen it drew (check.py).  This checks the editor's own work,
+# which is nearly all of it.  tests/programs checks that it runs on the
+# system, with a terminal and segments from the kernel.
 #
 # usage: run.sh [NAME ...]	those checks alone
 # Run from the top of the repository; needs no emulator.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
 here=$top/tests/ve
-src=$top/usr/src/i286/ve
+src=$top/usr/src/local/ve
 lib=$top/usr/src/usr.lib/libtermlib
 out=$top/obj/tests/ve
 mkdir -p "$out"

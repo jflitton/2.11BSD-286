@@ -12,8 +12,9 @@
 #			   share and the manual (progs.sh)
 #			2  the libraries, and the programs of bin, sbin,
 #			   libexec and ucb
-#			3  those of usr.bin, usr.sbin, games and new
-#	of two		1  as of three
+#			3  the programs of usr.bin, usr.sbin, games, local
+#			   and new
+#	with two	1  as with three
 #			2  the libraries and the programs
 #
 # Machine 2 links its programs with the libraries it made and
@@ -61,9 +62,10 @@ all="stand kernel"
 dirs1="share man"
 if [ $n = 3 ]; then
     dirs2="lib/libc usr.lib bin sbin libexec ucb"
-    dirs3="usr.bin usr.sbin games new"
+    dirs3="usr.bin usr.sbin games local new"
 else
-    dirs2="lib/libc usr.lib bin sbin libexec ucb usr.bin usr.sbin games new"
+    dirs2="lib/libc usr.lib bin sbin libexec ucb usr.bin usr.sbin"
+    dirs2="$dirs2 games local new"
 fi
 pids=
 i=0

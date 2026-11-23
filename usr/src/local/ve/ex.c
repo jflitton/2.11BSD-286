@@ -1060,7 +1060,7 @@ inrange(long a1, long a2, int zero)
 }
 
 /*
- * A command.
+ * Run a colon command.
  */
 void
 ex(char *line)

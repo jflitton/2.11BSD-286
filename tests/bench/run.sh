@@ -1,14 +1,14 @@
 #!/bin/sh
-# Measure the system: boot it from a hard disk to multi-user, log in on
-# the first serial port as root and run bench(1), this port's benchmark
-# (usr/src/i286/bench), while the harness times each of its tests from
-# outside by the marks it writes and samples where the processor is
-# (runtest.py --mark and --profile).  Then print the table of what each
-# test took, and say where tools/kprof.py's account of where the time
-# went is.  Unlike the other suites this one is run for its numbers: it
-# fails only if the tools do, bench, the marks and the profile, or the
-# other programs for looking at a running system that it tries on the
-# way, tracebuf, sysctl and top.
+# Measure the system.  Boot it from a hard disk to multi-user, log in on
+# the first serial port as root, and run bench(1), this port's benchmark
+# (usr/src/local/bench).  Meanwhile the harness times each of its tests
+# from outside, by the marks bench writes, and samples where the
+# processor is (runtest.py --mark and --profile).  Then print the table
+# of what each test took, and say where tools/kprof.py's report of where
+# the time went is.  Unlike the other suites, this one is run for its
+# numbers.  It fails only if the tools fail: bench, the marks and the
+# profile, or the programs for looking at a running system that it tries
+# on the way (tracebuf, sysctl and top).
 #
 # usage: tests/bench/run.sh [TEST ...]
 #
@@ -66,8 +66,8 @@ TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --hd bench.img,$geometry,xtide --until halting \
     --mark '@@' --profile "$kernel:${MS:-5}" \
     --type "login: " "root" \
-    --type "# " "bench -m $*; echo \"ben\"\"ch-\$?\"" \
-    --type "bench-" 'bench -s 2 stat getpid; echo "sca""le-$?"' \
+    --type "# " "/usr/local/bench -m $*; echo \"ben\"\"ch-\$?\"" \
+    --type "bench-" '/usr/local/bench -s 2 stat getpid; echo "sca""le-$?"' \
     --type "scale-" 'tracebuf; echo "trace""buf-$?"' \
     --type "tracebuf-" 'sysctl hw.machine hw.physmem kern.ostype machdep.console_device; sysctl -a | grep -c " = "; echo "sys""ctl-$?"' \
     --type "sysctl-" 'top -s 1' \
