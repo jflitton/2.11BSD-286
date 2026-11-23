@@ -192,6 +192,14 @@ realloc(p, nbytes)
 	register unsigned nw;
 	unsigned onw;
 
+	/*
+	 * realloc(NULL, n) is malloc(n).  fgetln relies on this for a
+	 * stream's first long line.  Without this test p[-1] would be
+	 * the word before address 0.  On the PDP-11 that is the top of
+	 * the stack; on the 286 it is outside the program's data.
+	 */
+	if (p == NULL)
+		return(malloc(nbytes));
 	if (testbusy(p[-1].ptr))
 		free((char *)p);
 	onw = p[-1].ptr - p;
