@@ -50,8 +50,12 @@ ALL=	sendmail
 O=	-O
 COPTS=
 CCONFIG=-I../`include' m4CONFIG
-CFLAGS=	$O $(COPTS) $(CCONFIG)
-LDFLAGS=-i
+# 80286: sendmail uses the medium model because its code is larger than
+# one 64K segment.  (The PDP-11 used overlays.)  It also needs more
+# stack than the default 8K.
+MODEL=	-mm
+CFLAGS=	$O $(COPTS) $(CCONFIG) ${MODEL}
+LDFLAGS=-i ${MODEL} -stack 16384
 LINT=	lint
 XREF=	ctags -x
 INSTALL=install -c -s -o root
@@ -65,8 +69,8 @@ OBJMODE=755
 all: $(ALL)
 
 sendmail: $(OBJS)
-	ld $(LDFLAGS) $(COPTS) /lib/crt0.o -o sendmail \
-		-Z $(SOV1) -Z $(SOV2) -Z $(SOV3) -Y $(SBASE) $(LIBS) -lstubs -lc
+	cc $(LDFLAGS) $(COPTS) -o sendmail \
+		$(SOV1) $(SOV2) $(SOV3) $(SBASE) $(LIBS)
 	chmod $(OBJMODE) sendmail
 	size sendmail; ls -l sendmail
 
@@ -108,6 +112,6 @@ lint:
 
 str.o:	strings
 	${XSTR}
-	cc -c xs.c
+	cc ${MODEL} -c xs.c
 	mv xs.o str.o
 	rm -f xs.c
