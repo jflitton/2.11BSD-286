@@ -9,7 +9,7 @@
 
 CFLAGS= -O -DMEASURE
 LDFLAGS= -i
-MACHINE= pdp
+MACHINE= i286
 LIBS=
 PROGRS=	timed timedc
 
@@ -29,13 +29,15 @@ COMMO=	byteorder.o measure.o cksum.o
 
 all:	${PROGRS}
 
-#cksum.o:
-#	cc ${CFLAGS} -c ${MACHINE}/$*.c
+# 80286: cksum.o is compiled straight from the C.  On the PDP-11 the
+# compiler's assembly output was fixed by hand (pdp/cksum-fix).
 cksum.o:
-	cc ${CFLAGS} -S ${MACHINE}/cksum.c
-	ed - < ${MACHINE}/cksum-fix > /dev/null cksum.s
-	as - -o $@ cksum.s
-	rm -f cksum.s
+	cc ${CFLAGS} -c ${MACHINE}/$*.c
+#cksum.o:
+#	cc ${CFLAGS} -S ${MACHINE}/cksum.c
+#	ed - < ${MACHINE}/cksum-fix > /dev/null cksum.s
+#	as - -o $@ cksum.s
+#	rm -f cksum.s
 
 timed: 	${OBJDS} ${COMMO}
 	cc ${LDFLAGS} ${CFLAGS} ${OBJDS} ${COMMO} ${LIBS} -o timed 
