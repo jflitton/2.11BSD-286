@@ -4,7 +4,9 @@
 #	@(#)Makefile	1.1 (2.11BSD) 2025/11/28
 #
 CFLAGS=	 -O
-LDFLAGS= -i
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  This program needs more than 8K.
+LDFLAGS= -i -stack 12288
 SRCS=	syslogd.c
 OBJS=	syslogd.o
 MAN=	syslogd.0

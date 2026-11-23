@@ -46,7 +46,10 @@ names again.  A variable defined twice with a value is an error.
     -packcode N in the medium and large models, put the code of several
                 files in one segment up to N bytes (the linker's
                 default is nearly 64K)
-    -ccom       make the program with the system's own tools, as they
+    -local      with -ccom, compile each .c in its own directory and
+                give the compiler its name alone, as cc gets it when a
+                program's Makefile runs on the system (tools/ncc)
+    -ccom       build the program with the system's own tools, as they
                 are built for this machine (make -C usr/src/lib/ccom/i286
                 host), and none of the cross compiler's: each .c
                 compiled by the system's compiler (tools/ncc -O), each
@@ -205,7 +208,8 @@ def compile_ccom(src, obj, model, cflags, improve):
     """The same with the tree's compiler, which tools/ncc runs."""
     r = subprocess.run([os.path.join(TOOLS, "ncc"), "-m" + model, "-o", obj] +
                        (["-O"] if improve else []) +
-                       [f for f in cflags if f[:2] in ("-D", "-U", "-I")] +
+                       [f for f in cflags if f[:2] in ("-D", "-U", "-I") or
+                        f == "-local"] +
                        [src])
     if r.returncode != 0:
         sys.exit(1)
@@ -269,6 +273,8 @@ def main():
             model = a[2]
         elif a == "-ccom":
             ccom = True
+        elif a == "-local":
+            cflags.append(a)
         elif a[:2] in ("-D", "-U", "-I"):
             v = value()
             cflags.append(a[:2] + v)

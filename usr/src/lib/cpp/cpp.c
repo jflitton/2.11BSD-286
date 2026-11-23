@@ -370,13 +370,15 @@ main(int argc, char **argv)
 #endif
 #ifdef i286
 	/*
-	 * The 286: what the tree's code asks which machine it is by,
-	 * and no more, which is what the system's own programs were
-	 * compiled with (tools/cc286).  Built for the machine the
-	 * system is built on, the system's headers are the tree's,
-	 * STDINC.
+	 * 80286: predefine the names that the tree's code tests to
+	 * tell the machine and the system, as the PDP-11 code above
+	 * does.  The system's Makefiles rely on them.  When cpp is
+	 * built for the build machine, STDINC names the tree's headers.
 	 */
+	bsheap(fb, "#define __BSD2_11__ 1\n");
+	bsheap(fb, "#define BSD2_11 1\n");
 	bsheap(fb, "#define i286 1\n");
+	bsheap(fb, "#define unix 1\n");
 #ifndef STDINC
 #define	STDINC	"/usr/include"
 #endif
