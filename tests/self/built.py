@@ -13,6 +13,7 @@ directory it was compiled in, the file (named from usr/src), and how
 it was compiled (cc.py).
 """
 import os
+import stat
 
 
 def build(top):
@@ -27,13 +28,25 @@ def build(top):
 
 
 def installed(out):
-    """Each name a Makefile installed in the root, and the directory of
-    usr/src whose Makefile it was."""
-    made = {}
+    """Map each file in the root, OUT/dest, that a Makefile installed to
+    the usr/src directory of that Makefile.  The name is the file's name
+    when the build is done, which may differ from the name it was
+    installed under: a Makefile may move it (bin's strip, me's tmac.e)
+    or link it.  Either way the file keeps its inode, and OUT/meta
+    records the inode."""
+    whose = {}
     for line in open(os.path.join(out, "meta")):
         w = line.split()
         if len(w) == 6 and w[5] != "-":
-            made[os.path.normpath(w[0])] = w[5]
+            whose[int(w[4])] = w[5]
+    made = {}
+    dest = os.path.join(out, "dest")
+    for d, _, files in os.walk(dest):
+        for f in files:
+            p = os.path.join(d, f)
+            st = os.lstat(p)
+            if stat.S_ISREG(st.st_mode) and st.st_ino in whose:
+                made["/" + os.path.relpath(p, dest)] = whose[st.st_ino]
     return made
 
 
