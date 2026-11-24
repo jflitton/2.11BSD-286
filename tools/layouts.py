@@ -2,24 +2,31 @@
 """Compare how the two compilers lay structures out.
 
 usage: layouts.py headers DIR [HEADER ...]
-       layouts.py programs DIR [PROGRAM ...]
+       layouts.py programs DIR [DIRECTORY ...]
        layouts.py tools
 
-The system is built by its own compiler or by the cross compiler, and
-what one's system writes the other's reads: a structure that is in a
-file, on the network, or between the kernel and a program is to be laid
-out alike by both.  They do not lay out every structure alike
-(docs/unported.md).  The first form finds every structure and union
-that the headers define, in usr/include and in the kernel's
-(usr/src/sys/h, i286, i286at, i286if, net, netinet), or in those
-HEADERs alone: in usr/include as a program sees them, in the small, the
-medium and the large model, and in the kernel's as the kernel does, in
-the medium.  For each it has each compiler compile the size, each
-member's offset, and for a bit field the bits a store of ones to it
-sets, and prints what differs, with how many it compared.  DIR has the
-files made on the way, and results.json.  The second does the same for
-what the programs' own sources define (usr/src/i286/Makefile's PROGS,
-or those PROGRAMs), in each program's model and with its flags.
+The system is built either by its own compiler or by the cross
+compiler, and what one build writes the other must read.  So a
+structure kept in a file, sent on the network, or passed between the
+kernel and a program must be laid out the same by both.  They do not
+lay out every structure the same (docs/unported.md).
+
+The first form finds every structure and union that the headers
+define, in usr/include and in the kernel's headers (usr/src/sys/h,
+i286, i286at, i286if, net, netinet), or only in the HEADERs given.
+Headers in usr/include are compiled as a program sees them, in the
+small, medium and large models.  The kernel's are compiled as the
+kernel sees them, in the medium model.  For each structure, each
+compiler compiles the size, each member's offset, and, for a bit
+field, the bits that a store of all ones sets.  The script prints
+what differs, and how many it compared.  DIR holds the files made
+along the way, and results.json.
+
+The second form does the same for what the programs' own sources
+define: each C file the build compiled (make -C usr/src,
+tools/build/cc.py), or only those compiled in the DIRECTORYs of
+usr/src or under them.  Each is compiled in the model and with the
+flags the build used, from the tree as the build left it.
 
 What a file defines is read from clang's syntax tree (clang -Xclang
 -ast-dump=json) of the system preprocessor's output, so clang must be
@@ -424,43 +431,35 @@ def report(outdir, results, notes):
         len(types), len(results), len(diff)))
 
 
-# What the programs are made of, by the Makefile: name, model, sources
-# and flags, a line each.
-PRINT = """printall:
-\t@$(foreach p,$(PROGS),echo '$(p)|$(call model,$(p))|$(call srcs,$(p))|' \\
-\t    $(foreach a,$($(p)_FLAGS),"'$(a)'");)
-"""
-
-
 def programs(outdir, only):
-    """What the programs' own sources define, each once."""
+    """What the programs' own sources define, each once.  OUT/sources
+    has a line for each C file the build compiled: the directory of
+    usr/src, the file, the model and the flags (tools/build/cc.py); the
+    file is the one in OUT/root/usr/src, which has what the build made
+    there."""
     os.makedirs(outdir, exist_ok=True)
-    mk = os.path.join(outdir, "print.mk")
-    with open(mk, "w") as f:
-        f.write(PRINT)
-    out = subprocess.run(["make", "-s", "-f", "Makefile", "-f", mk,
-                          "printall"],
-                         cwd=os.path.join(TOP, "usr", "src", "i286"),
-                         capture_output=True, text=True, check=True).stdout
+    out = os.path.join(TOP, "obj", "nbuild")
+    src_root = os.path.join(out, "root", "usr", "src")
+    compiled = {}
+    for line in open(os.path.join(out, "sources")):
+        w = shlex.split(line)
+        compiled[w[0], w[1]] = w[2:]
     system = [os.path.realpath(d) for d in
               (INC, os.path.join(SYS, "h"), os.path.join(SYS, "i286"),
-               os.path.join(SYS, "net"), os.path.join(SYS, "netinet"))]
+               os.path.join(SYS, "net"), os.path.join(SYS, "netinet"),
+               os.path.join(src_root, "sys"))]
 
     def theirs(f):
         return not any(f.startswith(d + "/") for d in system)
     jobs, seen = [], set()
-    for line in out.splitlines():
-        prog, model, srcs, fl = line.split("|", 3)
-        if only and prog not in only:
+    for k, ((d, f), w) in enumerate(sorted(compiled.items())):
+        if only and not any(d == o or d.startswith(o + "/") for o in only):
             continue
-        fl = [a for a in shlex.split(fl) if a[:2] in ("-D", "-U", "-I")]
-        for k, src in enumerate(srcs.split()):
-            # hack's are usr/src/games/hack's, encrypted
-            src = re.sub(r"/obj/games/n?hack/", "/usr/src/games/hack/", src)
-            if src.endswith(".c") and src not in seen:
-                seen.add(src)
-                jobs.append((prog, model, fl, src,
-                             os.path.join(outdir, "%s-%d" % (prog, k))))
+        if f not in seen:
+            seen.add(f)
+            jobs.append((d, w[0], w[1:], os.path.join(src_root, f),
+                         os.path.join(outdir, "%s-%d" % (
+                             d.replace("/", "-"), k))))
 
     def read(job):
         prog, model, fl, src, base = job

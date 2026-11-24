@@ -8,21 +8,21 @@
 #	make build
 #	make installsrc
 #
-# which makes the C library and installs it, makes the compiler with
-# that library and installs it, makes both again with what it
-# installed, makes the other libraries and installs them, and then
-# makes the rest, share first and the manual last, and installs it.
-# The root file system is then to be as it was before, which is what
-# the other build makes (usr/src/i286's Makefile): each file that was
-# installed with the contents, mode, owner and group the root had
-# there, a library with its members, and all else as it was, nothing
-# gone and nothing new (tests/self/progs.py); and each of the root's
-# programs, libraries and pages of the manual is to have been installed.
-# Nor is make to have said that anything failed, which a Makefile that
-# runs make in its directories may not stop for.  tests/make runs the
-# same Makefiles where the system is built, and booting nothing: this
-# says the system's make and shell read them as that machine's do, and
-# that the tools do on the 286 what they do there.
+# This builds the C library and installs it, builds the compiler with
+# that library and installs it, builds both again with what it
+# installed, builds the other libraries and installs them, and then
+# builds the rest, share first and the manual last, and installs it.
+# The root file system must then be as it was before.  The root is what
+# the same Makefiles made on the build host (make -C usr/src,
+# tools/build/build.sh).  Each installed file must have the contents,
+# mode, owner and group the root had for it.  Each library must have
+# the same members.  All else must be as it was, with nothing gone and
+# nothing new (tests/self/progs.py).  Each file the Makefiles installed
+# on the build host must have been installed here too.  And make must
+# not have said that anything failed, since a Makefile that runs make
+# in its subdirectories may not stop for a failure.  A pass shows that
+# the system's make and shell read the Makefiles as the build host's
+# do, and that the tools do the same on the 286 as they do there.
 #
 #	sh tests/self/progs.sh [DIR ...]
 #
@@ -32,18 +32,18 @@
 #	make
 #	make install
 #
-# in each, in the order given, and of the root's programs, libraries
-# and pages those whose sources are in one are to have been installed.
-# All of it is more than ten hours of the 286's time.  The machine
-# has the faster processor unless CPU=286 is in the environment, as
-# tests/self/changed.sh has it.  With ROOTFS set, that root file system
-# is the one booted, and none is made; with SHARE, the directory in
-# obj/tests has that after its name (tests/self/split.sh).
+# in each, in the order given.  Everything those directories' Makefiles
+# installed on the build host must have been installed.
+# The whole build takes more than ten hours of 286 time.  The machine
+# emulates the faster processor unless CPU=286 is in the environment,
+# as in tests/self/changed.sh.  With ROOTFS set, that root file system
+# is booted and none is made.  With SHARE set, the directory in
+# obj/tests has SHARE added to its name (tests/self/split.sh).
 #
-# A page of the manual is compared without the day it was formatted,
-# which it says; the contents of the files of tests/make/differs, which
-# the two builds do not make the same way, are not compared, nor is what
-# the system changes by running (tests/self/running).
+# A manual page is compared without the date it was formatted, which
+# the page shows.  The contents of the files in tests/self/differs,
+# which are not built the same way each time, are not compared.
+# Neither is what the system changes by running (tests/self/running).
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e

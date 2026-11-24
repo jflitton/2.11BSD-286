@@ -1,11 +1,10 @@
 # The preprocessor, /lib/cpp, built for the machine that the system is
 # built on.
 #
-# ../Makefile is the PDP-11's.  On the 286 cpp is made by
-# usr/src/i286/Makefile, of the small model, keeping what it has in
-# memory (cpp_FLAGS there): the text of its macros and their names in
-# segments it asks the system for (segalloc(2)), and the rest in its own
-# data.  From the top of the repository:
+# On the 286, ../Makefile builds cpp in the small model.  cpp keeps
+# everything in memory (LIBVMF=0).  The text of its macros and their
+# names go in segments it gets from the system (segalloc(2)).  The rest
+# is in its own data.  From the top of the repository,
 #
 #	make -C usr/src/lib/cpp/i286 host
 #

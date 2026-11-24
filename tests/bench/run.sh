@@ -19,18 +19,19 @@
 # to compare with: copy results.txt somewhere before a change, and give
 # it here after.
 #
-# The system is built as in tests/system (tests/harness/system.sh):
-# TOOLS=cross boots the cross compiler's, TOOLS=native one that is the
-# work of the system's own compiler, assembler and linker throughout,
-# and TOOLS_KERNEL, TOOLS_PROGRAMS or TOOLS_BOOT choose for the kernel
-# (usr/src/sys/PC), the programs, with the C library and the others
-# (usr/src/i286), or the boot programs, alone; without any it is the
-# default build, the system's own tools'.  The profile is read with
-# the kernel and the programs that ran.  Each case has a directory of
-# its own, so that one may be compared with another: obj/tests/bench
-# for the cross compiler's, with -n after it for the system's own
-# tools', and -nk, -np or -nkp for their kernel, their programs or both
-# without the boot programs.
+# The system is built as in tests/system (tests/harness/system.sh).
+# TOOLS=cross boots the cross compiler's build.  TOOLS=native boots one
+# built throughout by the system's own compiler, assembler and linker.
+# TOOLS_KERNEL, TOOLS_PROGRAMS or TOOLS_BOOT set the tools for one part
+# alone: the kernel (usr/src/sys/PC), the programs with the C library
+# and the other libraries (usr/src's Makefiles, tools/build), or the boot
+# programs.  Without any of these, it is the default build, by the
+# system's own tools.  The profile is read with the kernel and the
+# programs that ran.  Each case has its own directory, so that one can
+# be compared with another: obj/tests/bench for the cross compiler's
+# build, with -n after it for the system's own tools, and -nk, -np or
+# -nkp for their kernel, their programs or both without the boot
+# programs.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e

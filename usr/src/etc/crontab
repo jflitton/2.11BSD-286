@@ -1,4 +1,13 @@
+# The system's cron table (crontab(5)).  Each line names the user the
+# command runs as.  The first four lines are upstream's.  The scripts
+# /usr/adm/daily, weekly and monthly are this system's own (usr/adm in
+# the source tree).  The last line runs sendmail each hour to retry the
+# mail in its queue (/usr/spool/mqueue).  Upstream has the sendmail
+# daemon do this, but here the daemon runs only if /etc/rc.conf says
+# so.  The times are local time as set by /etc/localtime (zic(8)), or
+# UTC if there is no /etc/localtime.
 0,15,30,45 * * * *	root /usr/libexec/atrun
 5 0 * * *	root	/bin/sh /usr/adm/daily 2>&1 | mail root
 15 0 * * 7	root	/bin/sh /usr/adm/weekly 2>&1 | mail root
 35 0 1 * *	root	/bin/sh /usr/adm/monthly 2>&1 | mail root
+40 * * * *	root /usr/sbin/sendmail -q

@@ -1,0 +1,11 @@
+# Files that come out differently when the system builds them from the
+# same Makefiles as the build host (tools/build/build.sh).
+# tests/self/progs.py does not compare these.  Each line has the file's
+# name in the root, then after # the reason.
+/usr/games/backgammon		# its Makefile puts the day in message.c
+/usr/games/lib/fortunes.dat	# strfile -r orders it by the time
+/usr/games/lib/phantasia/void	# setfiles places it by the time
+/usr/games/adventure		# its Makefile runs a.out, which writes the
+/usr/games/lib/adventure/*	# game.  The build host cannot run a 286
+				# a.out, so the root has a.out and the files
+				# that make the game from it on first run

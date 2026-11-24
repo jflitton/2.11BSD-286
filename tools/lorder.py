@@ -4,23 +4,29 @@ the build host.
 
 usage: lorder.py FILE.o ...
 
-lorder (usr/src/usr.bin/lorder.sh) says of a set of objects which needs
-which, for tsort to put them in an order a library can have: its
-Makefile makes libc.a of `lorder *.o | tsort` (usr/src/lib/libc).  The
-system's lorder is a script of nm, sed, sort and join, and the nm is
-the system's, of its own objects (a.out.h), which this machine's is
-not: this prints what the script prints there, to the byte, for the
-tsort of the tree compiled for this machine to read.
+lorder (usr/src/usr.bin/lorder.sh) says which objects in a set need
+which, so that tsort can put them in an order a library can use.  The
+C library's Makefile makes libc.a with `lorder *.o | tsort`
+(usr/src/lib/libc).  The system's lorder is a script of nm, sed, sort
+and join.  Its nm is the system's, which reads the system's own
+objects (a.out.h), and the build host's nm cannot.  So this prints
+what the script prints on the system, to the byte, for the tree's
+tsort compiled for the build host to read.
 
-The script takes from `nm -g` (usr/src/bin/nm) each file's name, and
-prints it twice; and of each of its external symbols, the last word of
-the line nm prints of it, which is its name or, in a named segment,
-the segment's number.  A line with T or D in it is a symbol the file
-defines; any other, one it wants, common storage among them.  Each list
-of "SYMBOL FILE" is sorted, and join prints for each symbol wanted
-and defined "WANTER DEFINER", for each line of the first list with
-it and each of the second, in their order.  A file named once is
-named twice, as the script has it.  Each file is named as it is given.
+From `nm -g` (usr/src/bin/nm) the script takes each file's name, and
+prints it twice.  For each of the file's external symbols it takes
+the last word of the line nm prints for it, which is the symbol's
+name or, in a named segment, the segment's number.  A line with T or
+D in it is a symbol the file defines.  Any other line is one it
+needs, including common storage.  Each list of "SYMBOL FILE" is
+sorted.  join then prints "A B" for each symbol that file A needs and
+file B defines, for each line of the first list with it and each of
+the second, in their order.  A file named once is named twice, as the
+script does.  Each file is named as it is given.  An object from the
+cross compiler (OMF), of which the system's Makefiles make a library
+when the system is built with the cross compiler (tools/build), is
+named twice and nothing more: that linker reads a library in any
+order.
 """
 import re
 import struct
@@ -42,6 +48,8 @@ def nm(path):
     """The lines `nm -g` prints of an object after its name, or None
     where it says it has no name list."""
     data = open(path, "rb").read()
+    if data[:1] == b"\x80":        # OMF's THEADR: the cross compiler's
+        return []
     if len(data) < 24:
         fail("%s: not an object file" % path)
     (magic, _m, nseg, _es, _eo, _d, _s, _u,

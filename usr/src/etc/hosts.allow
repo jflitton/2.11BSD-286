@@ -1,9 +1,11 @@
 #
-#       @(#)hosts.allow        2.0 (2.11BSD) 2026/10/11
+# Which clients may reach the daemons that inetd starts through tcpd.
+# Each line names daemons, then a colon, then the clients they accept.
+# /etc/hosts.deny refuses any client that no line here accepts.
+# Upstream's file accepts its example domain and host names without a
+# dot.  This file accepts everyone, as the system did before it had
+# tcpd.  To accept one network only, replace the last line with, for
+# example,
+#	ALL: LOCAL 192.168.0.
 #
-ftpd: .example.com LOCAL
-rlogind: .example.com LOCAL
-rshd: .example.com LOCAL
-tftpd: .example.com LOCAL
-popper: .example.com LOCAL
-telnetd: .example.com LOCAL
+ALL: ALL

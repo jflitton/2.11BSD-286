@@ -23,16 +23,15 @@
 # the new user, in the C shell.  That user looks at its processes, the
 # users and the connections with ps, w and netstat, gives cron a table
 # and at a job, changes the full name with chfn and the password with
-# passwd and logs in again with the new one; set up its Ethernet
-# interface with /etc/rc.conf and /etc/netstart, ping the network's
-# gateway, show the address it found for it with arp and flush the
-# routes with route, and log in from the host with telnet, sending a
-# file each way and using vi in a big window; run the user's job with
-# atrun and wait for cron to run the user's table; and halt it.  The
-# kernel, /boot, the C library, the programs
-# and the root file system are all built as they would be for a real
-# machine (usr/src/sys/PC, usr/src/sys/i286stand, usr/src/lib/libc/i286,
-# usr/src/i286).
+# passwd, and logs in again with the new password.  The test sets up
+# the Ethernet interface with /etc/rc.conf and /etc/netstart, pings the
+# network's gateway, shows the gateway's address with arp and flushes
+# the routes with route.  It logs in from the host with telnet, sends
+# a file each way and uses vi in a big window.  It runs the user's job
+# with atrun, waits for cron to run the user's table, and halts the
+# system.  The kernel, /boot, the C library, the programs and the root
+# file system are all built as for a real machine (usr/src/sys/PC,
+# usr/src/sys/i286stand, and usr/src's Makefiles, tools/build).
 #
 # The Ethernet card is 86Box's NETCARD, ne2k8 by default: an 8-bit
 # NE2000, like the PicoMEM's.  ne2k is a 16-bit NE2000, and

@@ -41,9 +41,9 @@ typedef long int TIMETYPE;
 #endif /* pdp11 */
 #ifdef i286
 /*
- * The Makefile of the system's programs, /usr/src/i286's, names some
- * 4000 files.  The table is the heap's (misc.c), make being a program
- * of the large model: 8191 pointers are 32K.
+ * A Makefile may name several thousand files.  The one that once built
+ * all of the system's programs did.  make uses the large model, so the
+ * table is on the heap (misc.c).  8191 pointers take 32K.
  */
 #undef HASHSIZE
 #define HASHSIZE 8191

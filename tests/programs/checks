@@ -809,9 +809,10 @@ total
 root
 total
 =file manroff
-# sh /mnt/d/manroff SOURCE PAGE: whether nroff makes of SOURCE, as
-# manroff does, what the build made of it (tools/mkman.py), but for the
-# date each was printed on.
+# sh /mnt/d/manroff SOURCE PAGE: check that nroff, run the way manroff
+# runs it, makes PAGE from SOURCE, as the build did.  The build ran the
+# manroff command from the page's Makefile, as tools/build has it.  The
+# date each page was printed on is ignored.
 nroff -man -h $1 | sed 's,^Printed [0-9/]*,Printed,' > a
 sed 's,^Printed [0-9/]*,Printed,' $2 | cmp - a && echo $2
 == nroff

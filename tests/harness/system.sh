@@ -5,31 +5,39 @@
 # cross compiler (Open Watcom), or by the system's own compiler,
 # assembler and linker as built here (docs/toolchain.md).
 #
-#   TOOLS=native         the system's own tools': the kernel, the C
-#                        library and the others, every program on the
-#                        disk, and the boot programs
-#   TOOLS=cross          the cross compiler's
-#   TOOLS_KERNEL=        native or cross: the kernel the one way
-#                        (usr/src/sys/PC, obj/nPC or obj/PC) whatever
-#                        TOOLS says
-#   TOOLS_PROGRAMS=      the programs and the libraries likewise
-#                        (usr/src/i286 and usr/src/lib/libc/i286, obj/nbin
-#                        and obj/nlib, or obj/bin and obj/lib)
-#   TOOLS_BOOT=          /boot and the boot blocks likewise
+#   TOOLS=native         build everything with the system's own tools:
+#                        the kernel, the C library and the other
+#                        libraries, every program on the disk, and the
+#                        boot programs
+#   TOOLS=cross          build everything with the cross compiler
+#   TOOLS_KERNEL=        native or cross: build the kernel that way
+#                        (usr/src/sys/PC, into obj/nPC or obj/PC),
+#                        whatever TOOLS says
+#   TOOLS_PROGRAMS=      the same for the programs (usr/src, which
+#                        tools/build/build.sh builds with upstream's
+#                        Makefiles in obj/nbuild or obj/build), and for
+#                        the C library that tools/cc links the tests'
+#                        own programs with (usr/src/lib/libc/i286,
+#                        obj/nlib or obj/lib)
+#   TOOLS_BOOT=          the same for /boot and the boot blocks
 #                        (usr/src/sys/i286stand, obj/nstand or
 #                        obj/stand)
 #
-# They are the Makefiles' TOOLS, and each make here is given it; the
-# last two are exported, for the programs and the diskette's boot
-# sector that tests/harness/runtest.py makes.
-# Without TOOLS it is DEFAULT, below, as it is native in the Makefiles.
-# The libraries on the disk, for cc there,
-# are the system's own tools' work whichever it is (usr/src/i286,
-# syslibs).  This says where the parts are:
+# These are the Makefiles' TOOLS, and each make here is passed it.  The
+# last two are exported for the programs and the diskette boot sector
+# that tests/harness/runtest.py builds.  Without TOOLS, the setting is
+# DEFAULT, below: native, as in the Makefiles.  Whatever the setting,
+# the libraries on the disk (for cc there) and the compiler are built by
+# the system's own tools, as make build builds them (lib, usr.lib).
+# These variables say where the parts are:
 #
 #   kernel   the kernel that is /unix
-#   bin      the programs, each with its symbols
-#   ccflag   what tools/cc is given to make a program as those were made
+#   bin      the programs, each with its symbols, under their installed
+#            names
+#   made     usr/src as the build's Makefiles left it, including what
+#            they built there and did not install (ntp's ntest)
+#   ccflag   the flag tools/cc needs to build a program the way those
+#            were built
 #   stand    the boot programs, the boot sectors and /boot
 #   case     the suffix of a suite's directory in obj/tests, so that one
 #            case does not overwrite another: nothing for the cross
@@ -70,14 +78,16 @@ for v in "$TOOLS" "$TOOLS_KERNEL" "$TOOLS_PROGRAMS" "$TOOLS_BOOT"; do
     esac
 done
 kernel=$top/obj/PC/unix
-bin=$top/obj/bin
+bin=$top/obj/build/syms
+made=$top/obj/build/root/usr/src
 ccflag=
 stand=$top/obj/stand
 if [ "$TOOLS_KERNEL" = native ]; then
     kernel=$top/obj/nPC/unix
 fi
 if [ "$TOOLS_PROGRAMS" = native ]; then
-    bin=$top/obj/nbin
+    bin=$top/obj/nbuild/syms
+    made=$top/obj/nbuild/root/usr/src
     ccflag=-ccom
 fi
 if [ "$TOOLS_BOOT" = native ]; then
@@ -113,22 +123,10 @@ buildbase() {
     fi
 }
 
-# And the programs, and the root file system of them.  A program that
-# tests/ccom/programs.sh had the cross compiler make in obj/nbin, which
-# obj/nbin/cross lists, is made again by the system's own.  The root is
-# made with TOOLS=native for those, and not with O=obj/nbin alone, which
-# would
-# have the cross compiler make again there whatever it found out of date.
+# Build those, then the programs and the root file system from them,
+# with upstream's Makefiles (usr/src/GNUmakefile).
 buildsys() {
     buildbase
-    if [ "$TOOLS_PROGRAMS" = native ]; then
-        if [ -s "$bin/cross" ]; then
-            (cd "$bin" && rm -f $(cat cross)) && : > "$bin/cross"
-        fi
-        mk -C "$top/usr/src/i286" TOOLS=native all
-        mk -C "$top/usr/src/i286" TOOLS=native root KERNEL="$kernel" STAND="$stand"
-    else
-        mk -C "$top/usr/src/i286" TOOLS=cross all
-        mk -C "$top/usr/src/i286" TOOLS=cross root KERNEL="$kernel" STAND="$stand"
-    fi
+    mk -C "$top/usr/src" TOOLS="$TOOLS_PROGRAMS" root KERNEL="$kernel" \
+        STAND="$stand"
 }
