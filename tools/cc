@@ -78,8 +78,11 @@ the archive, and made again only when the archive changes.
 
 These PDP-11 flags are accepted and ignored: -i and -n (separate
 instruction and data space, and shared text, which every program here
-has), -z, -V, -X and -x.  Anything else beginning with -f, -w or -z is
-passed to the compiler.  Needs `. tools/env.sh`.
+has), -z and -V.  -x and -X leave out of the program's symbol table
+the symbols that are not global, or the compiler's labels.  With
+-ccom they are passed to the system's linker, as the system's cc
+passes them; without -ccom they are ignored.  Anything else beginning
+with -f, -w or -z is passed to the compiler.  Needs `. tools/env.sh`.
 """
 import hashlib
 import os
@@ -97,7 +100,7 @@ LIBS = os.path.join(TOP, "obj", "lib")
 NLIBS = os.path.join(TOP, "obj", "nlib")        # -ccom
 HOST = os.path.join(TOP, "obj", "host", "ccom") # and its as and ld
 CRT = os.path.join(TOP, "usr", "src", "lib", "libc", "i286", "crt")
-IGNORED = {"-i", "-n", "-z", "-V", "-X", "-x", "-g"}
+IGNORED = {"-i", "-n", "-z", "-V", "-g"}
 # Names that old programs use and the compiler takes for its own: cat
 # has a variable inline, which is a keyword, and getty a function
 # interrupt, which the compiler predefines as a macro for __interrupt,
@@ -274,6 +277,7 @@ def main():
     preprocess_only = False
     out = None
     strip = False
+    ldflags = []        # -x and -X
     stack = 8192
     model = "s"
     packcode = None
@@ -311,6 +315,8 @@ def main():
             pass
         elif a == "-s":
             strip = True
+        elif a in ("-x", "-X"):
+            ldflags.append(a)
         elif a == "-stack":
             if i >= len(args):
                 fail("-stack needs an argument")
@@ -426,6 +432,7 @@ def main():
                    "-stack", str(stack)]
             if strip:
                 cmd.append("-s")
+            cmd += ldflags
             if packcode is not None:
                 cmd += ["-packcode", str(packcode)]
             run(cmd + [os.path.join(lib, "crt0.o")] + objs + libpaths)
