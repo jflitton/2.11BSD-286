@@ -16,11 +16,11 @@
 # kernel, with the kernel it was built on kept as /unix.old, and on
 # the programs it built: init, getty, login, the shell.
 #
-# PARTS is what is made, either or both of "stand kernel", and by
-# default both.  The libraries, the programs, what is not a program and
-# the manual are not made here: the system makes those from the
-# Makefiles of their own directories, upstream's, share's and man's
-# among them, and tests/self/progs.sh has it do that.
+# PARTS says what to build: "stand", "kernel" or both (the default).
+# The libraries, the programs, the data files and the manual are not
+# built here.  The system builds those with usr/src's upstream Makefile
+# (make build), and tests/self/progs.sh has it do that, just as
+# upstream builds its kernel separately from them.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT work as in
 # tests/system (tests/harness/system.sh).  They choose which tools

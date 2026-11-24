@@ -44,18 +44,15 @@ usr.lib ${SRCDIR}: FRC
 
 build: buildlib ${SRCDIR}
 
-# 'cpp' depends on libvmf so build libvmf after libc and before cpp
+# 80286: libvmf is not built, because the 286's cpp does not use it
+# (see lib/cpp).  libkern is not built either: it is the PDP-11
+# kernel's library (see lib).
 
 buildlib: FRC
 	@echo compiling libc.a
 	cd lib/libc; make
 	@echo installing /lib/libc.a
 	cd lib/libc; make install
-	@echo compiling usr.lib/libvmf.a
-	cd usr.lib/libvmf; make
-	@echo installing /usr/lib/libvmf.a
-	cd usr.lib/libvmf; make install
-	cd usr.lib/libvmf; make clean
 	@echo
 	@echo compiling C compiler
 	cd lib; make ccom cpp c2
@@ -76,8 +73,6 @@ buildlib: FRC
 	cd lib/ccom; make install
 	cd lib/cpp; make install
 	cd lib/c2; make install
-	@echo installing libkern
-	cd lib/libkern; make  install
 	@echo
 	cd lib; make clean
 	@echo compiling usr.lib

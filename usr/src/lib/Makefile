@@ -9,8 +9,11 @@ CFLAGS=	-O
 TAGSFILE=tags
 
 # Programs that live in subdirectories, and have makefiles of their own.
+# 80286: libkern, the PDP-11 kernel's library, is not built.  The 286
+# kernel compiles the C library routines it uses as part of its own
+# build (sys/conf/Make.i286).
 #
-SUBDIR=	ccom c2 cpp libc libkern
+SUBDIR=	ccom c2 cpp libc
 
 all:	${SUBDIR}
 

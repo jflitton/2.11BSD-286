@@ -17,3 +17,17 @@
 /var/cron		# cron, which makes its directories
 /var/cron/tabs
 /usr/spool/at/lasttimedone	# atrun, which cron runs
+/usr/adm/acct.*		# /usr/adm/daily, which cron runs each night
+/usr/adm/savacct	# (/etc/crontab); a run that lasts past then
+/usr/adm/usracct	# sees its changes: the accounting files sa -s
+/usr/adm/daemonlog.*	# sums, the logs it rotates, msgs -c, and its
+/usr/adm/debuglog	# report mailed to root
+/usr/adm/debuglog.*
+/usr/spool/mqueue/syslog
+/usr/spool/mqueue/syslog.*
+/usr/msgs/bounds
+/usr/spool/mail/root
+/usr/adm/messages.*	# /usr/adm/weekly, each Sunday night: the logs
+/usr/adm/cron.*		# it rotates, and find's list of names
+/var/db/find.codes
+/usr/adm/wtmp.*		# /usr/adm/monthly, on the first of the month
