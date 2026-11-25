@@ -1,20 +1,20 @@
 #!/bin/sh
 # Test the programs that work on text and files, those for disks and
-# file systems, and the games: boot the system from a hard disk to
-# multi-user, with a second disk for disklabel and the rest to write on
-# and a blank diskette in the second drive for mtools, log in on the
-# first serial port as root, and have it run each of the checks in
-# tests/programs/checks, which are on a file system of their own with
-# the files they read.  A check is a few lines for the shell and what
-# they must write, to the byte.  Then use what needs a terminal: tty
-# and mesg, more, man, script, lock, tset and clear, the games
-# battlestar, hack, backgammon, rogue, robots and hangman, window and
-# ve, less, jove, tip and qterm; and stop the system with shutdown.
-# The file mtools left on the diskette is read from its image here, as
-# MS-DOS would read it.
-# The kernel, /boot, the C library, the programs and the root file system
-# are built as they would be for a real machine, as tests/system has
-# them.
+# file systems, and the games.  The system boots from a hard disk to
+# multi-user mode.  A second disk gives disklabel and the other disk
+# programs somewhere to write.  A blank diskette in the second drive is
+# for mtools.  The test logs in as root on the first serial port and
+# runs each check in tests/programs/checks.  The checks and the files
+# they read are on a file system of their own.  A check is a few lines
+# of shell and the exact output they must write, to the byte.  Then the
+# test runs the programs that need a terminal: tty and mesg, more, man,
+# script, lock, tset and clear, six games (battlestar, hack,
+# backgammon, rogue, robots and hangman), window, ve, less, jove, tip,
+# qterm and tk.  Last it stops the system with shutdown.  The file
+# mtools left on the diskette is then read from the diskette image
+# here, the way MS-DOS would read it.
+# The kernel, /boot, the C library, the programs and the root file
+# system are built as for a real machine, as in tests/system.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).  If ROOTFS is set, that root file system
@@ -85,34 +85,39 @@ spare=$(python3 -I "$top/tools/mkdisk.py" -p -g 100,4,17 spare.img a=fs:2000 \
 # A blank 1.44 MB diskette.  mformat makes it an MS-DOS diskette.
 python3 -I -c 'open("dos.img", "wb").write(bytes(1474560))'
 
-# What is typed waits for something only the system writes, as in
-# tests/system: a typed line is echoed, so what it waits for is split by
-# quotes where it is typed.  The shell that script starts is left with
-# the end of the file: one that is at a terminal does not obey exit.
-# window draws the space after a prompt as a move of the cursor, so what
-# is typed in it waits for its own message instead.  It is run on a
-# terminal of 132 columns by 50 lines, which it had no memory for before
-# it was a program of the large model.  The q, the y and the end of the
-# line reach it together or apart, as it happens, and it asks "Really
-# quit [yn]?" on the screen only if the y was not there yet: what is
-# waited for is the shell's prompt after it.  ve, on the same terminal,
-# is given a line to add at the end of a file, and says what it read
-# and wrote.  less, whose prompt says how far into the file it is, finds
-# a line and shows its help, which is another less that the shell finds
-# in /usr/local; the Return after the q that ends the help answers the
-# first less's "End of help".  jove, for which a Return would be a new
-# line, is given its text and then the name to write it to, which a
-# Return ends, and the Return after the command that leaves it is the
-# shell's.  tip takes the second serial port, which nothing is on, and
-# its escape ends that.  qterm asks the terminal what it is, which this
-# one does not answer, and takes its word from TERM.
+# Each step waits for text that only the system writes, as in
+# tests/system.  A typed line is echoed, so text that a step waits for
+# is split with quotes where it is typed.  The shell that script starts
+# is ended with end of file (Ctrl-D): a shell at a terminal does not
+# obey exit.
+# window draws the space after a prompt as a cursor movement, so steps
+# typed in window wait for window's own message instead.  window runs
+# on a terminal of 132 columns by 50 lines.  It did not have the memory
+# for that until it was built with the large model.  The q, the y and
+# the newline can reach window together or separately.  window asks
+# "Really quit [yn]?" on the screen only if the y has not arrived yet,
+# so the next step waits for the shell's prompt after window exits.
+# ve runs on the same terminal.  It is given a line to add at the end
+# of a file, and it reports what it read and wrote.
+# less's prompt shows how far into the file it is.  less finds a line
+# and shows its help.  The help is another less, which the shell finds
+# in /usr/local.  The Return after the q that ends the help answers the
+# first less's "End of help".
+# jove would take a Return as a new line of text.  So jove is given its
+# text, then the write command and the file name, which a Return ends.
+# The Return after the command that quits jove goes to the shell.
+# tip opens the second serial port, which has nothing on it, and tip's
+# escape (~.) ends the session.  qterm asks the terminal what type it
+# is.  This terminal does not answer, so qterm takes the type from
+# TERM.  tk pages output for a Tektronix 4014.  At the end it waits for
+# a Return from the terminal.
 CTRLD=$(printf '\004')
 CTRLC=$(printf '\003')
 CTRLP=$(printf '\020')
 CTRLW=$(printf '\027')
 CTRLX=$(printf '\030')
 ESC=$(printf '\033')
-TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
+TIMEOUT=${TIMEOUT:-2400} python3 -I "$top/tests/harness/runtest.py" \
     --hd programs.img,$geometry,xtide --hd2 spare.img,$spare --fdb dos.img \
     --until halting \
     --type "login: " "root" \
@@ -176,6 +181,8 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "connected" '~.' \
     --type "EOT]" 'echo "ti""p-done"' \
     --type "# " '/usr/local/qterm; echo "qte""rm-$?"' \
+    --type "# " 'echo "tk""-go"; tk /etc/motd > /tmp/tk.out; echo "tk-$? `wc -c < /tmp/tk.out`"' \
+    --type "tk-go" '' \
     --type "# " 'echo "@ex""it 00"; shutdown -h now going down' \
     --boot programs$case
 
@@ -202,6 +209,7 @@ for want in "^/dev/tty00" "^is y" "^is n" "--More--(.*%)" \
     "/etc/services ([0-9]*%)" "525/udp" "End of help" "^jove-jove-text" \
     "^.connected" "EOT]" "^tip-done" \
     'Terminal NOT recognized - defaults to "vt100"' "^qterm-0" \
+    "^tk-0  *[1-9]" \
     "System going down IMMEDIATELY" "going down" \
     "System shutdown time has arrived" "halting"; do
     if ! grep -q -- "$want" "$serial"; then
@@ -235,4 +243,4 @@ sys.exit("programs: the diskette has not WORDS.TXT as mtools wrote it")
 EOF2
 python3 -I "$top/tools/fsck.py" -p a spare.img
 python3 -I "$top/tools/fsck.py" -p e spare.img
-echo "programs: $n checks of the programs that work on text and files, of nroff and man, of tbl, eqn, refer, spell and the rest documents go through, of zic and /usr/adm's scripts, of disklabel, the file system checkers, dump, restor and the rest of the administrator's, and fstat, of the games, and of lptest, crc, cxref, error, afio, ddd, welcome and mtools, and tty, mesg, more, man, script, lock, tset, clear, six games, window, ve, less, jove, tip, qterm and shutdown at a terminal"
+echo "programs: $n checks of the programs that work on text and files, of nroff and man, of tbl, eqn, refer, spell and the rest documents go through, of zic and /usr/adm's scripts, of disklabel, the file system checkers, dump, restor and the rest of the administrator's, and fstat, of the games, and of lptest, crc, cxref, error, afio, ddd, welcome and mtools, of libmp, libvmf and libplot in each model, graph, plot and its filters, troff, tc, vgrind, mset and tn3270, and tty, mesg, more, man, script, lock, tset, clear, six games, window, ve, less, jove, tip, qterm, tk and shutdown at a terminal"

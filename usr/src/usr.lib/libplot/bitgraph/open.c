@@ -24,10 +24,10 @@ double scale = 1.0;
 
 openpl()
 {
-	sig_t closepl;
+	int closepl();	/* a function: "sig_t closepl" declared a variable */
 
 	/* catch interupts */
-	signal(SIGINT, closepl);
+	signal(SIGINT, (sig_t)closepl);
 	currentx = 0;
 	currenty = 0;
 

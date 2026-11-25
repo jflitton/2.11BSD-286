@@ -22,7 +22,7 @@ TAGSDIR=libcurses libdbm libln libmp libtermlib libutil liberrlst
 # and -ml look.
 
 SUBDIR=	libcurses libdbm libln \
-	libom libtermlib liby libutil \
+	libom libmp libplot libtermlib liby libutil libvmf \
 	liberrlst libident
 
 all:	${SUBDIR}
