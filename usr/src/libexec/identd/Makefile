@@ -22,7 +22,11 @@ MANDIR=/usr/man/cat8
 # ftp.funet.fi in pub/crypt/libdes.
 #
 # GDEFS=-DINCLUDE_EXTENSIONS -DINCLUDE_PROXY -DINCLUDE_CRYPT \
-#	-DSTRONG_LOG -DALLOW_FORMAT \
+#	-DSTRONG_LOG -DALLOW_FORMAT
+#
+# The second line above once ended in a \.  2.11BSD's make carries a
+# line that ends in \ on past an empty line, so it took the GDEFS below
+# as part of the comment too.
 
 GDEFS=-DSTRONG_LOG -DDPATH_CONFIG='\"$(CONFDIR)/identd.conf\"' \
 	-DPATH_DESKEY='\"$(CONFDIR)/identd.key\"'

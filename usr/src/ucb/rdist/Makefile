@@ -19,8 +19,11 @@ CFLAGS= -O
 	mv -f x.o $*.o
 	rm -f x.c
 
+# 80286: the PDP-11's libstubs is not linked.  Its ctime and the related
+# functions asked the ctimed program for their results.  The C
+# library's own versions are linked in instead.
 rdist:	${OBJS} strings.o
-	${CC} ${LDFLAGS} -o rdist ${OBJS} strings.o -lstubs
+	${CC} ${LDFLAGS} -o rdist ${OBJS} strings.o
 
 ${OBJS}:  defs.h
 

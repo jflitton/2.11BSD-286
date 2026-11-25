@@ -24,7 +24,11 @@ LIBDIR = /usr/new/lib/jove
 BINDIR = /usr/new
 MANDIR = /usr/new/man/cat1
 MANEXT = 0
-SHELL = /bin/csh
+# 80286: JSHELL is the shell that jove runs.  Upstream called it SHELL.
+# The system's own make always runs commands with /bin/sh.  But the make
+# that builds the system runs them with the shell named in SHELL, and
+# the build sets that (tools/build/build.sh).
+JSHELL = /bin/csh
 
 # These should all just be right if the above ones are.
 JOVE = $(BINDIR)/jove
@@ -39,8 +43,14 @@ TEACHJOVEM = $(MANDIR)/teachjove.$(MANEXT)
 
 LIBS = -ltermcap
 
-LDFLAGS = -i
-CFLAGS = -O 
+# 80286: jove uses the medium model because its code is larger than one
+# 64K segment.  The PDP-11 split it into six overlays.  recover and the
+# other programs here link with jove's objects, so they use the medium
+# model too.  setmaps is compiled the same way.
+MODEL = -mm
+MEMFLAGS = ${MODEL}
+LDFLAGS = -i ${MODEL}
+CFLAGS = -O ${MODEL}
 
 BASESEG = keymaps.o ask.o buf.o ctype.o \
 	  disp.o insert.o io.o jove.o misc.o re.o \
@@ -77,15 +87,15 @@ SUPPORT = teachjove.c recover.c setmaps.c portsrv.c keymaps.txt \
 all:	xjove recover teachjove portsrv macvert
 
 xjove:	$(OBJECTS)
-	ld $(LDFLAGS) -X /lib/crt0.o \
-			-Z $(OVLAY1) \
-			-Z $(OVLAY2) \
-			-Z $(OVLAY3) \
-			-Z $(OVLAY4) \
-			-Z $(OVLAY5) \
-			-Z $(OVLAY6) \
-			-Y $(BASESEG) \
-			-o xjove $(LIBS) -lc
+	$(CC) $(LDFLAGS) -X \
+			$(OVLAY1) \
+			$(OVLAY2) \
+			$(OVLAY3) \
+			$(OVLAY4) \
+			$(OVLAY5) \
+			$(OVLAY6) \
+			$(BASESEG) \
+			-o xjove $(LIBS)
 	@-size xjove
 
 portsrv:	portsrv.o
@@ -122,7 +132,7 @@ tune.c: Makefile tune.template
 	@sed -e 's;TMPDIR;$(TMPDIR);' \
 	     -e 's;LIBDIR;$(LIBDIR);' \
 	     -e 's;BINDIR;$(BINDIR);' \
-	     -e 's;SHELL;$(SHELL);' tune.template >> tune.c
+	     -e 's;SHELL;$(JSHELL);' tune.template >> tune.c
 
 iproc.o: iproc.c
 	$(CC) -c $(CFLAGS) iproc.c
@@ -163,7 +173,7 @@ TEACHJOVE: teachjove
 JOVEM: doc/jove.nr
 	@sed -e 's;TMPDIR;$(TMPDIR);' \
 	     -e 's;LIBDIR;$(LIBDIR);' \
-	     -e 's;SHELL;$(SHELL);' doc/jove.nr \
+	     -e 's;SHELL;$(JSHELL);' doc/jove.nr \
 	| /usr/man/manroff \
 	> $(JOVEM)
 	chmod 444 $(JOVEM)
@@ -172,7 +182,7 @@ JOVEM: doc/jove.nr
 TEACHJOVEM: doc/teachjove.nr
 	@sed -e 's;TMPDIR;$(TMPDIR);' \
 	     -e 's;LIBDIR;$(LIBDIR);' \
-	     -e 's;SHELL;$(SHELL);' doc/teachjove.nr \
+	     -e 's;SHELL;$(JSHELL);' doc/teachjove.nr \
 	| /usr/man/manroff \
 	> $(TEACHJOVEM)
 	chmod 444 $(TEACHJOVEM)
