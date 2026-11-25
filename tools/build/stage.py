@@ -18,25 +18,35 @@ not copied: it is how a directory is built on this machine, and this
 machine's make would read it first.  OUT/root/usr/include is the
 tree's.
 
-A Makefile is changed as it is copied where make itself is to find a
-file the system has: /usr/include, where a file depends on a header
-there, is OUT/root/usr/include; a directory of /usr/src in VPATH is the
-one of OUT/root, and an object it names ./NAME.o, which the system's
-make does not look for in VPATH and this machine's does, having taken
-the ./ away, is named by its whole path (usr.bin/ranlib's misc.o,
-which is not ar's); and anything else in the system's root that one
-depends on, a library, a file or a directory that was installed, is the
-one in OUT/dest, but in the Makefiles of the libraries, which install
-them and name none they are made with.  A command it names by where
-the system has it is seen to as it is run (sh.py), and where `make
-install` puts a file is left as it is: the commands that are given such
-a name put it in OUT/dest (commands.sh).  The directories whose
-Makefiles are not what they were, or which have a file that is not, or
-are the nearest above it with a Makefile, are listed in OUT/remade, a
-line each, for build.sh to clean them first: a Makefile need not say
-what a program is made of (bin's has `${STD}:' and no more, and upstream
-made clean before it made all), and usr/src's own is not one to clean
-for a file (the kernel's sources, whose Makefile says).
+Each Makefile is changed as it is copied, where make itself has to find
+a file of the system's:
+  - /usr/include, where a file depends on a header there, becomes
+    OUT/root/usr/include.
+  - A directory of /usr/src in VPATH becomes the one in OUT/root.
+  - An object named ./NAME.o is named by its full path instead.  The
+    system's make does not look for it in VPATH.  This machine's make
+    drops the ./ and then does look (usr.bin/ranlib's misc.o is its own,
+    not the one in ar's directory).
+  - Anything else in the system's root that a target depends on (a
+    library, or a file or directory that was installed) becomes the one
+    in OUT/dest.  Library paths are left alone in the libraries' own
+    Makefiles: those install the libraries, and do not name any library
+    they are built with.
+A command named by its path on the system is handled when it runs
+(sh.py).  Where `make install` puts a file is left as it is: the
+commands that are given such a path put the file in OUT/dest
+(commands.sh).
+
+OUT/remade lists, one per line, the directories that build.sh cleans
+first.  A directory is listed if its Makefile has changed, or if it
+holds a file that has changed.  For a changed file, the nearest
+directory at or above it with a Makefile is listed (or that one's
+parent, when the parent's own rules run make in it).  This is needed
+because a Makefile need not say what a program is built from: bin's
+has `${STD}:' and no more, and upstream ran make clean before make
+all.  usr/src itself is never listed for a changed file.  Such a file
+is one of the kernel's sources, which the kernel's own Makefile
+builds.
 
 adventure's game is made by running a.out, which reads the game's text
 and writes itself out with that text loaded.  Only the 286 can run
@@ -97,11 +107,19 @@ def makefile(text, rel, here):
 
 
 def maker(rel):
-    """REL, or the nearest directory above it, that has a Makefile, but
-    for usr/src itself: None."""
+    """The directory that builds REL: REL or the nearest directory above
+    it that has a Makefile, or None if that is usr/src itself.  If the
+    parent's Makefile runs make in that directory from a rule of its
+    own, the parent is returned instead, because the parent's rules
+    build what the directory is for.  Examples are tip's aculib, and
+    identd's src.  src moves the daemon up to identd, and identd's
+    `identd:' rule does not build it again once it is there."""
     while rel:
-        if any(os.path.isfile(os.path.join(src, rel, m))
-               for m in ("Makefile", "makefile")):
+        if srcmk.makefile(rel):
+            up = os.path.dirname(rel)
+            while up and os.path.basename(rel) in srcmk.entered(
+                    srcmk.text(up)):
+                rel, up = up, os.path.dirname(up)
             return rel
         rel = os.path.dirname(rel)
     return None
