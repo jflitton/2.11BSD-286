@@ -235,7 +235,13 @@ simple_stat:
 		{ PUTS("printf list"); $$ = stat3($1, $2, nullstat, nullstat); }
 	| expr	{ PUTS("expr"); $$ = exptostat($1); }
 	|		{ PUTS("null simple statement"); $$ = (hack)nullstat; }
-	| error		{ yyclearin; yyerror("illegal statement"); }
+	| error		{ yyclearin; yyerror("illegal statement");
+			  /*
+			   * Give no statement.  The value the error token left
+			   * is not a statement node, but linkum followed it as
+			   * one, looking for the next statement.
+			   */
+			  $$ = (hack)nullstat; }
 	;
 
 statement:
