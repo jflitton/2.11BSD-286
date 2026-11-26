@@ -76,6 +76,26 @@ struct segdesc {
 #define	SD_TRAPGATE	0x87		/* gate that leaves them as they were */
 
 /*
+ * A crash dump (machdep.c, dumpsys) holds all memory from address 0,
+ * including the hole from 640K to 1M.  So a byte's offset in the dump is
+ * its physical address.  The kernel has no use for the first bytes,
+ * which hold the real-mode interrupt vectors.  dumpsys writes this
+ * header there, as the PDP-11's kernel puts its registers in low memory
+ * for a dump.  A symbol in the kernel's segment N is in the dump at its
+ * offset plus the base of the descriptor in slot GDT_KERNEL + N - 1 of
+ * the dumped GDT (savecore, adb).
+ */
+struct dumphdr {
+	long	dh_magic;	/* DH_MAGIC */
+	long	dh_gdt;		/* physical address of the GDT */
+	long	dh_size;	/* bytes in the dump */
+	label_t	dh_regs;	/* dumpsys's registers, as setjmp saves
+				   them.  adb's $c starts its stack
+				   trace from the frame there */
+};
+#define	DH_MAGIC	0x55AA0286L
+
+/*
  * The task state segment.  The kernel has one and never switches tasks.
  * The processor takes the kernel stack pointer from it when a process
  * traps into the kernel.

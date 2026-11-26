@@ -157,11 +157,19 @@ allintr:
 ; The network calls these too, with DS set to its own data segment.  So
 ; they reach the kernel's data through SS, which is always the kernel's
 ; data segment.
+;
+; The routines whose names start with an underscore (_splnet() and the
+; rest, in C) set the level, lower as well as higher, as the PDP-11's
+; routines do.  Upstream calls them where it means that: to let disk
+; interrupts in while the disks are brought up to date after a panic
+; (boot, tsleep).
 %macro  SPL 2
 ENTRY %1
-ENTRY _%1
         mov     ax, %2
         jmp     short raise
+ENTRY _%1
+        mov     ax, %2
+        jmp     lower
 %endmacro
 
         SPL     splsoftclock, IPL_SOFTCLOCK

@@ -28,6 +28,7 @@
 	struct	xexec	xhdr;
 	struct	pseg	pseg[NSEG];
 	off_t	symoff, stroff;
+	u_int	kframe;
 
 /*
  * The selector of segment n of the program, counting from 1.  For a
@@ -123,7 +124,12 @@ setsym()
  * and is not the program's shared code, in table order.  The shared
  * code is read from the program.
  *
- * /dev/kmem takes the kernel's segment N, counting from 1, at N << 16.
+ * /dev/kmem has the kernel's segment N, counting from 1, at offset
+ * N << 16.  A crash dump saved by savecore holds memory from address 0.
+ * It begins with a header that gives the address of the global
+ * descriptor table.  The GDT's slot for each kernel segment gives the
+ * segment's address (machine/seg.h).  The header also gives where the
+ * frame was when the dump was taken, for $c (kframe).
  */
 setcor()
 {
@@ -132,18 +138,36 @@ setcor()
 	register struct pseg *ps;
 	long	off;
 	struct	stat st;
+	struct	dumphdr dh;
+	struct	segdesc sd;
 
 	fcor=getfile(corfil,2);
 	bzero(&datmap, sizeof (datmap));
 	datmap.ufd=fcor;
 	datmap.def1 = datmap.def2 = txtmap.def2;
 	IF kernel ANDF magic
-	THEN	FOR n = 0; n < txtmap.nseg; n++
+	THEN	IF fcor < 0 ORF fstat(fcor, &st)
+		    ORF (st.st_mode & S_IFMT) != S_IFREG
+		    ORF read(fcor, &dh, sizeof dh) != sizeof dh
+		    ORF dh.dh_magic != DH_MAGIC
+		THEN	dh.dh_magic = 0;
+		ELSE	kframe = dh.dh_regs.val[2];
+		FI
+		FOR n = 0; n < txtmap.nseg; n++
 		DO	sp = &datmap.seg[n];
 			*sp = txtmap.seg[n];
 			sp->b = 0;
 			sp->e = sp->z;
 			sp->f = (long)(n + 1) << 16;
+			IF dh.dh_magic
+			THEN	IF lseek(fcor, dh.dh_gdt + (GDT_KERNEL + n) *
+				    sizeof sd, 0) == -1
+				    ORF read(fcor, &sd, sizeof sd) != sizeof sd
+				THEN	sp->e = 0;
+				ELSE	sp->f = (long)sd.sd_basehi << 16 |
+					    sd.sd_base;
+				FI
+			FI
 		OD
 		datmap.nseg = n;
 		stksiz = 0;
