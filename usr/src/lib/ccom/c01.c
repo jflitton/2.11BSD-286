@@ -1118,6 +1118,20 @@ union tree *p2;
 		unsignf |= p2->c.type==UNLONG;
 	}
 	v1 = p1->c.value;
+	/*
+	 * Do the arithmetic in 16 bits, as the 286 does, even where the
+	 * compiler's own int is wider (tools/ncc).  Xconst in the next
+	 * pass does the same.
+	 */
+	if (unsignf) {
+		v1 = (unsigned short)v1;
+		if (p2 && op!=LSHIFT && op!=RSHIFT)
+			v2 = (unsigned short)v2;
+	} else {
+		v1 = (short)v1;
+		if (p2)
+			v2 = (short)v2;
+	}
 	switch (op) {
 
 	case PLUS:
@@ -1245,7 +1259,7 @@ union tree *p2;
 	default:
 		return(0);
 	}
-	p1->c.value = v1;
+	p1->c.value = (short)v1;
 	*cp++ = p1;
 	if (unsignf)
 		p1->t.type = UNSIGN;

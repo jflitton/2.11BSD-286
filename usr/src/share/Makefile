@@ -5,10 +5,9 @@
 #
 CFLAGS=	-O
 
-# The 286's: not adb, whose scripts are of the PDP-11 kernel's structures,
-# nor font and fontinfo, the typesetter's and the Versatec's, which it has
-# no troff nor vtroff for.
-SUBDIR=	learn me misc ms tmac termcap zoneinfo
+# 80286: font and fontinfo are left out.  They are for the typesetter and
+# the Versatec, and this system has no troff or vtroff to drive them.
+SUBDIR=	adb learn me misc ms tmac termcap zoneinfo
 
 all:	${SUBDIR}
 
