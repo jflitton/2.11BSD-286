@@ -6,7 +6,7 @@ usage: runtest.py NAME SOURCE...
                   [--hd2 IMAGE,CYLINDERS,HEADS,SECTORS[,ID]]
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
                   [--resets N] [--net CARD[:PORT:IRQ]] [--term TYPE:COLSxROWS]
-                  [--slip]
+                  [--slip] [--lpt]
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
@@ -71,20 +71,28 @@ telnet server's.  86Box listens on it on every interface the host has,
 so it is reachable from other machines while the run lasts, but only
 while the machine's interface is up.  --telnet TEXT is typed on a
 telnet connection to that port, opened at the first --telnet, once the
-connection has shown AFTER since the last --telnet; what the machine
-writes on it is printed after what it wrote to the serial port, under a
-line "telnet:".  86Box with the automation socket only.  The connection
-refuses to give a terminal type or a window size unless --term is
-given, and then gives TYPE, and a window COLS wide and ROWS high.
+connection has shown AFTER since the last --telnet.  What the machine
+writes on the connection is printed after what it wrote to the serial
+port, under a line "telnet:".  86Box with the automation socket only.
+The connection refuses to give a terminal type or a window size unless
+--term is given.  It then gives TYPE, and a window COLS wide and ROWS
+high.
 
-With --slip COM2 is a serial line whose far end speaks SLIP, and sends
-back each packet the machine sends it with its source and destination
-addresses swapped: a packet for the far end's address comes back as one
-from it, so that the machine talks to itself across the line, at the
-speed it has set the port to.  The IP header's checksum and TCP's and
-UDP's are sums, which the swap does not change.  How many packets came
-back is printed after what the machine wrote, under a line "slip:".
-86Box with the automation socket only.
+With --slip, COM2 is a serial line whose far end speaks SLIP.  The far
+end sends back each packet the machine sends it, with its source and
+destination addresses swapped.  So a packet for the far end's address
+comes back as one from it, and the machine talks to itself across the
+line, at the speed it has set the port to.  The IP header's checksum and
+those of TCP and UDP are sums, which the swap does not change.  The
+number of packets that came back is printed after what the machine wrote,
+under a line "slip:".  86Box with the automation socket only.
+
+With --lpt the machine's parallel port has a printer on it: 86Box's
+generic text printer, with pages of 80 columns and 66 lines.  It keeps
+the last character printed at each place on a page, as text.  It prints
+a page when the page is full, at a form feed, or after five seconds with
+no character.  What it printed is in printed.txt in the run's directory
+when the run ends, with a form feed between pages.  86Box only.
 
 With --mark, each time the machine writes TEXT to the serial port, the
 emulated time, to the millisecond, goes to marks.txt as a line: the time
@@ -266,6 +274,7 @@ TYPE = []               # --type, --key, --telnet: [kind, after, text]
 NET = None              # --net: (card, port, irq, the host's port)
 SLIP = False            # --slip: COM2 is a SLIP line that sends packets back
 SLIPSAID = None         # --slip's report of what it did
+LPT = False             # --lpt: a printer on the parallel port
 TERM = None             # --term: (type, columns, rows)
 MARK = None             # --mark: the text to time each time it is written
 PROFILE = None          # --profile: (kernel, milliseconds between samples)
@@ -629,7 +638,8 @@ def start_86box(box, img, out, com1, args=(), env=None):
                           % (FD[1][1], os.path.abspath(FD[1][0])))
     with open(os.path.join(vm, "86box.cfg"), "w") as f:
         f.write(cfg + ("fdd_01_fn = %s\n" % img if img else "")
-                + "\n[Ports (COM & LPT)]\n" + com1)
+                + "\n[Ports (COM & LPT)]\n" + com1
+                + ("lpt1_device = text_prt\n" if LPT else ""))
         if HD:
             f.write("\n[Hard disks]\nhdd_01_parameters = %d, %d, %d, 0, %s\n"
                     "hdd_01_fn = %s\n"
@@ -1025,11 +1035,18 @@ def run_86box(img, out):
     if teltext is not None:
         with open(os.path.join(out, "telnet.txt"), "w", newline="") as f:
             f.write(teltext)
+    if LPT:
+        # A file for each time the printer was reset, named by the time.
+        d = os.path.join(out, "86box", "printer")
+        files = sorted(os.listdir(d)) if os.path.isdir(d) else []
+        with open(os.path.join(out, "printed.txt"), "wb") as f:
+            f.write(b"\f".join(open(os.path.join(d, n), "rb").read()
+                                for n in files))
     return text, seen, teltext
 
 
 def main():
-    global HD, HD2, UNTIL, RESETS, NET, SLIP, TERM, MARK, PROFILE
+    global HD, HD2, UNTIL, RESETS, NET, SLIP, LPT, TERM, MARK, PROFILE
     emu = os.environ.get("EMU", "86box")
     if emu not in ("86box", "qemu"):
         sys.exit("EMU must be 86box or qemu")
@@ -1097,6 +1114,11 @@ def main():
         if emu != "86box":
             sys.exit("--slip: needs 86Box")
         SLIP = True
+        del sys.argv[1]
+    if len(sys.argv) > 1 and sys.argv[1] == "--lpt":
+        if emu != "86box":
+            sys.exit("--lpt: needs 86Box")
+        LPT = True
         del sys.argv[1]
     if len(sys.argv) > 2 and sys.argv[1] == "--term":
         try:
