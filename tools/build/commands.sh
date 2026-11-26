@@ -42,12 +42,20 @@
 #			distribution runs: FILE.orig, the password file,
 #			and FILE.dir and FILE.pag, its database
 #	newaliases	tools/mkaliases.py, for distribution's
-#			newaliases -oAFILE: FILE.dir and FILE.pag
-#	mknod		mknod.py, which says in OUT/devices which files
-#			are devices, for MAKEDEV
-#	tar		this machine's, which says in OUT/meta that what
-#			tar xp writes is root's and wheel's, as the files
-#			of the system's /usr/src are, which it keeps
+#			newaliases -oAFILE.  It writes FILE.dir and
+#			FILE.pag.
+#	uuname		only -l, which prints uucp's name for the system.
+#			uucp's Makefile names two of its spool
+#			directories after it.  The name printed is
+#			uucp.h's MYNAME, which the system uses until
+#			rc.conf gives it one, not this machine's name.
+#	mknod		mknod.py, for MAKEDEV.  It records in OUT/devices
+#			which files are devices.
+#	tar		this machine's (tar.py).  For tar xp it records in
+#			OUT/meta that the files written belong to root and
+#			group wheel.  tar xp keeps each file's owner, and
+#			the files of the system's /usr/src belong to root
+#			and wheel.
 #	strip		tools/strip.py
 #	install		install.py
 #	expr		this machine's, and the system's substr
@@ -156,6 +164,12 @@ case \$* in
 *) echo "newaliases: only -oAfile here" >&2; exit 1 ;;
 esac
 exec python3 -I "$top/tools/mkaliases.py" "\$f" "\$(dirname "\$f")"
+END
+cat > "$b/uuname" <<END
+#!/bin/sh
+[ "\$*" = -l ] || { echo "uuname: only -l here" >&2; exit 1; }
+sed -n 's/^#define[[:space:]]*MYNAME[[:space:]]*"\(.*\)".*/\1/p' \
+    "$s/usr.bin/uucp/uucp.h"
 END
 for t in size ranlib; do
     printf '#!/bin/sh\nexit 0\n' > "$b/$t"

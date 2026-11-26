@@ -8,24 +8,26 @@
 # live/running system DESTDIR is defined here to be something which does 
 # *NOT* exist.
 
-# The 286's: a new root as the system has it, which usr/src/GNUmakefile
-# makes so where the system is built, with DESTDIR its own.  First the
-# root's directories, each with its mode, owner and group (dirs, a line
-# each), as 4.4BSD's distribution makes them first, so that what the
-# Makefiles of /usr/src install has where to go; and after the files,
-# the devices, by MAKEDEV, which makes what the machine has (all), as
-# 4.4BSD's runs it.  Not the files of autoconfig and uucp, which the
-# 286 has not: dtab and uucp's (SUBDIR); nor rc.local, whose work its
-# rc does.  /usr/adm, /var/run
-# and /var/db are 755, where the owner may search them, and not 655.
-# cron's log is made, and the database of the aliases, as newaliases
-# makes it, without which each sendmail waits for someone to make it.
+# 80286: distribution makes a complete new root, laid out as the
+# running system has it.  usr/src/GNUmakefile runs it on the build
+# machine, with its own DESTDIR.  It first makes the root's
+# directories, listed one per line in dirs with each one's mode, owner
+# and group.  4.4BSD's distribution also makes the directories first,
+# so that the Makefiles of /usr/src have somewhere to install to.
+# After the files it makes the devices with "MAKEDEV all", which makes
+# the devices the machine has, as 4.4BSD runs it.  dtab, autoconfig's
+# table, is not installed, because the 286 has no autoconfig.  Nor is
+# rc.local: the 286's rc does its work.  /usr/adm, /var/run and
+# /var/db get mode 755, not 655, so that the owner can search them.
+# It also makes cron's log, and builds the aliases database with
+# newaliases.  Without that database every sendmail waits for someone
+# to build it.
 
 DESTDIR=/foobar
 OWN=root
 GRP=wheel
 
-SUBDIR= root
+SUBDIR= root uucp
 
 FILES=	acctd.cf aliases crontab disktab fstab ftpusers gettytab group \
 	hosts hosts.allow hosts.deny inetd.conf inetd.conf.nowrappers \

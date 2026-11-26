@@ -74,8 +74,12 @@ dev_mkdb
 ps -U						>/dev/console 2>&1
 
 rm -f /etc/nologin
-# The locks tip leaves on a serial line while it has it (uucplock.c).
+# Remove the locks that tip and uucp hold on a serial line or a system
+# while they use it (uucplock.c, ulockf.c).  Also remove the status
+# uucico kept from its last call to each system.  That status would
+# make it wait before it calls again.
 rm -f /usr/spool/uucp/LCK.*
+rm -f /usr/spool/uucp/STST/*
 
 # The network, as /etc/rc.conf describes it (/etc/netstart).
 if [ -s /etc/rc.conf ]
@@ -83,6 +87,21 @@ then
 	. /etc/rc.conf
 fi
 . /etc/netstart
+
+# uucp keeps the files this system sends in two spool directories
+# named after the system (subdir.c).  uucp's Makefile makes them with
+# the system's name at install time.  But the root is made before
+# rc.conf names the system, so rc makes them here for its current name.
+n=`uuname -l | sed 's/\(.......\).*/\1/'`
+for d in D.${n}X D.$n
+do
+	if [ ! -d /usr/spool/uucp/$d ]
+	then
+		mkdir /usr/spool/uucp/$d
+		chmod 755 /usr/spool/uucp/$d
+		chown uucp.daemon /usr/spool/uucp/$d
+	fi
+done
 
 # Start the system log.  Programs write to it through /dev/log and the
 # kernel through /dev/klog.  /etc/syslog.conf says where each kind goes.
