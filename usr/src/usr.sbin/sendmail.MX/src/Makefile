@@ -22,25 +22,35 @@ SRCS=	alias.c arpadate.c clock.c collect.c conf.c convtime.c daemon.c \
 	stab.c stats.c sysexits.c trace.c usersmtp.c util.c Version.c
 BASE=	clock.o conf.o daemon.o envelope.o macro.o main.o queue.o \
 	parseaddr.o recipient.o savemail.o stab.o srvrsmtp.o \
-	trace.o util.o $(EXTRACT) str.o
+	trace.o util.o $(EXTRACT)
 OVLY1=	sysexits.o arpadate.o convtime.o readcf.o headers.o
 OVLY2=	collect.o deliver.o
 OVLY3=	alias.o err.o domain.o stats.o usersmtp.o
 OBJS=	${BASE} ${OVLY1} ${OVLY2} ${OVLY3}
+# str.o holds the strings that xstr takes out of the other objects,
+# Version.o's too.  It is made after all of them.  When it was made
+# among them, it lacked the strings of the objects made after it.
 
-CFLAGS=	-O -I. -I../include -DVMUNIX -DMXDOMAIN -DNOSCCS
-LDFLAGS=-i
+# 80286: sendmail uses the medium model because its code is larger than
+# one 64K segment.  (The PDP-11 used overlays.)  It also needs more
+# stack than the default 8K.  It is linked without libstubs.  On the
+# PDP-11, libstubs had the ctimed program do localtime and the like, to
+# save code space.
+MODEL=	-mm
+CFLAGS=	-O -I. -I../include -DVMUNIX -DMXDOMAIN -DNOSCCS ${MODEL}
+LDFLAGS=-i ${MODEL} -stack 16384
+WHAT=	what
 
 .c.o:
 	$(CC) ${CFLAGS} -c $*.c
 
-sendmail: ${OBJS} Version.o
+sendmail: ${OBJS} Version.o str.o
 	cc ${LDFLAGS} ${COPTS} -o sendmail Version.o ${BASE} \
-		-Z ${OVLY1} -Z ${OVLY2} -Z ${OVLY3} -Y -ldbm -lstubs; \
+		${OVLY1} ${OVLY2} ${OVLY3} str.o -ldbm; \
 	size sendmail; ls -l sendmail; ${WHAT} < Version.o
 
-dsendmail: ${OBJS} Version.o
-	${CC} ${COPTS} -o sendmail Version.o ${OBJS} -ldbm -lresolv
+dsendmail: ${OBJS} Version.o str.o
+	${CC} ${COPTS} -o sendmail Version.o ${OBJS} str.o -ldbm -lresolv
 	size sendmail; ls -l sendmail; ${WHAT} < Version.o
 
 install: sendmail 
@@ -72,14 +82,15 @@ Version.c: version.c
 	@echo "# endif COMMENT" >> Version.c
 
 clean: FRC
-	rm -f ${OBJS} core sendmail a.out Version.o sendmail.sr mk.c xxmk.c strings
+	rm -f ${OBJS} str.o core sendmail a.out Version.o sendmail.sr mk.c \
+		xxmk.c strings
 
 depend: FRC
 	mkdep ${CFLAGS} ${SRCS}
 
 str.o:	strings
 	${XSTR}
-	cc -c xs.c
+	cc ${MODEL} -c xs.c
 	mv xs.o str.o
 	rm -f xs.c
 

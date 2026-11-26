@@ -33,40 +33,47 @@
 #
 # The steps, in OUT, which is obj/nbuild or obj/build:
 #
-#  1. What it runs is made: the system's compiler, assembler and linker
-#     for this machine (usr/src/lib/ccom/i286), and its yacc, lex, nroff,
-#     eqn and zic (host.mk), in obj/host; the C library as those make it
-#     (usr/src/lib/libc/i286), in obj/nlib; and OUT/bin, its commands.
-#     With the cross compiler, the libraries its programs are linked
-#     with are made first, of its own objects, the C library and the
-#     others, by their Makefiles, in a root of their own, OUT/xlib/dest:
-#     steps 2 and 4 in OUT/xlib, of lib/libc and usr.lib alone, with
-#     obj/lib's C library (usr/src/lib/libc/i286 TOOLS=cross) first.
-#  2. usr/src is copied to OUT/root/usr/src, where what was made before
-#     is kept (stage.py), and each directory whose Makefile or sources
-#     have changed is cleaned.  When what every program is made with has
-#     changed, the compiler, its tools or the headers (usr/include's .h
-#     files, not the kernel's sources its links reach), all is made anew.
-#  3. The root is made anew, OUT/dest, by etc's distribution, which makes
-#     its directories, /etc and /dev (usr/src/etc/Makefile), and with what
-#     it has of 2.11BSD's distribution that /usr/src makes nothing of
-#     (tape.py).
-#  4. The C library and the compiler are made and installed there, and
-#     the other libraries, as make build in usr/src does, once.  A system
-#     that makes itself has a C library before it makes another, which
-#     its Makefile has a program linked with before it installs the new
-#     one (lib/libc/i286/sys's mkstubs): the root is given obj/nlib's
-#     first, which make build's own replaces.  make build does it all
-#     twice, to have the compiler it has just made make the library and
-#     itself, which here is this machine's build of it either way.
-#     When a library is not what it was, the programs are made again,
-#     and the compiler when the C library is not.
-#  5. The rest is made, make in each of usr/src's SRCDIR, and make
-#     installsrc installs it, after the scripts the manual's Makefiles
-#     run, which a system has before it makes anything.  A command that
-#     fails fails the build, which says where (OUT/log).
-#  6. The kernel and the boot programs are installed, as their Makefiles
-#     install them, and with root, the root file system is made of OUT/dest
+#  1. Build the tools the build runs.  In obj/host: the system's
+#     compiler, assembler and linker for this machine
+#     (usr/src/lib/ccom/i286), and its yacc, lex, nroff, eqn and zic
+#     (host.mk).  In obj/nlib: the C library, built with those
+#     (usr/src/lib/libc/i286).  And OUT/bin, the commands.  With the
+#     cross compiler, first build the libraries that its programs link
+#     with, from its own objects.  The Makefiles of the C library and
+#     the other libraries build them into a separate root,
+#     OUT/xlib/dest.  This runs steps 2 and 4 in OUT/xlib, for lib/libc
+#     and usr.lib only.  obj/lib's C library (usr/src/lib/libc/i286
+#     TOOLS=cross) is installed there first.
+#  2. Copy usr/src to OUT/root/usr/src, keeping what earlier builds
+#     made there (stage.py).  Clean each directory whose Makefile or
+#     sources have changed.  When something every program is built with
+#     has changed, rebuild everything.  That means the compiler, its
+#     tools, or the headers (usr/include's .h files, not the kernel
+#     sources reached through its links).
+#  3. Make the root, OUT/dest, from scratch.  etc's distribution target
+#     makes its directories, /etc and /dev (usr/src/etc/Makefile).
+#     tape.py adds the files of 2.11BSD's distribution that /usr/src
+#     does not build.
+#  4. Build the C library and the compiler and install them there, then
+#     the other libraries, as make build in usr/src does, but only once.
+#     A system that builds itself already has a C library.  The C
+#     library's Makefile links a program with it before it installs the
+#     new one (lib/libc/i286/sys's mkstubs).  So the root first gets
+#     obj/nlib's C library, and make build's own replaces it.  make
+#     build does everything twice, so that the newly built compiler
+#     builds the library and itself.  Here the compiler that runs is the
+#     build for this machine either way.  When a library has changed,
+#     the programs are rebuilt.  When the C library has changed, the
+#     compiler is rebuilt.
+#  5. Build the rest: make in each of usr/src's SRCDIR, then make
+#     installsrc to install it.  Before that, install the scripts that
+#     the manual's Makefiles run, which a system has before it builds
+#     anything.  A command that fails fails the build, and the build
+#     says where (OUT/log).  Programs that upstream has but does not
+#     build, and that were ported, are built too but not installed
+#     (EXTRA).  The tests install them where they test them.
+#  6. Install the kernel and the boot programs, as their Makefiles
+#     install them.  With root, make the root file system from OUT/dest
 #     (proto.py) and /usr/include (tools/ccproto.py).
 #
 # Each program is also kept with its symbols in OUT/syms, under the
@@ -279,9 +286,12 @@ echo "$libc" > "$out/libc"
     mk lib/c2 install
     mk usr.lib "" install
 } >> "$log/lib" 2>&1
+# What upstream has and does not make (5.): sendmail.MX, a sendmail
+# that finds where to send mail by MX records (tests/mx).
+EXTRA=usr.sbin/sendmail.MX
 libs=$(libsum lib usr/lib)
 if [ -s "$out/libraries" ] && [ "$libs" != "$(cat "$out/libraries")" ]; then
-    for d in $(sed -n 's/^SRCDIR=//p' "$top/usr/src/Makefile"); do
+    for d in $(sed -n 's/^SRCDIR=//p' "$top/usr/src/Makefile") $EXTRA; do
         mk "$d" clean
     done > "$log/clean" 2>&1 || true
 fi
@@ -294,6 +304,7 @@ srcdir=$(sed -n 's/^SRCDIR=//p' "$top/usr/src/Makefile")
     (mk usr.sbin/makewhatis install)
     mk . "$srcdir"
     mk . installsrc
+    for d in $EXTRA; do mk "$d" ""; done
 } > "$log/build" 2>&1
 failed "$log/lib" "$log/build"
 

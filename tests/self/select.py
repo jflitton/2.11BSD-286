@@ -9,23 +9,28 @@ output is for the shell:
     PARTS="..."     what tests/self/run.sh must build on the system:
                     stand (/boot and the boot blocks), kernel, or both
     DIRS="..."      the directories of usr/src that tests/self/progs.sh
-                    is to have it run make in, in the order of usr/src's
-                    Makefile
-    CCOM=1          and the system is to make its compiler (tests/ccom)
-    WHY="..."       what led to that
+                    must have the system run make in, in the order of
+                    usr/src's Makefile
+    CCOM=1          the system must also build its compiler (tests/ccom)
+    WHY="..."       the reasons for the above
 
-A file that the tools which do the making are made of, or a header
-every program reads, calls for the sample: the compiler made by itself,
-with its directories, the kernel, and a program of each model, sed, csh
-and make.  The build where the system is built (tools/build), and what
-writes the system's /usr/src, call for programs made with programs
-their Makefiles make and run, which that build runs its own builds of,
-and only the 286 its own.  Any other file of usr/src calls for what is
-made of it: of a directory that make is run in when usr/src's Makefile
-runs it (tools/srcmk.py), the deepest it is in, and each directory that
-compiles it, as the build where the system is built did
-(tests/self/built.py); of the kernel's sources and its configuration
-(sys/conf, sys/PC), the kernel; and of /boot's, those.
+A file that the build tools are made from, or a header every program
+includes, calls for the sample: the compiler built by itself, the
+directory the file is built in, the kernel, and one program of each
+memory model (sed, csh and make).  A change to the host build
+(tools/build), or to what writes the system's /usr/src, calls for
+programs built with helper programs that their Makefiles build and
+run.  The host build runs its own builds of those helpers, and only
+the 286 runs the 286's.  Any other file of usr/src calls for what is
+built from it.  That is the deepest directory the file is in that
+make runs in when usr/src's Makefile runs (tools/srcmk.py), and each
+directory that compiles the file, as the host build did
+(tests/self/built.py).  A file of the kernel's sources or its
+configuration (sys/conf, sys/PC) calls for the kernel, and a file of
+/boot's sources calls for /boot.  A file that upstream has but does
+not build, which the host build builds but does not install (EXTRA in
+tools/build/build.sh), calls for nothing here: the test that installs
+it tests it.
 """
 import os
 import sys
@@ -59,6 +64,13 @@ for macro in ("LIBDIR", "SRCDIR"):
             order += line.split("=", 1)[1].split()
 
 
+# What the host build builds but does not install
+# (tools/build/build.sh).
+extra = []
+for line in open(os.path.join(TOP, "tools", "build", "build.sh")):
+    if line.startswith("EXTRA="):
+        extra += [d + "/" for d in line.split("=", 1)[1].split()]
+
 # The directories each source is compiled in.
 among = built.sources(built.build(TOP))
 
@@ -91,6 +103,8 @@ for name in sys.stdin.read().split("\n"):
     elif name.startswith(BUILD):
         dirs.update(UNSEEN)
         why.append(name + ": how it is made")
+    elif rel and rel.startswith(tuple(extra)):
+        why.append(name + ": made and not installed")
     elif name.startswith("usr/src/sys/i286stand/"):
         parts.add("stand")
         why.append(name + ": the boot programs")
