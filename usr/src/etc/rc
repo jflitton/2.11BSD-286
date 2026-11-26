@@ -3,10 +3,9 @@
 # "autoboot" when the machine has come up by itself, or "fastboot" when
 # it comes from single user.  If it fails, init goes to single user.
 #
-# Upstream's is the PDP-11's (its buses, its network
-# interfaces) and calls some things that are not built here yet: the
-# quota programs.  What this does of it, it does as that does.
-# sendmail it starts as upstream's rc.local does.
+# Upstream's rc is the PDP-11's (its buses, its network interfaces).
+# The steps this file keeps from it work as upstream's do.  It starts
+# sendmail the way upstream's rc.local does.
 
 HOME=/; export HOME
 PATH=/bin:/sbin:/usr/sbin:/usr/bin; export PATH
@@ -61,6 +60,13 @@ fi
 # again with the options fstab gives it.
 umount -a
 mount -a					>/dev/console 2>&1
+
+# Quotas on the file systems that fstab marks rq.  quotacheck counts
+# again what each user has, and the kernel keeps count from then on.
+echo -n 'checking quotas:'			>/dev/console 2>&1
+quotacheck -a					>/dev/console 2>&1
+echo ' done.'					>/dev/console 2>&1
+quotaon -a
 
 # Make the database of device names for devname(3), and the database
 # of kernel symbols that ps needs, so ps does not read /unix each time.

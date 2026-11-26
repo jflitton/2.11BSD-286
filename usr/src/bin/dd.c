@@ -447,17 +447,22 @@ flsh()
 	register unsigned c;
 
 	if(obc) {
-		if(obc == obs)
-			nofr++; else
-			nopr++;
+		/*
+		 * A record that could not be written is not counted.
+		 * Upstream counted it, and added the -1 that write
+		 * returned to the byte count.
+		 */
 		c = write(obf, obuf, obc);
-		if (progress > 0 && ((nofr + nopr) % progress) == 0)
-			fprintf(stderr, ".");
-		nbytes += c;
 		if(c != obc) {
 			perror("write");
 			term(1);
 		}
+		if(obc == obs)
+			nofr++; else
+			nopr++;
+		if (progress > 0 && ((nofr + nopr) % progress) == 0)
+			fprintf(stderr, ".");
+		nbytes += c;
 		obc = 0;
 	}
 }
