@@ -25,6 +25,7 @@
 
 #include "loop.h"
 #include "ne.h"
+#include "sl.h"
 
 int	soaccept(), sogetnam(), sogetpeer(), putchar();
 
@@ -52,6 +53,9 @@ netstart()
 #if NNE > 0
 	neattach();
 #endif
+#if NSL > 0
+	slattach();
+#endif
 	s = splimp();
 	ifinit();
 	domaininit();			/* must follow interfaces */
@@ -75,6 +79,10 @@ netintr()
 		splx(s);
 		if (bits == 0)
 			break;
+#if NSL > 0
+		if (bits & (1 << NETISR_SL))	/* first: it schedules IP */
+			slintr();
+#endif
 #ifdef INET
 		if (bits & (1 << NETISR_IP))
 			ipintr();
@@ -83,6 +91,25 @@ netintr()
 			rawintr();
 	}
 }
+
+#if NSL > 0
+/*
+ * locc, the VAX instruction, for if_sl.c.  Of the size characters at
+ * str, return how many are left counting from the first one equal to c,
+ * or 0 if there is none.  The PDP-11's network has it in assembly
+ * (net_xxx.s).
+ */
+locc(c, size, str)
+	int c;
+	register u_int size;
+	register u_char *str;
+{
+	for (; size; size--)
+		if (*str++ == (u_char)c)
+			break;
+	return (size);
+}
+#endif
 
 /*
  * Panic is called on fatal errors.  It prints "net panic: mesg" and

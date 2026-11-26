@@ -23,9 +23,8 @@
  * also on the kernel's stack, cast them here to the kernel's near
  * pointers.
  *
- * Taken from the PDP-11's (pdp/net_mac.h), where both sides could read
- * the kernel's stack.  The serial line interface's calls are left out
- * (it is not configured).
+ * Taken from the PDP-11's version (pdp/net_mac.h), where both sides
+ * could read the kernel's stack.
  */
 
 int	KScall(), SKcall();
@@ -37,7 +36,7 @@ int	KScall(), SKcall();
  * definition against it.
  */
 struct	socket; struct mbuf; struct uio; struct file; struct inode;
-struct	proc; struct stat;
+struct	proc; struct stat; struct tty; struct clist;
 int	netintr(void);
 int	net_sysctl(int KSPACE *name, u_int namelen, void __far *oldp,
 	    size_t KSPACE *oldlenp, void __far *newp, size_t newlen);
@@ -74,11 +73,17 @@ struct	timeval;
 extern struct timeval KSPACE *ktime;
 extern int KSPACE *klbolt;
 extern caddr_t kselwait;
+extern int KSPACE *kcfreecount;
 #endif
 
 struct socket *asoqremque(struct socket *so, int n);
 #define	ASOQREMQUE(so, n) \
 	KScall(asoqremque, sizeof(struct socket *) + sizeof(int), so, n)
+
+int b_to_q();
+#define	B_TO_Q(cp, cc, q) \
+	SKcall(b_to_q, sizeof(char *) + sizeof(int) + sizeof(struct clist *), \
+	    (char *)(cp), cc, (struct clist *)(int)(q))
 
 int connwhile(struct socket *so);
 #define	CONNWHILE(so) \
@@ -134,6 +139,16 @@ void netsethz(int ticks);
 int netstart(void);
 #define	NETSTART() \
 	KScall(netstart, 0)
+
+int putc();
+#define	PUTC(c, p) \
+	SKcall(putc, sizeof(int) + sizeof(struct clist *), c, \
+	    (struct clist *)(int)(p))
+
+int q_to_b();
+#define	Q_TO_B(q, cp, cc) \
+	SKcall(q_to_b, sizeof(struct clist *) + sizeof(char *) + sizeof(int), \
+	    (struct clist *)(int)(q), (char *)(cp), cc)
 
 int selwakeup();
 #define	SELWAKEUP(p, coll) \
@@ -237,6 +252,29 @@ int ksosetopt(struct socket *so, int level, int optname,
 int soshutdown(struct socket *so, int how);
 #define	SOSHUTDOWN(so, how) \
 	KScall(soshutdown, sizeof(struct socket *) + sizeof(int), so, how)
+
+int ttstart();
+#define	TTSTART(tp) \
+	SKcall(ttstart, sizeof(struct tty *), (struct tty *)(int)(tp))
+
+int unputc();
+#define	UNPUTC(p) \
+	SKcall(unputc, sizeof(struct clist *), (struct clist *)(int)(p))
+
+/*
+ * The serial line interface's line discipline (net/if_sl.c).  The
+ * kernel's linesw calls its routines through KScall (sys/tty_conf.c).
+ * The terminal is the kernel's, and the network reaches it through SS.
+ * The macros above that pass the kernel a terminal or one of its queues
+ * make the network's KSPACE pointer near with (int).  Otherwise the
+ * cross compiler would pass it to SKcall, which has no prototype, as a
+ * four-byte far pointer.
+ */
+int slopen(dev_t dev, struct tty KSPACE *tp);
+int slclose(struct tty KSPACE *tp);
+int sltioctl(struct tty KSPACE *tp, int cmd, char KSPACE *data, int flag);
+int slstart(struct tty KSPACE *tp);
+int slframe(void);
 
 /*
  * A network function for the clock to call.  SUPERFUN marks it, and

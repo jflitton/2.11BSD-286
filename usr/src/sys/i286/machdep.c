@@ -303,13 +303,20 @@ sureg()
  * through the swapper.  That is what makes it safe to overwrite a slot
  * here.  If the slot is to be overwritten, it is not the swapper's, so
  * the stack this code runs on is not in it.
+ *
+ * swtch comes here at the level sleep raised, splhigh.  Copying two
+ * pieces of up to 3.5K each takes a millisecond or more.  That is longer
+ * than a character takes to arrive at a serial port at 9600 baud, and
+ * the port holds only one.  So the terminal and clock interrupts are let
+ * in meanwhile.  Their handlers run on a stack of their own, and touch
+ * neither the slot nor the memory at p_addr.
  */
 uswitch(p, off)
 	register struct proc *p;
 	u_int off;
 {
 	register struct user *nu;
-	int s;
+	int s, x;
 	long base;
 
 	if (p == u.u_procp)
@@ -317,10 +324,12 @@ uswitch(p, off)
 	s = p->p_slot;
 	nu = (struct user *)uslot[s];
 	if (slotproc[s] != p) {
+		x = _splimp();
 		if (slotproc[s])
 			usave(slotproc[s]);
 		uload(p, off);
 		slotproc[s] = p;
+		splx(x);
 	}
 	s = intsoff();
 	uptr = nu;
