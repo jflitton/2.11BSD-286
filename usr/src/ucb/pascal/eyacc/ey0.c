@@ -2,7 +2,14 @@
 #include <stdio.h>
 #ifndef SMALL
 # define _actsize 2500
+	/* HUGE is for the eyacc that builds the system, on a host where
+	   a pointer is twice the size of an int.  There the items of the
+	   states take twice the room in mem */
+# ifdef HUGE
+# define _memsize 6000
+# else
 # define _memsize 3000
+# endif
 # define _nstates 700
 # define _nterms 95
 # define _nprod 300

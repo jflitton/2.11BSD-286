@@ -12,6 +12,15 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
+#ifdef i286
+/*
+ * Use the V6 library's fflush from ../px/i286/putc.s, which is named
+ * v6flush there.  ctime brings in the C library's stdio, which has an
+ * fflush of its own.
+ */
+#define	fflush	v6flush
+#endif
+
 /*
  * Option flags
  *

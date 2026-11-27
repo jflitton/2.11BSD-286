@@ -32,12 +32,33 @@ setmem()
 	stklim();
 }
 
+#ifdef i286
+/*
+ * Named pfree because the C library's free is linked in too.  ctime
+ * (pdattim.c) brings in the C library's stdio, and with it malloc and
+ * free.
+ */
+pfree(cptr)
+#else
 free(cptr)
+#endif
 	char *cptr;
 {
 }
 
 stklim()
 {
+#ifdef i286
+	extern char end[];
+
+	/*
+	 * On the 286 the stack is below the allocated memory, not above
+	 * it as on the PDP-11.  It runs down from the break the program
+	 * was loaded with to end.  1024 bytes of it are kept for the C
+	 * functions that px calls.
+	 */
+	maxstk = end + 1024;
+#else
 	maxstk = (char *)((((unsigned)memptr + 07777) &~ 07777) + 512);
+#endif
 }

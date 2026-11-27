@@ -5,16 +5,18 @@ for tools/mkfs.py.
 usage: ccproto.py TOP > include.proto
 
 The lines are for the root file system's proto (tools/build/build.sh
-adds them): /usr/include as the tree has it, TOP/usr/include, as
-2.11BSD's distribution has it, which no Makefile installs.  Its own
-files, and the kernel's headers that it reaches through links, sys
-(sys/h), i286 with machine as another name for it (sys/i286), net,
-netimp, netinet and netns.  What is of the PDP-11 alone is left out
-(pdp, pdpif, pdpuba), and pascal's; netimp is not, netstat being
-compiled with it.  A header that is a link in the tree is one there.
-DEFS.inc is there too, the C library's conventions for a file of
-assembly (usr/src/lib/libc/i286/crt), where cc has the assembler look
-for it.
+adds them).  They give /usr/include as the tree has it in
+TOP/usr/include, the way 2.11BSD's distribution has it; no Makefile
+installs it.  That is its own files, and the kernel's headers that it
+reaches through links: sys (sys/h), i286 with machine as another name
+for it (sys/i286), net, netimp, netinet and netns.  Headers for the
+PDP-11 alone are left out (pdp, pdpif, pdpuba).  So is pascal's
+unixio.h, which declares routines external as the VAX's Pascal
+compiler, pc, has them, and pi does not.  netimp is kept, because
+netstat is compiled with it.  A header that is a link in the tree is
+a link on the system too.  DEFS.inc is there as well: the C library's
+conventions for assembly files (usr/src/lib/libc/i286/crt), placed
+where cc has the assembler look for it.
 """
 import os
 import sys

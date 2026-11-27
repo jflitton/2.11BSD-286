@@ -9,3 +9,4 @@
 /usr/games/lib/adventure/*	# game.  The build host cannot run a 286
 				# a.out, so the root has a.out and the files
 				# that make the game from it on first run
+/usr/ucb/pi			# its Makefile puts the time in Version.c

@@ -22,33 +22,42 @@
 #	xstr, mkstr, tsort, what  the tree's (ucb/xstr.c, ucb/mkstr,
 #			usr.bin/tsort.c, ucb/what.c), compiled here for
 #			this machine
-#	ar, ranlib	ar.py, which makes a library whole each time with
-#			tools/ar.py, with ranlib's table, or of the cross
-#			compiler's objects, without
-#	lorder		tools/lorder.py, which prints what the system's
-#			does, or names a cross compiler's object alone
-#	nroff, manroff	the system's nroff, as compiled for this machine
-#			(nroff.py, which puts each .so in its place)
-#	eqn		the same (host.mk makes both)
-#	ex		ex.py, for share/termcap's Makefile, which has it
-#			run reorder on termcap.src, and bin/awk's, which
-#			has it run tokenscript
-#	spellin, tbl	the tree's, compiled here for this machine:
-#			spell's Makefile has the one the system has make
-#			its lists, and phantasia's has tbl
-#	mkerrlst	tools/mkerrlst.py, for the one mkerrlst's Makefile
-#			installs and runs, which writes /etc/syserrlst
-#	f77		for usr.lib/libU77's ioinit.f, the one Fortran a
-#			Makefile compiles: what the system's f77 -O makes of
-#			it, tools/build/ioinit.s, assembled as that f77 has
-#			it assembled.  No f77 runs here: its first pass is of
-#			a C this machine's compiler does not take, which
-#			reaches any structure's member through any pointer
-#			(tests/fortran checks that file against the system's)
-#	makewhatis	the system's script, which sh.py reads
-#	mkpasswd	tools/mkpasswd.py, for -p, which etc's
-#			distribution runs: FILE.orig, the password file,
-#			and FILE.dir and FILE.pag, its database
+#	ar, ranlib	ar.py.  It writes the whole library each time
+#			with tools/ar.py, including ranlib's symbol table.
+#			A library of the cross compiler's objects gets no
+#			table.  ranlib does nothing.
+#	lorder		tools/lorder.py.  It prints what the system's
+#			lorder prints.  For an object of the cross
+#			compiler's, it prints only the object's name.
+#	nroff, manroff	the system's nroff, compiled for this machine
+#			(nroff.py, which replaces each .so request with
+#			the file it names)
+#	eqn		the same (host.mk builds both)
+#	ex, ed		ex.py.  share/termcap's Makefile has ex run
+#			reorder on termcap.src, and bin/awk's has it run
+#			tokenscript.  pascal's Makefiles run gram.ex on
+#			eyacc's output, and px's Emake.ed.  ex.py runs
+#			these scripts as ex and ed would.
+#	spellin, tbl	the tree's, compiled here for this machine.
+#			spell's Makefile runs the installed spellin to
+#			make its lists, and phantasia's runs tbl.
+#	mkerrlst	tools/mkerrlst.py, in place of the mkerrlst that
+#			mkerrlst's Makefile installs and runs.  It writes
+#			/etc/syserrlst.
+#	f77		only for usr.lib/libU77's ioinit.f, the one
+#			Fortran file a Makefile compiles.  It assembles
+#			tools/build/ioinit.s, which is what the system's
+#			f77 -O makes of ioinit.f, the way that f77 runs
+#			the assembler.  No f77 runs here.  Its first pass
+#			is written in an old C that this machine's
+#			compiler rejects, where any structure member can
+#			be used through any pointer.  (tests/fortran
+#			checks ioinit.s against the system's f77 output.)
+#	makewhatis	the system's script, run by sh.py
+#	mkpasswd	tools/mkpasswd.py, for the -p form that etc's
+#			distribution runs.  It writes FILE.orig, the
+#			password file, and FILE.dir and FILE.pag, its
+#			database.
 #	newaliases	tools/mkaliases.py, for distribution's
 #			newaliases -oAFILE.  It writes FILE.dir and
 #			FILE.pag.
@@ -70,6 +79,8 @@
 #	size		nothing
 #	ln, rm, mv, cp, mkdir	this machine's, on OUT/dest where
 #			the name is one in the system's root
+#	dd		the same, for if= and of=: pi's Makefile has it
+#			write npx_header
 #	chmod		chmod.py, the same, which says in OUT/meta what
 #			mode it was to be: this machine may not set setuid
 #	chown, chgrp	chown.py, which says in OUT/meta whose a file
@@ -151,6 +162,7 @@ run ld python3 -I "$here/ld.py" "$top" "$out" "$mode" "$libroot"
 [ "$mode" = native ] || run as python3 -I "$here/as.py" "$top" "$out" "$mode"
 for t in yacc lex eqn; do run $t "$top/obj/host/$t"; done
 run ex python3 -I "$here/ex.py" "$top"
+run ed python3 -I "$here/ex.py" "$top" -ed
 run tar python3 -I "$here/tar.py" "$out"
 run makewhatis "$b/sh" "$s/usr.sbin/makewhatis/makewhatis.sh"
 for t in xstr mkstr tsort what spellin tbl; do run $t "$h/$t"; done
@@ -226,4 +238,21 @@ shift \$n
 exec /bin/$t "\$@"
 END
 done
+cat > "$b/dd" <<END
+#!/bin/sh
+n=\$#
+for a; do
+    case \$a in
+    [io]f=//*) a=\${a%%=*}=\${a#??=/} ;;
+    esac
+    case \$a in
+    [io]f=/bin/*|[io]f=/sbin/*|[io]f=/etc/*|[io]f=/lib/*|[io]f=/usr/*|\\
+    [io]f=/var/*|[io]f=/mdec/*)
+        a=\${a%%=*}=$out/dest\${a#??=} ;;
+    esac
+    set -- "\$@" "\$a"
+done
+shift \$n
+exec /bin/dd "\$@"
+END
 chmod +x "$b"/*

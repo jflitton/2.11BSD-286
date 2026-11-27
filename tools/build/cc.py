@@ -14,18 +14,17 @@ ignores them.
 
 MODE says which compiler to use:
 
-    native  the system's own, as compiled for this machine (tools/cc
-            -ccom, and tools/ncc a file at a time), with the libraries
-            of the root being made, OUT/dest, which is LIBROOT
-    cross   the cross compiler (tools/cc), with the libraries of
-            LIBROOT, the cross compiler's, which the same Makefiles
-            made with it (MODE xlib); but in lib and usr.lib, whose
-            libraries and compiler the root has of the system's own
-            objects whoever made its programs, and in usr.bin's f77,
-            efl and struct, older C than the cross compiler takes, as
-            the compiler's own is, the system's own, as for native,
-            with OUT/dest's
-    xlib    the cross compiler, for those libraries, with LIBROOT's
+    native  the system's own, compiled for this machine (tools/cc
+            -ccom, and tools/ncc for one file at a time).  It links
+            with the libraries of the root being built, OUT/dest, which
+            is LIBROOT.
+    cross   the cross compiler (tools/cc).  It links with the libraries
+            in LIBROOT.  Those are the cross compiler's own, which the
+            same Makefiles built with it (MODE xlib).  But in the
+            directories native.py lists, whose objects are the system's
+            own, it works as for native, with OUT/dest's libraries.
+    xlib    the cross compiler, for building those libraries, with
+            LIBROOT's libraries
 
 The cross compiler is given the names that the system's preprocessor
 predefines: unix, BSD2_11 and __BSD2_11__ (lib/cpp/cpp.c).  Programs
@@ -60,9 +59,9 @@ root = out + "/root"
 dest = out + "/dest"
 src = root + "/usr/src"
 here = os.path.relpath(os.getcwd(), src)
-NATIVE = ("lib", "usr.lib", "usr.bin/f77", "usr.bin/efl", "usr.bin/struct")
-cross = mode == "xlib" or mode == "cross" and \
-    not any(here == d or here.startswith(d + "/") for d in NATIVE)
+sys.path.insert(0, os.path.join(top, "tools/build"))
+from native import native  # noqa: E402
+cross = mode == "xlib" or mode == "cross" and not native(here)
 if mode == "cross" and not cross:
     libroot = dest
 what = None
@@ -136,7 +135,19 @@ if not here.startswith("..") and files:
 cc = [top + "/tools/cc"] + (["-Dunix=1", "-DBSD2_11=1", "-D__BSD2_11__=1"]
                             if cross else ["-ccom"])
 if what is None:
-    cmd = cc + ["-sysroot", libroot] + [found(lib(a)) for a in rest] + files
+    # Link each object only once, as the system's cc does (nodup).  Skip
+    # an object named twice, and an object that a C file on the same
+    # command line compiles to: pi's Makefile names both Version.o and
+    # Version.c.
+    seen = set(os.path.splitext(os.path.basename(f))[0] + ".o" for f in files)
+    once = []
+    for a in rest:
+        if a.endswith(".o") and not a.startswith("-"):
+            if a in seen:
+                continue
+            seen.add(a)
+        once.append(a)
+    cmd = cc + ["-sysroot", libroot] + [found(lib(a)) for a in once] + files
     if o:
         cmd += ["-o", o]
     sys.exit(subprocess.call(cmd))

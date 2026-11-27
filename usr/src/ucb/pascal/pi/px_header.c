@@ -18,7 +18,26 @@ struct header
     };
 
 #define	HEADER_BYTES	1024
+#ifdef i286
+/*
+ * On the 286 this is a small-model program.  The file holds its header
+ * and the table of its two segments, then its code, then its data.  pi
+ * makes the data run on to the end of the file (yymain.c), so whatever
+ * follows these 1024 bytes is in the data segment.  In the file the data
+ * start after the header, the segment table and the code (etext bytes,
+ * rounded up to even).  That offset is DATA_AT: what is at offset N in
+ * the file is at N - DATA_AT in the data segment.
+ */
+#include <sys/exec.h>
+
+extern	char etext[];
+
+#define	DATA_AT		(sizeof (struct exec) + 2 * sizeof (struct exseg) + \
+			    (((unsigned) etext + 1) & ~1))
+#define	ADDR_LC		(HEADER_BYTES - sizeof (short) - DATA_AT)
+#else
 #define	ADDR_LC		(HEADER_BYTES-sizeof (struct header))  - sizeof (short)
+#endif
 
 main(argc, argv)
 	register int argc;
