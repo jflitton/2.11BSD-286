@@ -3,17 +3,18 @@
 
 usage: srcmk.py OUT
 
-OUT/proto, for mkfs.py, is the file system that is to be /usr/src
-there: the sources, in the directories they have here.  They are made
-there from the Makefiles of their own directories, as they are given:
-the libraries, the programs, what is not a program and the manual from
-upstream's, those of the directories usr/src's own Makefile names, which
-`make build` there makes (LIBDIR and SRCDIR), and of those their
-Makefiles name in turn; the kernel from the Makefile config writes in
-sys/PC (sys/conf/config); and /boot and the boot blocks from
-sys/i286stand's.  The directories a Makefile puts each model's objects
-in, m and l, as upstream's put the profiled ones in profiled, are there
-and empty.
+OUT/proto, for mkfs.py, describes the file system that becomes
+/usr/src on the system: the sources, in the same directories as here.
+The system builds them there with the Makefiles of their own
+directories, as given.  The libraries, the programs, the data files
+and the manual come from upstream's Makefiles: those of the
+directories usr/src's own Makefile names (LIBDIR and SRCDIR), which
+`make build` builds, and of the directories those Makefiles name in
+turn.  The kernel comes from the Makefile config writes in sys/PC
+(sys/conf/config), and /boot and the boot blocks from sys/i286stand's
+Makefile.  The directories a Makefile puts each model's objects in,
+m and l, and the profiled ones in, profiled, as upstream's did, are
+there and empty.
 
 What make builds there is left where make runs, as upstream's
 Makefiles leave it.  Each file must match, to the byte, what is built
@@ -43,18 +44,23 @@ LINKS = ["sys/machine"]
 # Its Makefiles name their directories by macros, and the 286's
 # Makefiles name the PDP-11's C sources (lib/libc/i286/gen).
 WHOLE = ["lib/libc"]
-# A Makefile that puts the medium model's objects in m and the large's
-# in l, as upstream's put the profiled ones in profiled, which its
-# directory has.
+# Patterns for a Makefile that puts the medium model's objects in m
+# and the large's in l (as upstream's put the profiled ones in
+# profiled, which its directory has), and for one that puts the
+# profiled ones in profiled, as the C library's Makefiles do.
 MODELS = re.compile(r"^\t.*(?:\bcd [ml];|[\s(][ml]/)", re.M)
+PROFILED = re.compile(r"^\t.*(?:\bcd profiled;|[\s(]profiled/)", re.M)
 
 
 def models(d):
-    """The directories D's Makefile puts each model's objects in."""
+    """The directories D's Makefile puts each model's objects in, and
+    the profiled ones."""
     p = makefile(d)
-    if p and MODELS.search(open(p, encoding="latin-1").read()):
-        return [d + "/m", d + "/l"]
-    return []
+    if not p:
+        return []
+    t = open(p, encoding="latin-1").read()
+    return ([d + "/profiled"] if PROFILED.search(t) else []) + \
+        ([d + "/m", d + "/l"] if MODELS.search(t) else [])
 
 
 def makefile(d):

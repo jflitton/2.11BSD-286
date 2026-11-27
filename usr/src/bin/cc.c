@@ -1,5 +1,5 @@
 #if !defined(lint) && defined(DOSCCS)
-static	char sccsid[] = "@(#)cc.c 5.2 (2.11BSD) 2026/8/29";
+static	char sccsid[] = "@(#)cc.c 5.3 (2.11BSD) 2026/11/26";
 #endif
 
 /*
@@ -26,6 +26,12 @@ static	char sccsid[] = "@(#)cc.c 5.2 (2.11BSD) 2026/8/29";
  * model by, and NULL as 0L, which is four bytes, as a pointer is, where
  * it is passed to a function that has no prototype; in the medium,
  * __MEDIUM__.
+ *
+ * Profiling, -p, works only in the small model.  The system records
+ * where a program spends its time by IP alone (profil(2)), which does
+ * not say which code segment IP was in.  With -p the start-up code is
+ * /lib/mcrt0.o, whether -p comes before -ms or after it, and the
+ * library is /usr/lib/libc_p.a, as on the PDP-11.
  *
  * c2 holds a whole function in memory.  When a function is too long
  * for c2's data segment, c2 reports that it has no space for it.  The
@@ -172,13 +178,10 @@ main(argc, argv)
 			if (argv[i][2] == 'm' && argv[i][3] == 0) {
 				medium = 1;
 				large = 0;
-				crt0 = "/lib/m/crt0.o";
 			} else if (argv[i][2] == 'l' && argv[i][3] == 0) {
 				medium = large = 1;
-				crt0 = "/lib/l/crt0.o";
 			} else if (argv[i][2] == 's' && argv[i][3] == 0) {
 				medium = large = 0;
-				crt0 = "/lib/crt0.o";
 			} else {
 				error("%s: the models are -ms, -mm and -ml",
 				    argv[i]);
@@ -205,6 +208,15 @@ main(argc, argv)
 				nxo++;
 		}
 	}
+#ifdef i286
+	if (proflag && medium) {
+		error("-p: profiling is of the small model alone", (char *)0);
+		exit(8);
+	}
+	if (!proflag)
+		crt0 = large ? "/lib/l/crt0.o" : medium ? "/lib/m/crt0.o" :
+		    "/lib/crt0.o";
+#endif
 	if (npassname && chpass ==0)
 		chpass = "012p";
 	if (chpass && npassname==0)

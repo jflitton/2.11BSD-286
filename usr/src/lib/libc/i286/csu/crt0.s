@@ -1,5 +1,10 @@
-; C start-up (NASM): small model, with -DFAR medium, or with -DFAR and
-; -DFARDATA large.  This must be the first file linked.
+; C start-up (NASM): the small model; with -DFAR, the medium; with -DFAR
+; and -DFARDATA, the large.  This must be the first file linked.  With
+; -DMCRT0 it is mcrt0.o, the small model's start-up for profiling, which
+; cc -p links first, as upstream does (../../pdp/csu/crt0.s).  mcrt0.o
+; calls monstartup() (mon.c), which gets room above the break for a
+; profile of the program's code.  Its exit() writes the profile to
+; mon.out, for prof(1).
 ;
 ; The kernel starts a program (docs/processes.md) with DS, ES and SS all
 ; set to its data segment, and SP pointing at the argument count.  After
@@ -25,8 +30,14 @@
         segment _NULL
         dw      0, 0            ; a null string pointer reads as ""
 
-        extern  _main, _exit, _strrchr
+        extern  _main, _strrchr
         global  _environ, ___progname, __curbrk, __minbrk
+%ifdef MCRT0
+        extern  _monstartup, _monitor, __cleanup, __exit, _etext
+        global  _exit
+%else
+        extern  _exit
+%endif
 
 %ifndef FARDATA
         segment _DATA
@@ -46,6 +57,14 @@ __minbrk:                       ; and where it started, below which it
 ..start:
         mov     [__curbrk], bx
         mov     [__minbrk], bx
+%ifdef MCRT0
+        mov     ax, _etext
+        push    ax
+        mov     ax, eprol
+        push    ax
+        call    _monstartup     ; monstartup(eprol, etext)
+        add     sp, 4
+%endif
         mov     bx, sp
         mov     ax, [bx]        ; argc
         lea     cx, [bx+2]      ; argv
@@ -75,6 +94,30 @@ __minbrk:                       ; and where it started, below which it
         push    ax
         CALLC   _exit           ; exit(main(argc, argv, envp))
 .hang:  jmp     .hang
+
+%ifdef MCRT0
+; exit() for profiling: write the profile to mon.out with monitor(0),
+; then do what the C library's exit() does (../../stdio/exit.c).
+_exit:
+        xor     ax, ax
+        push    ax
+        call    _monitor
+        pop     ax
+        call    __cleanup
+        pop     ax              ; drop the return address: the status
+                                ;   is left as _exit's argument
+        call    __exit
+eprol:                          ; where the profile begins
+%else
+%ifndef FAR
+; mcount and moncontrol() that do nothing, for a program that has a file
+; compiled with cc -p but is not itself linked with cc -p.
+        global  mcount, _moncontrol
+mcount:
+_moncontrol:
+        ret
+%endif
+%endif
 
 %else
 

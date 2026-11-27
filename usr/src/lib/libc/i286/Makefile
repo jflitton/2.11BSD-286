@@ -3,16 +3,18 @@
 # All rights reserved.  The Berkeley software License Agreement
 # specifies the terms and conditions for redistribution.
 #
-#	@(#)Makefile	5.6.2 (2.11BSD) 2025/11/29
+#	@(#)Makefile	5.6.3 (2.11BSD) 2026/11/26
 #
 # Machine dependent routines for the 286 are located here, as the
-# PDP-11's are in ../pdp, whose Makefile this is, and they are made for
-# each of the 286's three models: a library for the small, i286lib, the
-# medium, i286lib_m, and the large, i286lib_l.  ../Makefile puts each
-# in that model's C library, and in the large model's, gen's malloc.o
-# in place of ../gen's.  The start-up code, csu, ../Makefile makes and
-# installs.  GNUmakefile is the C library of each model as the system
-# is made where it is built, which GNU make reads before this.
+# PDP-11's are in ../pdp.  This Makefile is based on ../pdp's.  The
+# routines are built for each of the 286's three models: i286lib for
+# the small model, i286lib_m for the medium and i286lib_l for the large.
+# i286lib_p is for profiling, which works only in the small model.
+# ../Makefile puts each library into that model's C library.  In the
+# large model's, it also puts gen's malloc.o in place of ../gen's.
+# ../Makefile builds and installs the start-up code, csu, too.
+# GNUmakefile builds the C library of each model on the machine where
+# the system is built.  GNU make reads it before this file.
 #
 #	crt	the routines that compiled code calls for long arithmetic
 #	gen	setjmp and longjmp, alloca, and the PDP-11's floating-point
@@ -24,10 +26,13 @@
 ALL=	crt gen net sys
 TAGSFILE=tags
 
-i286lib i286lib_m i286lib_l: ${ALL}
+i286lib i286lib_p i286lib_m i286lib_l: ${ALL}
 	-mkdir tmp
 	for i in ${ALL}; do (cd tmp; ar x ../$$i/$${i}lib); done
 	ar cr i286lib `ls tmp/*.o | sort -t/ +1`
+	rm -f tmp/*
+	for i in ${ALL}; do (cd tmp; ar x ../$$i/$${i}lib_p); done
+	ar cr i286lib_p `ls tmp/*.o | sort -t/ +1`
 	rm -f tmp/*
 	for i in ${ALL}; do (cd tmp; ar x ../$$i/$${i}lib_m); done
 	ar cr i286lib_m `ls tmp/*.o | sort -t/ +1`
@@ -43,5 +48,5 @@ FRC:
 
 clean:
 	for i in ${ALL} csu; do (cd $$i; make ${MFLAGS} clean); done
-	rm -f i286lib i286lib_m i286lib_l tmp/*.o;
+	rm -f i286lib i286lib_p i286lib_m i286lib_l tmp/*.o;
 	-rmdir tmp

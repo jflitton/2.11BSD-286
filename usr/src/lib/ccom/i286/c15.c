@@ -1,6 +1,6 @@
 /*
- *	C compiler, part 2, for the 80286: longs multiplied, divided and
- *	shifted
+ *	C compiler, part 2, for the 80286: multiplying, dividing and
+ *	shifting longs, and counting a function's calls for profiling
  *
  * The 286 multiplies, divides and shifts only words.  A long is shifted
  * a byte and then one place at a time, or by a loop if the count is
@@ -237,4 +237,30 @@ union tree *lv;
 	printf("\tloop\tL%d\n", lbl);
 	if (lbl2)
 		label(lbl2);
+}
+
+/*
+ * A function compiled for profiling (cc -p) counts its calls once its
+ * frame is set up.  It calls mcount (lib/libc/i286/csu/mcount.s) with
+ * the address of the function's counter as an argument on the stack.
+ * c2 leaves that argument alone, as it would not a register loaded for
+ * mcount.  The counter is two words in the data segment: where the
+ * function's count is, which mcount fills in on the first call, and
+ * the function's address.  Profiling works only in the small model.
+ * The system records where a program spends its time by IP alone
+ * (profil(2)), which does not say which of several code segments IP is
+ * in.
+ */
+profentry(lbl, name)
+char *name;
+{
+	if (mflag || ssflag) {
+		error("Profiling is of the small model alone");
+		return;
+	}
+	printf("\tpush\tL%d\n\tcall\tmcount\n\tpop\tcx\n", lbl);
+	xref("mcount");
+	sect(DATA);
+	printf("L%d:\n\tdw\t0,%s\n", lbl, name);
+	sect(PROG);
 }

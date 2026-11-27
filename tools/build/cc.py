@@ -37,6 +37,11 @@ the cross compiler names a medium or large model program's code segment
 after the source file, and its linker puts everything with the same
 name in one segment.
 
+-p compiles a file to count its calls for profiling.  Only the system's
+compiler has it.  The cross compiler has no such option, so -p is not
+passed to it, and it compiles without profiling.  (In MODE xlib, the C
+library's Makefiles build a profiling library that nothing links with.)
+
 Each C file is recorded in OUT/sources, one line per file.  The line
 gives the directory of usr/src it is compiled in, the file named from
 usr/src (tests/self/select.py), the model (s, m or l), and the -D, -U
@@ -151,7 +156,8 @@ if what is None:
     if o:
         cmd += ["-o", o]
     sys.exit(subprocess.call(cmd))
-flags = [a for a in rest if a[:2] in ("-D", "-U", "-I", "-O", "-m", "-n")]
+flags = [a for a in rest if a[:2] in ("-D", "-U", "-I", "-O", "-m", "-n")
+         or a == "-p" and not cross]
 if cross:
     if what == "-S":
         sys.exit("cc: -S is not the cross compiler's")

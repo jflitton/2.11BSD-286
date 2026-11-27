@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile C with the system's own compiler, run on the build host.
 
-usage: ncc [-E|-S] [-O] [-k] [-local] [-ms|-mm|-ml] [-nd=NAME] [-o OUT]
+usage: ncc [-E|-S] [-O] [-p] [-k] [-local] [-ms|-mm|-ml] [-nd=NAME] [-o OUT]
            [-Dname[=val]]
            [-Uname] [-Idir] FILE.c
 
@@ -31,22 +31,26 @@ compiler's linker does not.
     -S          stop at the assembly: OUT, or FILE.s
     -O          improve the code: jumps to jumps, code that is the same
                 on two paths, loads of what a register already holds
-    -ms -mm -ml the small model, the default, or the medium, whose
-                functions are far: the file's are then in a segment of
-                its own, FILE_TEXT; or the large, the medium with every
-                pointer far.  The preprocessor is given __MEDIUM__ for
-                the medium, and for the large __LARGE__, and NULL as 0L
-    -nd=NAME    the data is in NAME_DATA and NAME_BSS, of the group
-                NAME_GROUP, and not the program's data segment, which is
-                SS: so what is in the frame is reached through SS, as
-                in the kernel's network (docs/network.md); as the cross
-                compiler's -nd and -zu have it
-    -k          what the kernel's Makefile gives, and the same as
-                without it: the kernel's -I directories are looked in
-                in their order, as every file's are
-    -local      the file is named to the compiler by its name alone, as
-                it is when it is compiled in its own directory: the
-                name is in what assert() says
+    -p          count each function's calls, for prof(1), as cc -p
+                does by giving c0 -P: small model only
+    -ms -mm -ml the small model, the default; or the medium, whose
+                functions are far, with the file's code in a segment
+                of its own, FILE_TEXT; or the large, which is the
+                medium with every pointer far.  The preprocessor is
+                given __MEDIUM__ for the medium, and for the large
+                __LARGE__ and NULL as 0L
+    -nd=NAME    put the data in NAME_DATA and NAME_BSS, in the group
+                NAME_GROUP, instead of the program's data segment,
+                which is SS.  So what is in the stack frame is reached
+                through SS, as in the kernel's network code
+                (docs/network.md), like the cross compiler's -nd and
+                -zu
+    -k          what the kernel's Makefile gives; it changes nothing:
+                the kernel's -I directories are searched in their
+                order, as every file's are
+    -local      name the file to the compiler by its name alone, as
+                when it is compiled in its own directory: the name
+                appears in assert()'s messages
     -D -U -I    for the preprocessor
 
 The assembly is NASM's (-S), and NASM can assemble it too.  NASM 3.0,
@@ -77,6 +81,7 @@ def main():
     asm_only = False
     pre_only = False
     improve = False
+    prof = False
     model = "s"
     out = None
     cpp = []
@@ -94,6 +99,8 @@ def main():
             pre_only = True
         elif a == "-O":
             improve = True
+        elif a == "-p":
+            prof = True
         elif a in ("-ms", "-mm", "-ml"):
             model = a[2]
         elif a.startswith("-nd="):
@@ -170,6 +177,7 @@ def main():
         flag = {"s": None, "m": "-M", "l": "-L"}[model]
         raw = os.path.join(tmp, "t3") if improve else asm
         passes = [[os.path.join(HOST, "c0"), pre, t1, t2] +
+                  (["-P"] if prof else []) +
                   ([flag] if flag else []) + (["-S"] if nd else []),
                   [os.path.join(HOST, "c1"), t1, t2, raw] +
                   ([flag + seg] if flag else []) +

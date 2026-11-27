@@ -3,15 +3,16 @@
 # All rights reserved.  The Berkeley software License Agreement
 # specifies the terms and conditions for redistribution.
 #
-#	@(#)Makefile	5.7 (2.11BSD) 2026/11/26
+#	@(#)Makefile	5.8 (2.11BSD) 2026/11/26
 #
 # Makefile for f77 math & startup lib, libF77.a
 #
-# The 80286: Fortran programs are of the small model alone (f77(1)),
-# and so is this library.  The PDP-11's profiled one, of cc -p, is not
-# made: the 286's compiler does not profile.  Nor is its ld -x -r done,
-# which took out the local symbols: the 286's ld makes nothing but a
-# program.
+# 80286: Fortran programs use only the small model (see f77(1)), so this
+# library is small model only.  No profiled copy (cc -p) is built.  As
+# on the PDP-11, f77 -p links with this library, so prof(1) shows the
+# time spent in it but not the calls to it.  The PDP-11's "ld -x -r"
+# step, which removed local symbols, is dropped: the 286's ld can only
+# link a complete program.
 
 CFLAGS	      = -O
 DEST	      = /usr/lib

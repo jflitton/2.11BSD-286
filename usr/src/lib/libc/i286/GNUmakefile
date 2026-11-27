@@ -79,8 +79,14 @@
 # ../pdp/gen/nsym.c.  nlist reads this system's object format, which
 # the headers describe (sys/exec.h, a.out.h).
 #
-# Left out for now: profiling (mcrt0, gmon), and the PDP-11's
-# compat-2.9.
+# The small model's library has the profiling monitor, mon.c and
+# mcount.s.  A program linked with mcrt0.o for profiling uses it (csu,
+# ../Makefile's DFLMON).  Only the system's Makefiles build mcrt0.o and
+# the profiling library, libc_p.a: nothing is profiled on the build
+# machine.
+#
+# Left out: gmon, gprof's profiling, which upstream does not build
+# either; and the PDP-11's compat-2.9.
 
 TOP:=	$(abspath ../../../../..)
 # Which tools build the library: the system's own compiler, assembler
@@ -175,13 +181,15 @@ MDSYS=	brk execl execle execv iovec setlogin sigaction sigaltstack
 MDGENC=	nsym
 MDSYSS=	sigtramp
 MDGEN=	ldexp modf setjmp $(if $(CCOM),alloca)
+MDCSUC=	$(if $(filter s,$(MODEL)),mon)
+MDCSU=	$(if $(filter s,$(MODEL)),mcount)
 MDNET=	htons
 CRT=	i4m i4d chp $(if $(filter l,$(MODEL)),pia)
 
 COBJS=	$(GEN) $(GENC) $(PDPGEN) $(STDIO) $(STDLIB) $(STRING) $(COMPAT41) \
 	$(COMPAT43) $(COMPAT5) $(INET) $(NET) $(NAMED) $(NS) $(MDSYS) \
-	$(MDGENC)
-SOBJS=	$(MDSYSS) $(MDGEN) $(MDNET) $(CRT)
+	$(MDGENC) $(MDCSUC)
+SOBJS=	$(MDSYSS) $(MDGEN) $(MDNET) $(CRT) $(MDCSU)
 OBJS=	$(addprefix $(OBJ)/,$(addsuffix .o,$(COBJS) $(SOBJS)))
 
 all:	$(O)/crt0.o $(LIBC_A)
@@ -237,6 +245,8 @@ $(OBJ)/%.o: $(LIBC)/ns/%.c $(HDRS) | $(OBJ)
 	$(call compile)
 $(OBJ)/%.o: $(MD)/sys/%.c $(HDRS) | $(OBJ)
 	$(call compile)
+$(OBJ)/%.o: $(MD)/csu/%.c $(HDRS) | $(OBJ)
+	$(call compile)
 
 $(OBJ)/%.o: $(MD)/sys/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
 	@echo as $(notdir $<)
@@ -248,6 +258,9 @@ $(OBJ)/%.o: $(MD)/net/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
 	@echo as $(notdir $<)
 	@$(AS) -o $@ $<
 $(OBJ)/%.o: $(MD)/crt/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
+	@echo as $(notdir $<)
+	@$(AS) -o $@ $<
+$(OBJ)/%.o: $(MD)/csu/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
 	@echo as $(notdir $<)
 	@$(AS) -o $@ $<
 

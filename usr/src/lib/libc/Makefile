@@ -3,7 +3,7 @@
 # All rights reserved.  The Berkeley software License Agreement
 # specifies the terms and conditions for redistribution.
 #
-#	@(#)Makefile	4.19.4 (2.11BSD) 2025/11/25
+#	@(#)Makefile	4.19.5 (2.11BSD) 2026/11/26
 #
 # The system has two monitoring schemes, utilizing either ``prof''
 # or ``gprof''. DFLMON determines the default profiler; mon.o
@@ -42,33 +42,52 @@
 HOSTLOOKUP=	named
 #HOSTLOOKUP=	hosttable
 #							
-# The 80286: its machine dependent routines are in i286, and the
-# library is made for each of its three models, as for the PDP-11 it
-# was made for profiling: libc.a for the small model, libc_m.a for the
-# medium, libc_l.a for the large, each of what the directories made for
-# that model (their Makefiles), and installed where cc links a program
-# of that model with it, /lib, /lib/m and /lib/l.  It has no profiling,
-# and so no monitor.  exit() and printf each have two of a function to
-# choose from by the order of the library, and the 286 has one of each
-# (gen, stdio): not fakcu.o and fpfcom.o, nor their moves after exit.o
-# and vfprintf.o.
+# 80286: the machine-dependent routines are in i286.  The library
+# is built once for each memory model, the way the PDP-11 built an
+# extra copy for profiling:
+#	libc.a		small model, installed in /lib
+#	libc_m.a	medium model, installed in /lib/m
+#	libc_l.a	large model, installed in /lib/l
+# Each one holds the objects the subdirectories built for that model.
+# cc links a program with the library for its model.
+#
+# Profiling works only in the small model, so libc_p.a is small model,
+# as on the PDP-11.  The profiling monitor (DFLMON) goes into libc.a
+# and libc_p.a only.  On the 286 it is two files, because mcount has
+# its own source (i286/csu/mcount.s).
+#
+# The PDP-11 had two versions of exit() and printf, and picked one by
+# its place in the library (fakcu.o and fpfcom.o, moved after exit.o
+# and vfprintf.o).  The 286 has one of each, in gen and stdio, so those
+# files and moves are gone.
 #
 INSTALL=install -m 644
+DFLMON=	mon.o mcount.o
 MACHINE=i286
 DEFS=
 COMPAT=	compat-4.1 compat-sys5 compat-43
 ALL=	gen inet net ns stdio stdlib string ${MACHINE} ${COMPAT}
 TAGSFILE=tags
 
-libc.a libc_m.a libc_l.a: ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}
+libc.a libc_p.a libc_m.a libc_l.a: ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}
 	rm -rf tmp
 	mkdir tmp
 	cd tmp; \
 		for i in ${ALL}; do ar x ../$$i/$${i}lib; done; \
 		ar x ../net/${HOSTLOOKUP}/hostlib; \
+		for i in ${DFLMON}; do cp ../${MACHINE}/csu/$$i .; done; \
 		ar cr ../libc.a `lorder *.o | tsort`
 	ar ma findfp.o libc.a exit.o
 	ar ma pfcom.o libc.a vfprintf.o
+	rm -rf tmp
+	mkdir tmp
+	cd tmp; \
+		for i in ${ALL}; do ar x ../$$i/$${i}lib_p; done; \
+		ar x ../net/${HOSTLOOKUP}/hostlib_p; \
+		for i in ${DFLMON}; do cp ../${MACHINE}/csu/$$i .; done; \
+		ar cr ../libc_p.a `lorder *.o | tsort`
+	ar ma findfp.o libc_p.a exit.o
+	ar ma pfcom.o libc_p.a vfprintf.o
 	rm -rf tmp
 	mkdir tmp
 	cd tmp; \
@@ -93,9 +112,11 @@ ${MACHINE}/csu ${ALL} net/${HOSTLOOKUP}: FRC
 FRC:
 	@sleep 1
 
-install: libc.a libc_m.a libc_l.a
+install: libc.a libc_p.a libc_m.a libc_l.a
 	${INSTALL} libc.a /lib/libc.a
 	ranlib /lib/libc.a
+	${INSTALL} libc_p.a /usr/lib/libc_p.a
+	ranlib /usr/lib/libc_p.a
 	${INSTALL} libc_m.a /lib/m/libc.a
 	ranlib /lib/m/libc.a
 	${INSTALL} libc_l.a /lib/l/libc.a
@@ -112,7 +133,7 @@ tags:
 clean:
 	for i in ${MACHINE}/csu ${ALL} net/hosttable net/named; \
 		do (cd $$i; make ${MFLAGS} clean); done
-	rm -rf tmp libc.a libc_m.a libc_l.a
+	rm -rf tmp libc.a libc_p.a libc_m.a libc_l.a
 
 depend:
 	for i in ${MACHINE}/csu ${ALL} net/hosttable net/named; \
