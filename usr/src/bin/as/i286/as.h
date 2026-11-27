@@ -237,6 +237,17 @@ extern	int	usedhere;
 
 #define	P_ADD	8		/* how tightly + and - bind (binary) */
 
+/*
+ * Whether a character can begin a name, and whether it can appear in
+ * one (idtab, as0.c).  These tests run on every character of every
+ * line, in both passes.  As functions they took a fifth of the time.
+ */
+#define	ID_START	01
+#define	ID_CHAR		02
+extern	char	idtab[];
+#define	idstart(c)	(idtab[(c) & 0377] & ID_START)
+#define	idchar(c)	(idtab[(c) & 0377] & ID_CHAR)
+
 struct	sym *lookup(), *symbol();
 struct	insn *findinsn();
 struct	jump __far *newjump(), __far *nextjump();

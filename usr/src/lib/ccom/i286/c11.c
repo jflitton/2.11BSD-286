@@ -103,8 +103,9 @@ struct	xsym {
 	unsigned xsize;		/* size of common storage asked for */
 	long	xretpos;	/* file offset of a static function's ret */
 	char	xdefd;
-	char	xinline;	/* an in-line function: the body follows */
-	char	xaddr;		/* the name is used but to be called */
+	char	xinline;	/* an inline function: the body follows */
+	char	xaddr;		/* the name is used other than in a call */
+	char	xhash;		/* hash of the name, compared first */
 	char	xname[1];
 };
 struct	xsym	*xsyms;
@@ -112,17 +113,34 @@ int	laststatic;		/* the last SYMDEF was of something static */
 char	statname[40];		/* the static function being compiled */
 char	*statfn;
 
+/*
+ * A file has many names, and each lookup goes down the list.  The hash
+ * is compared first, which saves a strcmp on most entries.
+ */
+xhash(s)
+register char *s;
+{
+	register h;
+
+	for (h = 0; *s; s++)
+		h += *s;
+	return(h & 0377);
+}
+
 struct xsym *
 xlook(s)
 register char *s;
 {
 	register struct xsym *xp;
+	register h;
 
+	h = xhash(s);
 	for (xp = xsyms; xp; xp = xp->xnext)
-		if (strcmp(xp->xname, s)==0)
+		if ((xp->xhash & 0377) == h && strcmp(xp->xname, s)==0)
 			return(xp);
 	xp = (struct xsym *)getblk(sizeof(*xp) + strlen(s));
 	strcpy(xp->xname, s);
+	xp->xhash = h;
 	xp->xdefd = 0;
 	xp->xinline = 0;
 	xp->xaddr = 0;
@@ -166,6 +184,7 @@ char *s;
 	xp = (struct xsym *)getblk(sizeof(*xp) + strlen(s) + 1 + strlen(body));
 	strcpy(xp->xname, s);
 	strcpy(xp->xname + strlen(s) + 1, body);
+	xp->xhash = xhash(s);
 	xp->xdefd = 0;
 	xp->xinline = 1;
 	xp->xaddr = 0;
