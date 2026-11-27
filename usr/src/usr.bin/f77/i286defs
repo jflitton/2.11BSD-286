@@ -1,0 +1,55 @@
+/* "@(#)i286defs 1.0 (2.11BSD) 2026/11/26"; */
+
+/*
+ * The 80286 in the small model.  An int and an address are 16 bits,
+ * and the data are laid out as on the PDP-11 (pdp11defs).  The second
+ * pass is the 286 C compiler's (lib/ccom/i286).  Its register 5 is BP,
+ * which points to the frame, and register 4 is SI, which points to the
+ * arguments.  A call leaves the arguments above the return address and
+ * the saved BP.  Register 3 is DI, the only register left for a
+ * register variable.
+ */
+
+#define TYLENG	TYLONG
+
+#define TYINT	TYSHORT
+#define SZADDR	2
+#define SZSHORT	2
+#define SZINT	2
+
+#define SZLONG	4
+#define SZLENG	SZLONG
+
+#define ALIADDR SZADDR
+#define ALISHORT SZSHORT
+#define ALILONG 2
+#define ALIDOUBLE 2
+#define ALIINT	ALILONG
+#define ALILENG	ALILONG
+
+
+#define AUTOREG 5
+#define ARGREG 4
+#define ARGOFFSET 4
+#define SAVESPACE 0
+
+#define FUDGEOFFSET 1
+#define BITSPERCHAR 8
+#define XL 8
+
+/*
+ * The data go to the second pass (i286x.c), as the code does.  These
+ * are the second pass's operators for the segments.
+ */
+#define USETEXT	202
+#define USECONST	203
+#define USEBSS	204
+#define USEINIT	203
+
+#define BLANKCOMMON "_BLNK_"
+
+#define MAXSHORT 32767
+
+#define MAXREGVAR 1
+#define TYIREG TYSHORT
+#define MSKIREG  M(TYSHORT)

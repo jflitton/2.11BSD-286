@@ -4,7 +4,7 @@
 # a Makefile that relies on a built-in rule gets the rule it gets on
 # the system, and gets no rule that the system's make lacks.
 .SUFFIXES:
-.SUFFIXES: .out .a .o .c .y .l .s
+.SUFFIXES: .out .a .o .c .f .y .l .s
 YACC=yacc
 YFLAGS=
 LEX=lex
@@ -12,6 +12,8 @@ LFLAGS=
 CC=cc
 AS=as
 CFLAGS=
+FC=f77
+FFLAGS=
 LOADLIBES=
 
 .c.a:

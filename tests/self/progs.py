@@ -4,23 +4,29 @@ Makefiles of /usr/src with what its root had.
 
 usage: progs.py TOP OUT NAME DIR...
 
-In OUT: before.list and after.list, the root file system before the
-system made anything and after it installed what it made
-(tools/fsck.py -l), and newer.list, the files it installed.  Each name
-of the root is to be after as it was before: a file with its contents,
-mode, owner and group, and the names it is linked by, a directory with
-its mode, owner and group, a device the same and its numbers, a
-symbolic link with what it names.  Nothing of the root is to be gone,
-and nothing is to be there that the root did not have.  But for: the
-contents of the files of differs, beside this, which are not made the
-same way each time; the day a page of the manual says it was
-formatted; what the system changes by running (running); and NAME.old
-or oNAME, where a Makefile keeps the NAME it installs over.  A library
-has the day it was made in it too, and whose its members were, and is
-compared by its members, each by its name and its contents, and their
-order, the table of contents among them.  And each file that the
-Makefile of a DIR, or of one under it, installed where the system is
-built is to be among the files installed (built.py).
+OUT holds before.list and after.list, listings of the root file system
+before the system built anything and after it installed what it built
+(tools/fsck.py -l), and newer.list, the files it installed.  Every name
+in the root must be the same after as before.  A file must keep its
+contents, mode, owner and group, and the names it is linked by.  A
+directory must keep its mode, owner and group.  A device must keep
+those and its device numbers.  A symbolic link must keep its target.
+Nothing in the root may be gone, and nothing may be there that the
+root did not have.
+
+The exceptions: the contents of the files listed in differs (next to
+this script), which are not built the same way each time; the date a
+manual page says it was formatted; what the system changes by running
+(listed in running); and NAME.old or oNAME, where a Makefile keeps the
+old NAME it installs over.  A library also holds the date it was made
+and the owner of each member.  So libraries are compared member by
+member: each member's name and contents, and their order, with the
+table of contents among them.  In the Fortran libraries the Version
+member is compared without the time mkvers put in it.
+
+Last, each file that the Makefile of a DIR, or of a directory under
+it, installed in the host build must be among the files installed
+(built.py).
 """
 import os
 import re
@@ -78,6 +84,10 @@ def formatted(p):
         DAY.sub(b"Printed", contents(p, "root"))
 
 
+MKVERS = re.compile(rb"(@\(#\)lib[FIU]77\.a\t)[A-Z][a-z]{2} [ 0-9][0-9] "
+                    rb"[0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}")
+
+
 def members(data):
     """A library's members as (name, contents) pairs, or None if DATA is
     not a library."""
@@ -91,7 +101,7 @@ def members(data):
         if name.startswith(b"#1/"):
             n = int(name[3:])
             name = data[d:d + n]
-        out.append((name, data[d + n:pos + 60 + size]))
+        out.append((name, MKVERS.sub(rb"\1", data[d + n:pos + 60 + size])))
         pos += 60 + size + (size & 1)
     return out
 

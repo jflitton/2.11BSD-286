@@ -243,6 +243,16 @@ again:
 		return;
 
 	/*
+	 * A jump, as the PDP-11's jmp takes it: the jump goes to the
+	 * address of the operand.  This is for Fortran's assigned GOTO,
+	 * whose variable holds the address of a label.
+	 */
+	case JUMP:
+		rcexpr(optim(tnode(AMPER, INT, tree->t.tr1, TNULL)), FORREG);
+		printf("\tjmp\tax\n");
+		return;
+
+	/*
 	 * sequential execution
 	 */
 	case SEQNC:

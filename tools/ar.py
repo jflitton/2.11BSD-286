@@ -4,21 +4,24 @@
 usage: ar.py LIB.a FILE.o ...
        ar.py -t LIB.a
 
-LIB.a is made anew of the files, in the order given, with the table of
-contents first that ranlib makes and ld wants (__.SYMDEF): the archive
-of ar(5), and the table of ranlib(5), as usr/include/ar.h and ranlib.h
-have them.  The objects are the system's own (a.out.h), which its
-assembler writes (usr/src/bin/as/i286).  This is for where the system
-is built, which has the system's assembler and linker compiled for it
-and not ar and ranlib; on the system those two make the same.
+LIB.a is made new from the files, in the order given, with the table
+of contents that ranlib makes and ld wants (__.SYMDEF) first.  The
+archive format is ar(5) and the table's is ranlib(5), as
+usr/include/ar.h and ranlib.h define them.  The objects are the
+system's own (a.out.h), as its assembler writes them
+(usr/src/bin/as/i286).  This script is for the build host, which has
+the system's assembler and linker compiled for it, but not ar and
+ranlib.  On the system, ar and ranlib make the same library.
 
-Every member's date is 0, and its owner, and its mode is 644: what is
-made of the same files is the same.  A library of the cross compiler's
-objects (OMF), which the system's Makefiles make of them where the
-system is built with it (tools/build), has no table: its linker makes
-its own of them (tools/cc).
+Every member's date and owner are 0, and its mode is 644, so the same
+files always make the same library.  A member that is not an object,
+libU77's ioinit.f, has no entries in the table, since ranlib skips
+it.  A library of the cross compiler's objects (OMF), which the
+system's Makefiles make when the system is built with the cross
+compiler (tools/build), has no table: that linker builds its own
+(tools/cc).
 
--t lists a library's members, and the symbols its table has for each.
+-t lists a library's members, and the symbols the table has for each.
 """
 import os
 import struct
@@ -88,18 +91,19 @@ def make(lib, files):
 
 
 def write(lib, contents):
-    """LIB made anew of the members, each a name and its contents, in
-    their order, with the table first if they are the system's objects."""
+    """Make LIB new from the members, each a (name, contents) pair, in
+    order, with the table first if any member is one of the system's
+    objects."""
     members = []            # (header, contents, names)
     seen = set()
-    table = all(ours(data) for _name, data in contents)
+    table = any(ours(data) for _name, data in contents)
     for name, data in contents:
         if name in seen:
             fail("%s: two members of that name" % name)
         seen.add(name)
         h, extra = header(name, len(data))
         members.append((h, extra + data,
-                        symbols(name, data) if table else []))
+                        symbols(name, data) if ours(data) else []))
     if not table:
         out = bytearray(ARMAG)
         for h, data, _names in members:
