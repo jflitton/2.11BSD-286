@@ -120,9 +120,12 @@ All are ported: `nroff` and `troff`, with `tbl`, `eqn`, `neqn`, `refer`,
 
 ## The network
 
-| program | where | notes |
-|---|---|---|
-| `mkhosts` | `usr.sbin/mkhosts` | `/etc/hosts` as a database. Its Makefile is run, as upstream's is, and installs nothing: `mkhosts` needs `gethostent`, which the C library has only when it reads the table of hosts itself, and it asks `named`, as upstream's does (`HOSTLOOKUP` in `lib/libc/Makefile`) |
+All are ported. `mkhosts` is built as upstream builds it: its Makefile
+runs and installs nothing. It writes `/etc/hosts` as a dbm database for
+the C library's other host routines, `net/hosttable`. Upstream's
+library, and this one, use `net/named` instead (`HOSTLOOKUP` in
+`lib/libc/Makefile`). That has no `gethostent`, so `mkhosts` does not
+link, and it never reads the database.
 
 ## Games
 

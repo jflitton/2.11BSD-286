@@ -1084,9 +1084,10 @@ programs](#backups-and-the-rest-of-the-administrators); `named`,
 and `tip` ([below](#less-jove-and-tip)). `slattach`, which gives SLIP
 its serial port, came with SLIP ([the network](network.md#slip)), and
 with it `testnet`, which says whether the kernel has the network, as
-upstream's `netstart` asks; the port's kernel always has it. Not
-ported: `mkhosts`, for a table of hosts that the library here does not
-read ([what is not ported](unported.md)). `trpt` and `trsp` came
+upstream's `netstart` asks; the port's kernel always has it.
+`mkhosts` is built as upstream builds it, and not installed: it needs
+`gethostent`, which the library's name server routines do not have
+([the network](unported.md#the-network)). `trpt` and `trsp` came
 later ([printers, and the
 rest of upstream's](#printers-and-the-rest-of-upstreams)), `tn3270`
 with [troff](#troff-graph-and-plot), and `uucp` ([UUCP](#uucp)).
@@ -1157,8 +1158,8 @@ second argument is one word, an `int` or a string, is variadic, and its
 `getbuf` takes a `void *`. `rdist` casts the null it passes for a
 `char *`, and the 0 it passed `notify` for a `time_t`, a bug on any
 16-bit machine; its `makesubcmd` has lost the parameter that no call
-gave it. `mkhosts`, which compiles though it does not link ([what is
-not ported](unported.md)), declares `fetchhost` before it uses it.
+gave it. `mkhosts`, which compiles though it does not link, declares
+`fetchhost` before it uses it.
 
 ## Mail
 
