@@ -78,7 +78,7 @@ int status;
 
 /* come here on interrupt */
 
-int
+void
 int_catcher()
 {
     sigset(SIGINT,int_catcher);
@@ -97,7 +97,7 @@ int_catcher()
 
 /* come here on signal other than interrupt, stop, or cont */
 
-int
+void
 sig_catcher(signo)
 {
 #ifdef VERBOSE
@@ -182,7 +182,7 @@ sig_catcher(signo)
 #ifdef SIGTSTP
 /* come here on stop signal */
 
-int
+void
 stop_catcher()
 {
     if (!waiting) {
@@ -203,12 +203,12 @@ stop_catcher()
 
 /* come here on cont signal */
 
-int
+void
 cont_catcher()
 {
     sigset(SIGCONT,cont_catcher);
     savetty();
-#ifdef MAILCALL;
+#ifdef MAILCALL
     mailcount = 0;			/* force recheck */
 #endif
     if (!panic) {

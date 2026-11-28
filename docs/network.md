@@ -400,15 +400,17 @@ interface nor IP may count an error.
   the other goes, which the card's 16K would allow; the multicast
   filter; the workaround for the early DP8390s that want a remote read
   before each remote write.
-- `named` and `identd`; the network's other programs are in [the C
-  library and programs](userland.md#the-networks-programs), and mail,
-  `sendmail` with its SMTP server among it, [after
-  them](userland.md#mail).
-  `syslogd` takes messages from other machines on its UDP port, which
-  has not been tried, nor has its sending of them to another machine's.
-  (`netstat`, `arp` and `route -f` read the network's tables through
-  `/dev/kmem`: [programs that read the
-  kernel](userland.md#programs-that-read-the-kernel).)
+- `syslogd` receiving messages from other machines on its UDP port has
+  not been tried, nor has sending messages to another machine.
+  The rest of the network software is described elsewhere: the network
+  programs in [the C library and
+  programs](userland.md#the-networks-programs); `named` and `identd` in
+  [named, identd and rdist](userland.md#named-identd-and-rdist); mail
+  and `sendmail`'s SMTP server in [mail](userland.md#mail); and `rn`,
+  which reads news from an NNTP server on another machine, in [kermit,
+  rn and inews](userland.md#kermit-rn-and-inews). `netstat`, `arp` and
+  `route -f` read the network tables through `/dev/kmem` ([programs
+  that read the kernel](userland.md#programs-that-read-the-kernel)).
 - Unix-domain sockets carry datagrams to `syslogd`, at `/dev/log`
   ([the log](userland.md#the-log-and-what-the-clock-runs)). Their
   streams have not been tried.

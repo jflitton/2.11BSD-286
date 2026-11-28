@@ -75,20 +75,26 @@
 #			and wheel.
 #	strip		tools/strip.py
 #	install		install.py
-#	expr		this machine's, and the system's substr
-#	size		nothing
-#	ln, rm, mv, cp, mkdir	this machine's, on OUT/dest where
-#			the name is one in the system's root
-#	dd		the same, for if= and of=: pi's Makefile has it
-#			write npx_header
-#	chmod		chmod.py, the same, which says in OUT/meta what
-#			mode it was to be: this machine may not set setuid
-#	chown, chgrp	chown.py, which says in OUT/meta whose a file
-#			was to be: only the system gives one away
-#	make		this machine's, to which each of the root's
-#			directories is there and old, as on the system,
-#			where a rule that makes one does not run (-o, which
-#			make does not pass on to the makes it runs)
+#	expr		this machine's, plus the system's substr
+#	size		does nothing
+#	ln, rm, mv, cp, mkdir	this machine's.  A path in the
+#			system's root is changed to the same path under
+#			OUT/dest.  For ln -s NAME LINK, NAME is kept as the
+#			system will read it, even if sh.py rewrote it into
+#			OUT/dest (rn's rrn links to /usr/new/rn).
+#	dd		the same, for if= and of=.  pi's Makefile uses dd
+#			to write npx_header.
+#	chmod		chmod.py, the same.  It records in OUT/meta the
+#			mode the file should have, since this machine may
+#			not set setuid.
+#	chown, chgrp	chown.py.  It records in OUT/meta the owner and
+#			group a file should have, since only the system
+#			can give a file to another user.
+#	make		this machine's, told with -o that each of the
+#			root's directories exists and is old, as on the
+#			system.  So a rule that creates one does not run.
+#			make does not pass -o on to the makes it runs, so
+#			each of them gets it here.
 top=$1 out=$2 mode=${3:-native} libroot=${4:-$2/dest}
 hostmake=$(command -v make)
 b=$out/bin
@@ -224,14 +230,20 @@ END
 for t in ln rm mv cp mkdir; do
     cat > "$b/$t" <<END
 #!/bin/sh
-n=\$#
+n=\$# i=0 keep=0
+case $t:\$1:\$# in ln:-s:3|ln:-sf:3|ln:-fs:3) keep=2 ;; esac
 for a; do
+    i=\$((i + 1))
     case \$a in //*) a=\${a#/} ;; esac
-    case \$a in
-    /bin|/bin/*|/sbin|/sbin/*|/etc|/etc/*|/lib|/lib/*|/usr|/usr/*|/var|/var/*|\\
-    /mdec|/mdec/*|/unix|/unix.old|/boot)
-        a=$out/dest\$a ;;
-    esac
+    if [ \$i = \$keep ]; then
+        a=\${a#$out/dest}
+    else
+        case \$a in
+        /bin|/bin/*|/sbin|/sbin/*|/etc|/etc/*|/lib|/lib/*|/usr|/usr/*|/var|/var/*|\\
+        /mdec|/mdec/*|/unix|/unix.old|/boot)
+            a=$out/dest\$a ;;
+        esac
+    fi
     set -- "\$@" "\$a"
 done
 shift \$n

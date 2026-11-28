@@ -14,7 +14,7 @@
 
 #include <stdio.h>
 #include <sysexits.h>
-#include <varargs.h>
+#include <stdarg.h>
 #include <paths.h>
 
 /*
@@ -79,47 +79,39 @@ oops:
 
 /* extracted string front end for printf() */
 /*VARARGS1*/
-strprerror(fmt, va_alist)
-	int fmt;
-	va_dcl
+strprerror(int fmt, ...)
 {
 	va_list	ap;
 	char buf[BUFLEN];
 
 	errprep(fmt, buf);
-	va_start(ap);
+	va_start(ap, fmt);
 	vprintf(buf, ap);
 	va_end(ap);
 }
 
 /* extracted string front end for sprintf() */
 /*VARARGS1*/
-strsrerror(fmt, obuf, va_alist)
-	int fmt;
-	char *obuf;
-	va_dcl
+strsrerror(int fmt, char *obuf, ...)
 {
 	char buf[BUFLEN];
 	va_list	ap;
 
 	errprep(fmt, buf);
-	va_start(ap);
+	va_start(ap, obuf);
 	vsprintf(obuf, buf, ap);
 	va_end(ap);
 }
 
 /* extracted string front end for fprintf() */
 /*VARARGS1*/
-strfrerror(fmt, fd, va_alist)
-	int fmt;
-	FILE *fd;
-	va_dcl
+strfrerror(int fmt, FILE *fd, ...)
 {
 	va_list	ap;
 	char buf[BUFLEN];
 
 	errprep(fmt, buf);
-	va_start(ap);
+	va_start(ap, fd);
 	vfprintf(fd, buf, ap);
 	va_end(ap);
 }
@@ -136,8 +128,9 @@ strperror(fmt)
 	perror(buf);
 }
 
-perror(str)
-	char	*str;
+/* 80286: declared to match stdio.h. */
+void
+perror(const char *str)
 	{
 
 	printf("%s: errno %d\n", str, errno);

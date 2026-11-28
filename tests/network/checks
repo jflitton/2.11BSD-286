@@ -8,6 +8,13 @@ sendmail's daemon too, which /etc/rc.conf leaves off, for its SMTP
 server: once the machine has its name, which sendmail takes as it
 starts.
 
+The news check uses a news server on the host (nntpd.py), which the
+system reaches at 10.0.2.2.  The check adds the name newshost for it to
+/etc/hosts and to rn's server file, then restores /etc/hosts, so that
+the telnet at the end still sees the host as 10.0.2.2.  inews prints
+the C library's warning that it uses gets(), which contains a carriage
+return; the check strips it.
+
 The checks of mail come last, since they leave mail in guest's home
 directory.  A letter is shown less the lines that differ from one run
 to the next: the date and the queue's name for it.  A letter from root
@@ -410,6 +417,38 @@ two
 guest
 guest
 three
+== news
+cp /etc/hosts hosts.keep
+echo "10.0.2.2 newshost" >> /etc/hosts
+echo newshost > /usr/new/lib/rn/server
+HOME=`pwd`; export HOME
+cat > art <<'END'
+Newsgroups: test.news
+Subject: From the 286
+Distribution: world
+
+posted-from-the-286
+END
+/usr/new/lib/rn/inews -h < art 2>e; echo "inews $?"
+tr -d '\015' < e
+/usr/new/newsetup
+cat .newsrc
+/usr/new/rn -c; echo "rn $?"
+cp hosts.keep /etc/hosts
+--
+inews 0
+warning: this program uses gets(), which is unsafe.
+Creating .newsrc in /tmp/w to be used by news programs.
+Done.
+
+If you have never used the news system before, you may find the articles
+in mod.announce.newuser to be helpful.  There is also a manual entry for rn.
+
+To get rid of newsgroups you aren't interested in, use the 'u' command.
+Type h for help at any time while running rn.
+test.news:
+test.news: 2 articles
+rn 1
 == trpt
 rsh localhost -d -l guest echo traced
 trpt | sed -n 's/^[0-9][0-9][0-9] [A-Z_0-9]*:[a-z]* .* -> [A-Z_0-9]*$/trace/p'

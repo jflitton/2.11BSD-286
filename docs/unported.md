@@ -133,8 +133,7 @@ out.
 
 | program | where | notes |
 |---|---|---|
-| `rn` (*medium*), `nntp` | `new/rn`, `new/nntp` | |
-| `kermit` (*medium*) | `new/kermit5.188` | may not be sold or go with a commercial product |
+| `nntpd`, `nntpxmit`, `nntpxfer`, `mkgrdates` | `new/nntp` | NNTP's server programs. They serve and pass on news stored by a news system (B news or C news), which the tree does not have. The client, `inews`, is built for `rn` |
 | `rcs` | `new/rcs` | may not be distributed without its author's permission |
 
 [COPYRIGHT](../COPYRIGHT) has the restrictive notices in full.

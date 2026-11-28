@@ -55,14 +55,14 @@
 #define BITSPERBYTE 8
 #define LBUFLEN 512	/* line buffer length */
 			/* (don't worry, .newsrc lines can exceed this) */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #   define CBUFLEN 256	/* command buffer length */
 #   define PUSHSIZE 128
 #else
 #   define CBUFLEN 512	/* command buffer length */
 #   define PUSHSIZE 256
 #endif
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #   define MAXFILENAME 128
 #else
 #   define MAXFILENAME 512
@@ -263,7 +263,7 @@
 			/* (Note: both VERBOSE and TERSE can be defined; -t
 			 * sets terse mode.  One or the other MUST be defined.
 			 */
-#ifndef pdp11
+#if !defined(pdp11) && !defined(i286)
 #   define CACHESUBJ	/* cache subject lines in memory */
 			/* without this ^N still works but runs really slow */
 			/* but you save lots and lots of D space */
@@ -376,7 +376,7 @@
 #ifdef CLEAREOL
 #   define TCSIZE 512	/* capacity for termcap strings */
 #else
-#   ifdef pdp11
+#   if defined(pdp11) || defined(i286)
 #	define TCSIZE 256	/* capacity for termcap strings */
 #   else
 #	define TCSIZE 512	/* capacity for termcap srings */
@@ -668,6 +668,8 @@
 
 typedef int		NG_NUM;		/* newsgroup number */
 typedef long		ART_NUM;	/* article number */
+/* 80286: ART_UNREAD stays long, because groups on today's news
+ * servers have more than 32767 articles. */
 #ifdef pdp11
     typedef short	ART_UNREAD;	/* ordinarily this should be long */
 					/* like ART_NUM, but assuming that */
@@ -698,7 +700,6 @@ char	*rindex();
 char	*getenv();
 char	*strcat();
 char	*strcpy();
-char	*sprintf();
 
 EXT char buf[LBUFLEN+1];	/* general purpose line buffer */
 EXT char cmd_buf[CBUFLEN];	/* buffer for formatting system commands */
@@ -758,7 +759,7 @@ EXT ART_LINE initlines INIT(0);		/* -i */
 
 /* miscellania */
 
-long atol(), fseek(), ftell();
+long atol(), ftell();
 EXT bool in_ng INIT(FALSE);		/* current state of rn */
 EXT char mode INIT('i');		/* current state of rn */
 

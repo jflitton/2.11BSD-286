@@ -1,33 +1,46 @@
 #!/bin/sh
 # Test the network's programs.  Boot the system from a hard disk to
 # multi-user with an Ethernet card, log in on the first serial port as
-# root, add two users, guest and ftp, and have the system run each of
-# the checks in tests/network/checks, which are on a file system of
-# their own (tests/harness/checks.py): the interface brought up and
-# inetd given more to start; ntp's check of its arithmetic; finger and
-# fingerd; tcpd's rules, with a connection it refuses; rsh, rcp and
-# rexecd; tftp; ftp as a user, as nobody who may, and as the anonymous
-# one; nc, whois and traceroute; the daemons that keep the network
-# told, rwhod, timed, ntpd and routed, with what asks them; hunt, which
-# looks for a game by broadcasting on the Ethernet; named, identd and
-# rdist; trpt, with the trace of an rsh; lpr and lpd, to a printer that
-# is a file and to the same one by way of the network, with lpq, lprm,
-# lpc and pac; and mail:
-# newaliases, which must make the database tools/mkaliases.py made,
-# /bin/mail and Mail sending through sendmail, Mail and from reading,
-# sendmail's SMTP server, an alias, msgs, vacation, popper, ex's
-# preserve, which mails the user, and cron, which mails what a job
-# printed, and rmail and sendbug, which mail the user ftp.  Then use
-# what needs a terminal: rlogin as a user with a
-# password and as one /etc/hosts.equiv lets in without, one inside the
-# other, and its escape; biff and comsat, which tell the user logged in
-# from the host with telnet that mail has come; and talk between root on
-# the serial port and that user, whom tcpd let through.  comsat, which
-# may still be running from the last letter, reads who is logged in
-# every 15 seconds, so the letter waits that long after the login.  The
-# kernel, /boot, the C library, the programs and the root file system
-# are built as they would be for a real machine, as tests/system has
-# them.
+# root, and add two users, guest and ftp.  Then have the system run each
+# of the checks in tests/network/checks, which are on a file system of
+# their own (tests/harness/checks.py):
+# - the interface brought up, and inetd given more daemons to start;
+# - ntp's check of its arithmetic;
+# - finger and fingerd;
+# - tcpd's rules, with a connection it refuses;
+# - rsh, rcp and rexecd;
+# - tftp;
+# - ftp as a user, as users it must refuse, and as the anonymous user;
+# - nc, whois and traceroute;
+# - the daemons that keep the network informed (rwhod, timed, ntpd and
+#   routed), with the programs that query them;
+# - hunt, which looks for a game by broadcasting on the Ethernet;
+# - named, identd and rdist;
+# - news: inews posts to a news server on the host (nntpd.py), and
+#   newsetup and rn -c find its articles;
+# - trpt, with the trace of an rsh;
+# - lpr and lpd, to a printer that is a file and to the same printer
+#   over the network, with lpq, lprm, lpc and pac;
+# - mail: newaliases, which must make the same database as
+#   tools/mkaliases.py, /bin/mail and Mail sending through sendmail,
+#   Mail and from reading, sendmail's SMTP server, an alias, msgs,
+#   vacation, popper, ex's preserve, which mails the user, cron, which
+#   mails what a job printed, and rmail and sendbug, which mail the
+#   user ftp.
+# Then use the programs that need a terminal:
+# - rn, where root reads the two articles, after the page rn shows a
+#   new user once;
+# - rlogin as a user with a password, and as one /etc/hosts.equiv lets
+#   in without one, one inside the other, and rlogin's escape;
+# - biff and comsat, which tell the user logged in from the host with
+#   telnet that mail has come;
+# - talk between root on the serial port and that user, whom tcpd let
+#   through.
+# comsat, which may still be running from the last letter, reads who is
+# logged in every 15 seconds, so the letter waits that long after the
+# login.  The kernel, /boot, the C library, the programs and the root
+# file system are built as they would be for a real machine, as in
+# tests/system.
 #
 # The Ethernet card is 86Box's NETCARD, ne2k8 if it is not set, as in
 # tests/system.  TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are also as
@@ -83,6 +96,15 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 # line before it, starting where the two differ.
 CTRLC=$(printf '\003')
 CTRLD=$(printf '\004')
+# A news server for rn on the host (nntpd.py), which the system
+# reaches at 10.0.2.2.  The news check adds the name newshost to
+# /etc/hosts and rn's server file, then removes it from /etc/hosts, so
+# that telnetd and who still see the host as 10.0.2.2.  The rn step at
+# the terminal adds the name back only while rn runs.
+rm -f posted commands
+python3 -I "$top/tests/network/nntpd.py" "$out" &
+nntpd=$!
+trap 'kill $nntpd 2>/dev/null' EXIT
 TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
     --hd network.img,$geometry,xtide --until halting \
     --net ${NETCARD:-ne2k8} --term vt100:80x24 \
@@ -108,7 +130,13 @@ TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
     --type "New password:" 'N0-0ne-in' \
     --type "Retype new password:" 'N0-0ne-in' \
     --type "# " 'sleep 3; mount /dev/wd0d /mnt; sh /mnt/check.sh; umount /mnt' \
-    --type "checks: " 'rlogin localhost -l guest' \
+    --type "checks: " 'cp /etc/hosts /tmp/hosts; echo "10.0.2.2 newshost" >> /etc/hosts; /usr/new/rn' \
+    --type "[MORE]" ' ' \
+    --type "test.news--read?" 'y' \
+    --type "End of article 1" 'n' \
+    --type "End of article 2" 'q' \
+    --type "End--next?" 'q' \
+    --type "# " 'cp /tmp/hosts /etc/hosts; rlogin localhost -l guest' \
     --type "$ " 'who am i; echo "rl""-in" $TERM `tty`' \
     --type "rl-in" "${CTRLD}" \
     --type "# " 'rm /home/guest/.rhosts; rlogin localhost -l guest' \
@@ -161,6 +189,35 @@ for want in "^rl-in vt100 /dev/ttyp0" "pc286.guest  *ttyp0 .*(localhost)" \
         exit 1
     fi
 done
+# Check that rn at the terminal showed both articles, and removed the
+# extra dot the server adds to a line that starts with a dot.  Check
+# that the server was asked for the group and both articles, and got
+# the article inews posted, with the From and Path lines inews added.
+for want in "first-article-body" ".a line that begins with a dot" \
+    "second-article-body"; do
+    if ! grep -a -q -- "$want" "$serial"; then
+        echo "network: rn did not show \"$want\"" >&2
+        exit 1
+    fi
+done
+if grep -a -q "^\.\.a line" "$serial"; then
+    echo "network: rn showed a line's doubled dot" >&2
+    exit 1
+fi
+for want in "^GROUP test.news" "^ARTICLE 1" "^ARTICLE 2" "^POST"; do
+    if ! grep -q -- "$want" commands; then
+        echo "network: the news server was not asked \"$want\"" >&2
+        exit 1
+    fi
+done
+for want in "^Newsgroups: test.news" \
+    "^From: root@pc286.uucp (System Administrator)" "^Path: pc286!root" \
+    "^posted-from-the-286"; do
+    if ! grep -q -- "$want" posted; then
+        echo "network: no \"$want\" in the article inews posted" >&2
+        exit 1
+    fi
+done
 # What the user logged in from the host saw:
 # - the login, which tcpd let through to telnetd;
 # - comsat's notice that mail had come, with a bell after the address,
@@ -185,4 +242,4 @@ if grep -a -q "Cron Daemon" "$out/telnet.txt"; then
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" network.img
-echo "network: $n checks of the network's programs, the printers' and mail, and rlogin, biff and talk at terminals, one of them a telnet from the host"
+echo "network: $n checks of the network's programs, the printers', mail and news, and rn, rlogin, biff and talk at terminals, one of them a telnet from the host"

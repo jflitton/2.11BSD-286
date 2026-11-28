@@ -126,12 +126,39 @@ def subdirs(d):
     return names | entered(t), t
 
 
+def above(d, text):
+    """Return the directories outside D that D's Makefile, TEXT, reaches
+    through ../ paths, after expanding its macros.  For example rn's
+    $(NNTPSRC)/common/clientlib.c, where NNTPSRC is ../nntp, and
+    inews's ../common/clientlib.c."""
+    text = re.sub(r"#.*", "", text)
+    macros = {m.group(1): m.group(2).strip()
+              for m in re.finditer(r"^(\w+)\s*=(.*)$", text, re.M)}
+    for _ in range(4):
+        text = re.sub(r"\$[({](\w+)[)}]",
+                      lambda m: macros.get(m.group(1), m.group(0)), text)
+    out = set()
+    for m in re.finditer(r"(?<![\w.+/-])((?:\.\./)+[\w.+-]+(?:/[\w.+-]+)*)",
+                         text):
+        p = os.path.normpath(os.path.join(d, m.group(1)))
+        if not os.path.isdir(os.path.join(SRC, p)):
+            p = os.path.dirname(p)
+        if p and not p.startswith("..") and \
+                os.path.isdir(os.path.join(SRC, p)):
+            out.add(p)
+    return sorted(out)
+
+
 def walked(d, entered=None):
-    """The directories make is in when it is run in D, D among them,
-    and so on from theirs, each added to ENTERED; and what is under any
-    of them with no Makefile of its own, which is its files, and a
-    directory whose files the Makefile names, which has a Makefile of
-    its own for where the system is built (bin/as/i286)."""
+    """Return the directories make runs in when run in D: D itself,
+    then, recursively, each directory its Makefile runs make in, each
+    added to ENTERED.  Also return the directories the build reads
+    without running make in them: subdirectories with no Makefile of
+    their own; a directory whose files the Makefile names, even if it
+    has its own Makefile for the build host (bin/as/i286); and
+    directories outside D reached through ../ (above).  A directory
+    make runs in may be more than one level down, as new's nntp/inews
+    is."""
     out = [d]
     if entered is not None:
         entered.append(d)
@@ -148,6 +175,10 @@ def walked(d, entered=None):
         else:
             out += [os.path.relpath(dp, SRC)
                     for dp, _, _ in os.walk(os.path.join(SRC, sub))]
+    for name in sorted(names):
+        if "/" in name and makefile(d + "/" + name):
+            out += walked(d + "/" + name, entered)
+    out += above(d, text)
     return out
 
 

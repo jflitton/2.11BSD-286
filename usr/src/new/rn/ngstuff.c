@@ -69,7 +69,7 @@ escapade()
 	    sig_catcher(0);
 	}
     }
-#ifdef MAILCALL;
+#ifdef MAILCALL
     mailcount = 0;			/* force recheck */
 #endif
     return 0;

@@ -45,7 +45,7 @@
 
 struct headtype {
     char *ht_name;		/* header line identifier */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
     short ht_minpos;
     short ht_maxpos;
 #else

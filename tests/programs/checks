@@ -1961,6 +1961,49 @@ invalid flag: foo
 /usr/new/la | sed 's/[0-9]/N/g'
 --
 load N.NN N.NN N.NN
+== kermit
+echo version | /usr/new/kermit -Y
+(echo "run ls /usr/spool/uucp"; echo exit) |
+    /usr/new/kermit -Y -l /dev/tty01 -b 9600 | grep 'LCK\.\.'
+ls /usr/spool/uucp | grep -c 'LCK\.\.'
+--
+C-Kermit 5A(188), 23 Nov 92, 4.3 BSD
+ Numeric: 501188
+LCK..tty01
+0
+== kermit-transfer
+# Kermit file transfer across a pty pair, like tests/uucp's g test.
+# The client on ptyp6 reads its commands from a file: send /bin/sh as
+# binary, send a text file, get the text file back, then tell the
+# server to finish.  Each copy must match its original and keep its
+# date.  The server on ttyp6 starts 3 seconds after the client, because
+# the slave side of a pty reads end-of-file until the master is open.
+mkdir c s
+(echo set line /dev/ptyp6; echo set speed 9600
+ echo set file type binary; echo send /bin/sh
+ echo set file type text; echo send /usr/share/misc/explain.d
+ echo get explain.d; echo finish; echo exit) > c/cmds
+(cd c; /usr/new/kermit -Y < cmds > out 2>&1; echo "client $?" > status) &
+sleep 3
+(cd s; /usr/new/kermit -Y -q -l /dev/ttyp6 -b 9600 -x > out 2>&1; echo "server $?")
+wait
+cat c/status c/out s/out
+cmp /bin/sh s/sh && echo binary sent
+cmp /usr/share/misc/explain.d s/explain.d && echo text sent
+cmp /usr/share/misc/explain.d c/explain.d && echo text fetched
+ls -l /bin/sh s/sh | awk '{ d[NR] = $5 " " $6 " " $7 }
+    END { if (d[1] == d[2]) print "binary dated" }'
+ls -l /usr/share/misc/explain.d s/explain.d c/explain.d |
+    awk '{ d[NR] = $5 " " $6 " " $7 }
+    END { if (d[1] == d[2] && d[2] == d[3]) print "text dated" }'
+--
+server 0
+client 0
+binary sent
+text sent
+text fetched
+binary dated
+text dated
 == fstat
 sleep 30 < /etc/motd &
 sleep 1

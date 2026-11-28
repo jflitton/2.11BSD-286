@@ -67,12 +67,23 @@
 # EXT is the extension (file type) for object files, normally o.
 # EFLAGS is the set of options and flags _EXCLUDING_ the optimize flag.
 #
+# 80286: C-Kermit is a medium-model program.  Its code is more than
+# 64K.  The PDP-11 used four overlays.  Its data is limited to 64K, as on
+# the PDP-11, so its messages are still kept in a file in /usr/new/lib.
+# The buffers that are smaller on the PDP-11 (#ifdef pdp11) are smaller
+# here too (i286).  At full size they left only 2.7K for malloc, and
+# sending a second file failed.
+# It locks a line with a file in /usr/spool/uucp, as tip and UUCP do
+# (uucp.h's LOCKDIR), not in the subdirectory LCK (LCKDIR).  Its signal
+# handlers return void, as signal.h declares them (SIG_V).
+#
 EXT=o
 OPT= -O
-EFLAGS=-DBSD43 -DLCKDIR -DNODEBUG -DNOTLOG -DMINIDIAL \
+MODEL= -mm
+EFLAGS=-DBSD43 -DNODEBUG -DNOTLOG -DMINIDIAL -DSIG_V $(MODEL) \
 	-DNOCSETS -DNOHELP -DNOSCRIPT -DNOSPL -DNOXMIT -DNOSETBUF $(KFLAGS) \
-	-DSTR_FILE=\\\"/usr/local/lib/kermit5.sr\\\"
-LNKFLAGS= -i
+	-DSTR_FILE=\\\"/usr/new/lib/kermit5.sr\\\"
+LNKFLAGS= -i $(MODEL)
 CC=./ckustr.sed
 CC2=cc
 #
@@ -89,17 +100,17 @@ wermit: ckcmai.$(EXT) ckucmd.$(EXT) ckuusr.$(EXT) ckuus2.$(EXT) \
 	$(CC2) $(LNKFLAGS) -o wermit \
 		ckutio.$(EXT) ckufio.$(EXT) ckcfns.$(EXT) ckcfn2.$(EXT) \
 		ckcfn3.$(EXT) \
-		 -Z ckcmai.$(EXT) ckuusr.$(EXT) ckucmd.$(EXT) \
-		 -Z ckuus4.$(EXT) ckuus5.$(EXT) ckcpro.$(EXT) ckuus6.$(EXT) \
-		 -Z ckuus7.$(EXT) ckudia.$(EXT) ckuscr.$(EXT) ckcnet.$(EXT) \
+		 ckcmai.$(EXT) ckuusr.$(EXT) ckucmd.$(EXT) \
+		 ckuus4.$(EXT) ckuus5.$(EXT) ckcpro.$(EXT) ckuus6.$(EXT) \
+		 ckuus7.$(EXT) ckudia.$(EXT) ckuscr.$(EXT) ckcnet.$(EXT) \
 		    ckuusy.$(EXT) \
-		 -Z ckuus2.$(EXT) ckuusx.$(EXT) ckucon.$(EXT) \
+		 ckuus2.$(EXT) ckuusx.$(EXT) ckucon.$(EXT) \
 		    ckuus3.$(EXT) \
-		 -Y ckustr.o strings.o $(LIBS)
+		 ckustr.o strings.o $(LIBS)
 
 strings.o: strings
 	xstr
-	cc -c xs.c
+	cc $(MODEL) -c xs.c
 	mv -f xs.o strings.o
 	rm -f xs.c
 
@@ -163,8 +174,11 @@ ckcmdb.$(EXT): ckcmdb.c ckcdeb.h
 
 ckwart.$(EXT): ckwart.c
 
+# 80286: upstream's rule put CFLAGS= in front of the flags.
+# ckustr.sed took that word as the source file's name, and -DBSD43 was
+# lost.  bsd211 now passes the flags in DIAFLAGS, quoted like CFLAGS.
 ckudia.$(EXT): ckudia.c ckcker.h ckcdeb.h ckucmd.h ckcasc.h
-	$(CC) CFLAGS=${EFLAGS} -c ckudia.c
+	$(CC) $(DIAFLAGS) -c ckudia.c
 
 ckuscr.$(EXT): ckuscr.c ckcker.h ckcdeb.h ckcasc.h
 
@@ -175,7 +189,14 @@ bsd211:
 	@echo -n "Be sure to install kermit5.sr with the same pathname"
 	@echo " specified in ckustr.c!"
 	chmod +x ckustr.sed
-	make wermit CFLAGS="${OPT} ${EFLAGS}" LIBS=-lstubs
+	make wermit CFLAGS="${OPT} ${EFLAGS}" DIAFLAGS="${EFLAGS}" LIBS=
+
+# 80286: install in /usr/new like the other programs from new.  kermit is
+# set-user-id uucp, like tip, because uucp owns the lock files.  The
+# message file goes where STR_FILE says.
+install:
+	install -c -s -o uucp -g daemon -m 4755 wermit /usr/new/kermit
+	install -c -m 444 kermit5.sr /usr/new/lib/kermit5.sr
 
 #2.10BSD
 #

@@ -18,11 +18,12 @@ EXT char int_count INIT(0);		/* how many interrupts we've had */
 
 /* signal catching routines */
 
-int	int_catcher();
-int	sig_catcher();
+/* 80286: signal handlers return void, as signal.h declares them. */
+void	int_catcher();
+void	sig_catcher();
 #ifdef SIGTSTP
-    int	stop_catcher();
-    int	cont_catcher();
+    void	stop_catcher();
+    void	cont_catcher();
 #endif
 
 void	final_init();

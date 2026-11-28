@@ -116,7 +116,7 @@ int sndsrc;		/* Flag for where to get names of files to send: */
 
 int  memstr;				/* Flag for input from memory string */
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 CHAR myinit[25];			/* Copy of my Send-Init data */
 #else
 CHAR myinit[100];			/* Copy of my Send-Init data */
@@ -126,7 +126,7 @@ CHAR myinit[100];			/* Copy of my Send-Init data */
 
 static char *memptr;			/* Pointer for memory strings */
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 static char cmdstr[50];			/* System command string. */
 #else
 static char cmdstr[100];
@@ -152,7 +152,7 @@ extern int quiet;
   Note: Character set translation is never done in this case.
 */
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define ENCBUFL 100
 #else
 #define ENCBUFL 200

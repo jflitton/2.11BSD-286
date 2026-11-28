@@ -19,9 +19,9 @@ uname.o: ../common/conf.h
 	${CC} ${CFLAGS} -c ../common/version.c
 	mv version.o ../common/version.o
 
+# 80286: install in rn's library, /usr/new/lib/rn, where Pnews runs it.
 install: inews
-	cp inews /usr/new/rn/inews
-	chmod 755 /usr/new/lib/rn/inews
+	install -c -s -m 755 inews /usr/new/lib/rn/inews
 
 clean:
 	-rm -f ${OBJS} inews make*.out

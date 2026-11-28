@@ -84,7 +84,7 @@ static PID_T parent_id = (PID_T)0;	/* Process id of keyboard fork */
 
 static char *ibp;			/* Input buffer pointer */
 static int ibc = 0;			/* Input buffer count */
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define IBUFL 1536			/* Input buffer length */
 #else
 #define IBUFL 4096

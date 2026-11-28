@@ -32,8 +32,7 @@ doshell(shl,s)
 char *s, *shl;
 {
     int status, pid, w;
-    register int (*istat)(), (*qstat)();
-    int (*signal())();
+    register void (*istat)(), (*qstat)();
     char *shell;
 
 #ifdef SIGTSTP
@@ -64,8 +63,8 @@ char *s, *shl;
     istat = signal(SIGINT, SIG_IGN);
     qstat = signal(SIGQUIT, SIG_IGN);
 #else
-    istat = Null(int (*)());
-    qstat = Null(int (*)());
+    istat = Null(void (*)());
+    qstat = Null(void (*)());
 #endif lint
     waiting = TRUE;
     while ((w = wait(&status)) != pid && w != -1)

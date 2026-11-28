@@ -24,8 +24,8 @@
 export PATH || (echo "OOPS, this isn't sh.  Desperation time.  I will feed myself to sh."; sh $0; kill $$)
 
 ( case "$5" in
-  0) /bin/echo "Article $4 of $6:" ;;
+  0) echo "Article $4 of $6:" ;;
   esac
-  /usr/ucb/tail +$5c $1
-  /bin/echo ""
-  /bin/echo "" ) >> $7
+  tail +$5c $1
+  echo ""
+  echo "" ) >> $7

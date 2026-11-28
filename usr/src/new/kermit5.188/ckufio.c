@@ -445,7 +445,7 @@ _PROTOTYP( struct passwd * getpwent, (void) );
 #ifdef BSD29
 #define MAXWLD 50
 #else
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define MAXWLD 50
 #else
 #define MAXWLD 1000
@@ -1117,7 +1117,7 @@ zrtol(name,name2) char *name, *name2; {
 
 /*  Strip pathname from filename "name", return pointer to result in name2 */
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 static char work[100];		/* buffer for use by zstrip and zltor */
 #else
 static char work[257];
@@ -1261,7 +1261,7 @@ zhome() {
 
 /*  Z G T D I R  --  Return pointer to user's current directory  */
 
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define CWDBL 80			/* Save every byte we can... */
 #else
 #ifdef MAXPATHLEN
@@ -1587,7 +1587,7 @@ zchkspa(f,n) char *f; long n;
 
 VOID
 znewn(fn,s) char *fn, **s; {
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define ZNEWNBL 63			/* Name buffer length */
 #define ZNEWNMD 3			/* Max digits for version number */
 #else
@@ -1781,7 +1781,12 @@ zfcdat(name) char *name; {
     }
     time_stamp = localtime(&(buffer.st_mtime));
     yy = time_stamp->tm_year;
-    if (yy < 100)			/* In case it returns 2-digit year? */
+/*
+  Year 2000 fix.  tm_year counts years since 1900, so 2026 is 126.  The
+  old test, yy < 100, stopped adding 1900 after 1999, and file dates
+  went out as year 0126.
+*/
+    if (yy < 1900)
       yy += 1900;
     if (yy < 0 || yy > 9999) {		/* Make sure year is ok */
 	debug(F110,"zfcdat date failed",name,0);
@@ -2260,7 +2265,7 @@ shxfin:					/* Common exit point */
 #ifdef BSD29
 #define SSPACE 500
 #else
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define SSPACE 500
 #else
 #ifdef aegis
@@ -2715,7 +2720,7 @@ match(pattern,string) char *pattern,*string; {
 static char *
 whoami () {
 #ifdef DTILDE
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define WHOLEN 100
 #else
 #define WHOLEN 257
@@ -2773,7 +2778,7 @@ whoami () {
 char *
 tilde_expand(dirname) char *dirname; {
 #ifdef DTILDE
-#ifdef pdp11
+#if defined(pdp11) || defined(i286)
 #define BUFLEN 100
 #else
 #define BUFLEN 257

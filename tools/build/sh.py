@@ -67,6 +67,7 @@ HOST = {
     "ucb/pascal/eyacc/eyacc": "-DHUGE ey0.c ey1.c ey2.c ey3.c ey4.c ey5.c",
     "ucb/pascal/pi/version": "version.c",
     "new/jove/setmaps": "-D_POSIX_C_SOURCE=200112L setmaps.c",
+    "new/kermit5.188/wart": "ckwart.c",
     "usr.lib/libF77/mkvers": "mkvers.c",
     "usr.lib/libI77/mkvers": "mkvers.c",
     "usr.lib/libU77/mkvers": "mkvers.c",

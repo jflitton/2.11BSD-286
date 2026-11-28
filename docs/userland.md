@@ -104,9 +104,10 @@ compiler for the machine it runs on, `cc` unless `HOSTCC` names another,
 for the system's compiler and the tree's `yacc`, `lex` and `nroff`
 ([grammars](#grammars-yacc-and-lex)), which it runs there.
 
-Nine programs are medium-model so far, and UUCP's: `csh`, `ex` and
+Eleven programs are medium-model so far, and UUCP's: `csh`, `ex` and
 `tcsh`, here, `sendmail` ([mail](#mail)), `jove`
-([below](#less-jove-and-tip)), the games `hack`, `phantasia`, `rogue`
+([below](#less-jove-and-tip)), `kermit` and `rn`
+([below](#kermit-rn-and-inews)), the games `hack`, `phantasia`, `rogue`
 and `warp` ([games](#games)), and `uucico` and the rest of UUCP
 ([UUCP](#uucp)).
 `csh` was linked with two overlays on the PDP-11; here its 67K of code
@@ -1982,6 +1983,141 @@ not at a terminal, and at the terminal find a line and show its help;
 gives `jove` a line and has it write the file; and has `tip` take the
 second serial port and let it go.
 
+## kermit, rn and inews
+
+Upstream's `new` lists these three as optional (`OPTDIR`), so its
+Makefile does not build them. Here `new`'s Makefile builds and installs
+them after everything else (`OPTINST`).
+
+### kermit
+
+`kermit` is C-Kermit 5A(188), from `new/kermit5.188`. It is built with
+the makefile's `bsd211` target, which leaves out the help text, the
+script language, UUCP login scripts, character set translation, raw
+(unprotocolled) send, and network connections. Without the script
+language there is no `-C` option: kermit reads its commands from the
+terminal, a file or a pipe.
+
+It is installed as `/usr/new/kermit`, set-user-id `uucp`, like `tip`.
+It locks a serial line the way `tip` and UUCP do: with a file such as
+`LCK..tty01` in `/usr/spool/uucp` (`uucp.h`'s `LOCKDIR`), which
+`/etc/rc` removes after a crash. Upstream locked in a subdirectory,
+`LCK`, which neither `tip` nor UUCP checks.
+
+It is a medium-model program with 107K of code in two segments; the
+PDP-11 used four overlays. Its data is limited to 64K, as on the
+PDP-11, so it keeps the PDP-11's space savings:
+
+- Its messages are in a separate file, `/usr/new/lib/kermit5.sr`
+  (11K). `mkstr` and `xstr` take them out of the C source during the
+  build (`ckustr.sed`).
+- Buffers that are smaller on the PDP-11 (`#ifdef pdp11`) are smaller
+  here too (`#if defined(pdp11) || defined(i286)`): the wildcard match
+  table (50 files, not 1000), the `connect` input buffer (1.5K, not
+  4K), and the file name buffers. At full size, data and the 8K stack
+  left only 2.7K for `malloc`, and sending a second file failed. Data
+  is now 46K, which leaves about 9K.
+
+Its licence allows using, changing and giving it away, but not selling
+it or including it in a product sold for profit without Columbia
+University's permission.
+
+### rn and inews
+
+`rn` is version 4.3 with the NNTP patches, from `new/rn`. It is built as
+`rrn`: it reads news over NNTP from a news server on another machine,
+since this system has no news spool of its own. The server's name is in
+`/usr/new/lib/rn/server`, or in the `NNTPSERVER` environment variable.
+
+What is installed:
+
+- In `/usr/new`: `rn`, `rrn` (a link to `rn`), `newsetup`,
+  `newsgroups`, `Pnews` and `Rnmail`.
+- In `/usr/new/lib/rn`: the help files, `getactive` and the rest, and
+  `inews`, the NNTP client from `new/nntp`, which `Pnews` posts with.
+
+NNTP's server programs are not built ([what is not
+ported](unported.md)).
+
+Upstream ships `rn` as `Configure` leaves it, but without `Configure`'s
+answers (`config.sh`) or `config.h`. The port adds `config.sh` with this
+system's answers, and `config.h`, the `Makefile` and the scripts as
+`Configure` generates them from those answers:
+
+- rrn, the NNTP client.
+- Portable: the scripts find programs through `PATH` and get the
+  machine's name from `hostname` when they run, so one root works on
+  any machine.
+- The domain `uucp` for a host name that has none, as `Configure`
+  suggests.
+- The organization from `/usr/new/lib/rn/organization`, which the site
+  writes, or from `ORGANIZATION`.
+
+`nntp/common/conf.h` has the same server file and domain; it had
+another site's.
+
+Two build details:
+
+- `config.h`'s `#undef` lines have no value after the name. This `cpp`,
+  like 2.11BSD's, rejects one.
+- `make` does not regenerate the scripts. The `.SH` files that generate
+  them read `/etc/passwd`, and a build on another machine
+  (`tools/build/sh.py`) would rewrite that to a path on the build
+  machine.
+
+`rn` is a medium-model program: 86K of code in two segments (two
+overlays on the PDP-11) and 26K of data, which leaves 30K for `malloc`.
+It keeps the PDP-11's space savings (`#if defined(pdp11) ||
+defined(i286)`), including dropping its subject cache, with one
+exception: a group's count of unread articles stays a `long`, not a
+`short`, because groups on today's servers have more than 32767
+articles.
+
+Upstream's two Makefiles both built `clientlib.o` in `nntp/common`.
+`inews` still does, in the small model. `rn` now builds its own
+medium-model copy.
+
+### Changes for the compilers
+
+See [what this compiler needed](#what-this-compiler-needed).
+
+- `kermit`: the three functions that format messages from the message
+  file use `stdarg.h`. Its own `perror` is declared the way `stdio.h`
+  declares it.
+- `kermit`: the makefile put `CFLAGS=` in front of the flags for
+  `ckudia.c`. `ckustr.sed` took that word as the source file's name, and
+  `-DBSD43` was lost. The rule now passes the flags alone.
+- `rn`: signal handlers return `void`. `common.h` no longer declares
+  `sprintf` as `char *` or `fseek` as `long`. Two files had a semicolon
+  after `#ifdef`, which this `cpp` rejects.
+
+### File dates after 1999
+
+C-Kermit 5A sends each file's date with it, and got the year wrong
+after 1999: it added 1900 to `tm_year` only when `tm_year` was under
+100, so 2026 went out as 0126 and the receiving Kermit dated the file
+2032. It now always adds 1900.
+
+### Tests
+
+- `tests/programs` checks that `kermit` prints its version, which it
+  reads from its message file, and that it locks the second serial port
+  while using it and removes the lock after.
+- `tests/programs` also runs two kermits across a pty, as `tests/uucp`
+  does with two uucicos. The client sends `/bin/sh` as binary and a
+  text file as text to a kermit server, gets the text file back, and
+  tells the server to finish. Every copy must match its original byte
+  for byte and keep its date.
+- `tests/network` runs a small news server on the host
+  (`tests/network/nntpd.py`) with one group of two articles. `inews`
+  posts to it, `newsetup` makes a `.newsrc`, `rn -c` finds the unread
+  articles, and root reads them with `rn` at a terminal.
+- On the system, `tests/self/progs.sh new` builds and installs all
+  three with `new`'s Makefiles and checks that they match the root. For
+  that, `tools/srcmk.py` puts `nntp/inews`, which `new`'s Makefile
+  names, and `nntp/common`, which `inews` and `rn` compile from through
+  `../`, into the system's `/usr/src`.
+
 ## Printers, and the rest of upstream's
 
 Then what was left of upstream's that waits on nothing the 286 lacks:
@@ -3467,11 +3603,13 @@ Not done, or not tested:
   library it uses but the C library, which has been. One that reads
   the kernel's structures with pointers in them, as `top`, `ps` and
   `w` do, cannot be moved: the kernel's pointers are two bytes.
-- `csh`, `ex`, `tcsh`, `sendmail`, `jove`, `hack`, `phantasia`,
-  `rogue`, `warp` and UUCP's programs are the medium-model programs so
-  far. The others that the PDP-11 overlays (`kermit`, `rn` and the
-  rest [not ported](unported.md)) are the ones meant for it. `csh`'s file name
+- `csh`, `ex`, `tcsh`, `sendmail`, `jove`, `kermit`, `rn`, `hack`,
+  `phantasia`, `rogue`, `warp` and UUCP's programs are the medium-model
+  programs so far, with Fortran's ([Fortran](#fortran)). `csh`'s file name
   completion, and `tcsh` as a login shell, have not been tried.
+- `kermit` has sent and taken files across a pty, and not yet a serial
+  line, and `rn` and `inews` have had no news server but
+  `tests/network`'s.
 - `ex`'s saving of what it was editing when its terminal hangs up has
   not been tried, only its `preserve` command, which runs the same
   `expreserve`.

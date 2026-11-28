@@ -10,7 +10,7 @@ export PATH || (echo "OOPS, this isn't sh.  Desperation time.  I will feed mysel
 
 case $# in
   0)
-    /bin/echo "makedir pathname filenameflag"
+    echo "makedir pathname filenameflag"
     exit 1
     ;;
 esac
@@ -23,7 +23,7 @@ esac
 
 : strip last component if it is to be a filename
 case X$2 in
-  X1) set `/bin/echo $1 | /bin/sed 's:\(.*\)/[^/]*$:\1:'` ;;
+  X1) set `echo $1 | sed 's:\(.*\)/[^/]*$:\1:'` ;;
   *)  set $1 ;;
 esac
 
@@ -37,7 +37,7 @@ while true ; do
     case $1 in
     */*)
 	list="$1 $list"
-	set `echo $1 | /bin/sed 's:\(.*\)/:\1 :'`
+	set `echo $1 | sed 's:\(.*\)/:\1 :'`
 	;;
     *)
 	break
@@ -48,5 +48,5 @@ done
 set $list
 
 for dir do
-    /bin/mkdir $dir >/dev/null 2>&1
+    mkdir $dir >/dev/null 2>&1
 done

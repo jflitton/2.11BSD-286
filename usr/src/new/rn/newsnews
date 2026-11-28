@@ -13,7 +13,7 @@ page(s).  There are some important things to remember, though:
   * Typing a space to any prompt means to do the normal thing.  You could
     spend all day reading news and never hit anything but the space bar.
 
-This particular message comes from /news/lib/newsnews.  You will only
+This particular message comes from /usr/new/lib/rn/newsnews.  You will only
 see it once.  You news administrator should feel free to substitute his or
 her own message whenever something new happens to rn, and then the file
 will again be displayed, just once for each person.

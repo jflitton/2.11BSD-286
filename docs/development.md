@@ -348,10 +348,10 @@ tests/bench/run.sh      # how fast the system is: its benchmark, each
                         # the emulator's, and a profile of each; fails
                         # only if the measuring does
 tests/network/run.sh    # the network's programs, on the system booted to
-                        # multi-user with an emulated NE2000: 34 checks,
+                        # multi-user with an emulated NE2000: 42 checks,
                         # of ftp, rsh, rcp, tftp, finger, tcpd, nc, the
-                        # daemons, hunt and mail, and rlogin, biff and
-                        # talk at terminals
+                        # daemons, hunt, mail and news, and rlogin, rn,
+                        # biff and talk at terminals
 tests/programs/run.sh   # the programs that work on text and files, on the
                         # system booted to multi-user, nroff and man,
                         # tbl, eqn, refer, spell and their kind, zic
@@ -360,7 +360,8 @@ tests/programs/run.sh   # the programs that work on text and files, on the
                         # disk, cc and what goes with it compiling a
                         # program there and adb on its core, yacc and
                         # lex with their libraries, mkdep, calendar and
-                        # learn, the games, segalloc and ve: 185 checks,
+                        # learn, the games, segalloc, ve and kermit:
+                        # 187 checks,
                         # each a few lines for the shell and what they
                         # must write,
                         # and more, man, script, lock, tset, six games,
@@ -536,7 +537,7 @@ and so on).
   ([the C library and programs](userland.md),
   [the console](console.md), [the network](network.md)).
 - `tests/programs` boots that system too, with a file system of checks
-  beside the root: 185 of them, each a few lines for the shell and what
+  beside the root: 187 of them, each a few lines for the shell and what
   they must write, to the byte, for `sort`, `sed`, `diff`, `tar`,
   `patch`, `m4`, `compress` and the other programs that work on text and
   files, for `nroff`, which must format three of the manual's pages
@@ -551,14 +552,17 @@ and so on).
   `tset`, `battlestar`, `hack`, `rogue`, `robots` and `hangman`, and
   `window`, and stops the system with `shutdown` ([the C library and
   programs](userland.md)).
-- `tests/network` boots it with the Ethernet card and has it run 34
+- `tests/network` boots it with the Ethernet card and has it run 42
   checks of the same kind: `finger`, `rsh`, `rcp`, `tftp` and `ftp`, as
   a user and as the anonymous one, against their daemons on the loopback
   interface; `tcpd`'s rules and a connection it refuses; `nc`, `whois`
   and `traceroute`; `rwhod`, `timed`, `ntpd` and `routed` on the
   Ethernet card, with the programs that ask them, and `hunt` looking
-  for a game there; and mail, sent, read, taken by SMTP and fetched by
-  POP3. Then root uses `rlogin`, with a password and without, and talks
+  for a game there; news: `inews` posts to a server on the host
+  (`tests/network/nntpd.py`), and `newsetup` and `rn -c` find the
+  articles there; and mail, sent, read, taken by SMTP and fetched by
+  POP3. Then root reads the news with `rn`, uses `rlogin`, with a
+  password and without, and talks
   with `talk` to a user whom the host has logged in with `telnet`, and
   whom `comsat` tells of a letter ([the C library and
   programs](userland.md#the-networks-programs)).
