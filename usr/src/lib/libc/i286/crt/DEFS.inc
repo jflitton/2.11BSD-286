@@ -39,4 +39,37 @@ RA      equ     2
 %1:
 %endmacro
 
+; For a function that takes data pointers, with BP as its frame pointer:
+;
+;       PTRSIZE is the size of a data pointer: 4 with -DFARDATA, or 2
+;       LDSSI n loads the pointer at [BP+n] into DS:SI, and LESDI n
+;               loads it into ES:DI.  A far pointer loads its selector
+;               too.  For a near pointer, LESDI sets ES to DS for the
+;               string instructions.
+;       SAVEDS  before LDSSI and RESTDS before the function returns
+;               save and restore DS.  Only a far pointer changes DS.
+%ifdef FARDATA
+PTRSIZE equ     4
+  %define SAVEDS push ds
+  %define RESTDS pop ds
+%macro LDSSI 1
+        lds     si, [bp+%1]
+%endmacro
+%macro LESDI 1
+        les     di, [bp+%1]
+%endmacro
+%else
+PTRSIZE equ     2
+  %define SAVEDS
+  %define RESTDS
+%macro LDSSI 1
+        mov     si, [bp+%1]
+%endmacro
+%macro LESDI 1
+        mov     di, [bp+%1]
+        push    ds
+        pop     es
+%endmacro
+%endif
+
         segment _TEXT public align=2 class=CODE

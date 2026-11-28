@@ -1,19 +1,27 @@
 #
-# The 286's, after the PDP-11's ../../pdp/gen, each made for the three
-# models: the small's here, the medium's in m and the large's in l, the
-# assembly with -DFAR for both, which call far, and -DFARDATA for the
-# large, whose pointers are far (../crt/DEFS.inc).  What the PDP-11 has
-# in assembly of strings, bcopy and the like ../../gen has in C, which
-# is the 286's; and its C, atof, ecvt and setjmperr, is the 286's too.
-# nsym.c is nlist's reading of this system's objects.  The large
-# model's malloc is lmalloc.c, which gets segments from the system
-# where ../../gen's malloc.c moves the break: it is malloc.o in the
-# large model's library, which ../Makefile puts in place of that one.
-# For profiling, the small model's alone, the C is compiled with cc -p
-# into profiled, and the assembly there is the small model's.
+# The 286's general routines, based on the PDP-11's ../../pdp/gen.  Each
+# is built for the three models: the small model's object stays here,
+# the medium's goes in m and the large's in l.  The assembly gets -DFAR
+# for medium and large, because they call far, and -DFARDATA for the
+# large, because its pointers are far (../crt/DEFS.inc).  The PDP-11
+# has its string routines, bcopy and the like in assembly.  The 286 has
+# in assembly only those that a compile spends its time in: index,
+# strcmp, strcpy, strlen and strncmp.  It also has memcpy in assembly,
+# which the PDP-11 has in C (../../compat-sys5).  For the rest the 286
+# uses the C in ../../gen.  The PDP-11's C files atof, ecvt and
+# setjmperr serve the 286 too.
+# nsym.c is nlist's code to read this system's objects.  The large
+# model's malloc is lmalloc.c, which gets segments from the system;
+# ../../gen's malloc.c moves the break instead.  lmalloc.c becomes
+# malloc.o in the large model's library, and ../Makefile puts it there
+# in place of ../../gen's.  For profiling (small model only) the C is
+# compiled with cc -p into profiled, and the assembly there is the
+# small model's.
 #
-SRCS=	alloca.s ldexp.s modf.s setjmp.s nsym.c lmalloc.c
-OBJS=	alloca.o ldexp.o modf.o setjmp.o nsym.o atof.o ecvt.o setjmperr.o
+SRCS=	alloca.s index.s ldexp.s memcpy.s modf.s setjmp.s strcmp.s strcpy.s \
+	strlen.s strncmp.s nsym.c lmalloc.c
+OBJS=	alloca.o index.o ldexp.o memcpy.o modf.o setjmp.o strcmp.o strcpy.o \
+	strlen.o strncmp.o nsym.o atof.o ecvt.o setjmperr.o
 CFLAGS=	-O ${DEFS}
 AS=	as
 PDP=	../../pdp/gen
@@ -78,6 +86,12 @@ clean:
 	rm -f *.o profiled/*.o m/*.o l/*.o genlib genlib_p genlib_m genlib_l
 
 alloca.o: alloca.s ../crt/DEFS.inc
+index.o: index.s ../crt/DEFS.inc
 ldexp.o: ldexp.s ../crt/DEFS.inc
+memcpy.o: memcpy.s ../crt/DEFS.inc
 modf.o: modf.s ../crt/DEFS.inc
 setjmp.o: setjmp.s ../crt/DEFS.inc
+strcmp.o: strcmp.s ../crt/DEFS.inc
+strcpy.o: strcpy.s ../crt/DEFS.inc
+strlen.o: strlen.s ../crt/DEFS.inc
+strncmp.o: strncmp.s ../crt/DEFS.inc
