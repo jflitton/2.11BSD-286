@@ -5,9 +5,7 @@
 #
 CFLAGS=	-O
 
-# 80286: font and fontinfo are left out.  They are for the typesetter and
-# the Versatec, and this system has no troff or vtroff to drive them.
-SUBDIR=	adb learn me misc ms tmac termcap zoneinfo
+SUBDIR=	adb font fontinfo learn me misc ms tmac termcap zoneinfo
 
 all:	${SUBDIR}
 

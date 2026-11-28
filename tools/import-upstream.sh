@@ -71,8 +71,8 @@ echo "Import from 2.11BSD's /usr what has no source in usr/src" > "$msg"
 usr
 
 # troff's fonts, /usr/share/font: the width tables of the C/A/T
-# typesetter's fonts.  The tree has the sources of five of them
-# (usr.bin/roff/troff_font).
+# typesetter's fonts.  usr/src/share/font has the same files and
+# installs them, so main does not keep this copy.
 echo "Import troff's fonts from 2.11BSD's /usr/share/font" > "$msg"
 usr usr/share/font="$tape/file6:share/font"
 git log --oneline -3 "$branch"

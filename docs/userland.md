@@ -2260,11 +2260,12 @@ the trace of an `rsh -d`.
 
 `troff` is `nroff`'s twin for the C/A/T phototypesetter, made from the
 same sources (`usr.bin/roff`). It reads the width tables of its fonts
-from `/usr/share/font`, which come from the distribution tape
-([the upstream branch](upstream.md)) as the tape has them: each is a
-PDP-11 `a.out` whose 224 bytes of widths `troff` reads past the 16-byte
-header, by `8 * sizeof (int)`, which the 286's `int` keeps.
-`tools/build/tape.proto` puts them in the root. `troff -t` writes the
+from `/usr/share/font`, which `usr/src/share/font` installs as
+upstream has them. Each is a PDP-11 `a.out`. `troff` skips its
+16-byte header with `8 * sizeof (int)`, which is still 16 on the 286,
+and reads the 224 bytes of widths after it. `usr/src/share/fontinfo`
+installs `/usr/share/fontinfo`, the Versatec's font settings, which
+nothing here reads. `troff -t` writes the
 phototypesetter's codes to the standard output, and `troff -a` an
 approximation in ASCII; without either it opens `/dev/cat`, which the
 286 has not, and says "Typesetter busy." `tc` shows what `troff -t` wrote on a Tektronix 4015,

@@ -18,7 +18,7 @@ The tape is a SimH `.tap` image of nine tape files:
 | 0 | boot blocks | no |
 | 1–4 | standalone `disklabel`, `mkfs`, `restor`, `icheck` (PDP-11 binaries) | no |
 | 5 | the root file system, as a `dump` | no |
-| 6 | tar of `/usr`: binaries, manual pages, `/usr/doc`, `/usr/include`, Ingres | what has no source in `usr/src`: `include/`, `dict/`, `doc/`, `ingres/`, `pub/`, `adm/`'s scripts and `share/font/` |
+| 6 | tar of `/usr`: binaries, manual pages, `/usr/doc`, `/usr/include`, Ingres | what has no source in `usr/src`: `include/`, `dict/`, `doc/`, `ingres/`, `pub/` and `adm/`'s scripts; also `share/font/`, though `usr/src` has it |
 | 7 | tar of `/usr/src/sys` | yes, as `usr/src/sys` |
 | 8 | tar of the rest of `/usr/src` | yes, as `usr/src` |
 
@@ -40,10 +40,9 @@ The first commit of `upstream` has the source trees: files 7 and 8, and
 | `usr/adm` | `daily`, `weekly` and `monthly`, the scripts `cron` runs |
 
 The third has `troff`'s fonts, `usr/share/font`, from file 6: the
-width tables of the phototypesetter's fonts, each a PDP-11 `a.out`
-whose 224 bytes of data `troff` reads past its 16-byte header. The tree
-has the sources of five of them (`usr.bin/roff/troff_font`), and
-nothing makes the others.
+width tables of the phototypesetter's fonts. The import was not needed.
+`usr/src/share/font` already has the same files, and its Makefile
+installs them. `main` does not keep the copy.
 
 Left on the tape: the PDP-11's programs and libraries, INGRES's `bin/` and
 `lib/` among them; what is made from `usr/src` or from what is imported,

@@ -136,9 +136,8 @@ says another. What was changed in them for the 286:
   have: the PDP-11's debugger and tape formats.
   `usr/src/local`'s list has the port's own
   programs, `adduser`, `bench` and `ve`, in place of upstream's, which
-  all compile and are not made. Nor has `share`'s list `font` and
-  `fontinfo`, the typesetter's and the Versatec's, which the port has no `troff` nor
-  `vtroff` for; and `man`'s lists have the pages of what the port has.
+  all compile and are not made. `man`'s lists have the pages of what
+  the port has.
 - The Fortran libraries, `libF77`, `libI77` and `libU77`, are made of
   the small model only, with no profiled library, and their objects are
   not joined with `ld -x -r`, which the port has not.
