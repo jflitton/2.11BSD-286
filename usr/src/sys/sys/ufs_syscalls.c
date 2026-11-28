@@ -219,10 +219,11 @@ mknod()
 
 	case IFMT:	/* used by badsect to flag bad sectors */
 		/*
-		 * The bad sector's block is the inode's first address, which
-		 * fsck takes when it makes the inode a file.  i_rdev below is
-		 * that address's low word on the PDP-11, whose longs have
-		 * their high word first, and its high word here.
+		 * The bad sector's block goes in the inode's first address,
+		 * which fsck uses when it makes the inode a file.  On the
+		 * PDP-11, whose longs have their high word first, i_rdev
+		 * below is that address's low word.  Here it is the high
+		 * word, so the block is put in i_addr[0] directly.
 		 */
 		if (uap->dev) {
 			ip->i_addr[0] = (u_short)uap->dev;

@@ -311,7 +311,8 @@ gnum(char **f, struct prinfo *pi)
 }
 
 /*
- * putc, which fputc is, without a call for each character.
+ * Write the characters from b to e.  putc does what fputc does, but
+ * without a function call for each character.
  */
 static void
 prstr(register char *b, char *e, register struct prinfo *pi)

@@ -5,16 +5,18 @@ cross compiler (tools/build/build.sh, TOOLS=cross).
 usage: as.py TOP OUT MODE [-o object] [-Dname[=text]] [-Idir] [-ms|-mm|-ml]
              file.s
 
-A file is assembled as the system's assembler would, but by NASM, into
-the cross compiler's objects (OMF), which its linker reads: what the
-system's as takes is NASM's syntax (docs/toolchain.md), and -D and -I
-are NASM's too, but that a directory there ends with a slash.  The model
-is nothing to NASM: a file says FAR and FARDATA for it, which the
-library's Makefiles give it.  The C library's conventions,
-lib/libc/i286/crt/DEFS.inc, are found as the system's cc has the
-assembler find them, in /usr/include.  MODE is cross or xlib, as
-cc.py's: with cross, in the directories of native.py, whose objects are
-the system's own, it is the system's as, as compiled for this machine.
+NASM assembles each file, as the system's assembler would, into the
+cross compiler's object format (OMF), which its linker reads.  This
+works because the system's as takes NASM's syntax (docs/toolchain.md).
+-D and -I mean the same to NASM, except that NASM wants a directory
+given with -I to end with a slash.  The memory model means nothing to
+NASM: a file selects it with FAR and FARDATA, which the libraries'
+Makefiles define.  The C library's assembler definitions,
+lib/libc/i286/crt/DEFS.inc, are taken from that directory of the tree.
+On the system, cc has the assembler find them in /usr/include.  MODE is
+cross or xlib, as for cc.py.  With cross, in the directories native.py
+lists, whose objects are in the system's own format, this runs the
+system's as, compiled for this machine, instead.
 """
 import os
 import sys

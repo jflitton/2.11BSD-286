@@ -1,7 +1,7 @@
 /*
  * Pointers and arrays, structures and fields, and calls: to and from
- * functions the other compiler compiled, through pointers, and with
- * register variables that are to come back unharmed.
+ * support.c's functions, through pointers, and with register variables
+ * that must survive the calls.
  */
 #define	CK(got, want)	check(__LINE__, got, want)
 #define	LK(got, want)	lcheck(__LINE__, (long)(got), (long)(want))
@@ -609,7 +609,7 @@ calls()
 	*retp(4) = 44;
 	CK(ia[4], 44);
 	ia[4] = 14;
-	/* the other compiler's */
+	/* support.c's */
 	CK(sum5(1, 2, 3, 4, 5), 55);
 	CK(sum5(add2(1, 0), 2, ident(3), 4, mul2(5, 1)), 55);
 	CK(lowbyte(0x1281), -127);

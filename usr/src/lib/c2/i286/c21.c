@@ -727,9 +727,9 @@ register char *s;
 }
 
 /*
- * Does anything read what is in the register r after p, before it is
- * given something else?  Each way that a conditional jump goes is
- * followed, a little way.
+ * Is the register r dead after p?  That is, is it given a new value
+ * before anything reads it?  Both ways a conditional jump goes are
+ * followed, a short distance.
  */
 dead(r, p)
 struct node *p;

@@ -48,13 +48,13 @@ struct buf sdtab;
 static int sdtries;		/* tries so far of the command that is out */
 
 /*
- * Transfers that are waiting together and follow one another on a disk
- * go in one command, each to or from its own place: a command costs
- * the processor and the disk as much for 1K as for 16K, and a file
- * read or written in order is a row of such transfers, a block each.
- * Those of a file being read are put in the queue together, with the
- * disk held back until they all are (breadrun, bioplug).  SDNSEG is
- * the most that go together, and SDMAXLEN the most bytes.
+ * Transfers that are queued together and are contiguous on a disk go
+ * in one command, each to or from its own buffer.  A command costs the
+ * processor and the disk as much for 1K as for 16K, and a file read or
+ * written in order is a run of such transfers, one block each.  The
+ * transfers for a file being read are queued together, and the disk is
+ * held back until they all are queued (breadrun, bioplug).  SDNSEG is
+ * the most transfers in one command, and SDMAXLEN the most sectors.
  */
 #define	SDNSEG		AHA_NSEG
 #define	SDMAXLEN	64		/* sectors */

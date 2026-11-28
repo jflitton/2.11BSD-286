@@ -22,63 +22,72 @@ for this machine (tools/ncc, obj/host/ccom/as and ld -real).
 The second form takes an executable already built, such as a kernel, that
 starts itself as docs/boot.md describes.  A file system image given with
 it goes on the diskette after it, for the kernel to load as its RAM disk.
-With --hd the machine has a hard disk as well: IMAGE is its contents, as
-tools/mkdisk.py makes them, and is changed by whatever the program writes.
-BUS says what it is on: "ide", the default, the first drive of an AT disk
-controller; "xtide", the same with the XTIDE Universal BIOS beside it,
-since this machine's own BIOS does not boot from that controller; or "scsi:PORT:IRQ:DMA:ID:BIOS", an Adaptec AHA-1542CF at that
-I/O address (hexadecimal), interrupt request and DMA channel, the disk at
-that SCSI id, and the adapter's BIOS at that address (hexadecimal, such as
-DC000) or, with 0, off.  86Box only.  With --hd and no EXECUTABLE there
-is no diskette, and the machine boots from the hard disk as it would by
-itself.  --hd2 gives a second disk, whose contents are IMAGE likewise:
-on the AT disk controller, the slave, or on the Adaptec, at SCSI id ID,
-by default the one after the first disk's.
 
---tape puts a tape drive on the Adaptec, which --hd has the disk on, at
-SCSI id ID, with IMAGE in it: a SimH .tap file, which must be there,
-and is changed by whatever is written to the tape.  DRIVE is "viper",
-an Archive Viper 150, a QIC drive whose records are blocks of 512
-bytes, or "python", an Archive Python, a DAT drive whose records are of
-any length; "ro" after them has the tape write protected.  Each drive has a
---tape of its own, up to four.  86Box only.
+With --hd the machine also has a hard disk.  IMAGE is its contents, as
+tools/mkdisk.py makes them, and whatever the program writes changes it.
+BUS says what the disk is attached to:
 
---fda and --fdb put the diskette IMAGE in drive A or B, to be changed by
-whatever is written to it; the drive is 3.5 inch for an image of 1474560
-bytes and 5.25 inch for one of 1228800, or what SIZE says of those two,
-and the machine's CMOS memory is made to say so.  With --fda there is no
-EXECUTABLE: the machine boots from that diskette, if it can be.  86Box
-only.
+  ide    the first drive of an AT disk controller (the default);
+  xtide  the same, with the XTIDE Universal BIOS beside it, since this
+         machine's own BIOS does not boot from that controller;
+  scsi:PORT:IRQ:DMA:ID:BIOS
+         an Adaptec AHA-1542CF at I/O address PORT (hexadecimal),
+         interrupt request IRQ and DMA channel DMA.  The disk is at SCSI
+         id ID, and the adapter's BIOS at address BIOS (hexadecimal, such
+         as DC000), or off if BIOS is 0.
 
-With --until the run does not end at the "@exit" line but when the program
-has written TEXT after it: a system has its disks to bring up to date
-before it stops, and says when it has.  With --resets the machine may be
-reset N times, as a system starting itself again does, before a reset ends
-the run; from each until the machine next writes to the serial port, which
-it does once the BIOS has done and the boot program runs, its exceptions
-and resets are the BIOS's and not counted.  With --type, once the machine
-has written AFTER to the serial port, TEXT and a carriage return are typed
-at it there; a second --type waits for its AFTER in what is written after
-that, and so on.  --key types on the keyboard instead, once the screen has
-changed since the last --key and shows AFTER just before the cursor, or,
-if AFTER begins with "*", once the rest of it is on the screen more often
-than it was when the last --key began.  TEXT is typed and then Return,
-except that a TEXT that is only a key's name in braces, such as {Alt-F2},
-is that key alone; TEXT may name keys so anywhere (keyname() says which),
-and its control characters are typed with Ctrl.  Each screen a --key
-waited for is saved in screen.txt, and the last one when the run ends.
-The steps are taken in the order given, whichever kind they are.  86Box
-with the automation socket only.
+--hd is 86Box only.  With --hd and no EXECUTABLE there is no diskette, and
+the machine boots from the hard disk as it would by itself.  --hd2 adds a
+second disk, whose contents are IMAGE in the same way.  On the AT disk
+controller it is the slave.  On the Adaptec it is at SCSI id ID, by
+default the id after the first disk's.
 
-With --net the machine has an NE1000 or NE2000 of 86Box's: CARD is its
-name there (novell_ne1k, ne1k, novell_ne2k, ne2k or ne2k8), at that I/O
-address (hexadecimal) and interrupt request, 300 and 3 if not given.  It
-is on 86Box's SLiRP, a network of its own, where the machine is to be
-10.0.2.15 and 10.0.2.2 answers for the host; and a port of the host's,
-free when the run starts, is forwarded to the machine's port 23, the
-telnet server's.  86Box listens on it on every interface the host has,
-so it is reachable from other machines while the run lasts, but only
-while the machine's interface is up.  --telnet TEXT is typed on a
+--tape puts a tape drive at SCSI id ID on the Adaptec, which --hd must
+put the disk on.  IMAGE is the tape in it: a SimH .tap file, which must
+exist, and which whatever is written to the tape changes.  DRIVE is
+"viper", an Archive Viper 150, a QIC drive whose records are blocks of 512
+bytes, or "python", an Archive Python, a DAT drive whose records can be
+any length.  "ro" after them write-protects the tape.  Each drive has its
+own --tape, up to four.  86Box only.
+
+--fda and --fdb put the diskette IMAGE in drive A or B, and whatever is
+written to it changes the image.  The drive is 3.5 inch for an image of
+1474560 bytes and 5.25 inch for one of 1228800, or as SIZE says (one of
+those two sizes).  The machine's CMOS memory is set to match.  With --fda
+there is no EXECUTABLE: the machine boots from that diskette, if it can.
+86Box only.
+
+With --until the run does not end at the "@exit" line, but when the
+program has written TEXT after it.  A system has to bring its disks up to
+date before it stops, and says when it has.  With --resets the machine
+may be reset N times, as a system restarting itself is, before a reset
+ends the run.  After each reset, until the machine next writes to the
+serial port, its exceptions and resets are the BIOS's and are not
+counted.  (It writes once the BIOS is done and the boot program runs.)
+
+With --type, once the machine has written AFTER to the serial port, TEXT
+and a carriage return are typed at it there.  A second --type waits for
+its AFTER in what is written after that, and so on.  --key types on the
+keyboard instead.  It waits until the screen has changed since the last
+--key and shows AFTER just before the cursor.  If AFTER begins with "*",
+it waits until the rest of AFTER is on the screen more often than it was
+when the last --key began.  TEXT is typed and then Return, except that a
+TEXT that is only a key's name in braces, such as {Alt-F2}, is that key
+alone.  TEXT can name keys this way anywhere (keyname() says which), and
+its control characters are typed with Ctrl.  Each screen a --key waited
+for is saved in screen.txt, and so is the last one when the run ends.
+The steps are taken in the order given, whatever their kind.  86Box with
+the automation socket only.
+
+With --net the machine has one of 86Box's NE1000 or NE2000 cards.  CARD
+is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k or ne2k8), at
+I/O address PORT (hexadecimal) and interrupt request IRQ, 300 and 3 if
+not given.  It is on 86Box's SLiRP, a network of its own, where the
+machine must be 10.0.2.15 and 10.0.2.2 answers for the host.  A host port
+that is free when the run starts is forwarded to the machine's port 23,
+the telnet server's.  86Box listens on it on every interface the host
+has, so it can be reached from other machines while the run lasts, but
+only while the machine's interface is up.  --telnet types TEXT on a
 telnet connection to that port, opened at the first --telnet, once the
 connection has shown AFTER since the last --telnet.  What the machine
 writes on the connection is printed after what it wrote to the serial
@@ -826,7 +835,7 @@ def describe(box, mark):
     evs = events(box, mark)[0] if mark is not None else None
     if evs:
         lines.append("the program's last exceptions and resets:")
-    runs = []           # [line, times] for each run of the same event
+    runs = []           # [line, times, ms] for each run of the same event
     for e in evs or []:
         if e["type"] == "reset":
             what = "reset (%s)" % e["source"]

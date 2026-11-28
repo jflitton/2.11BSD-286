@@ -1,10 +1,12 @@
 /*
- * What the compiler's tests are run by (tests/ccom/run.sh).  This is
- * compiled by the cross compiler: it calls each test, which the tree's
- * own compiler compiled, and the tests call back here with each value
- * they have worked out and what it ought to be.  So nothing is compared
- * or printed by the compiler under test, and every call either way is
- * between the two compilers.
+ * The driver for the compiler's tests (tests/ccom/run.sh).  It calls
+ * each test, which the tree's own compiler compiled.  The tests call
+ * back here with each value they have worked out and the value it ought
+ * to be.  This file is compiled as the harness compiles any program
+ * (TOOLS_PROGRAMS, tests/harness/runtest.py).  With TOOLS_PROGRAMS=cross
+ * it is compiled by the cross compiler.  Then nothing is compared or
+ * printed by code from the compiler under test, and every call either
+ * way is between the two compilers.
  *
  * For the large model it is compiled by the tree's compiler with the
  * tests, and run on the system.  There printf is the C library's, and

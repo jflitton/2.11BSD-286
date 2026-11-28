@@ -109,16 +109,11 @@ ahabusy()
  * and its transfer speed on the bus in tenths of a megabyte a second.
  * A speed of 0 keeps what its switches or its own setup program set.
  *
- * The turns are the adapter's own, 11 and 4.  A real disk read 32K at a
- * time gave 2.03 MB/s at 7 and 5, which other drivers for this adapter
- * use so that a diskette drive's DMA is not kept waiting, and this
- * kernel has no driver for one; 2.38 at 11 and 4; and 2.77 at 15 and 1.
- * The processor is kept off the bus 200 ns for each byte moved at 5
- * MB/s however the turns are cut, but with 15 and 1 it has the bus a
- * sixteenth of the time while a transfer lasts, which for 64K is 14 ms:
- * an interrupt's handler takes sixteen times as long then, a serial
- * port with no FIFO can lose what comes in, and the memory's refresh,
- * which is why 15 is the most, has no room.
+ * The defaults, 11 and 4, are the adapter's own.  A real disk read 32K
+ * at a time gave 2.03 MB/s at 7 and 5, 2.38 at 11 and 4, and 2.77 at 15
+ * and 1.  Other drivers for this adapter use 7 and 5 so that a diskette
+ * drive's DMA is not kept waiting.  This kernel's diskette driver
+ * (fl.c) was added after these values were chosen.
  *
  * At 5 MB/s each byte moved keeps the processor off the bus for 200 ns,
  * however the time is split.  But with 15 and 1 the processor gets the

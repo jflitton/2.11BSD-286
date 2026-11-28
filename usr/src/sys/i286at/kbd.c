@@ -6,15 +6,18 @@
  * translates the keyboard's scan codes to the PC/XT's (set 1).  The key
  * layout is US.
  *
- * The keys the VT102 lacks send what DEC's VT220 does: F1 to F4 are
- * PF1 to PF4, F5 to F12 the VT220's F6 to F14, Home, End, Insert,
- * Delete, Page Up and Page Down its editing keys.  Backspace sends BS,
- * as the VT102's does; root's .profile makes that the erase character,
- * as upstream's has always done.  The keypad with Num Lock off is the
- * cursor and editing keys; on, its digits, or the VT102's application
- * keypad when the program asks for that.  Alt with a key sends ESC
- * before it, except that Alt-F1 to Alt-F4 choose the screen.  Scroll
- * Lock stops and starts the output, as the VT102's NO SCROLL key does.
+ * Keys the VT102 lacks send what DEC's VT220 sends.  F1 to F4 are PF1
+ * to PF4.  F5 to F12 send ESC [ 15 ~ to ESC [ 24 ~: for F6 to F12 these
+ * are the VT220's own codes, and 15 is the code xterm sends for F5.
+ * Home, Insert, Delete, End, Page Up and Page Down are the VT220's six
+ * editing keys.  Backspace sends BS, as the VT102's does.  root's
+ * .profile makes BS the erase character, as upstream's always has.
+ * With Num Lock off, the keypad gives the cursor and editing keys.
+ * With it on, the keypad gives its digits, or the VT102's application
+ * keypad codes when the program asks for those.  Alt with a key sends
+ * ESC before the key, except that Alt-F1 to Alt-F4 switch screens.
+ * Scroll Lock stops and starts the output, as the VT102's NO SCROLL key
+ * does.
  */
 #include "param.h"
 #include "systm.h"
@@ -97,7 +100,7 @@ static u_char shifted[0x36] = {
 /* 30 */ 'B',	  'N',	   'M',	    '<',     '>',     '?',
 };
 
-/* The VT220's numbers for F5 to F12, as ESC [ n ~. */
+/* The numbers F5 to F12 send, as ESC [ n ~. */
 static u_char fkeys[8] = { 15, 17, 18, 19, 20, 21, 23, 24 };
 
 /* The editing keys' numbers, from K_HOME on. */

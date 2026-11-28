@@ -6,10 +6,11 @@
 # Makefile has mkstubs check every line against the kernel's own table
 # (sys/sys/init_sysent.c).
 #
-# A name beginning with an underscore is the call as the kernel has it,
-# behind a function in C (this directory) that the program calls: one
-# whose structure holds pointers, which are far to the kernel, or that
-# does something more.
+# A name that begins with an underscore is the call as the kernel takes
+# it.  The program calls a C function that wraps it (in this directory,
+# or upstream's in ../../gen).  The wrapper is needed when the call's
+# structure holds pointers, which the kernel takes as far, or when the
+# function does more than make the call.
 #
 # Not here: recvmsg and sendmsg, whose structure needs the same
 # conversion and whose kernel side is not yet written.  Also not here:

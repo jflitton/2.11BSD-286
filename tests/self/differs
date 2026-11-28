@@ -3,8 +3,10 @@
 # tests/self/progs.py does not compare these.  Each line has the file's
 # name in the root, then after # the reason.
 /usr/games/backgammon		# its Makefile puts the day in message.c
-/usr/games/lib/fortunes.dat	# strfile -r orders it by the time
-/usr/games/lib/phantasia/void	# setfiles places it by the time
+/usr/games/lib/fortunes.dat	# strfile -r's order depends on the time
+/usr/games/lib/phantasia/void	# characs is there already, so setfiles
+				# skips buildchar() and rolls the grail's
+				# place from earlier in rand()'s sequence
 /usr/games/adventure		# its Makefile runs a.out, which writes the
 /usr/games/lib/adventure/*	# game.  The build host cannot run a 286
 				# a.out, so the root has a.out and the files

@@ -1,9 +1,9 @@
 /*
- * A program the system's own compiler compiled, run on the system
- * from a RAM disk (tests/ccom/run.sh, and init.c, which runs it): it
- * is linked with the C library, which the cross compiler compiled, and
- * calls into it with arguments of every kind, is called back from it,
- * and makes system calls.
+ * A program compiled by the system's own compiler and run on the system
+ * from a RAM disk (tests/ccom/run.sh, and init.c, which runs it).  It
+ * is linked with the C library, which the system's own tools built
+ * (obj/nlib).  It calls into the library with arguments of every kind,
+ * is called back from it, and makes system calls.
  *
  * It is on the disk three times: as /bin/small in the small model, as
  * /bin/medium in the medium model, where its functions are far, and as

@@ -1,11 +1,12 @@
 ; getw/getc -- get words/characters from input file
 ; fopen -- open a file for use by get(c|w)
 ;
-; The PDP-11's, which px and pxp have of the V6 library, for the 286.
-; The buffer is the descriptor, the count of what is left, the next
-; character, and 512 bytes.  BP is the frame, as r5 was, and DI the
-; buffer, as r1 was; at the end of the file, or an error, what read()
-; gave, which is negative, is given back.
+; The V6 library's getc, getw and fopen, which px and pxp use,
+; rewritten from the PDP-11's for the 286.  The buffer holds the file
+; descriptor, the count of bytes left, a pointer to the next character,
+; and 512 bytes of data.  BP is the frame pointer, as r5 was, and DI
+; points at the buffer, as r1 did.  At the end of the file, or on an
+; error, they return -1.
 
         bits    16
         cpu     286

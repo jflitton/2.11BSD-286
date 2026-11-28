@@ -47,12 +47,12 @@
 #define	N_BADMAG(x)	((x).a_magic != A_MAGIC && (x).a_magic != A_OBJECT)
 
 /*
- * An object file's relocation: after the segments' contents, the
- * entries for the first segment (xs_nrel of them, sys/exec.h), then
- * those for the second, each in the order of r_addr.  An entry is for
- * a word of the segment, which is to have something done to it that
- * depends on where a symbol, or one of the file's own segments,
- * is put when the program is linked.
+ * An object file's relocation entries follow the contents of the
+ * segments.  Each segment's entries come in turn, xs_nrel of them
+ * (sys/exec.h), sorted by r_addr.  An entry names a word of the segment
+ * that the linker must change.  The change depends on where the
+ * entry's target, a symbol or one of the file's own segments, is placed
+ * when the program is linked.
  *
  * The PDP-11 has a relocation word for each word of the text and the
  * data.  A 286 instruction can have an address at any byte, and few of

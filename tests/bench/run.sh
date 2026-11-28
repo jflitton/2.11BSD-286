@@ -93,8 +93,9 @@ for want in "^bench-0" "^scale-0" "^tracebuf-0" "^sysctl-0" \
 done
 python3 -I "$top/tests/bench/report.py" ${BASE:+-b "$BASE"} "$out" "$@"
 
-# The profile: every part must have its samples, and the two tests whose
-# time can be in one place only must have it there.
+# Check the profile.  Each test checked must have at least 20 samples:
+# the named tests, or sieve and getpid if none is named.  Those two can
+# only spend their time in one place each, and must have it there.
 python3 -I "$top/tools/kprof.py" -b "$bin" -m marks.txt "$kernel" profile.txt > kprof.txt
 for t in ${*:-sieve getpid}; do
     case $t in

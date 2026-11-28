@@ -351,10 +351,11 @@ int	mossym;
 #define	ITOC	109
 #ifdef	i286
 /*
- * What is done with a far pointer that is not done with a long, which
- * is what the second pass takes one for.  Only NTOF and CTOF are in
- * this pass's trees; treeout writes the others for STAR, PLUS and the
- * rest where the pointer is far.
+ * Operators for far pointers.  The second pass treats a far pointer as
+ * a long.  These operators cover what it must do differently for one.
+ * The conversions to far (NTOF to BTOF) appear in this pass's trees.
+ * treeout writes the others in place of STAR, PLUS and the rest when
+ * the pointer is far.
  */
 #define	FSTAR	130	/* indirection through a far pointer */
 #define	FPLUS	131	/* far pointer plus int: adds to the offset only */
@@ -396,9 +397,10 @@ int	mossym;
  * word, sign bit included, so a type must not be compared or shifted
  * as a signed number.
  *
- * The second pass is never given a far pointer: to it one is an
- * unsigned long, and what is done with one that is not done with a
- * long is an operator of its own (FSTAR and the rest, below; treeout).
+ * The second pass never sees a far pointer type.  It treats a far
+ * pointer as an unsigned long.  Where a far pointer needs different
+ * code from a long, the first pass writes a separate operator (FSTAR
+ * and the rest, above; see treeout).
  */
 #define	BIGTYPE	0160000
 #define	TYLEN	3

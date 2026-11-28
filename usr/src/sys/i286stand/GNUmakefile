@@ -25,9 +25,10 @@
 # docs/toolchain.md).  That build uses nothing from the cross compiler
 # or NASM.
 #
-# tools/mkdisk.py puts the two sectors on a disk image.  docs/boot.md
-# has how they work.  GNU make, which reads this before the Makefile,
-# the system's, which makes the same there.
+# tools/mkdisk.py puts mbr.bin and hdboot.bin on a disk image.
+# docs/boot.md explains how they work.  GNU make reads this file before
+# the Makefile.  The Makefile is the system's own, and makes the same
+# programs on the system itself.
 
 TOP:=	$(abspath ../../../..)
 # Which tools to build with: the system's own compiler, assembler and

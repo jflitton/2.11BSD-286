@@ -1,8 +1,8 @@
 /*
  * Floating point: float and double, their arithmetic and comparisons,
- * what they are made from and made into, and calls with them, to and
- * from functions the other compiler compiled.  The numbers are ones a
- * double holds exactly, so that every check is of every bit.
+ * conversions to and from them, and calls with them, to and from
+ * support.c's functions.  The numbers are ones a double holds exactly,
+ * so every check compares every bit.
  */
 #define	CK(got, want)	check(__LINE__, got, want)
 #define	LK(got, want)	lcheck(__LINE__, (long)(got), (long)(want))
@@ -498,7 +498,7 @@ calls()
 	r = 77;
 	dp = &a;
 
-	/* to the other compiler's */
+	/* to support.c's */
 	DK(dsum3(a, 3, b), 6.5);
 	DK(dsum3(1.0, 2, 3.0), 17);
 	DK(dsum3(a + b, r, a * b), 153.75);

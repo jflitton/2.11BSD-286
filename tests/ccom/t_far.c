@@ -1,9 +1,9 @@
 /*
- * Far pointers: what they point at, arithmetic on them, which is on
- * the offset alone, their making from near pointers and back, and
- * calls through them.  Some are to and from the other compiler's
- * functions (support.c), which has functions that are far besides:
- * this compiler has none in the small model, where the tests are.
+ * Far pointers: what they point at, arithmetic on them (on the offset
+ * only), conversion from near pointers and back, and calls through
+ * them.  Some calls are to and from support.c's functions, which
+ * include far functions.  This compiler makes no far functions in the
+ * small model, where the tests are.
  */
 #include "structs.h"
 
@@ -25,7 +25,7 @@ struct fops {
 };
 
 /*
- * The other compiler's.
+ * support.c's.
  */
 char __far *fr_addr();
 int (__far *fr_func())();
@@ -532,7 +532,7 @@ reload()
 
 /*
  * Far variables, which are in a segment of their own and are reached
- * through it; and one of the other compiler's.
+ * through it, and one of support.c's.
  */
 struct fvs {
 	int	a;

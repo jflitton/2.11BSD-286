@@ -82,8 +82,7 @@ runpcs(runmode, execsig)
 		/*
 		** look for bkpt
 		** in step mode we would have actually hit the breakpoint,
-		** not stepped through it, so look at PC instead of past
-		** the INT 3
+		** not stepped through it, so look at PC instead of PC-1
 		*/
 		IF signo==0 ANDF
 			(bkpt=scanbkpt(ADDR(uar0[CS], uar0[IP] - (runmode == PT_STEP ? 0:1))))

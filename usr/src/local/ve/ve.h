@@ -16,8 +16,8 @@
 #define	COLMAX	400		/* columns of the widest screen */
 #define	ROWMAX	200		/* rows of the tallest screen */
 #define	NUNDO	40		/* changes that can be undone */
-#define	NREG	28		/* registers: unnamed, a to z, and small */
-#define	REDOMAX	512		/* keys of a change that . repeats */
+#define	NREG	28		/* registers: unnamed, a to z, one unused */
+#define	REDOMAX	512		/* most keys in a change that . repeats */
 
 /*
  * Lines of text, kept in blocks.  Used for the file, for each register,

@@ -1,21 +1,23 @@
 # The assembler for the 80286.
 #
-# ../as is the PDP-11's, which is written in what it assembles.  This
-# one is in C and reads the syntax of NASM, as much of it as the C
-# compiler's second pass writes (../../lib/ccom/i286) and the C
-# library's own assembly uses (../../lib/libc/i286): those were written
-# for NASM before the system had an assembler, and either does for them
-# still.  It writes the system's object files (a.out.h), which ld
-# (../../ld/i286) makes programs of.  tests/as has it assemble what
-# NASM does, and the two are to agree.
+# ../as is the PDP-11 assembler, written in PDP-11 assembly.  This one
+# is written in C.  It reads NASM syntax: the part of it that the C
+# compiler's second pass writes (../../../lib/ccom/i286) and that the C
+# library's assembly files use (../../../lib/libc/i286).  Those files
+# were written for NASM before the system had its own assembler, and
+# either assembler still handles them.  This assembler writes the
+# system's object files (a.out.h), which ld (../../ld/i286) links into
+# programs.  tests/as assembles the same files with this assembler and
+# with NASM, and the two results must agree.
 #
 # From the top of the repository:
 #
 #	make -C usr/src/bin/as/i286 host
 #
-# makes obj/host/ccom/as, compiled by and for the machine the system is
-# built on, where tools/ncc runs it on what the compiler writes.
-# ../../lib/ccom/i286's host makes it too.  GNU make.
+# builds obj/host/ccom/as.  It is compiled by and for the build machine
+# (the machine the system is built on), where tools/ncc runs it on the
+# compiler's output.  The host target in ../../../lib/ccom/i286 builds
+# it too.  This Makefile needs GNU make.
 #
 # The object file header and its symbols are structures of shorts and
 # longs, where a long is 32 bits (a.out.h, nlist.h, sys/exec.h).  The

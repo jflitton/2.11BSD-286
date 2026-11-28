@@ -1,9 +1,9 @@
-# The C library for the 286: small, medium and large models, as it is
-# made where the system is built.  GNU make reads this before Makefile,
-# which is the system's: upstream's Makefiles of ../.. and its
-# directories, and of this one's, make the same library there
-# (docs/self-hosting.md), and this has them made of the same files,
-# with the same flags, in the same order.
+# The C library for the 286 in the small, medium and large models,
+# built on the machine where the system is built.  GNU make reads this
+# file before Makefile, which is the system's own.  On the 286,
+# upstream's Makefiles in .., in its subdirectories and in this
+# directory build the same library (docs/self-hosting.md).  This file
+# builds it from the same files, with the same flags, in the same order.
 #
 # From the top of the repository, after `. tools/env.sh`:
 #

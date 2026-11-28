@@ -1,15 +1,17 @@
 #!/bin/sh
-# Test sendmail.MX, the sendmail that upstream has and does not make,
-# which finds where to send a letter by the domain's MX records: the
-# build makes it and does not install it (tools/build/build.sh), and
-# this installs it in a root file system as its Makefile would, as
-# /usr/sbin/sendmail, setgid kmem, with its messages and its help, and
-# boots that.  By mx.sh root has it deliver a letter here, through an
-# alias, made anew by newaliases, and with the configuration frozen;
-# and has named serve a domain whose relay has two MX records, and
-# sendmail send a letter by SMTP by the one that works, to its own
-# daemon, which delivers it here; and a letter for a relay that is
-# no host come back.  What the system says must be as `expected` has it.
+# Test sendmail.MX, the sendmail that upstream has but does not build.
+# It finds where to send a letter from the domain's MX records.  The
+# build here builds it but does not install it (tools/build/build.sh).
+# This script installs it in a root file system as its Makefile would,
+# as /usr/sbin/sendmail, setuid root and setgid kmem, with its messages
+# and its help, and boots that.  Through mx.sh, root has sendmail:
+# - deliver letters here: plainly, through an alias rebuilt by
+#   newaliases, and with the configuration frozen;
+# - with named serving a domain whose relay has three MX records, send
+#   a letter by SMTP through the one that works, to its own daemon,
+#   which delivers it here;
+# - return a letter for a relay that is no host.
+# What the system says must match `expected`.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).

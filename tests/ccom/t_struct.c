@@ -1,8 +1,9 @@
 /*
  * Structures as values: assigned, passed to functions and returned by
- * them, to and from functions the other compiler compiled.  One of a
- * word or of two is returned in registers, and any other where the
- * caller says, which it does in SI: a register variable's register.
+ * them, to and from support.c's functions.  A structure of one or two
+ * words is returned in registers.  Any other is returned where the
+ * caller says.  The caller passes that address in SI, which is also a
+ * register variable's register.
  */
 #include "structs.h"
 
@@ -25,7 +26,7 @@ struct s6 a6[4];
 int ncalls;
 
 /*
- * This compiler's own, which the other's functions call too.
+ * This file's own, which support.c's functions also call.
  */
 struct s2
 n_mk2(a)
@@ -204,7 +205,7 @@ values()
 	struct s24 l24, *p24;
 	int i;
 
-	/* from the other compiler's */
+	/* from support.c's */
 	l2 = mk2(21);
 	CK(l2.a, 21);
 	l4 = mk4(41, 42);
@@ -362,7 +363,7 @@ args()
 	p6 = &l6;
 	p24 = &l24;
 
-	/* to the other compiler's */
+	/* to support.c's */
 	CK(take2(1, l2, 2), 13);
 	CK(take4(1, l4, 2), 27);
 	CK(take6(1, l6, 2), 49);

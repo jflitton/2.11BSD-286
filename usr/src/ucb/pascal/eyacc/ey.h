@@ -129,6 +129,7 @@ int *yalloc();
 FILE *copen();
 int error(char *, ...);
 
-  /* the words of mem that n+1 pointers take: n+1 where a pointer
-     is the size of an int */
+  /* the size to ask yalloc for, to get room in mem for n+1 pointers.
+     yalloc adds one word itself, so this is n where a pointer is the
+     size of an int */
 # define PWORDS(n) (((n)+1)*sizeof(int *)/sizeof(int)-1)

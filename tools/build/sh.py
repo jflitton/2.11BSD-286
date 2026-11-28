@@ -5,35 +5,40 @@ is built on this machine (tools/build/build.sh).
 usage: sh.py HOSTBIN OUT -c COMMAND
        sh.py HOSTBIN OUT FILE [ARG...]
 
-A command that the Makefile names by where the system has it,
-/usr/ucb/xstr or /lib/cpp, is the one of that name here (commands.sh):
-at the start of COMMAND, or after ; | & ( or ` outside single quotes,
-the directory is taken off.  Any other name of the system's root that COMMAND has after a
-space, < > or (, such as the place `make install` puts a file, a
-directory it goes into, one a redirection writes or a pattern of names,
-or that a shell variable is given,
-is that name in OUT/dest, the root here, as commands.sh's own commands
-have it; but /usr/include and /usr/src, which are OUT/root's
-(stage.py).  A PATH that a command sets has OUT/bin before what it
-names, as make's own has, so that a script finds commands.sh's commands
-as the system's: MAKEDEV's mknod.  Then COMMAND is the shell's, in the
-C locale, as the system has no other.  A FILE, a script, is read and its
-commands are seen to so, and it is run with its ARGs.
+A Makefile may name a command by its path on the system, such as
+/usr/ucb/xstr or /lib/cpp.  That runs the command of the same name
+here (commands.sh): sh.py removes the directory from the name at the
+start of COMMAND, or after ; | & ( or ` outside single quotes.  Any
+other path into the system's root that follows a space, <, > or ( in
+COMMAND is changed to the same path under OUT/dest, the root being
+built.  Such paths include where `make install` puts a file, a
+directory a command changes into, a file a redirection writes, and a
+pattern of names.  A path assigned to a shell variable is changed too.
+commands.sh's own commands change paths the same way.  /usr/include
+and /usr/src are not changed: they are OUT/root's (stage.py).  When a
+command sets PATH, OUT/bin is put at its front, as it is in make's own
+PATH.  So a script finds commands.sh's commands in place of the
+system's, as MAKEDEV finds mknod.  Then this machine's shell runs
+COMMAND, in the C locale, since the system has no other.  A FILE is a
+script: sh.py reads it, changes its commands in the same way, and runs
+it with its ARGs.
 
-A program a Makefile makes and then runs, ./proc in bin/awk, or one
-made in another directory, ../eyacc/eyacc in ucb/pascal/pi, is the
-286's, and is run here as this machine has it, wherever the command
-names it: compiled for this machine from the sources in the directory
-it was made of, as they are when it is run (HOST, below), in
-HOSTBIN/DIR/NAME; or, in HOSTBIN/DIR/NAME already, the one commands.sh
-has there, a script for a program that writes what the 286 lays out
-(strfile, initdeck, setfiles), or one built with what it needs (zic).
-A COMMAND that is no more than one of the 286's that is not so, or one
-the Makefile installed that is not one of commands.sh's,
-/usr/bin/mkerrlst, does not run here: it is said so, and make goes on
-with what is after it, as it would when the program had done what it
-does on the system, where the files that it writes are left to the
-286.
+A Makefile may build a program and then run it: ./proc in bin/awk, or
+../eyacc/eyacc in ucb/pascal/pi, which is built in another directory.
+Such a program is built for the 286, so sh.py runs a version for this
+machine instead, wherever the command names it.  Either sh.py compiles
+that version into HOSTBIN/DIR/NAME, from the sources in the directory
+the program was built in, as they are when it runs (HOST, below).  Or
+commands.sh has already put it in HOSTBIN/DIR/NAME.  Those are scripts
+for programs that write files in the 286's layout (strfile, initdeck,
+setfiles), and zic, which host.mk builds with what it needs.  A
+COMMAND that is only a 286 program with no such version is not run
+here.  Nor is a COMMAND that is only a program the Makefile installed,
+if commands.sh has no command of that name.  (/usr/bin/mkerrlst, which
+its Makefile installs and runs, does have one.)  sh.py says that the
+command was not run, and make goes on as if the program had done its
+work on the system.  The files that program writes are left for the
+286 to write.
 """
 import fnmatch
 import os

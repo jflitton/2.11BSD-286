@@ -166,8 +166,8 @@ register struct xsym *xp;
 }
 
 /*
- * An in-line function (../c02.c): its name and then its body, which
- * comes to the end of its line of the first pass's output.
+ * Record an inline function (../c02.c): its name, then its body.  The
+ * body runs to the next NUL byte in the first pass's output.
  */
 inldef(s)
 char *s;
@@ -1062,17 +1062,18 @@ char *s;
  *		leave
  *		ret
  *
- * With no automatic variables the first is push bp and mov bp,sp, which
- * are shorter than enter with nothing; and with one word of them a
- * push after those, which is shorter than either.
+ * With no automatic variables, enter is replaced by push bp and mov
+ * bp,sp, which are shorter than enter with no space.  With one word of
+ * them, a push follows those two.  That is the same size as enter but
+ * faster, and shorter than a sub from sp.
  *
- * So the first argument is at [bp+4] and the first automatic variable
- * at [bp-2], as the first pass has them.  That pass finds how much the
- * function needs only at its end, and says so then (SETSTK).  The
- * PDP-11 compiler has the function begin with a jump to its end, where
- * the stack is set and control comes back; here room is left in the
- * output for the entry (SAVE), and filled in when what goes there is
- * known.
+ * So the first argument is at [bp+4] ([bp+6] in the medium and large
+ * models, after a far return address) and the first automatic variable
+ * at [bp-2], as the first pass expects.  That pass learns how much
+ * space the function needs only at its end, and says so then (SETSTK).
+ * The PDP-11 compiler starts the function with a jump to its end, where
+ * the stack is set up, and a jump back.  Here room is left in the
+ * output for the entry (SAVE), and filled in once the entry is known.
  */
 #define	PROLEN	72
 

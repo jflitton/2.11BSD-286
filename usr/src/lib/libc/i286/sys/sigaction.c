@@ -1,9 +1,9 @@
 /*
- * sigaction.  The kernel's call takes one argument more, the trampoline
- * through which it is to start a handler (sigtramp.s), and has the
- * handler as a far address, whatever the program's model.  In the medium
- * model a pointer to a function is one; in the small model it is an
- * offset in CS.
+ * sigaction.  The kernel's call takes one more argument: the trampoline
+ * through which it starts a handler (sigtramp.s).  It also takes the
+ * handler as a far address, whatever the program's model.  In the
+ * medium and large models a function pointer is already far; in the
+ * small model it is an offset in CS.
  */
 #include <signal.h>
 

@@ -1,14 +1,13 @@
 /*
  * ve [-R] [+line] [file ...]: a screen editor in the style of vim.
  *
- * This port's own (docs/userland.md).  It is for a terminal of any
- * size and a file of any length to speak of: the text is kept outside
- * the program's data segment, some of it in memory and the rest in a
- * file (text.c).  What it has of
- * vim is the part most used: the modes and the commands of normal mode
- * with their counts, operators, motions and text objects; the visual
- * modes; registers; undo and redo without end to speak of; and the
- * commands after a colon.  ve(1) says which.
+ * Written for this port (docs/userland.md).  It works on a terminal of
+ * any size and on a file of almost any length.  The text is kept
+ * outside the program's data segment, partly in memory and partly in a
+ * file (text.c).  ve has the most used part of vim: the modes; the
+ * normal mode commands with their counts, operators, motions and text
+ * objects; the visual modes; registers; undo and redo of the last
+ * NUNDO changes; and the colon commands.  ve(1) lists them.
  */
 #include <sys/param.h>
 #include <signal.h>

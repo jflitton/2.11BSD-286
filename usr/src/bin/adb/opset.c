@@ -103,10 +103,11 @@ static	char	*optab[256] = {
 };
 
 /*
- * The groups, whose instruction is the mod r/m byte's reg field.  An
- * operand after a | is in place of the table's: group 3's test has an
- * immediate as well, and group 5's far call and jump take a far pointer
- * in memory.  Group 8 is 0F 00, and 9 is 0F 01.
+ * The groups.  The mod r/m byte's reg field picks the instruction.
+ * Operands after a | replace optab's operands: group 5's far call and
+ * jump take a far pointer in memory.  Operands after |+ are added to
+ * optab's: group 3's test also takes an immediate.  Group 8 is 0F 00,
+ * and group 9 is 0F 01.
  */
 static	char	*grptab[10][8] = {
 	{ 0 },

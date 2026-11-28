@@ -5,27 +5,28 @@ static	char sccsid[] = "@(#)cc.c 5.3 (2.11BSD) 2026/11/26";
 /*
  * cc - front end for C compiler
  *
- * On the 286 (#ifdef i286) a program is of one of three models, the
- * small, which is what there is without a flag, with -mm the medium,
- * whose functions are called far, or with -ml the large, whose
- * pointers are all far as well (docs/memory-model.md).  The
- * compiler's passes, the assembler and the loader are each told which,
- * and the start-up code and the libraries are the model's: /lib and
- * /usr/lib have the small model's, /lib/m and /usr/lib/m the medium's
- * and /lib/l and /usr/lib/l the large's, where the loader looks for
- * them.  The second pass is told the name of the segment a file's
- * functions are to be in, which is the file's.  The assembler has no
- * -V and -u: every program has its text apart from its data, and a
- * name that is not defined has to be said to be external, which the
- * second pass does.  A file of assembly is given FAR defined in the
- * medium and large models, and FARDATA too in the large, as the C
- * library's own are (lib/libc/i286/crt/DEFS.inc), which is in
- * /usr/include, where the assembler is told to look for what such a
- * file includes, after the directories of -I.  In the large model
- * the preprocessor is given __LARGE__ defined, as the headers know the
- * model by, and NULL as 0L, which is four bytes, as a pointer is, where
- * it is passed to a function that has no prototype; in the medium,
- * __MEDIUM__.
+ * 80286 (#ifdef i286): a program uses one of three memory models
+ * (docs/memory-model.md).  The small model is the default.  In the
+ * medium model, -mm, functions are called far.  In the large model,
+ * -ml, all pointers are far as well.  cc tells the compiler's passes,
+ * the assembler and the loader which model to use.  Each model has its
+ * own start-up code and libraries: the small model's are in /lib and
+ * /usr/lib, the medium's in /lib/m and /usr/lib/m, and the large's in
+ * /lib/l and /usr/lib/l.  The loader looks for them there.  The second
+ * pass is told the name of the segment for the file's functions, which
+ * is named after the file.  The assembler has no -V or -u.  Every
+ * program has its text separate from its data, and an undefined name
+ * must be declared external, which the second pass does.  An assembly
+ * file gets FAR defined in the medium and large models, and FARDATA
+ * too in the large model.  The C library's own assembly files use
+ * these (lib/libc/i286/crt/DEFS.inc).  DEFS.inc is installed in
+ * /usr/include.  The assembler is told to look for the files that such
+ * a file includes in /usr/include first, then in the -I directories.
+ * In the large model the preprocessor gets __LARGE__ defined, which
+ * the headers test to learn the model.  It also gets NULL defined as
+ * 0L, which is four bytes, the size of a pointer.  That matters where
+ * NULL is passed to a function with no prototype.  In the medium model
+ * the preprocessor gets __MEDIUM__ defined.
  *
  * Profiling, -p, works only in the small model.  The system records
  * where a program spends its time by IP alone (profil(2)), which does
@@ -549,10 +550,12 @@ nodup(l, os)
 
 #ifdef i286
 /*
- * What the second pass is told in the medium model: -M and the name
- * of the segment the file's functions go in, which is the file's own
- * name without what follows its last dot, anything in it that is no
- * letter or digit made _, and _TEXT.  In the large model it is -L.
+ * The flag that tells the second pass the segment for the file's
+ * functions: -M and the segment's name in the medium model, or -L and
+ * the name in the large model.  The name is the file's base name
+ * without its one-letter suffix (.c), with each character that is not
+ * a letter or digit changed to _, and then _TEXT.  A name that starts
+ * with a digit gets a _ in front.
  */
 char *
 textseg(file)

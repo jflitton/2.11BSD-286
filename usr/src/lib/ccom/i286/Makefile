@@ -22,13 +22,14 @@
 # run on c1's output; and as and ld (../../../bin/as/i286,
 # ../../../bin/ld/i286).  This Makefile needs GNU make.
 #
-# The passes are written for a machine whose int is 16 bits, whose long
-# is 32 and whose arguments are all on the stack.  Both are given a
-# type of 32 bits for their long constants (LTYPE).  The second keeps
-# its other constants to 16 bits whatever it is compiled with (W, in
-# c1.h).  The first does not; on this machine it may differ from itself
-# on the 286 where a constant overflows.  And its outcode, and what
-# prints its messages, are replaced, by hostout.c.
+# The passes are written for a machine with a 16-bit int, a 32-bit
+# long, and all arguments on the stack.  Here both passes get a 32-bit
+# type for their long constants (LTYPE).  c1 keeps its other constants
+# to 16 bits whatever compiler builds it (W, in c1.h).  c0 does not,
+# apart from its constant folding (c01.c).  So where a constant
+# overflows, c0 built here may give a different result from c0 on the
+# 286.  hostout.c replaces c0's outcode and the functions that print
+# its messages.
 
 TOP:=	$(abspath ../../../../..)
 SRC=	..

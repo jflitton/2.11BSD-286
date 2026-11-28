@@ -42,9 +42,9 @@ nodata: db      "cksum: out of data", 10, 0
 
         TEXT
 
-; htons(x), ntohs(x), htonl(x), ntohl(x): the bytes of a short or a long
-; the other way round.  The cross compiler has them in line (machparam.h)
-; and the system's own compiler calls these.
+; htons(x), ntohs(x), htonl(x), ntohl(x): swap the bytes of a short or a
+; long.  The kernel's C code gets them in line from machparam.h, with
+; either compiler.  These are the callable versions.
 ENTRY htons
 ENTRY ntohs
         mov     bx, sp

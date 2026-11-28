@@ -1,19 +1,20 @@
 /*
  * ve: where the text is kept.
  *
- * Lines are in blocks of BLKSIZE bytes.  A text (struct text) is a
- * chain of blocks: the file is one, and each register and each change
- * that can be undone has another.  A block holds whole lines, one after
- * another, each a count of two bytes and then that many characters,
- * with no newline; the top bit of the count marks the line, for
- * :global.  What is known of a block is not in the block but in a
- * table: how much of it is in use, how many lines that is, and its
- * neighbours in the chain.  To find line n the chain is walked by
- * those counts, from whichever is nearer of its start, its end and the
- * block last used, and then the block is walked by the lines' lengths.
- * Nothing moves from block to block but when a block is too full for a
- * line that is to go in it, and then what follows the line goes to a
- * new one.
+ * Lines are kept in blocks of BLKSIZE bytes.  A text (struct text) is a
+ * chain of blocks.  The file is one text, and each register and each
+ * undoable change has another.  A block holds whole lines, one after
+ * another.  Each line is a two-byte count followed by that many
+ * characters, with no newline.  The top bit of the count marks the
+ * line for :global.  The facts about a block are kept in a table, not
+ * in the block: how many bytes are in use, how many lines that is, and
+ * its neighbours in the chain.  To find line n, ve walks the chain by
+ * the line counts, starting from whichever is nearest: the start, the
+ * end, or the block last used.  Then it walks the block by the lines'
+ * lengths.  Lines move from one block to another in only two cases.
+ * When a block is too full for a line being inserted, what follows the
+ * line goes to a new block.  And when t_del finds that two neighbouring
+ * blocks fit in one, it merges them.
  *
  * Only some of the blocks are in memory: as many as the cache can hold,
  * which is 128K unless set otherwise (:set cache).  The memory is in

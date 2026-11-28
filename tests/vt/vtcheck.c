@@ -777,9 +777,10 @@ kernel(void)
 }
 
 /*
- * Random bytes, weighted to escape sequences and control characters.
- * Whatever comes, the cursor and the region must stay on the screen and
- * every write within it, which the sanitizer sees to.
+ * Random bytes, weighted toward escape sequences and control
+ * characters.  Whatever comes, the cursor and the scrolling region must
+ * stay on the screen.  Every write must also stay on the screen, which
+ * the guard cells check (guards()).
  */
 static void
 noise(void)

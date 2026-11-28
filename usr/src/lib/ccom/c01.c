@@ -632,8 +632,8 @@ register union tree *p, *q;
 }
 
 /*
- * The offset of the far pointer p, as something of the type t, which
- * is q's.
+ * Return the offset of the far pointer p as a value of type t.  The
+ * result takes its subsp and strp from q.
  */
 union tree *
 tonear(p, t, q)

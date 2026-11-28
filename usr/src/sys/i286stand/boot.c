@@ -550,10 +550,11 @@ miniroot()
 }
 
 /*
- * Load the kernel that is the file being read: each segment in turn
- * from KERNSEG up, at a multiple of 512 bytes, which is what the kernel
- * counts memory in.  The size of each is printed when it is in.
- * Returns if it cannot.
+ * Load the file being read as the kernel, and start it.  The segments
+ * are loaded in turn from KERNSEG up.  Each starts at a multiple of 512
+ * bytes, the unit the kernel counts memory in.  The size of each segment
+ * is printed once it is loaded.  Returns only if the kernel cannot be
+ * loaded.
  */
 load(root)
 	dev_t root;

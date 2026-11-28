@@ -162,8 +162,8 @@ t_raw(int quiet)
 	ospeed = sg.sg_ospeed;
 	tc = otc;
 	/*
-	 * ^C stays the interrupt, so that it stops what takes long; it
-	 * must not throw away what is on its way to the screen.
+	 * ^C stays the interrupt key, so it can stop a long operation.
+	 * It must not throw away output on its way to the screen.
 	 */
 	tc.t_intrc = CTL('C');
 	tc.t_quitc = tc.t_eofc = tc.t_brkc = -1;

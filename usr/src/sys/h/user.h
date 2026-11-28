@@ -94,9 +94,9 @@ struct user {
 	label_t	u_rsave;		/* save info when exchanging stacks */
 	short	u_dseg;			/* the segment that holds the stack,
 					   the data and the break */
-	u_short	u_stack0;		/* size of the stack at its bottom */
-	u_short	u_break;		/* the break: its size in bytes
-					   (0 is 65536) */
+	u_short	u_stack0;		/* offset of the stack's low end */
+	u_short	u_break;		/* the break: u_dseg's size in bytes
+					   (0 means 65536) */
 	short	u_model;		/* memory model of the program */
 
 /* 1.3 - signal management */

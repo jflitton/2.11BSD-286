@@ -1,11 +1,12 @@
 #
 #      @(#)remote    1.2 (2.11BSD) 2026/6/24
 #
-# The 286's: the serial ports are tty00 and tty01, COM1 and COM2.
-# /etc/ttys has a getty on tty00 and leaves tty01 off, so a modem or a
-# line to another machine goes on COM2.  `tip com2` takes the line
-# directly, `tip -9600 5551212` dials with a Hayes modem, and `tip
-# /dev/tty01` is the port at 1200 baud with no entry here.
+# 80286: the serial ports are tty00 (COM1) and tty01 (COM2).
+# /etc/ttys runs a getty on tty00 and leaves tty01 off, so put a modem
+# or a line to another machine on COM2.  `tip com2` uses the line
+# directly, and `tip -9600 5551212` dials with a Hayes modem.  A port
+# needs an entry here: tip takes a name that does not start with a
+# letter, such as /dev/tty01, as a phone number.
 #
 # General dialer definitions used below
 #

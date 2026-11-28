@@ -33,12 +33,13 @@ zero:     resw  1
 _%1:
 %endmacro
 
-; System calls: the number in AX, the arguments a word each in BX, CX,
-; DX, SI, DI and BP, INT 30h.  A pointer is two words, offset and then
-; selector, whatever the program's memory model; here that is DS.  The
-; kernel returns with carry clear and the value in AX, or DX:AX; or with
-; carry set and the error number in AX.  These are what libc's stubs will
-; be; SI, DI and BP are the C caller's and are put back.
+; System calls: INT 30h, with the call number in AX and the arguments
+; one word each in BX, CX, DX, SI, DI and BP.  A pointer is two words,
+; offset and then selector, whatever the program's memory model; here
+; the selector is DS.  The kernel returns with carry clear and the
+; value in AX or DX:AX, or with carry set and the error number in AX.
+; libc's stubs work the same way (lib/libc/i286/sys/mkstubs.c).  SI,
+; DI and BP belong to the C caller and are restored.
 %macro  SYS 1
         mov     ax, %1
         int     0x30

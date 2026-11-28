@@ -5,11 +5,11 @@
  *
  *	[line][,line] name[!] [what]
  *
- * A line is a number, . for the cursor's, $ for the last, 'x for the
- * one marked x, /pattern/ or ?pattern? for the next or the last before
- * that has the pattern, and any of those with +n or -n after it; % is
- * all of them, 1,$.  The names are vi's, and may be cut as short as vi
- * has them.  docmd has the list.
+ * A line is a number, . for the cursor's line, $ for the last line, 'x
+ * for the line marked x, or /pattern/ or ?pattern? for the next or the
+ * previous line that has the pattern.  Any of those may be followed by
+ * +n or -n.  % means all lines, 1,$.  The names are vi's, and may be
+ * shortened as far as vi allows.  ex() has the list.
  */
 #include <sys/param.h>
 #include <sys/stat.h>
@@ -653,9 +653,9 @@ address(char **sp, long *np)
 }
 
 /*
- * Take what is between the c at *sp and the next c, or the end, out of
- * the line to to, which holds max; a c that has \ before it is part of
- * it, and with keep its \ too.
+ * Copy the text at *sp, up to the next c or the end of the line, to to,
+ * which holds max bytes.  *sp is left after that c.  A c with \ before
+ * it is part of the text, and with keep its \ is kept too.
  */
 static void
 delimited(char **sp, int c, char *to, int max, int keep)

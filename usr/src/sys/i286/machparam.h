@@ -117,12 +117,13 @@ u_long	ntohl(), htonl();
 
 #ifdef KERNEL
 /*
- * The spl routines, in line: they are called some hundreds of times in
- * the kernel and as often as anything in it, and a far call and its
- * return take five times what the work does.  Each raises the level if
- * it is lower, and returns what it was.  splx and spl0 set it, and if
- * anything was put off meanwhile call splpend (mch_trap.s), which runs
- * what the new level allows and changes no register but ES.
+ * The spl routines, in line.  They are called from some hundreds of
+ * places in the kernel, and are among its most frequent calls.  A far
+ * call and its return would take five times as long as the work.  Each
+ * routine raises the level if it is lower, and returns the old level.
+ * splx and spl0 set the level.  If anything was deferred meanwhile,
+ * they call splpend (mch_trap.s), which runs what the new level allows
+ * and changes no register but BX and ES.
  *
  * The variables are addressed through SS, which is always the kernel's
  * data segment.  This is because the network code uses these routines

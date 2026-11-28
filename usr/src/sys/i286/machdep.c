@@ -91,10 +91,11 @@ startup()
 	ldtbase = fartophys(ldt);
 
 	/*
-	 * Memory: what is left below 640K after the kernel, which the
-	 * boot program loaded from 64K up, and all of it above 1M.  The
-	 * first 4K is left alone; the BIOS keeps its notes there, and
-	 * click 0 could not be in the map anyway.
+	 * Memory: the space below the kernel from 4K up, what is left
+	 * below 640K after the kernel, and all memory above 1M.  The boot
+	 * program loaded the kernel from 64K up.  The first 4K is left
+	 * alone: the BIOS keeps its data there, and click 0 could not be
+	 * in the map anyway.
 	 */
 	end = 0;
 	for (bs = bootinfo.bi_seg, i = 0; i < bootinfo.bi_nseg; i++, bs++) {
