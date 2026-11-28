@@ -2004,6 +2004,117 @@ text sent
 text fetched
 binary dated
 text dated
+== rcs
+# RCS across the year 2000.  Revision 1.1 is dated 1999 and 1.2 2026.
+# A year from 2000 on is written with four digits, as RCS 5 does.
+# co -d with a date in 2000 must pick 1.1.  rlog's lines end in spaces,
+# which sed takes off.
+mkdir RCS
+echo '$Id$' > f
+echo '$Date$' >> f
+echo one >> f
+echo 'a test file' | /usr/new/ci -q -d"1999/12/31 23:00:00" -mfirst f
+/usr/new/co -q -l f
+echo two >> f
+/usr/new/ci -q -d"2026/11/28 12:00:00" -msecond f
+/usr/new/co -q f
+cat f
+/usr/new/rlog f | sed 's/ *$//'
+/usr/new/co -q -p -d"2000/1/1" f
+/usr/new/rcsdiff -q -r1.1 -r1.2 f
+echo "rcsdiff $?"
+/usr/new/rcs -q -nREL:1.2 f
+/usr/new/rlog -h f | sed 's/ *$//'
+/usr/new/ident f
+--
+$Id: f,v 1.2 2026/11/28 12:00:00 root Exp $
+$Date: 2026/11/28 12:00:00 $
+one
+two
+
+RCS file:        RCS/f,v;   Working file:    f
+head:            1.2
+branch:
+locks:           ;  strict
+access list:
+symbolic names:
+comment leader:  "# "
+total revisions: 2;    selected revisions: 2
+description:
+a test file
+----------------------------
+revision 1.2
+date: 2026/11/28 12:00:00;  author: root;  state: Exp;  lines added/del: 3/2
+second
+----------------------------
+revision 1.1
+date: 99/12/31 23:00:00;  author: root;  state: Exp;
+first
+=============================================================================
+$Id: f,v 1.1 99/12/31 23:00:00 root Exp $
+$Date: 99/12/31 23:00:00 $
+one
+1,2c1,2
+< $Id: f,v 1.1 99/12/31 23:00:00 root Exp $
+< $Date: 99/12/31 23:00:00 $
+---
+> $Id: f,v 1.2 2026/11/28 12:00:00 root Exp $
+> $Date: 2026/11/28 12:00:00 $
+3a4
+> two
+rcsdiff 1
+
+RCS file:        RCS/f,v;   Working file:    f
+head:            1.2
+branch:
+locks:           ;  strict
+access list:
+symbolic names:  REL: 1.2;
+comment leader:  "# "
+total revisions: 2;
+=============================================================================
+f:
+     $Id: f,v 1.2 2026/11/28 12:00:00 root Exp $
+     $Date: 2026/11/28 12:00:00 $
+== rcs-merge
+# rcsmerge, which runs merge, diff3 and ed.  Then ci -k, which takes
+# the revision and date from the keywords in a file: the year has four
+# digits there too.
+mkdir RCS
+(echo one; echo two; echo three) > f
+echo x | /usr/new/ci -q -d"2026/11/28 12:00:00" -mfirst f
+/usr/new/co -q -l f
+echo four >> f
+/usr/new/ci -q -d"2026/11/29 12:00:00" -msecond f
+/usr/new/co -q -r1.1 f
+chmod u+w f
+(echo zero; cat f) > n
+mv n f
+/usr/new/rcsmerge -r1.1 -r1.2 f
+echo "rcsmerge $?"
+cat f
+echo '$Id$' > k
+echo x | /usr/new/ci -q -d"2026/11/29 12:30:00" -mfirst k
+/usr/new/co -q k
+mkdir o o/RCS
+cp k o
+cd o
+chmod u+w k
+echo y | /usr/new/ci -q -k -mkeep k
+/usr/new/rlog k | egrep '^(revision|date)' | sed 's/ *$//'
+--
+RCS file: RCS/f,v
+retrieving revision 1.1
+retrieving revision 1.2
+Merging differences between 1.1 and 1.2 into f
+rcsmerge 0
+zero
+one
+two
+three
+four
+revision 1.1
+date: 2026/11/29 12:30:00;  author: root;  state: Exp;
 == fstat
 sleep 30 < /etc/motd &
 sleep 1

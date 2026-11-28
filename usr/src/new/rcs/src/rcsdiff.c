@@ -72,7 +72,7 @@ static char sccsid[] = "@(#)rcsdiff.c 4.5 (2.11BSD) 2026/5/11";
 
 extern int    cleanup();            /* cleanup after signals                */
 extern char * mktempfile();         /*temporary file name generator         */
-extern int    fterror();            /*forward for special fatal error func. */
+extern void   fterror(const char *, ...); /*forward for special fatal error func. */
 extern struct hshentry * genrevs(); /*generate delta numbers                */
 extern int    nerror;               /*counter for errors                    */
 extern int    quietflag;            /*suppresses diagnostics                */
@@ -243,13 +243,17 @@ int argc; char **argv;
 }
 
 
-/*VARARGS3*/
-fterror(e, e1, e2)
-char * e, * e1, * e2;
+/* 80286: variadic, as the message functions in rcslex.c are. */
+void
+fterror(const char *e, ...)
 /* prints error message and terminates program with ERRCODE */
-{       nerror++;
+{       va_list ap;
+
+        nerror++;
         VOID fprintf(stderr,"%s error: ",cmdid);
-	VOID fprintf(stderr,e, e1, e2);
+        va_start(ap, e);
+	VOID vfprintf(stderr, e, ap);
+        va_end(ap);
         VOID fprintf(stderr,"\n%s aborted\n",cmdid);
         VOID cleanup();
 	exit(ERRCODE);

@@ -536,68 +536,89 @@ char    *id, delim;
 }
 
 
-/*VARARGS1*/
-serror(e,e1,e2,e3,e4,e5)
-char * e, * e1, * e2, * e3, * e4, * e5;
+/* 80286: the message functions are variadic.  Callers pass from none
+ * to five arguments after the format, and the cross compiler refuses a
+ * call that disagrees with an old-style definition.
+ */
+void
+serror(const char *e, ...)
 /* non-fatal syntax error */
-{       nerror++;
+{       va_list ap;
+
+        nerror++;
         VOID fprintf(stderr,"%s error, line %d: ", cmdid, line);
-        VOID fprintf(stderr,e, e1, e2, e3, e4, e5);
+        va_start(ap, e);
+        VOID vfprintf(stderr, e, ap);
+        va_end(ap);
         VOID putc('\n',stderr);
 }
 
-/*VARARGS1*/
-error(e,e1,e2,e3,e4,e5)
-char * e, * e1, * e2, * e3, * e4, * e5;
+void
+error(const char *e, ...)
 /* non-fatal error */
-{       nerror++;
+{       va_list ap;
+
+        nerror++;
         VOID fprintf(stderr,"%s error: ",cmdid);
-        VOID fprintf(stderr,e, e1, e2, e3, e4, e5);
+        va_start(ap, e);
+        VOID vfprintf(stderr, e, ap);
+        va_end(ap);
         VOID putc('\n',stderr);
 }
 
-/*VARARGS1*/
-fatserror(e,e1,e2,e3,e4,e5)
-char * e, * e1, * e2, * e3, * e4, * e5;
+void
+fatserror(const char *e, ...)
 /* fatal syntax error */
-{       nerror++;
+{       va_list ap;
+
+        nerror++;
         VOID fprintf(stderr,"%s error, line %d: ", cmdid,line);
-        VOID fprintf(stderr,e, e1, e2, e3, e4, e5);
+        va_start(ap, e);
+        VOID vfprintf(stderr, e, ap);
+        va_end(ap);
         VOID fprintf(stderr,"\n%s aborted\n",cmdid);
         VOID cleanup();
         exit(1);
 }
 
-/*VARARGS1*/
-faterror(e,e1,e2,e3,e4,e5)
-char * e, * e1, * e2, * e3, * e4, * e5;
+void
+faterror(const char *e, ...)
 /* fatal error, terminates program after cleanup */
-{       nerror++;
+{       va_list ap;
+
+        nerror++;
         VOID fprintf(stderr,"%s error: ",cmdid);
-        VOID fprintf(stderr,e, e1, e2, e3, e4, e5);
+        va_start(ap, e);
+        VOID vfprintf(stderr, e, ap);
+        va_end(ap);
         VOID fprintf(stderr,"\n%s aborted\n",cmdid);
         VOID cleanup();
         exit(1);
 }
 
-/*VARARGS1*/
-warn(e,e1,e2,e3,e4,e5)
-char * e, * e1, * e2, * e3, * e4, * e5;
+void
+warn(const char *e, ...)
 /* prints a warning message */
-{       nwarn++;
+{       va_list ap;
+
+        nwarn++;
         VOID fprintf(stderr,"%s warning: ",cmdid);
-        VOID fprintf(stderr,e, e1, e2, e3, e4, e5);
+        va_start(ap, e);
+        VOID vfprintf(stderr, e, ap);
+        va_end(ap);
         VOID putc('\n',stderr);
 }
 
 
-/*VARARGS1*/
-diagnose(e,e1,e2,e3,e4,e5)
-char * e, * e1, * e2, * e3, * e4, * e5;
+void
+diagnose(const char *e, ...)
 /* prints a diagnostic message */
-{
+{       va_list ap;
+
         if (!quietflag) {
-                VOID fprintf(stderr,e, e1, e2, e3, e4, e5);
+                va_start(ap, e);
+                VOID vfprintf(stderr, e, ap);
+                va_end(ap);
                 VOID putc('\n',stderr);
         }
 }
@@ -617,7 +638,7 @@ unsigned c; register FILE * iop;
 
 
 fputs(s, iop)
-register char *s;
+register const char *s;
 register FILE *iop;
 /* Function: Put string s on file iop, abort on error.
  * Same as puts in stdio, but with different putc macro.
@@ -633,7 +654,7 @@ register FILE *iop;
 
 
 
-fprintf(FILE *iop, char *fmt, ...)
+fprintf(FILE *iop, const char *fmt, ...)
 /* Function: formatted output. Same as fprintf in stdio,
  * but aborts program on error
  */

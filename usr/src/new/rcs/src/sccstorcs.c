@@ -75,11 +75,16 @@ typedef struct header
 } HEADER;
 
 
-quit (fmt, args)
-char *fmt;
+/* 80286: variadic.  Callers pass a string or nothing after the format. */
+void
+quit (const char *fmt, ...)
 {
+    va_list ap;
+
     fprintf (stderr, "sccstorcs: ");
-    fprintf (stderr, fmt, args);
+    va_start (ap, fmt);
+    vfprintf (stderr, fmt, ap);
+    va_end (ap);
     exit (1);
 }
 

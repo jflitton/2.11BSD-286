@@ -134,9 +134,6 @@ out.
 | program | where | notes |
 |---|---|---|
 | `nntpd`, `nntpxmit`, `nntpxfer`, `mkgrdates` | `new/nntp` | NNTP's server programs. They serve and pass on news stored by a news system (B news or C news), which the tree does not have. The client, `inews`, is built for `rn` |
-| `rcs` | `new/rcs` | may not be distributed without its author's permission |
-
-[COPYRIGHT](../COPYRIGHT) has the restrictive notices in full.
 
 ## Libraries
 

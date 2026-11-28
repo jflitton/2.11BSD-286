@@ -2118,6 +2118,68 @@ after 1999: it added 1900 to `tm_year` only when `tm_year` was under
   names, and `nntp/common`, which `inews` and `rn` compile from through
   `../`, into the system's `/usr/src`.
 
+## rcs
+
+`rcs` is RCS version 4, from `new/rcs`. Upstream's `new` Makefile lists
+it among its default programs (`STDINST`), and so does this one. It
+installs `ci`, `co`, `rcs`, `rlog`, `rcsdiff`, `rcsmerge`, `ident`,
+`sccstorcs` and the `merge` script in `/usr/new`, and their manual
+pages in `/usr/new/man`. As upstream has it, `rcsclean`, `rcsfreeze`
+and `snoop` are not installed.
+
+Each program is small-model. On the PDP-11 they used separate
+instruction and data space, with no overlays. `ci`, the largest, has
+42K of code and 37K of data. With the 8K stack, that leaves about 19K
+for `malloc`. The PDP-11's settings are kept: log messages of up to 1K
+(`SMALLOG`), and file names of 64 characters and paths of 256
+(`#if defined(pdp11) || defined(i286)`). Those are this system's own
+limits.
+
+Its author's notice, in each source file, forbids selling or
+distributing it without his written permission
+([COPYRIGHT](../COPYRIGHT)).
+
+### Dates after 1999
+
+RCS 4 wrote a revision's year as `tm_year`, the years since 1900, with
+`%02d`, so 2026 went out as 126. `rlog` and the `$Date$` keyword cut
+the date at fixed places, and printed it wrongly. Now:
+
+- A year from 2000 on is written in full: `2026.11.28.12.00.00` in the
+  RCS file, and `2026/11/28 12:00:00` from `rlog` and in keywords.
+  Years before 2000 keep two digits, so old RCS files read as before.
+  RCS 5 writes dates the same way.
+- `ci -k` reads a four-digit year back from a file's keywords.
+- A `-d` option takes a date as `2026/11/28`, the form `rlog` prints.
+  The date parser took four digits before a `/` as a time, HHMM, unless
+  the last two digits were over 59. That held only for 1960 to 1999.
+
+RCS compares dates field by field as numbers, so a revision of 2026
+comes after one of 1999.
+
+### Changes for the compilers
+
+See [what this compiler needed](#what-this-compiler-needed).
+
+- The message functions use `stdarg.h`: `error`, `faterror` and the
+  rest in `rcslex.c`, `rcsdiff`'s `fterror` and `sccstorcs`'s `quit`.
+  Callers passed from none to five arguments after the format.
+  `rcsbase.h` has their prototypes.
+- RCS has its own `fputs` and `fprintf`, which stop the program on a
+  write error. They are declared the way `stdio.h` declares them.
+
+One bug fix: `ci -k` read the file name after `$Log:` into a 64-byte
+buffer with a limit of 256.
+
+### Tests
+
+- `tests/programs` checks in two revisions, dated 1999 and 2026. It
+  runs `co`, `rlog`, `co -d` with a date in 2000, `rcsdiff`, `rcs -n`
+  and `ident` on them. A second check runs `rcsmerge`, which runs
+  `merge`, `diff3` and `ed`, and `ci -k`.
+- On the system, `tests/self/progs.sh new/rcs` builds and installs it
+  with its own Makefiles and checks that it matches the root.
+
 ## Printers, and the rest of upstream's
 
 Then what was left of upstream's that waits on nothing the 286 lacks:

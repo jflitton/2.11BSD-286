@@ -194,7 +194,7 @@ char * argv[];
                                 faterror("Inconsistent date/time: %s",rawdate);
                         ftm=localtime(&unixtime);
                         VOID sprintf(finaldate,DATEFORM,
-                        ftm->tm_year,ftm->tm_mon+1,ftm->tm_mday,ftm->tm_hour,ftm->tm_min,ftm->tm_sec);
+                        RCSYEAR(ftm->tm_year),ftm->tm_mon+1,ftm->tm_mday,ftm->tm_hour,ftm->tm_min,ftm->tm_sec);
                         date=finaldate;
                         break;
 

@@ -146,7 +146,8 @@ char * fname;
 		if (!checkid(prevlocker, '\0')) goto errexit;
                 break;
             case Log:
-		VOID getval(prevRCS,NCPPN,true);
+		/* 80286: prevRCS has NCPFN characters, not NCPPN. */
+		VOID getval(prevRCS,NCPFN,true);
                 break;
             case RCSfile:
                 VOID getval(prevRCS,NCPFN,true);
@@ -230,16 +231,23 @@ int optional;
  * If there is not date and optional==false, an error is printed.
  * Returns false on error, true otherwise.
  */
-{   char prevday[10];
+{   char prevday[12];
     char prevtime[10];
+    register char * p;
 
+    /* 80286: the year may have four digits (RCSYEAR), so the date is
+     * not cut at fixed places.  Each / and : becomes a dot.
+     */
     prevday[0]=prevtime[0]='\0';
-    if (!getval(prevday,9,optional)) return optional;
+    if (!getval(prevday,11,optional)) return optional;
     if (!getval(prevtime,9,false)) return false;
     /*process date */
-    prevday[2]=prevday[5]=prevday[8]=prevtime[2]=prevtime[5]='.';
-    prevday[9]='\0';
+    for (p = prevday; *p; p++)
+        if (*p == '/') *p = '.';
+    for (p = prevtime; *p; p++)
+        if (*p == ':') *p = '.';
     VOID strcpy(prevdate,prevday);
+    VOID strcat(prevdate,".");
     VOID strcat(prevdate,prevtime);
     if (!checknum(prevdate,5)) {
             error("Bad date: %s",prevdate);

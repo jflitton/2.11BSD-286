@@ -288,7 +288,7 @@ char * argv[];
 				}
 				ftm = localtime(&unixtime);
 				VOID sprintf(altdate,DATEFORM,
-				ftm->tm_year,ftm->tm_mon+1,ftm->tm_mday,ftm->tm_hour,ftm->tm_min,ftm->tm_sec);
+				RCSYEAR(ftm->tm_year),ftm->tm_mon+1,ftm->tm_mday,ftm->tm_hour,ftm->tm_min,ftm->tm_sec);
 			} else  warn("Missing date for -d option");
                         break;
 
@@ -768,7 +768,7 @@ char * getdate()
         clock=time((time_t *)0);
         tm=localtime(&clock);
         VOID sprintf(buffer, DATEFORM,
-                tm->tm_year, tm->tm_mon+1, tm->tm_mday,
+                RCSYEAR(tm->tm_year), tm->tm_mon+1, tm->tm_mday,
                 tm->tm_hour, tm->tm_min, tm->tm_sec);
         return buffer;
 }

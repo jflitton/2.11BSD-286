@@ -95,13 +95,25 @@ static char sccsid[] = "@(#)rcsbase.h    6.2.3 (2.11BSD) 2026/5/19";
 
 #       define DATEFORM  "%02d.%02d.%02d.%02d.%02d.%02d"
 
+/* 80286: year 2000 fix.  tm_year counts years since 1900, and DATEFORM
+ * printed it as is, so 2026 went out as 126.  RCSYEAR gives the year to
+ * print: two digits up to 1999, as before, and all four from 2000 on,
+ * as RCS 5 writes them.  Dates are compared field by field as numbers
+ * (cmpnum), so 2026 sorts after 99.  YEARLEN is the number of digits a
+ * date's year has; it reads 3 for a date that an unfixed RCS wrote.
+ */
+#define RCSYEAR(y)    ((y) < 100 ? (y) : (y) + 1900)
+#define YEARLEN(date) ((date)[2]=='.' ? 2 : (date)[3]=='.' ? 3 : 4)
+
 /* Make sure one of %02d or %.2d prints a number with a field width 2, with
  * leading zeroes. For example, 0, 1, and 22 must be printed as 00, 01, and
  * 22. Otherwise, there will be problems with the dates.
  */
 
-#define PRINTDATE(file,date) fprintf(file,"%.2s/%.2s/%.2s",date,date+3,date+6)
-#define PRINTTIME(file,date) fprintf(file,"%.2s:%.2s:%.2s",date+9,date+12,date+15)
+#define PRINTDATE(file,date) fprintf(file,"%.*s/%.2s/%.2s",YEARLEN(date),\
+	date,date+YEARLEN(date)+1,date+YEARLEN(date)+4)
+#define PRINTTIME(file,date) fprintf(file,"%.2s:%.2s:%.2s",\
+	date+YEARLEN(date)+7,date+YEARLEN(date)+10,date+YEARLEN(date)+13)
 /* print RCS format date and time in nice format from a string              */
 
 /*
@@ -131,7 +143,9 @@ static char sccsid[] = "@(#)rcsbase.h    6.2.3 (2.11BSD) 2026/5/19";
 #define KDELIM            '$' /* delimiter for keywords                     */
 #define VDELIM            ':' /* separates keywords from values             */
 #define DEFAULTSTATE    "Exp" /* default state of revisions                 */
-#ifdef pdp11
+/* 80286: the PDP-11's sizes fit this system too: MAXNAMLEN is 63 and
+ * MAXPATHLEN 256. */
+#if defined(pdp11) || defined(i286)
 #  define NCPFN            64 /* number of characters per filename          */
 #  define NCPPN           256 /* number of characters per pathname          */
 #else
@@ -291,9 +305,12 @@ extern char            * cmdid;
 #define VOID	(void)
 
 /* common routines */
-extern int serror();
-extern int faterror();
-extern int fatserror();
+extern void serror(const char *, ...);
+extern void error(const char *, ...);
+extern void faterror(const char *, ...);
+extern void fatserror(const char *, ...);
+extern void warn(const char *, ...);
+extern void diagnose(const char *, ...);
 extern void ignoreints();
 extern void catchints();
 extern void restoreints();

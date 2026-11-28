@@ -220,11 +220,16 @@ hh2:            if(ptstash(&tp[TM_HOUR], i))
 		  && atoken.tflg == 0			/* alpha */
 		  && (atoken.tval.ttmw->wflgs&TWTIME))  /* HHMM-ZON */
 			goto hhmm4;
+		/* 80286: year 2000 fix.  YYYY/MM/DD is the form rlog
+		 * prints.  Before 2000 the (i%100) > 59 test above caught
+		 * it; from 2000 to 2059 it was taken as HHMM.
+		 */
 		if(btoken.tbrkl == '-'		/* DD-Mon-YYYY */
 		  || btoken.tbrkl == ','	/* Mon DD, YYYY */
 		  || btoken.tbrkl == '/'	/* MM/DD/YYYY */
 		  || btoken.tbrkl == '.'	/* DD.MM.YYYY */
 		  || btoken.tbrk == '-'		/* YYYY-MM-DD */
+		  || btoken.tbrk == '/'		/* YYYY/MM/DD */
 			) goto year4;
 		goto hhmm4;			/* Give up, assume HHMM. */
 	  }

@@ -83,18 +83,14 @@ Of the programs this port builds:
     usr/src/local/cxref        qterm be sold, and qterm's author must be
     usr/src/local/qterm        credited
     usr/src/games/hack         a copyright line, and nothing more
-
-Of the rest of the tree, which the port does not build, and which is
-here as upstream distributes it:
-
-    usr/src/new/rcs            RCS 4: "No part of this software may be
-                               sold or distributed in any form or by any
-                               means without the prior written
-                               permission of the author"
     usr/src/new/kermit5.188    C-Kermit 5A: may not be sold, nor
                                distributed with commercial products or
                                by commercial concerns, without Columbia
                                University's written permission
+    usr/src/new/rcs            RCS 4: "No part of this software may be
+                               sold or distributed in any form or by any
+                               means without the prior written
+                               permission of the author"
 
 
 Not in the repository

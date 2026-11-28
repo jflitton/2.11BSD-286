@@ -7,8 +7,10 @@ CFLAGS=	-O
 #
 # Default programs that are installed
 #
-STDINST= ansi jove la vmsbackup
-SUBDIR= ansi jove la vmsbackup
+# 80286: l11 and m11 are left out.  They are the PDP-11's linker and
+# assembler, written in Macro-11.
+STDINST= ansi jove la rcs vmsbackup
+SUBDIR= ansi jove la rcs vmsbackup
 
 #
 # Special purpose software that requires custom installation or may not

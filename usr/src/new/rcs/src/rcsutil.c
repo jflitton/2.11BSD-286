@@ -320,7 +320,7 @@ char* commandname; struct hshentry * delta, * sequence[];char * login;
         tm=localtime(&clock);
 
         sprintf(curdate,DATEFORM,
-                tm->tm_year, tm->tm_mon+1, tm->tm_mday,
+                RCSYEAR(tm->tm_year), tm->tm_mon+1, tm->tm_mday,
                 tm->tm_hour, tm->tm_min, tm->tm_sec);
 
         i= backward=forward=0;

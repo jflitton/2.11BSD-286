@@ -361,8 +361,8 @@ tests/programs/run.sh   # the programs that work on text and files, on the
                         # disk, cc and what goes with it compiling a
                         # program there and adb on its core, yacc and
                         # lex with their libraries, mkdep, calendar and
-                        # learn, the games, segalloc, ve and kermit:
-                        # 187 checks,
+                        # learn, the games, segalloc, ve, kermit and
+                        # rcs: 189 checks,
                         # each a few lines for the shell and what they
                         # must write,
                         # and more, man, script, lock, tset, six games,
