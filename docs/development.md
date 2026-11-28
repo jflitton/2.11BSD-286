@@ -250,6 +250,7 @@ driver talks to.
 | `tools/mkfs.py` | makes a file system image from a list of files, with their modes, owners and groups |
 | `tools/mkdisk.py` | makes a hard disk image: a partition table or none, a label, partitions, and the sectors that boot it |
 | `tools/fsck.py` | checks a file system in an image without changing it, prints a file from it, or lists what is in it |
+| `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card, keeping the machine's own files from the image the card had: one command, below |
 | `tools/kpatch.py` | changes a variable in an executable file, or a word of one, by name |
 | `tools/kprof.py` | says where the system spent its time: the functions, in the kernel and in programs, that the samples `runtest.py --profile` took of the emulated processor fell in |
 | `tools/strip.py` | copies an executable file without its symbol table, as `strip` leaves one: the programs in the root file system are such copies, unless it is made with `STRIP=no` |
@@ -688,6 +689,53 @@ and so on).
   and gives what it must leave in a file, or on the screen, which
   `check.py` works out from what `ve` wrote as a terminal would. That
   it runs on the system is `tests/programs`'s to say.
+
+### Running suites
+
+`tests/run.sh` runs suites one at a time and prints one line for each
+run: PASS or FAIL, how long it took, its log, and the system's serial
+output. It sets up the toolchain's `PATH` itself, and refuses to start
+while another run or a build is going, because builds share
+`obj/root/root.fs`. It warns if the source tree changed during a run.
+
+```sh
+sh tests/run.sh programs                  # the native build, the default
+sh tests/run.sh -t both programs network  # native, then cross
+sh tests/run.sh 'self/progs.sh new'       # a script with its arguments
+ONLY=kermit-transfer sh tests/run.sh -t both programs
+```
+
+`ONLY` names some checks of `tests/programs` or `tests/network`,
+separated by spaces or commas. Only those run, and the steps at a
+terminal are skipped, so a run takes the boot and the checks alone.
+`tests/network` always runs its `setup` check too, which brings the
+network up.
+
+### A system image for a SCSI card
+
+`tools/card.py` makes the image a real machine boots from a card in a
+SCSI disk emulator, such as a ZuluSCSI, and writes it to the card:
+
+```sh
+python3 tools/card.py /Volumes/CARD/HD0_2.11BSD.hda
+```
+
+1. It copies the card's image to `obj/card` as a backup.
+2. It builds the system with its own tools.
+3. It makes a 128 MB image: the root on `a`, swap on `b`, and the
+   sources on `d`, mounted on `/usr/src`.
+4. It carries over the machine's own files from the card's image:
+   settings in `/etc/rc.conf`, accounts and groups, and files the
+   machine changed or added, such as those under `/home`.
+5. It checks the image, writes it to the card, compares the copy, and
+   ejects the card.
+
+It keeps the image it wrote as `obj/card/base.hda`; next time, a file
+that differs from that copy is one the machine changed. Where the new
+build changed the same file, the new build's copy is put beside the
+machine's as `FILE.new`. `obj/card/report.txt` lists what was carried.
+With `--no-write` it only makes `obj/card/new.hda`. The script's
+comment has the rules in full.
 
 ### Which test a change wants
 

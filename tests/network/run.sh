@@ -67,6 +67,12 @@ buildsys
 cd "$out"
 cp "${ROOTFS:-$top/obj/root/root.fs}" root.fs
 rm -rf checks
+# The setup check brings the network up, which every other check needs,
+# so it runs whatever ONLY names.
+if [ -n "${ONLY:-}" ]; then
+    ONLY="setup $ONLY"
+    export ONLY
+fi
 python3 -I "$top/tests/harness/checks.py" "$top/tests/network/checks" checks
 python3 -I "$top/tools/strip.py" "$made/usr.sbin/ntp/ntest" checks/d/ntest
 printf '0\0guest\0Gu3st-pw\0echo rexec-$USER; echo err >&2\0' > checks/d/rexec.in
@@ -105,10 +111,10 @@ rm -f posted commands
 python3 -I "$top/tests/network/nntpd.py" "$out" &
 nntpd=$!
 trap 'kill $nntpd 2>/dev/null' EXIT
-TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
-    --hd network.img,$geometry,xtide --until halting \
-    --net ${NETCARD:-ne2k8} --term vt100:80x24 \
-    --type "login: " "root" \
+# The steps: log in and run the checks, then the steps that need a
+# terminal, then stop.  With ONLY set, only the checks it names run
+# (tests/harness/checks.py), and then the system stops.
+set -- --type "login: " "root" \
     --type "# " '/usr/local/adduser' \
     --type "Login name: " 'guest' \
     --type "Full name: " 'Guest User' \
@@ -129,7 +135,11 @@ TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
     --type "Add this user [y]: " '' \
     --type "New password:" 'N0-0ne-in' \
     --type "Retype new password:" 'N0-0ne-in' \
-    --type "# " 'sleep 3; mount /dev/wd0d /mnt; sh /mnt/check.sh; umount /mnt' \
+    --type "# " 'sleep 3; mount /dev/wd0d /mnt; sh /mnt/check.sh; umount /mnt'
+if [ -n "${ONLY:-}" ]; then
+    set -- "$@" --type "checks: " 'echo "@ex""it 00"; sync; reboot -h'
+else
+    set -- "$@" \
     --type "checks: " 'cp /etc/hosts /tmp/hosts; echo "10.0.2.2 newshost" >> /etc/hosts; /usr/new/rn' \
     --type "[MORE]" ' ' \
     --type "test.news--read?" 'y' \
@@ -159,7 +169,11 @@ TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
     --telnet "hello-from-root" "${CTRLC}" \
     --type "Exiting]" 'echo "after""-talk"' \
     --telnet "$ " "${CTRLD}" \
-    --type "after-talk" 'sleep 2; who; echo "@ex""it 00"; sync; reboot -h' \
+    --type "after-talk" 'sleep 2; who; echo "@ex""it 00"; sync; reboot -h'
+fi
+TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
+    --hd network.img,$geometry,xtide --until halting \
+    --net ${NETCARD:-ne2k8} --term vt100:80x24 "$@" \
     --boot network$case
 
 serial=$out/serial.txt
@@ -172,6 +186,10 @@ n=$(wc -l < checks/names | tr -d ' ')
 if ! grep -q "^checks: $n ok, 0 bad" "$serial"; then
     echo "network: not all $n checks ran" >&2
     exit 1
+fi
+if [ -n "${ONLY:-}" ]; then
+    echo "network: $n checks passed (ONLY=$ONLY)"
+    exit 0
 fi
 # What is typed at an rlogin's "Last login" is typed before the shell
 # there has written its prompt.  All of it may be echoed before the

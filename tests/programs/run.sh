@@ -117,11 +117,15 @@ CTRLP=$(printf '\020')
 CTRLW=$(printf '\027')
 CTRLX=$(printf '\030')
 ESC=$(printf '\033')
-TIMEOUT=${TIMEOUT:-2400} python3 -I "$top/tests/harness/runtest.py" \
-    --hd programs.img,$geometry,xtide --hd2 spare.img,$spare --fdb dos.img \
-    --until halting \
-    --type "login: " "root" \
-    --type "# " 'mount /dev/wd0d /mnt; sh /mnt/check.sh; umount /mnt' \
+# The steps: log in and run the checks, then the programs that need a
+# terminal, then shut down.  With ONLY set, only the checks it names
+# run (tests/harness/checks.py), and then the system stops.
+set -- --type "login: " "root" \
+    --type "# " 'mount /dev/wd0d /mnt; sh /mnt/check.sh; umount /mnt'
+if [ -n "${ONLY:-}" ]; then
+    set -- "$@" --type "checks: " 'echo "@ex""it 00"; shutdown -h now going down'
+else
+    set -- "$@" \
     --type "checks: " 'tty; mesg; mesg n; mesg; mesg y' \
     --type "is n" 'more /etc/services' \
     --type "--More--" ' ' \
@@ -183,7 +187,11 @@ TIMEOUT=${TIMEOUT:-2400} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " '/usr/local/qterm; echo "qte""rm-$?"' \
     --type "# " 'echo "tk""-go"; tk /etc/motd > /tmp/tk.out; echo "tk-$? `wc -c < /tmp/tk.out`"' \
     --type "tk-go" '' \
-    --type "# " 'echo "@ex""it 00"; shutdown -h now going down' \
+    --type "# " 'echo "@ex""it 00"; shutdown -h now going down'
+fi
+TIMEOUT=${TIMEOUT:-2400} python3 -I "$top/tests/harness/runtest.py" \
+    --hd programs.img,$geometry,xtide --hd2 spare.img,$spare --fdb dos.img \
+    --until halting "$@" \
     --boot programs$case
 
 serial=$out/serial.txt
@@ -196,6 +204,10 @@ n=$(wc -l < checks/names | tr -d ' ')
 if ! grep -q "^checks: $n ok, 0 bad" "$serial"; then
     echo "programs: not all $n checks ran" >&2
     exit 1
+fi
+if [ -n "${ONLY:-}" ]; then
+    echo "programs: $n checks passed (ONLY=$ONLY)"
+    exit 0
 fi
 for want in "^/dev/tty00" "^is y" "^is n" "--More--(.*%)" \
     "^     ls - list contents of directory" "^ts-1" \

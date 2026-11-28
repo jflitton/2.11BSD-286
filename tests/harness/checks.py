@@ -12,6 +12,10 @@ DIR is mounted on /mnt: it runs each check in an empty directory with
 nothing to read, compares what it wrote, and says "ok NAME", or "BAD
 NAME", what it did write, and "END NAME"; and at the end how many of
 each there were.  tests/programs and tests/network are made of these.
+
+With ONLY set in the environment to some check names, separated by
+spaces or commas, only those checks run, in the file's order.  A name
+with no check is an error.
 """
 import os
 import sys
@@ -56,6 +60,13 @@ def main():
             out = open(os.path.join(dst, "x", name), "w")
         elif out:
             out.write(line)
+    only = os.environ.get("ONLY", "").replace(",", " ").split()
+    if only:
+        unknown = [n for n in only if n not in names]
+        if unknown:
+            sys.exit("checks.py: %s: no check named %s"
+                     % (src, ", ".join(unknown)))
+        names = [n for n in names if n in only]
     with open(os.path.join(dst, "names"), "w") as f:
         f.write("".join(n + "\n" for n in names))
     with open(os.path.join(dst, "check.sh"), "w") as f:
