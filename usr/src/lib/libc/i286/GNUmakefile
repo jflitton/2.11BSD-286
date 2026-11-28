@@ -253,7 +253,10 @@ $(OBJ)/%.o: $(MD)/csu/%.c $(HDRS) | $(OBJ)
 $(OBJ)/%.o: $(MD)/sys/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
 	@echo as $(notdir $<)
 	@$(AS) -o $@ $<
-$(OBJ)/%.o: $(MD)/gen/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
+# An explicit rule for each.  ../gen and ../compat-sys5 have C files of
+# the same names, which a pattern rule above would choose instead.
+$(addprefix $(OBJ)/,$(addsuffix .o,$(MDGEN))): $(OBJ)/%.o: $(MD)/gen/%.s \
+	    $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
 	@echo as $(notdir $<)
 	@$(AS) -o $@ $<
 $(OBJ)/%.o: $(MD)/net/%.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
