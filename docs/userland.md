@@ -1597,13 +1597,13 @@ a kind of disk that `/etc/disktab` describes, has no use here: upstream's
 `disktab` describes DEC's disks, and is not installed. A description
 has no line for the number of sectors on the disk, so a label made from
 one counts them from its cylinders, which are the whole drive's, where
-`tools/mkdisk.py` gives the size of the system's part: on a disk shared
+`tools/mkdisk.py` gives the size of the system's PC partition: on a disk shared
 with another system, `disklabel` would let a partition reach into the
 other's part. The kernel refuses that label now as it refuses to read
 one ([disks](disks.md#whose-disk-it-is)), and `disklabel` says "No
 space left on device". `-B` puts `/mdec/wduboot`, for an IDE disk, or
 `sduboot`, for a SCSI one, both `hdboot.s`, in the first sector of
-partition `a`, which is the first of the system's part, so a disk can be
+partition `a`, which is the first of the system's PC partition, so a disk can be
 made one that boots from the system itself, `/boot` being a file to copy
 to it. `disklabel` called its `Warning` with one to three arguments of
 different sizes, and the function took six `int`s; it takes a variable
@@ -1703,7 +1703,7 @@ second drive, with room for a file system in partition `a` and partition
 the kernel as from the disk, and be refused writing it. On the second
 disk it must make `e` a file system with `-R`, after which `newfs` makes
 one there and `mount` mounts it, where `mount` refused it before; refuse
-a label in which `e` runs 7 sectors past the system's part, which
+a label in which `e` runs 7 sectors past the system's PC partition, which
 `disklabel` lets through itself; give the label a name with `-e` and an
 editor that is a script; and write the boot block again after a sector
 of the kernel has been written over it. `badsect` makes a file of a

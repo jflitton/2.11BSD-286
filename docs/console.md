@@ -129,7 +129,7 @@ shown screen has set:
 | Enter | CR, or CR LF in newline mode |
 | cursor keys | `ESC [ A` to `D`; `ESC O A` to `D` in cursor key mode; `ESC A` to `D` in VT52 mode |
 | F1 to F4 | `ESC O P` to `S`, the VT102's PF1 to PF4 (`ESC P` to `S` in VT52 mode) |
-| F5 to F12 | `ESC [ 15 ~` to `ESC [ 24 ~`, the VT220's F6 to F14 |
+| F5 to F12 | `ESC [ 15 ~` to `ESC [ 24 ~`: xterm's F5, then the VT220's F6 to F12 |
 | Home, Insert, Delete, End, Page Up, Page Down | `ESC [ 1 ~` to `ESC [ 6 ~`, the VT220's editing keys |
 | keypad, Num Lock off | the cursor and editing keys printed on it |
 | keypad, Num Lock on | its characters; in keypad mode `ESC O p` to `y` for the digits, and for `.` `-` `+` `*` `/` Enter `ESC O` `n` `m` `k` `j` `o` `M`, as xterm sends them (`ESC ?` for a VT52) |

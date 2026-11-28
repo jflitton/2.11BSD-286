@@ -49,23 +49,23 @@ drive that sector is read.
   the system's.
 
 Either way the label (`sys/h/disklabel.h`) is the second sector of the
-system's part, and the partitions in the label are counted from the
+system's PC partition, and the partitions in the label are counted from the
 start of that part. The code that reads, checks and writes labels,
 which every 2.11BSD disk driver shares, is therefore unchanged: only
-the driver knows where on the drive the system's part begins, and adds
+the driver knows where on the drive the system's PC partition begins, and adds
 it to every sector number.
 
-A label with a partition that runs past the end of the system's part is
+A label with a partition that runs past the end of the system's PC partition is
 refused, as a damaged one is: a partition over another system's sectors
 would let a file system be written on them. So is such a label given to
 the kernel to use or to write (`DIOCSDINFO`, `DIOCWDINFO`), by
 `disklabel`: the drivers' `ioctl` is `pcdkioctl`, which refuses it with
 `ENOSPC` before the code all 2.11BSD's drivers share (`ioctldisklabel`)
-sees it. The size of the system's part, which that needs, is kept from
+sees it. The size of the system's PC partition, which that needs, is kept from
 the drive's first open (`pg_part`).
 
 A drive with no label, or one refused, is given a single partition `a`
-that covers the system's part. That is enough to read it, not to boot
+that covers the system's PC partition. That is enough to read it, not to boot
 from it: the swap area is partition `b` of the root's drive and must be
 marked as swap in the label.
 
@@ -424,7 +424,7 @@ them boot from the disk with no diskette in the machine; the 2.6 GB
 ones have the system where no BIOS reads, and take the kernel from a
 diskette.
 
-| | the disk | the system's part | | the kernel comes from |
+| | the disk | the system's PC partition | | the kernel comes from |
 |---|---|---|---|---|
 | IDE | 20 MB | from the second track, by a partition table | sectors by cylinder, head and sector, 16 to an interrupt | the disk; `/boot` left to itself |
 | IDE | 17 MB | all of it | sectors by number, one to an interrupt | the disk; `/boot` told a name that is no file, then `wd(0,0)sys/unix` |
@@ -493,6 +493,6 @@ Not done, or not tested:
   file system; `disklabel` changes the label ([the C library and
   programs](userland.md#disks-and-file-systems)), and `tests/programs`
   has it make a partition one and be refused one that runs past the
-  system's part. That has been tried on an IDE disk only.
+  system's PC partition. That has been tried on an IDE disk only.
 - Most of it has run in the emulator only. The system has also booted
   on a real machine from a SCSI disk, and from a diskette it made there.

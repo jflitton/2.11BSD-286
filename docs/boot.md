@@ -68,18 +68,18 @@ Three programs, each loaded by the one before:
 
 | | where it is | what it does |
 |---|---|---|
-| `mbr.s` | the disk's first sector, if the disk is shared through a partition table | loads the first sector of the part marked as the one to boot |
-| `hdboot.s` | the first sector of the system's part, which is the first sector of the file system in partition `a` | finds `/boot` in that file system and loads it |
+| `mbr.s` | the disk's first sector, if the disk is shared through a partition table | loads the first sector of the PC partition marked as the one to boot |
+| `hdboot.s` | the first sector of the system's PC partition, which is the first sector of the file system in partition `a` | finds `/boot` in that file system and loads it |
 | `boot.c`, `srt0.s` | the file `/boot` | asks what to load, loads the kernel from the file system, makes the table and starts it |
 
 The BIOS starts the first, or on a disk that is all the system's, the
 second. `mbr.s` does what every PC system expects of that sector, so
 another system's will do in its place, and it will start another
-system's part.
+system's PC partition.
 
 `hdboot.s` has 446 bytes, the sector less the place of a partition
 table, which must stay empty on a disk that is all the system's
-([disks](disks.md)). In them it decides where the system's part is, as
+([disks](disks.md)). In them it decides where the system's PC partition is, as
 the kernel does, looks through the root directory for `boot`, and reads
 the file through its four direct blocks and its first indirect block.
 It reads a sector at a time through the BIOS, three tries each.
@@ -163,7 +163,7 @@ Limits:
 
 - The BIOS reads the first 1024 cylinders, as it counts them. `/boot`
   and the kernel must be within them, and so must the start of the
-  system's part.
+  system's PC partition.
 - A kernel file is read through two levels of indirect blocks, which is
   64 MB. The kernel is 105K, within the first level, so the second has
   never run.

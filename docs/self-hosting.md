@@ -290,7 +290,7 @@ custom, and room for the sources, in sectors:
   clean` in each directory first leaves the sources alone.
 - A disk shared with another system has the table of both in its first
   sector, which the system cannot write: it boots if what is there
-  loads the boot block of the system's part, as `mbr.bin` does.
+  loads the boot block of the system's PC partition, as `mbr.bin` does.
 
 ## A diskette
 
