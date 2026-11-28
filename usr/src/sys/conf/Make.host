@@ -154,10 +154,18 @@ $(O)/vers.o: $(O)/vers.c
 	@cd $(O) && $(CC) $(CFLAGS) -o vers.o vers.c
 endif
 
-# newvers.sh is told the day: it reads it from what date prints, which
-# here is not always what the system's prints.
+# Pass newvers.sh the day in DATE.  Otherwise it parses what date
+# prints, and this machine's date does not always print what the
+# system's does.  newvers.sh writes vers.c in a directory of its own,
+# and that file replaces the one in $(O) only if it differs.  So the
+# kernel is linked again only when something has changed, and builds
+# running at the same time do not write the same file.
 $(O)/vers.c: FRC | $(O)/config/made
-	@cd $(O) && DATE=$${DATE:-$$(date +%Y-%m-%d)} sh $(SYS)/conf/newvers.sh
+	@cd $(O) && d=vers.$$$$ && mkdir $$d && \
+	    (cd $$d && DATE=$${DATE:-$$(date +%Y-%m-%d)} \
+	    sh $(SYS)/conf/newvers.sh) && \
+	    { cmp -s $$d/vers.c vers.c || mv $$d/vers.c vers.c; } && \
+	    rm -rf $$d
 
 comma:=	,
 empty:=
