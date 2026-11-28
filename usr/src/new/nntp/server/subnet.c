@@ -227,8 +227,12 @@ inet_snetof(in)
  * shift right a mask into a getnetent-able entitity.
  */
 
+/*
+ * 80286: the mask is a u_long, as the callers pass it.  As an int it
+ * lost its high 16 bits, and a mask of 255.255.0.0 gave 0.
+ */
 bsr(mask)
-	register int	mask;
+	register u_long	mask;
 {
 	register int	count = 0;
 

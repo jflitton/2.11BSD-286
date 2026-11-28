@@ -363,7 +363,12 @@ hzto(tv)
 	else
 		ticks = 0x7fffffff;
 	splx(s);
-#ifdef pdp11
+	/*
+	 * 80286: an int has 16 bits here too.  Without this, a select of
+	 * more than 546 seconds became a negative timeout and returned at
+	 * once.
+	 */
+#if defined(pdp11) || defined(i286)
 	/* stored in an "int", so 16-bit max */
 	if (ticks > 0x7fff)
 		ticks = 0x7fff;

@@ -2037,8 +2037,7 @@ What is installed:
 - In `/usr/new/lib/rn`: the help files, `getactive` and the rest, and
   `inews`, the NNTP client from `new/nntp`, which `Pnews` posts with.
 
-NNTP's server programs are not built ([what is not
-ported](unported.md)).
+NNTP's server programs are in [the NNTP server](#the-nntp-server).
 
 Upstream ships `rn` as `Configure` leaves it, but without `Configure`'s
 answers (`config.sh`) or `config.h`. The port adds `config.sh` with this
@@ -2118,6 +2117,137 @@ after 1999: it added 1900 to `tm_year` only when `tm_year` was under
   that, `tools/srcmk.py` puts `nntp/inews`, which `new`'s Makefile
   names, and `nntp/common`, which `inews` and `rn` compile from through
   `../`, into the system's `/usr/src`.
+
+## The NNTP server
+
+`nntpd` is the server of NNTP 1.5, from `new/nntp`. With it come
+`mkgrdates`, `nntpxmit` and `nntpxfer`. It serves the news that a news
+system keeps, to readers such as `rn` and to other servers. Upstream's
+tree has no news system, neither B news nor C news. So `nntpd` serves
+whatever is in `/usr/spool/news`, however it got there. What it is
+posted or offered it hands to B news's programs, which must be
+installed for that.
+
+What is installed:
+
+- `/usr/new/lib/nntpd`, which `inetd` runs. `/etc/inetd.conf` does not
+  list it, as upstream's does not. A machine that serves news adds:
+
+  ```
+  nntp stream tcp nowait root /usr/new/lib/nntpd nntpd
+  ```
+
+- In `/usr/new/lib/news`: `nntpxmit`, which offers a server the
+  articles named in a queue file, with `shlock`; `nntpxfer`, which asks
+  a server for its new articles and fetches the ones it does not have;
+  and `mkgrdates`, which writes the dates of the groups that `nntpd`
+  reads for `NEWGROUPS`. Its manual page says that version 1.4 stopped
+  using it, but 1.5's server reads the file.
+- The manual pages of `nntpd`, `mkgrdates`, `nntpxmit` and `rn`'s
+  `getactive`, in `/usr/new/man`.
+
+What `nntpd` reads and runs, all of it B news's (`nntp/common/conf.h`):
+
+- `/usr/lib/news/active`, the groups, and `/usr/spool/news`, the
+  articles.
+- `/usr/lib/news/history`, with its database, `history.dir` and
+  `history.pag`, for message-ids: `ARTICLE` with one, `NEWNEWS`, and
+  whether it already has what `IHAVE` offers.
+- `/usr/lib/news/nntp_access`: who may read and who may post. With no
+  file, no one may. `nntp/support/access_file` is an example.
+- `/usr/lib/news/inews` for `POST`, and `/usr/bin/rnews` for `IHAVE`.
+  It runs them as the user `news`, and will not post if there is no
+  such user. Upstream's `conf.h` named another site's user.
+
+`nntpd` is a small-model program: 48K of code and 22K of data. With the
+8K stack, that leaves about 34K for `malloc`. `nntpxfer` is built as
+upstream left it, saying what it does as it goes (`DEBUG`).
+
+The manual pages are made from the `.dst` files by `doc/config.sh`,
+which upstream's `Makefile` ran. It now has this system's paths, and the
+pages it made are kept in `doc`. `make` does not make them again: a
+build on another machine (`tools/build/sh.py`) would change the paths in
+the script to ones on that machine. `make pages` makes them.
+
+### Dates after 1999
+
+NNTP's dates have two digits for the year: `NEWNEWS` and `NEWGROUPS`
+take `YYMMDD`.
+
+- `nntpd` takes a year under 70 to be in the 2000s. It took every year
+  to be in the 1900s.
+- When it turns a time back into a date, it writes the year's last two
+  digits. It wrote 126 for 2026.
+- `nntpxfer` sends `NEWNEWS` two digits for the year.
+
+B news's history file has two digits for the year too, and `NEWNEWS`
+compares its dates as text. So it cannot order dates from both sides of
+2000. That is the file's format, and is left.
+
+### Changes for the compilers
+
+See [what this compiler needed](#what-this-compiler-needed).
+
+- Signal handlers return `void`, in `nntpd` and `nntpxmit`.
+- `nntpxmit` set stdio's error flag by its old name. It uses 4.4BSD's,
+  `_flags` and `__SERR`.
+- `strerror` is declared where `nntpxmit` and `shlock` use it.
+- `nntpxfer` had no rule to build it. Its `Makefile` links it with the
+  dbm library, and defines `BSD43`, for `fd_set` and `h_addr_list`.
+
+### Bugs fixed
+
+With 16-bit `int`s:
+
+- `NEWGROUPS` compared the dates, ten digits, with `atoi`. It uses
+  `atol`.
+- `nntpd` took a netmask as an `int`, and lost its high 16 bits: a mask
+  of 255.255.0.0 gave a shift of 0.
+- `mkgrdates` read and wrote the size of the active file with `%d`.
+  `nntpxfer` worked out its dates in `int`s and printed them with
+  `%d`.
+
+The others:
+
+- `mkgrdates` put no `/` between the spool directory and the group. So
+  every group seemed to have no articles, and none was new. When it
+  had no record of its last run, the size it compared was not set.
+- `nntpd`'s access check did not set the variable that says a subnet
+  matched. If the stack held that value, the `default` line was
+  skipped.
+- `XHDR` over a range that went past the group's last article read on
+  past the group's articles.
+- The reply to a bad distribution list in `NEWGROUPS` had no code.
+- `nntpxmit` took any header that begins with `M`, such as
+  `Mime-Version:`, for the message-id. It compared one character.
+- `nntpxfer` never fetched the first article on its list, and its list
+  could run one past its end at 4096.
+- `nntpxfer` read the host's address list after a failed connect, when
+  it had none because the address was given as numbers.
+- `support/Makefile`'s install did not say which file to install.
+
+### Tests
+
+`tests/network` gives `nntpd` news as B news would keep it: the files
+are written by hand, and a small program, `mkhist`, makes the history
+database as B news does. B news's `inews` and `rnews` are stand-ins
+that keep what they are given.
+
+- A reader's session: `LIST`, `GROUP`, the article commands with
+  numbers and message-ids, `XHDR`, `NEXT` and `LAST`, `NEWNEWS` and
+  `NEWGROUPS` with dates after 1999, `IHAVE` for an article it has and
+  one it does not, and `POST`, which reaches `inews` as the user
+  `news`.
+- `nntpxmit` offers it two articles from a queue file. `nntpd` has the
+  first and takes the second. Then the queue is removed.
+- `nntpxfer` fetches from the news server on the host
+  (`tests/network/nntpd.py`). The history database has one of its two
+  articles already, so it fetches the other.
+
+That test found a bug in the kernel. `nntpxfer` waits for the server
+with `select`, for up to 30 minutes. A `select` of more than 546 seconds
+returned at once: `hzto()` kept its count of clock ticks to 16 bits only
+on the PDP-11, and on the 286 the count became negative.
 
 ## rcs
 

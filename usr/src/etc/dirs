@@ -53,6 +53,7 @@
 /usr/new 755 root wheel
 /usr/new/lib 755 root staff
 /usr/new/lib/jove 755 root staff
+/usr/new/lib/news 755 root staff
 /usr/new/lib/rn 755 root staff
 /usr/new/man 755 root wheel
 /usr/new/man/cat1 755 root wheel

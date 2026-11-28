@@ -3,7 +3,8 @@ empty directory, once it has a user guest with the password Gu3st-pw and
 a user ftp, and must write what follows its "--", to the byte
 (tests/harness/checks.py).  The first names the machine, brings its
 Ethernet interface up and has inetd start the four daemons that
-/etc/inetd.conf has commented out; the rest rely on it.  It starts
+/etc/inetd.conf has commented out, and nntpd, which it does not list;
+the rest rely on it.  It starts
 sendmail's daemon too, which /etc/rc.conf leaves off, for its SMTP
 server: once the machine has its name, which sendmail takes as it
 starts.
@@ -14,6 +15,10 @@ system reaches at 10.0.2.2.  The check adds the name newshost for it to
 the telnet at the end still sees the host as 10.0.2.2.  inews prints
 the C library's warning that it uses gets(), which contains a carriage
 return; the check strips it.
+
+nntpd's checks give it news as B news would keep it, which this system
+does not have: the files are written by hand, and its inews and rnews
+are stand-ins.  nntpxfer fetches from the server on the host.
 
 The checks of mail come last, since they leave mail in guest's home
 directory.  A letter is shown less the lines that differ from one run
@@ -34,6 +39,7 @@ exec stream tcp nowait root /usr/libexec/rexecd rexecd
 tftp dgram udp wait nobody /usr/libexec/tcpd tftpd
 ntalk dgram udp wait root /usr/libexec/ntalkd ntalkd
 ident stream tcp wait sys /usr/libexec/identd identd -l -w -t120
+nntp stream tcp nowait root /usr/new/lib/nntpd nntpd
 END
 kill -1 `ps ax | grep "[i]netd" | awk '{print $1}'`
 sleep 2
@@ -449,6 +455,292 @@ Type h for help at any time while running rn.
 test.news:
 test.news: 2 articles
 rn 1
+=file mkhist.c
+/*
+ * mkhist: make the database that B news keeps beside its history
+ * file, as B news does.  For each line of /usr/lib/news/history, the
+ * message-id, in lower case and with its NUL, gives the line's offset.
+ */
+#include <stdio.h>
+#include <ctype.h>
+#include <dbm.h>
+
+main()
+{
+	FILE *f;
+	char line[256];
+	register char *p;
+	long off;
+	datum k, d;
+
+	close(creat("/usr/lib/news/history.dir", 0644));
+	close(creat("/usr/lib/news/history.pag", 0644));
+	if (dbminit("/usr/lib/news/history") < 0 ||
+	    (f = fopen("/usr/lib/news/history", "r")) == NULL) {
+		perror("mkhist");
+		exit(1);
+	}
+	off = 0;
+	while (fgets(line, sizeof line, f) != NULL) {
+		for (p = line; *p != '\0' && *p != '\t'; p++)
+			if (isupper(*p))
+				*p = tolower(*p);
+		*p = '\0';
+		k.dptr = line;
+		k.dsize = p - line + 1;
+		d.dptr = (char *)&off;
+		d.dsize = sizeof off;
+		store(k, d);
+		off = ftell(f);
+	}
+	exit(0);
+}
+=file nntp
+# What a reader asks nntpd, then what a news system offers it and what
+# a user posts.  An article's line that begins with a dot goes with
+# another dot before it.
+for l in "LIST" "GROUP test.news" "ARTICLE" "NEXT" "HEAD" "LAST" \
+    "BODY 2" "STAT 1" "XHDR subject 1-2" "ARTICLE <2@pc286>" \
+    "HEAD <none@pc286>" "NEWNEWS * 261127 000000" \
+    "NEWNEWS test.news 261127 000000 GMT" "NEWGROUPS 860101 000000 GMT" \
+    "NEWGROUPS 300101 000000 GMT" "IHAVE <1@pc286>" "IHAVE <3@pc286>" \
+    "Path: far!news" "From: news@far" "Newsgroups: test.news" \
+    "Subject: Offered" "Message-ID: <3@pc286>" "" "offered-body" \
+    "..a dotted line" "." "POST" "Newsgroups: test.news" \
+    "Subject: Posted" "" "posted-body" "." "QUIT"
+do
+	echo "$l"
+done
+== nntpd
+# nntpd, which inetd starts (setup), serving news as B news would keep
+# it, written here by hand: the active file, two articles in the spool,
+# the history file and its database, which mkhist makes, and the access
+# file.  B news's inews and rnews are stand-ins that keep what nntpd
+# gives them; nntpd runs them as the user news (conf.h), and will not
+# post without one.  mkgrdates writes the groups' dates for NEWGROUPS.
+# The two NEWNEWS and the two NEWGROUPS check the years after 1999.
+# The greeting's date differs from run to run.
+chpass -a 'news:*:6:1::0:0:News:/usr/spool/news:/bin/sh'
+mkdir /usr/lib/news /usr/spool/news /usr/spool/news/test
+mkdir /usr/spool/news/test/news
+n=0
+until chown news /usr/spool/news 2>/dev/null || test $n = 30
+do
+	sleep 1; n=`expr $n + 1`
+done
+cat > /usr/spool/news/test/news/1 <<'END'
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: The first
+Message-ID: <1@pc286>
+Date: 28 Nov 26 12:00:00 GMT
+Lines: 1
+
+first-on-the-286
+END
+cat > /usr/spool/news/test/news/2 <<'END'
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: The second
+Message-ID: <2@pc286>
+Date: 28 Nov 26 12:05:00 GMT
+Lines: 2
+
+second-on-the-286
+.a line that begins with a dot
+END
+echo 'test.news 00002 00001 y' > /usr/lib/news/active
+echo 'default read post' > /usr/lib/news/nntp_access
+printf '<2@news.test>\t11/20/26 10:00\ttest.news/9\n' > /usr/lib/news/history
+printf '<1@pc286>\t11/28/26 12:00\ttest.news/1\n' >> /usr/lib/news/history
+printf '<2@pc286>\t11/28/26 12:05\ttest.news/2\n' >> /usr/lib/news/history
+cc -o mkhist /mnt/d/mkhist.c -ldbm && ./mkhist
+/usr/new/lib/news/mkgrdates
+sed 's/^[0-9]* //' /usr/lib/news/groupdates
+for f in /usr/lib/news/inews /usr/bin/rnews
+do
+	(echo '#!/bin/sh'; echo 'echo `basename $0` $* >> /tmp/news.in'
+	 echo 'cat >> /tmp/news.in') > $f
+	chmod 755 $f
+done
+sh /mnt/d/nntp | nc -w 10 localhost 119 | tr -d '\015' | sed '1s/ at .* (/ (/'
+cat /tmp/news.in
+ls -l /tmp/news.in | awk '{print $3}'
+--
+test.news
+200 pc286 NNTP server version 1.5 (26 Feb 88) ready (posting ok).
+215 Newsgroups in form "group high low y/n/m".
+test.news 00002 00001 y
+.
+211 2 1 2 test.news
+220 1 <1@pc286> Article retrieved; head and body follow.
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: The first
+Message-ID: <1@pc286>
+Date: 28 Nov 26 12:00:00 GMT
+Lines: 1
+
+first-on-the-286
+.
+223 2 <2@pc286> Article retrieved; request text separately.
+221 2 <2@pc286> Article retrieved; head follows.
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: The second
+Message-ID: <2@pc286>
+Date: 28 Nov 26 12:05:00 GMT
+Lines: 2
+.
+223 1 <1@pc286> Article retrieved; request text separately.
+222 2 <2@pc286> Article retrieved; body follows.
+second-on-the-286
+..a line that begins with a dot
+.
+223 1 <1@pc286> Article retrieved; request text separately.
+221 subject fields follow
+1 The first
+2 The second
+.
+220 0 <2@pc286> Article retrieved, head and body follow.
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: The second
+Message-ID: <2@pc286>
+Date: 28 Nov 26 12:05:00 GMT
+Lines: 2
+
+second-on-the-286
+..a line that begins with a dot
+.
+430 No article by message-id <none@pc286>, sorry.
+230 New news by message id follows.
+<1@pc286>
+<2@pc286>
+.
+230 New news by message id follows.
+<1@pc286>
+<2@pc286>
+.
+231 New newsgroups since 860101000000 follow.
+test.news
+.
+231 New newsgroups since 300101000000 follow.
+.
+435 Got it.
+335 Ok
+235 Thanks.
+340 Ok
+240 Article posted successfully.
+205 pc286 closing connection.  Goodbye.
+rnews
+Path: far!news
+From: news@far
+Newsgroups: test.news
+Subject: Offered
+Message-ID: <3@pc286>
+
+offered-body
+.a dotted line
+inews -h
+Newsgroups: test.news
+Subject: Posted
+
+posted-body
+news
+== nntpxmit
+# nntpxmit offers nntpd each article its queue file names.  nntpd has
+# the first, and takes the second for the stand-in rnews (nntpd).
+# nntpxmit took a Mime-Version line before the Message-ID line for the
+# message-id, and the second has one.  Once all have gone the queue is
+# removed.
+# nntpxmit reports how many it offered, and the time it took, which
+# differs from run to run.
+cat > art <<'END'
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: Sent on
+Mime-Version: 1.0
+Message-ID: <4@pc286>
+
+sent-by-nntpxmit
+END
+echo /usr/spool/news/test/news/1 > queue
+echo /tmp/w/art >> queue
+rm -f /tmp/news.in
+/usr/new/lib/news/nntpxmit localhost:/tmp/w/queue > out
+echo "nntpxmit $?"
+grep -v ' xmit user ' out
+cat /tmp/news.in
+test -f queue || echo "queue removed"
+--
+nntpxmit 0
+nntpxmit: localhost stats 2 offered 1 accepted 1 rejected 0 failed
+rnews
+Path: pc286!news
+From: news@pc286 (The News)
+Newsgroups: test.news
+Subject: Sent on
+Mime-Version: 1.0
+Message-ID: <4@pc286>
+
+sent-by-nntpxmit
+queue removed
+== nntpxfer
+# nntpxfer asks the news server on the host (nntpd.py) for its new
+# articles with NEWNEWS, and fetches each one it does not have with
+# ARTICLE, for the stand-in inews (nntpd).  The history database has
+# <2@news.test> already, so only <1@news.test> is fetched.  nntpxfer is
+# built to say what it does (DEBUG).  With the date given, the time it
+# says it is now is not set.
+rm -f /tmp/news.in
+/usr/new/lib/news/nntpxfer 10.0.2.2 test.news 261101 000000 > out
+echo "nntpxfer $?"
+sed '/^now is/d' out
+cat /tmp/news.in
+--
+nntpxfer 0
+newsgroups = 'test.news'
+date = '261101'
+time = '000000'
+distributions = ''
+connected to nntp server at 10.0.2.2
+200 news.test NNTP server ready (posting ok)
+>>> SLAVE
+202 slave status noted
+>>> NEWNEWS test.news 261101 000000 GMT
+230 list of new articles by message-id follows
+data
+new: '<1@news.test>'
+dup: '<2@news.test>'
+.
+1 new, 1 dup articles
+>>> ARTICLE <1@news.test>
+220 0 <1@news.test>
+command: /usr/lib/news/inews -p
+data
+.
+10 lines
+0 missing articles
+>>> QUIT
+205 closing connection
+inews -p
+Path: news.test!news
+From: news@news.test (The News)
+Newsgroups: test.news
+Subject: First of the tests
+Message-ID: <1@news.test>
+Date: Fri, 27 Nov 2026 12:00:00 GMT
+Lines: 2
+
+first-article-body
+.a line that begins with a dot
 == trpt
 rsh localhost -d -l guest echo traced
 trpt | sed -n 's/^[0-9][0-9][0-9] [A-Z_0-9]*:[a-z]* .* -> [A-Z_0-9]*$/trace/p'

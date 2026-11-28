@@ -406,9 +406,11 @@ interface nor IP may count an error.
   programs in [the C library and
   programs](userland.md#the-networks-programs); `named` and `identd` in
   [named, identd and rdist](userland.md#named-identd-and-rdist); mail
-  and `sendmail`'s SMTP server in [mail](userland.md#mail); and `rn`,
-  which reads news from an NNTP server on another machine, in [kermit,
-  rn and inews](userland.md#kermit-rn-and-inews). `netstat`, `arp` and
+  and `sendmail`'s SMTP server in [mail](userland.md#mail); `rn`,
+  which reads news from an NNTP server, in [kermit, rn and
+  inews](userland.md#kermit-rn-and-inews); and `nntpd`, which serves
+  news, in [the NNTP server](userland.md#the-nntp-server). `netstat`,
+  `arp` and
   `route -f` read the network tables through `/dev/kmem` ([programs
   that read the kernel](userland.md#programs-that-read-the-kernel)).
 - Unix-domain sockets carry datagrams to `syslogd`, at `/dev/log`

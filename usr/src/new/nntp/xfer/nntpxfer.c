@@ -70,7 +70,7 @@ char *argv[];
 	int omitupdate = 0;		/* 1 = don't update datetime */
 	long clock;
 	long newdate, newtime;
-	struct hostent *hp;
+	struct hostent *hp = NULL;	/* 80286: tested below if connect fails */
 	struct servent *sp;
 	struct sockaddr_in sin;
 	struct tm *now;
@@ -130,9 +130,13 @@ char *argv[];
 			}
 		clock = time((long *)0);
 		now = gmtime(&clock);
-		newdate = (now->tm_year * 10000) +
+		/*
+		 * 80286: two digits of the year, which NEWNEWS takes, and
+		 * longs, as an int has 16 bits.
+		 */
+		newdate = ((now->tm_year % 100) * 10000L) +
 			((now->tm_mon + 1) * 100) + now->tm_mday;
-		newtime = (now->tm_hour * 10000) +
+		newtime = (now->tm_hour * 10000L) +
 			(now->tm_min * 100) + now->tm_sec;
 		}
 
@@ -141,7 +145,7 @@ char *argv[];
 	(void) printf("date = '%s'\n", lastdate);
 	(void) printf("time = '%s'\n", lasttime);
 	(void) printf("distributions = '%s'\n", distributions);
-	(void) printf("now is = %06d %06d\n", newdate, newtime);
+	(void) printf("now is = %06ld %06ld\n", newdate, newtime);
 #endif
 
 	if (dbminit(HIST) < 0)
@@ -273,7 +277,7 @@ char *argv[];
 			break;
 		if (wewant(buf))
 			{
-			if (newart > MAXARTS)
+			if (newart >= MAXARTS)	/* 80286: was >, one past */
 				{
 				omitupdate++;
 				continue;
@@ -289,8 +293,11 @@ char *argv[];
 	(void) printf(".\n%d new, %d dup articles\n", newart, dupart);
 #endif
 
-	/* now that we know which articles we want, retrieve them */
-	for (i=1; i < newart; i++)
+	/*
+	 * now that we know which articles we want, retrieve them
+	 * 80286: from the first; this started at 1 and left it out.
+	 */
+	for (i=0; i < newart; i++)
 		(void) artfetch(artlist[i]);
 
 #ifdef DEBUG
@@ -313,7 +320,7 @@ char *argv[];
 	/* do we want to update the timestamp file? */
 	if (!omitupdate)
 		{
-		(void) sprintf(buf, "%s %06d %06d %s\n",
+		(void) sprintf(buf, "%s %06ld %06ld %s\n",
 			newsgroups, newdate, newtime, distributions);
 #ifdef DEBUG
 		(void) printf("updating %s:\n\t%s\n", dtname, buf);

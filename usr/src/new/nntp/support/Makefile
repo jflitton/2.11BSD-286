@@ -15,8 +15,9 @@ all: mkgrdates
 mkgrdates: mkgrdates.o
 	$(CC) ${CFLAGS} -o mkgrdates mkgrdates.o
 
+# 80286: install was not told which file to install.
 install: mkgrdates
-	install -c -s -m  755 ${BIN}/mkgrdates
+	install -c -s -m  755 mkgrdates ${BIN}/mkgrdates
 
 lint:
 	lint mkgrdates.c

@@ -101,7 +101,11 @@ dtol(date_ascii)
 	if (hour < 0 || hour > 23)
 		return (-1);
 	seconds = 0;
-	year += 1900;
+	/*
+	 * 80286: a year under 70 is in the 2000s.  NNTP's dates have two
+	 * digits for the year, and the epoch is 1970.
+	 */
+	year += year < 70 ? 2000 : 1900;
 	for (i = 1970; i < year; i++)
 		seconds += dysize(i);
 	/* Leap year */
@@ -139,8 +143,9 @@ ltod(date)
 
 	tp = gmtime(&date);
 
+	/* 80286: two digits of the year; tm_year is 126 in 2026. */
 	(void) sprintf(timebuf, "%02d%02d%02d%02d%02d%02d",
-		tp->tm_year,
+		tp->tm_year % 100,
 		tp->tm_mon + 1,		/* 0 to 11??? How silly. */
 		tp->tm_mday,
 		tp->tm_hour,

@@ -95,7 +95,7 @@ void	catchsig();
 void	restsig();
 void	logstats();
 void	log();
-int	interrupted();
+void	interrupted();
 
 /*
 ** Globals that certain things need.
@@ -516,6 +516,8 @@ char *
 errmsg(code)
 int code;
 {
+	extern char *strerror();	/* 80286: declared */
+
 	return(strerror(code));
 }
 
@@ -584,7 +586,12 @@ FILE *fp;
 			if ((cp = index(buf, ':')) == (char *)NULL)
 				continue;
 			*cp++ = '\0';
-			if (strncmp(lcase(buf), msgid, sizeof(*msgid)) == 0) {
+			/*
+			 * 80286: strcmp.  This compared sizeof(*msgid)
+			 * characters, one, and took Mime-Version: for
+			 * the message-id.
+			 */
+			if (strcmp(lcase(buf), msgid) == 0) {
 				/* dump extraneous trash - umass.bitnet */
 				/* hope nobody quotes an '>' in a msgid */
 				if ((cp2 = index(cp, '>')) != (char *)NULL)
@@ -1021,6 +1028,7 @@ rewrite()
 ** There's probably too much stuff to do in this signal
 ** handler, but we're going to exit anyway...
 */
+void
 interrupted(sig)
 int	sig;
 {

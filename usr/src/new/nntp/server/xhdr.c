@@ -112,7 +112,11 @@ xhdr(argc, argv)
 
 	printf("%d %s fields follow\r\n", OK_HEAD, argv[1]);
 
-	for (;; artptr++) {
+	/*
+	 * 80286: stop at the group's last article.  A range past it read
+	 * on past the articles, until some word there was over the range.
+	 */
+	for (; artptr < num_arts; artptr++) {
 		if ((artnum = art_array[artptr]) < low)
 			continue;
 		if (artnum > high)

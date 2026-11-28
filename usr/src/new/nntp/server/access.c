@@ -114,7 +114,8 @@ host_access(canread, canpost, canxfer, gdlist)
 
 	default:
 #ifdef SYSLOG
-		syslog(LOG_ERR, "unknown address family %ld", sa.sa_family);
+		/* 80286: %d; sa_family is a short. */
+		syslog(LOG_ERR, "unknown address family %d", sa.sa_family);
 #endif
 		return;
 	};
@@ -149,6 +150,11 @@ host_access(canread, canpost, canxfer, gdlist)
 	 *		a net match; parse.
 	 */
 
+	/*
+	 * 80286: match was not set.  If the stack held SNETMATCH there,
+	 * the net and default lines were skipped.
+	 */
+	match = 0;
 	acs_fp = fopen(accessfile, "r");
 	if (acs_fp == NULL) {
 #ifdef SYSLOG

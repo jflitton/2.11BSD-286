@@ -30,9 +30,9 @@ nntpd: ${SRVROBJ} ${SRVRINC}
 
 ${SRVROBJ}: ${SRVRINC}
 
+# 80286: install strips nntpd, as new's other programs are.
 install: nntpd
-	cp nntpd /usr/new/lib/nntpd
-	chmod 711 /usr/new/lib/nntpd
+	install -c -s -m 711 nntpd /usr/new/lib/nntpd
 
 lint:
 	lint ${SRVRSRC}

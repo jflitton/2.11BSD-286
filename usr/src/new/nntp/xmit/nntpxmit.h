@@ -6,7 +6,8 @@
 ** to your liking, look them over carefully.
 */
 
-typedef	int	(*ifunp)();	/* pointer to function that returns int */
+/* 80286: signal handlers return void. */
+typedef	void	(*ifunp)();	/* pointer to function that returns void */
 
 #define	dprintf	if (Debug) fprintf
 

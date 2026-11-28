@@ -18,11 +18,12 @@ SUBDIR= ansi jove la rcs vmsbackup
 #
 OPTDIR=	kermit5.188 rn nntp
 
-# 80286: build and install kermit, rn and inews from OPTDIR.  inews is
-# the NNTP client that rn uses to post.  The NNTP server programs are not
-# built: this system reads news from a server on another machine
-# (nntp/README).
-OPTINST= kermit5.188 nntp/inews rn
+# 80286: build and install kermit, rn and NNTP from OPTDIR.  inews is
+# the NNTP client that rn uses to post.  nntpd serves the news that a
+# news system keeps in /usr/spool/news, and nntpxmit and nntpxfer pass
+# news to and from other servers (nntp/README).
+NNTP=	nntp/inews nntp/server nntp/support nntp/xmit nntp/xfer nntp/doc
+OPTINST= kermit5.188 ${NNTP} rn
 
 all:	${STDINST} ${OPTINST}
 
@@ -32,7 +33,7 @@ ${STDINST}: FRC
 kermit5.188: FRC
 	cd $@; make bsd211
 
-nntp/inews rn: FRC
+${NNTP} rn: FRC
 	cd $@; make
 
 FRC:

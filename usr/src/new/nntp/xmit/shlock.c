@@ -99,6 +99,8 @@ char *
 errmsg(n)
 register int	n;
 {
+	extern char *strerror();	/* 80286: declared */
+
 	return(strerror(n));
 }
 

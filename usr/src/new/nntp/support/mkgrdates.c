@@ -66,8 +66,9 @@ char	*argv[];
 
 	stat_fp = fopen(STAT_FILE, "r");
 
+	lastsize = -1;		/* 80286: was not set if there is no file */
 	if (stat_fp != NULL) {
-		(void) fscanf(stat_fp, "%d", &lastsize);
+		(void) fscanf(stat_fp, "%ld", &lastsize);	/* 80286: %ld */
 		(void) fclose(stat_fp);
 	}
 
@@ -136,7 +137,7 @@ char	*argv[];
 		exit(1);
 	}
 
-	fprintf(stat_fp, "%d\n", crntsize);
+	fprintf(stat_fp, "%ld\n", crntsize);	/* 80286: %ld */
 
 	(void) fclose(stat_fp);
 
@@ -167,6 +168,7 @@ int	highart;
 		*cp = '/';
 
 	(void) strcpy(tst, SPOOLDIR);
+	(void) strcat(tst, "/");	/* 80286: SPOOLDIR has no / at the end */
 	(void) strcat(tst, group);
 	if (highart)
 		(void) strcat(tst, "/1");

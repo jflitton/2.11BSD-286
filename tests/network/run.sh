@@ -18,6 +18,9 @@
 # - named, identd and rdist;
 # - news: inews posts to a news server on the host (nntpd.py), and
 #   newsetup and rn -c find its articles;
+# - nntpd, serving news written by hand as B news would keep it, with
+#   mkgrdates; nntpxmit offering it articles; and nntpxfer fetching
+#   them from the server on the host;
 # - trpt, with the trace of an rsh;
 # - lpr and lpd, to a printer that is a file and to the same printer
 #   over the network, with lpq, lprm, lpc and pac;
@@ -102,8 +105,8 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 # line before it, starting where the two differ.
 CTRLC=$(printf '\003')
 CTRLD=$(printf '\004')
-# A news server for rn on the host (nntpd.py), which the system
-# reaches at 10.0.2.2.  The news check adds the name newshost to
+# A news server for rn and nntpxfer on the host (nntpd.py), which the
+# system reaches at 10.0.2.2.  The news check adds the name newshost to
 # /etc/hosts and rn's server file, then removes it from /etc/hosts, so
 # that telnetd and who still see the host as 10.0.2.2.  The rn step at
 # the terminal adds the name back only while rn runs.

@@ -51,8 +51,9 @@ spawn(path, name, flag, cont_code, err_code, errbuf)
 	int		pid, npid;
 	int		exit_status;
 #ifdef XFER_TIMEOUT
-	int		xfer_timeout();
-	int		(*otimeout)();
+	/* 80286: signal handlers return void. */
+	void		xfer_timeout();
+	void		(*otimeout)();
 #endif
 #ifdef USG
 	int		status;
@@ -231,6 +232,7 @@ spawn(path, name, flag, cont_code, err_code, errbuf)
 
 #ifdef XFER_TIMEOUT
 
+void
 xfer_timeout()
 {
 	if (old_xfer_lines < xfer_lines) {

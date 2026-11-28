@@ -10,12 +10,16 @@
 # ------------- SITE DEPENDENT STUFF ---------------------------
 # (modify these lines to suit your system)
 #
+# 80286: this system's paths.  nntpd is where server/Makefile installs
+# it, and rn's library is new's.  The pages made with them are kept in
+# this directory (Makefile).
+#
 # the location of inetd on your system (usually /usr/sbin/inetd)
 MINETD=/usr/sbin/inetd
 # the location of the inetd configuration file (usually /etc/inetd.conf)
 MINETDCONFIG=/etc/inetd.conf
 # the location of nntpd following installation (usually /news/lib/nntpd)
-MNNTPD=/news/lib/nntpd
+MNNTPD=/usr/new/lib/nntpd
 # the location of the hosts file (usually /etc/hosts)
 MHOSTFILE=/etc/hosts
 # the location of the services file (usually /etc/services)
@@ -28,9 +32,9 @@ MNEWSSPOOL=/usr/spool/news
 MNEWSLIB=/usr/lib/news
 # The location of the file containing the name of the nntp server machine
 # (usually /usr/local/lib/rn/server)
-MSERVERFILE=/usr/local/lib/rn/server
+MSERVERFILE=/usr/new/lib/rn/server
 # The location of rn's local library (usually /usr/local/lib/rn)
-MRNLIB=/usr/local/lib/rn
+MRNLIB=/usr/new/lib/rn
 #
 # ------------ END OF SITE DEPENDENT STUFF ---------------------
 # (you should not have to touch anything below).

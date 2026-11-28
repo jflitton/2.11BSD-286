@@ -134,9 +134,9 @@ out.
 
 ## `new` and `local`
 
-| program | where | notes |
-|---|---|---|
-| `nntpd`, `nntpxmit`, `nntpxfer`, `mkgrdates` | `new/nntp` | NNTP's server programs. They serve and pass on news stored by a news system (B news or C news), which the tree does not have. The client, `inews`, is built for `rn` |
+All are ported. NNTP's server programs serve and pass on news that a
+news system keeps, and the tree has none ([the NNTP
+server](userland.md#the-nntp-server)).
 
 ## Libraries
 

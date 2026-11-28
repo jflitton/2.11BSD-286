@@ -22,6 +22,7 @@ newgroups(argc, argv)
 	int		distcount = 0;
 	int		i;
 	long		date;
+	long		atol();
 	register FILE	*date_fp;
 
 	if (argc < 3) {
@@ -73,7 +74,8 @@ printf("%d Usage: NEWGROUPS yymmdd hhmmss [\"GMT\"] [<distributions>].\r\n",
 	if (argc > 0) {
 		distcount = get_distlist(&dist_list, *argv);
 		if (distcount < 0) {
-			printf("%d Bad distribution list %s:\r\n", *argv);
+			printf("%d Bad distribution list %s:\r\n",
+				ERR_CMDSYN, *argv);	/* 80286: code added */
 			(void) fflush(stdout);
 			(void) fclose(date_fp);
 			return;
@@ -87,7 +89,8 @@ printf("%d Usage: NEWGROUPS yymmdd hhmmss [\"GMT\"] [<distributions>].\r\n",
 			*cp = '\0';
 		if ((cp = index(line, ' ')) != NULL)
 			*cp = '\0';
-		if (atoi(line) < date)
+		/* 80286: atol; the date has ten digits and an int 16 bits. */
+		if (atol(line) < date)
 			break;
 
 		if (distcount == 0) {

@@ -349,10 +349,10 @@ tests/bench/run.sh      # how fast the system is: its benchmark, each
                         # the emulator's, and a profile of each; fails
                         # only if the measuring does
 tests/network/run.sh    # the network's programs, on the system booted to
-                        # multi-user with an emulated NE2000: 42 checks,
+                        # multi-user with an emulated NE2000: 45 checks,
                         # of ftp, rsh, rcp, tftp, finger, tcpd, nc, the
-                        # daemons, hunt, mail and news, and rlogin, rn,
-                        # biff and talk at terminals
+                        # daemons, hunt, mail, news and nntpd, and
+                        # rlogin, rn, biff and talk at terminals
 tests/programs/run.sh   # the programs that work on text and files, on the
                         # system booted to multi-user, nroff and man,
                         # tbl, eqn, refer, spell and their kind, zic
@@ -553,7 +553,7 @@ and so on).
   `tset`, `battlestar`, `hack`, `rogue`, `robots` and `hangman`, and
   `window`, and stops the system with `shutdown` ([the C library and
   programs](userland.md)).
-- `tests/network` boots it with the Ethernet card and has it run 42
+- `tests/network` boots it with the Ethernet card and has it run 45
   checks of the same kind: `finger`, `rsh`, `rcp`, `tftp` and `ftp`, as
   a user and as the anonymous one, against their daemons on the loopback
   interface; `tcpd`'s rules and a connection it refuses; `nc`, `whois`
@@ -561,7 +561,9 @@ and so on).
   Ethernet card, with the programs that ask them, and `hunt` looking
   for a game there; news: `inews` posts to a server on the host
   (`tests/network/nntpd.py`), and `newsetup` and `rn -c` find the
-  articles there; and mail, sent, read, taken by SMTP and fetched by
+  articles there; `nntpd` serving news written by hand, with
+  `nntpxmit` offering it articles and `nntpxfer` fetching them from the
+  host's server; and mail, sent, read, taken by SMTP and fetched by
   POP3. Then root reads the news with `rn`, uses `rlogin`, with a
   password and without, and talks
   with `talk` to a user whom the host has logged in with `telnet`, and

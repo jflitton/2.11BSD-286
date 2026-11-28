@@ -283,7 +283,7 @@ int	wait_for_reply;
 		(void) signal(SIGPIPE, pstate);
 }
 
-static
+static void
 to_sfgets()
 {
 	longjmp(SFGstack, 1);
@@ -313,7 +313,8 @@ FILE	*fp;
 #ifdef apollo
 		fp->_flag |= _SIERR;
 #else
-		fp->_flag |= _IOERR;		/* set stdio error */
+		/* 80286: 4.4BSD's stdio has _flags and __SERR. */
+		fp->_flags |= __SERR;		/* set stdio error */
 #endif
 #ifndef ETIMEDOUT
 		errno = EPIPE;			/* USG doesn't have ETIMEDOUT */
