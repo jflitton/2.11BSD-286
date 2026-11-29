@@ -327,7 +327,7 @@ fi
 # gets Home (to the top of the screen) from the termcap and End and
 # Delete from root's .exrc.  top in that window: its two screen copies
 # in curses take most of top's data segment.
-python3 -I - "$out/telnet.txt" "$top/obj/root/termcap" <<'EOF'
+python3 -I - "$out/telnet.txt" "$made/share/termcap/termcap" <<'EOF'
 import re, sys
 text = open(sys.argv[1], encoding="latin-1").read().replace("\r\n", "\n")
 termcap = open(sys.argv[2], encoding="latin-1").read()[:20480]
@@ -380,6 +380,6 @@ python3 -I "$top/tools/fsck.py" system.img
 python3 -I "$top/tools/fsck.py" -x /tmp/dir/m system.img | grep -q "for the 286"
 python3 -I "$top/tools/fsck.py" -p d system.img
 python3 -I "$top/tools/fsck.py" -p d -x /termcap system.img |
-    cmp -s - "$top/obj/root/termcap"
+    cmp -s - "$made/share/termcap/termcap"
 python3 -I "$top/tools/fsck.py" -p f system.img
 echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, used sh, csh, vi and tcsh, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"
