@@ -1,14 +1,14 @@
 # Memory model
 
-How programs and the kernel use the 286's segments. Decided November 2026;
-the numbers are from compiling this tree with Open Watcom and from the clock
-counts in Intel's *80286 and 80287 Programmer's Reference Manual*. The
-kernel described here runs, but nothing has been timed, so the
-performance figures are still estimates.
+How programs and the kernel use the 286's segments. Decided in November
+2026. The numbers are from compiling this tree with Open Watcom and from
+the clock counts in Intel's *80286 and 80287 Programmer's Reference
+Manual*. The kernel described here runs, but nothing has been timed, so
+the performance figures are still estimates.
 
 ## What the 286 charges for
 
-Protected mode, clocks (100 ns each at 10 MHz):
+Costs in protected mode, in clocks (100 ns each at 10 MHz):
 
 | operation | clocks |
 |-----------|--------|
@@ -27,9 +27,9 @@ there.
 ## User programs
 
 A process is a list of segments in its own local descriptor table, not the
-PDP-11's fixed text, data and stack. Each segment is at most 64K, is swapped
-on its own, and code segments are shared between processes running the same
-program.
+PDP-11's fixed text, data and stack. Each segment is at most 64K and is
+swapped on its own. Code segments are shared between processes running the
+same program.
 
 | model | code | data | pointer sizes | replaces |
 |-------|------|------|---------------|----------|
@@ -42,64 +42,71 @@ Rules:
 - A program states its model in its Makefile. Small is the default. The
   executable records the model, and the linker refuses to mix objects or
   libraries of different models.
-- Models arrive in that order. Small first, because every existing program
-  works in it unchanged. Medium next: 15 programs in the tree are linked
-  with overlays today (csh, ex, sendmail, f77, named and others); csh, ex,
-  tcsh, sendmail, UUCP, f77, efl and the games hack, phantasia, rogue
-  and warp are built so. Large last: `window` is built so.
-- Moving a program to large is a deliberate change made after cleaning it
-  up. Old C that passes a bare `0` for a pointer, keeps a pointer in an
-  `int`, or calls an undeclared function that returns a pointer compiles
-  without complaint in large model and then fails.
+- Models arrive in that order. Small comes first, because every existing
+  program works in it unchanged. Medium comes next: 15 programs in the
+  tree are linked with overlays today (csh, ex, sendmail, f77, named and
+  others). csh, ex, tcsh, sendmail, UUCP, f77, efl and the games hack,
+  phantasia, rogue and warp are built as medium model. Large comes last:
+  `window` is built as large model.
+- Moving a program to the large model is a deliberate change made after
+  cleaning it up. Old C that passes a bare `0` for a pointer, keeps a
+  pointer in an `int`, or calls an undeclared function that returns a
+  pointer compiles without complaint in large model and then fails.
 - Objects over 64K are available through the `__huge` keyword in a
   large-model program, not as a model of their own.
-- A system call hands a process extra data segments, so that a small-model
+- A system call gives a process extra data segments, so that a small-model
   program can keep one big buffer behind `__far` pointers without being
   converted (`segalloc(2)`, [processes](processes.md)).
 - libc is built once per model.
 
 ### The large model as it is built
 
-`tools/cc -ml` makes a large-model program, and `obj/lib/l` has the C
-library and the others for one. The system's own compiler has the
-model too: `cc -ml` on the system, with the libraries in `/lib/l` and
-`/usr/lib/l`, and `tools/cc -ccom -ml` where the system is built, with
-them in `obj/nlib/l` ([the compiler](toolchain.md#models)). The two
-lay a program out alike, and their libraries' assembly is the same.
+`tools/cc -ml` builds a large-model program, and `obj/lib/l` has the C
+library and the other libraries for the large model. The system's own
+compiler supports the model too: `cc -ml` on the system, with the
+libraries in `/lib/l` and `/usr/lib/l`, and `tools/cc -ccom -ml` on the
+machine where the system is built, with the libraries in `obj/nlib/l`
+([the compiler](toolchain.md#models)). The two compilers lay out a
+program the same way, and their libraries' assembly code is the same.
 
 - **The program's own data is one segment still**, the one that holds
-  its stack, and SS always names it. DS does not: it is a scratch
-  register, loaded with the segment of whatever is being pointed at, and
-  a function need not leave it as it was. The compiler reaches a
-  program's variables through SS, and so does the library's assembly
-  (`-DFARDATA`, `crt/DEFS.inc`); a signal handler is entered with DS
-  made SS again.
+  its stack, and SS always names it. DS does not always name it: DS is
+  a scratch register, loaded with the segment of whatever is being
+  pointed at, and a function need not preserve it. The compiler reaches
+  a program's variables through SS, and so does the library's assembly
+  code (`-DFARDATA`, `crt/DEFS.inc`). A signal handler is entered with
+  DS set to SS again.
 - **An object of more than 32K has a segment of its own**, which the
-  cross compiler gives it; the rest are in the program's own data,
-  which is limited to 64K as in the other models. The system's own
-  compiler keeps them all there.
+  cross compiler gives it. The other objects are in the program's own
+  data, which is limited to 64K as in the other models. The system's
+  own compiler keeps all objects there.
 - **`malloc` takes its memory from `segalloc`**, a segment at a time, and
   grows each to 64K before it asks for another (`gen/lmalloc.c`). The
   largest block is 65508 bytes. `sbrk` still moves the end of the
   program's own data segment.
-- **`NULL` is `0L`**, so that it is four bytes where it is passed to a
-  function that has no prototype in sight. A bare `0` there is two, and
-  the function reads a pointer whose selector is whatever was next on
-  the stack: that is the commonest way old C fails in this model.
-- **`__huge` pointers** step from one segment to the next: `__PIA`,
+- **`NULL` is `0L`**, so that it is four bytes when it is passed to a
+  function with no prototype in scope. A bare `0` there is two bytes,
+  and the function reads a pointer whose selector is whatever was next
+  on the stack. This is the most common way old C fails in this model.
+- **`__huge` pointers** step from one segment to the next. `__PIA`,
   `__PIS`, `__PTS` and `__PTC` (`crt/pia.s`) do their arithmetic, and
-  what `segalloc` gives for more than 64K is laid out for them. They
-  are the cross compiler's; with the system's own, `SEGADDR`
-  (`<segment.h>`) gives the address of a byte of such a piece.
+  the memory `segalloc` gives for more than 64K is laid out to suit
+  them. Only the cross compiler has them. With the system's own
+  compiler, `SEGADDR` (`<segment.h>`) gives the address of a byte in
+  such a piece of memory.
 - Start-up, `setjmp` and `longjmp`, the signal trampoline and the system
-  call stubs each have a form for the model, the stubs from the same
-  table as the others (`mkstubs -m l`).
+  call stubs each have a version for the large model. The stubs are
+  made from the same table as the others (`mkstubs -m l`).
 
-`tools/lmlint.py` looks a program over for what the model breaks before
-it is tried: a `0` passed for a pointer or a pointer for an `int`, a
-function that returns a pointer called with no declaration, and
-arguments that differ in number from the definition, in the program's
-own files or the library's. `window` is the first program moved over
+Before a program is tried in the large model, `tools/lmlint.py` checks
+it for code that the model breaks, in the program's own files or the
+library's:
+
+- a `0` passed for a pointer, or a pointer passed for an `int`;
+- a function that returns a pointer, called with no declaration;
+- a call whose number of arguments differs from the definition.
+
+`window` is the first program moved to the large model
 ([userland](userland.md)).
 
 ## The kernel
@@ -140,7 +147,7 @@ machine-independent kernel files that compile today:
 | reached through a near pointer | 49,168 | 20 |
 | in a segment of its own | 50,434 | 399 |
 
-`struct user` is 928 bytes. Copying it and a few hundred bytes of stack
+`struct user` is 878 bytes. Copying it and a few hundred bytes of stack
 both ways is about 5,800 clocks, 0.6 ms, per switch. That is too much here:
 the expected load is telnet sessions, where `telnetd` and the user's
 program trade the processor for every chunk of input or output.
@@ -158,9 +165,9 @@ The design is **slots**:
   user area and kernel stack: 3,584 bytes as built, 878 of them the user
   area.
 - A process is given a slot when it is made and runs only there, because
-  its kernel stack holds pointers into itself. Processes with different
-  slots are switched between by changing `uptr` and the stack pointer.
-  Nothing is copied.
+  its kernel stack holds pointers into itself. Switching between
+  processes in different slots means changing `uptr` and the stack
+  pointer. Nothing is copied.
 - Processes that share a slot are copied in and out of it as they take
   turns, each to and from memory of its own, and only the user area and
   the used part of the stack.
@@ -170,8 +177,8 @@ The design is **slots**:
 [Processes](processes.md) describes it as built.
 
 Slots compete with the process, inode and file tables for the 64K. Each
-active telnet user keeps two processes busy, so the count wants to be about
-twice the number of users working at once.
+active telnet user keeps two processes busy, so the number of slots should
+be about twice the number of users working at once.
 
 ## Assembly
 

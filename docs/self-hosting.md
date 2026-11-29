@@ -1,49 +1,55 @@
 # The system makes itself
 
-The system is built where it is developed, by its own compiler,
-assembler and linker compiled for that machine
-([building](development.md#building)). It can also be built on
-itself: with its sources on a disk, the 286 makes its own kernel, the
-programs that load it, its libraries, its programs, and the databases,
-tables and manual it has besides, each to the byte what the other build
-makes, installs them, and starts again on what it made; and it makes of
-another disk one that starts the system, with all of that and the
-sources on it, as 2.11BSD has a disk made.
+The system is built on the machine where it is developed, the host, by
+its own compiler, assembler and linker compiled for the host
+([building](development.md#building)). It can also be built on itself.
+With its sources on a disk, the 286 builds:
+
+- its own kernel and the programs that load the kernel;
+- its libraries and its programs;
+- the databases, tables and manual it has as well.
+
+Each one is identical, byte for byte, to what the host build makes. The
+286 installs them and restarts on what it built. It can also make
+another disk into one that boots the system, with all of that and the
+sources on it, the way 2.11BSD makes such a disk.
 
 ## The sources
 
-`tools/srcmk.py` writes what the system needs for that:
+`tools/srcmk.py` writes what the system needs for this:
 
 ```sh
 python3 tools/srcmk.py obj/src          # obj/src/proto
 python3 tools/mkfs.py -s 64000 obj/src/proto obj/src.fs
 ```
 
-`obj/src.fs` is a file system to mount on `/usr/src`: a partition of
+`obj/src.fs` is a file system to mount on `/usr/src`, as a partition of
 the system's disk (`tools/mkdisk.py ... d=obj/src.fs`,
-[disks](disks.md)). It has the sources in the directories they have in
-the repository, 24 MB of them, and room for what is made of them, which
-is left beside them. The root file system has the directory, and `/sys`
-is a name for `/usr/src/sys`.
+[disks](disks.md)). It holds 24 MB of sources, in the same directories
+as in the repository, and room for the files built from them, which
+are left beside the sources. The root file system has the `/usr/src`
+directory, and `/sys` is another name for `/usr/src/sys`.
 
-The compiler, the libraries, the programs, what is not a program and the
-manual are made by upstream's Makefiles: `usr/src/Makefile`'s
-`make build`, and the Makefiles of the directories it names,
-`usr/src/lib/Makefile`, `usr/src/lib/libc/Makefile`,
+The compiler, the libraries, the programs, the files that are not
+programs, and the manual are built by upstream's Makefiles: `make build`
+in `usr/src/Makefile`, and the Makefiles of the directories it names,
+such as `usr/src/lib/Makefile`, `usr/src/lib/libc/Makefile`,
 `usr/src/usr.lib/Makefile`, `usr/src/bin/Makefile`,
 `usr/src/bin/sh/Makefile`, `usr/src/share/Makefile`,
-`usr/src/man/Makefile` and the rest, as 2.11BSD has them, changed
-where the 286 is not the PDP-11 ([below](#upstreams-makefiles)). They are in the repository and on the
-system the same, and a change made to one there is a change to the
-system's sources.
+`usr/src/man/Makefile` and the rest. They are 2.11BSD's Makefiles,
+changed where the 286 differs from the PDP-11
+([below](#upstreams-makefiles)). The Makefiles are the same in the
+repository and on the system, so a change made to one in the
+repository is a change to the system's sources.
 
-So are the kernel and the programs that load it. The kernel's is the
-one `config` writes in `sys/PC` from the machine's file, `sys/conf/PC`,
-as 2.11BSD has a kernel's written in a directory of `/sys`
-([configuring the kernel](development.md#configuring-the-kernel)), and
-`/boot`'s and the boot blocks' is `sys/i286stand`'s, after `pdpstand`'s.
-Beside each is a `GNUmakefile`, which GNU make reads first, for the
-other build.
+The kernel and the programs that load it are also built by Makefiles.
+The kernel's Makefile is the one `config` writes in `sys/PC` from the
+machine's configuration file, `sys/conf/PC`, as 2.11BSD writes a
+kernel's Makefile in a directory of `/sys` ([configuring the
+kernel](development.md#configuring-the-kernel)). The Makefile for
+`/boot` and the boot blocks is the one in `sys/i286stand`, modelled on
+the one in `pdpstand`. Beside each Makefile is a `GNUmakefile` for the
+host build, which GNU make reads first.
 
 ## Making it
 
@@ -59,184 +65,215 @@ cd /usr/src/sys/conf; ./config PC                # the kernel's directory
 cd /usr/src/sys/PC; make; make install           # the kernel
 ```
 
-`make build` is upstream's. It makes the C library and installs it;
-makes the compiler with that library and installs it, `cpp`, `c0`,
-`c1`, `c2` and `c2l`, keeping each that was as `/lib/oc0` and so on;
-makes the library and the compiler again, with what it installed, and
-installs them; and makes the other libraries and installs them. Then it
-makes `share`, `bin`, `sbin`, `etc`, `games`, `libexec`, `local`,
-`new`, `ucb`, `usr.bin`, `usr.sbin` and `man`, in that order, with
-those, and `make installsrc` installs them. The kernel and the programs
-that load it are made apart, as upstream's are. Each directory is
-made by itself the same way, `make; make install` in
-`/usr/src/lib/libc`, `/usr/src/bin` or `/usr/src/man`:
+`make build` is upstream's. It:
+
+1. builds the C library and installs it;
+2. builds the compiler with that library and installs it (`cpp`, `c0`,
+   `c1`, `c2` and `c2l`), keeping each previous one as `/lib/oc0` and
+   so on;
+3. builds the library and the compiler again, with what it installed,
+   and installs them;
+4. builds the other libraries and installs them;
+5. builds `share`, `bin`, `sbin`, `etc`, `games`, `libexec`, `local`,
+   `new`, `ucb`, `usr.bin`, `usr.sbin` and `man`, in that order, with
+   those libraries and that compiler.
+
+`make installsrc` then installs what step 5 built. The kernel and the
+programs that load it are built separately, as upstream's are. Each
+directory can also be built on its own the same way, with
+`make; make install` in that directory, such as `/usr/src/lib/libc`,
+`/usr/src/bin` or `/usr/src/man`:
 
 | in | `make` makes | `make install` |
 |---|---|---|
-| `sys/i286stand` | `boot`, `hdboot.bin`, `flboot.bin`, `mbr.bin`, `fdboot.bin` | `/boot`; `/mdec/wduboot`, and `sduboot` another name of it; `/mdec/fluboot` |
-| `sys/conf`, `./config PC` | `sys/PC`: its Makefiles, the devices' counts, `param.c`; and `sys/h/localopts.h` | |
-| `sys/PC` | `unix`, and `unix.map` | `/unix`, root's and `kmem`'s, 744; the one that was is `/unix.old` |
-| `lib` | the compiler and the C library, as `lib/ccom`, `lib/c2`, `lib/cpp` and `lib/libc` make them | |
-| `lib/ccom`, `lib/c2`, `lib/cpp` | `c0` and `c1`; `c2` and `c2l`; `cpp`, and `cpp.0` | `/lib`, the one that was as `oc0`, `oc1`, `oc2` and `oc2l`; `/usr/man/cat1/cpp.0` |
-| `lib/libc` | `libc.a`, `libc_m.a`, `libc_l.a`, and `crt0.o` of each model in `i286/csu`; `libc_p.a` and `mcrt0.o`, for profiling | `/lib`, `/lib/m`, `/lib/l`; `libc_p.a` in `/usr/lib` |
-| `usr.lib` | each library, of each model, beside its sources | `/usr/lib`, `/usr/lib/m`, `/usr/lib/l` |
+| `sys/i286stand` | `boot`, `hdboot.bin`, `flboot.bin`, `mbr.bin`, `fdboot.bin` | `/boot`; `/mdec/wduboot`, with `sduboot` as another name for it; `/mdec/fluboot` |
+| `sys/conf`, `./config PC` | `sys/PC`: its Makefiles, the device counts and `param.c`; and `sys/h/localopts.h` | |
+| `sys/PC` | `unix`, and `unix.map` | `/unix`, owner root, group `kmem`, mode 744; the previous one becomes `/unix.old` |
+| `lib` | the compiler and the C library, as `lib/ccom`, `lib/c2`, `lib/cpp` and `lib/libc` build them | |
+| `lib/ccom`, `lib/c2`, `lib/cpp` | `c0` and `c1`; `c2` and `c2l`; `cpp`, and `cpp.0` | `/lib`, keeping the previous ones as `oc0`, `oc1`, `oc2` and `oc2l`; `/usr/man/cat1/cpp.0` |
+| `lib/libc` | `libc.a`, `libc_m.a`, `libc_l.a`, and `crt0.o` for each model in `i286/csu`; `libc_p.a` and `mcrt0.o`, for profiling | `/lib`, `/lib/m`, `/lib/l`; `libc_p.a` in `/usr/lib` |
+| `usr.lib` | each library, for each model, beside its sources | `/usr/lib`, `/usr/lib/m`, `/usr/lib/l` |
 | `share` | `termcap`; `zic` and `zdump` ([what is not a program](#what-is-not-a-program)) | `/usr/share`: `misc`, `tmac`, `me`, `ms`, `tabset`, `learn`, `zoneinfo`; `/etc/termcap`, a symbolic link; `zic` and `zdump` in `/usr/sbin` |
-| `bin`, `sbin`, `libexec`, `ucb`, `usr.bin`, `usr.sbin`, `games`, `local`, `new` | each program, beside its sources, and its page of the manual | each where upstream's Makefile installs it, with the mode, owner and group it gives |
-| `man` | the pages of `man1` to `man8` | `/usr/man/cat1` to `cat8`, with their other names; `/usr/man/whatis` |
+| `bin`, `sbin`, `libexec`, `ucb`, `usr.bin`, `usr.sbin`, `games`, `local`, `new` | each program, beside its sources, and its manual page | each program where upstream's Makefile installs it, with the mode, owner and group the Makefile gives |
+| `man` | the pages in `man1` to `man8` | `/usr/man/cat1` to `cat8`, with links for their other names; `/usr/man/whatis` |
 
-A kernel that does not start is left behind by naming the other to
-`/boot`: `wd(0,0)unix.old` ([booting](boot.md)). `make` in a program's
-own directory, `/usr/src/bin/sed`, makes that one. `make clean` in any
-of them removes what was made.
+If a new kernel does not start, the previous one can be booted by
+giving its name to `/boot`: `wd(0,0)unix.old` ([booting](boot.md)).
+`make` in a program's own directory, such as `/usr/src/bin/sed`, builds
+only that program. `make clean` in any of these directories removes
+what was built.
 
-`config` is for when `sys/conf/PC` has changed: `sys/PC` is what it
-writes from that file already. The kernel's objects are made again
-when a header changes once `make depend` has said which headers each
-has, as upstream's are. The C library's stubs for the system calls are written as it
-is made, a file of assembly for each call and each model, and for
-profiling, from
-`lib/libc/i286/sys/syscalls.tab`: by `mkstubs` (`sys/mkstubs.c` beside
-it), which both builds compile and run, and which has each agree with
-the kernel's table of calls.
+`config` is needed only when `sys/conf/PC` has changed: `sys/PC`
+already holds what `config` writes from that file. Once `make depend`
+has recorded which headers each of the kernel's object files uses, the
+objects are rebuilt when a header changes, as upstream's are. The C
+library's system call stubs are generated as the library is built: one
+assembly file for each call and each model, and for profiling, from
+`lib/libc/i286/sys/syscalls.tab`. `mkstubs` (`sys/mkstubs.c`, beside
+it) generates them. Both builds compile and run `mkstubs`, and it makes
+sure each stub agrees with the kernel's table of system calls.
 
 ## Upstream's Makefiles
 
-A program's Makefile is the one 2.11BSD has for it, and makes it as
-that says: `yacc` and `lex` their parsers and scanners; `awk`'s table
-by a program of `awk`'s own; `csh`, `make`, `fsck`, `yacc` and `Mail`
-with their strings taken out by `xstr`; `ex` and `tcsh` with their
-messages taken out first, into `/usr/share/misc/exstrings` by `mkstr`
-and into `/etc/tcsh6.00strgs` by `tcsh`'s own `mkprstr`; the page of
-the manual with the program. The other build runs the same Makefiles,
-with `xstr`, `mkstr` and `mkprstr` compiled for the machine it runs on
-(`tools/build/commands.sh`), and gives what they install in the root
-the place, mode, owner, group and other names upstream installs with:
-a file is root's, and of its directory's group, unless its Makefile
-says another. What was changed in them for the 286:
+A program's Makefile is the one 2.11BSD has for it, and builds the
+program the way 2.11BSD does:
 
-- A program that is more than the small model has the model in its
-  Makefile, `-mm` or `-ml`, where the PDP-11 had overlays (`ld -Z`):
+- `yacc` and `lex` generate the parsers and scanners;
+- a program of `awk`'s own generates `awk`'s table;
+- `csh`, `make`, `fsck`, `yacc` and `Mail` have their strings extracted
+  by `xstr`;
+- `ex` and `tcsh` have their messages extracted first, into
+  `/usr/share/misc/exstrings` by `mkstr` and into `/etc/tcsh6.00strgs`
+  by `tcsh`'s own `mkprstr`;
+- the manual page is built with the program.
+
+The host build runs the same Makefiles, with `xstr`, `mkstr` and
+`mkprstr` compiled for the host (`tools/build/commands.sh`). It gives
+each file installed in the root the same place, mode, owner, group and
+other names that upstream installs it with. A file is owned by root,
+with its directory's group, unless its Makefile says otherwise. What
+was changed in the Makefiles for the 286:
+
+- A program too large for the small model has its model, `-mm` or
+  `-ml`, in its Makefile, where the PDP-11 used overlays (`ld -Z`).
   `csh`, `tcsh`, `ex`, `sendmail`, `rogue`, `warp`, `hack`,
-  `phantasia` and UUCP's the medium, `make` and `window` the large.
-- One whose stack is more than the 8K a program is linked with has
-  `-stack N`: `ftp`, `ftpd`, `rshd`, `rexecd`, `tcpd` and the others of
-  its directory, `Mail`, `sendmail`, `refer`, `sortbib`, `syslogd`;
-  `dprog` has less, for the room in its data.
-- `bin/as` and `bin/ld` make the 286's assembler and linker, which are
-  in `i286` there; `timed`'s checksum is `i286/cksum.c`, as the compiler
-  leaves it.
-- `lib/ccom` makes the 286's second pass, from `i286`, where the
-  PDP-11's was made with its tables (`optable`, through `cvopt`);
-  `lib/c2` the 286's `c2`, in `i286`, of the small model, and of the
-  large as `c2l`, its objects in `l`; `lib/cpp` a `cpp` that keeps what
-  it has in memory and in segments, and not in a file through
-  `libvmf`. `lib`'s list has not `libkern`, the PDP-11 kernel's, and
-  `make build` makes neither that nor `libvmf`.
-- A directory's list of programs has not the ones the port does not
-  have: the PDP-11's debugger and tape formats.
-  `usr/src/local`'s list has the port's own
-  programs, `adduser`, `bench` and `ve`, in place of upstream's, which
-  all compile and are not made. `man`'s lists have the pages of what
-  the port has.
-- The Fortran libraries, `libF77`, `libI77` and `libU77`, are made of
-  the small model only, with no profiled library, and their objects are
-  not joined with `ld -x -r`, which the port has not.
-- `as(1)`, `ld(1)` and `a.out(5)` are the 286's, in `bin/as/i286` and
-  `bin/ld/i286`, and `bin/as`'s and `bin/ld`'s Makefiles install them,
-  `a.out(5)` with `ld` as `ar(5)` is with `ar`; `man1`'s and `man5`'s
-  have not upstream's.
-- `-i`, `-n` and `-z`, the PDP-11's separate instruction and data
-  spaces, are left where they are: the system's `ld` takes them and
+  `phantasia` and the UUCP programs use the medium model; `make` and
+  `window` use the large model.
+- A program that needs a stack larger than the default 8K has
+  `-stack N`: `ftp`, `ftpd`, `rshd`, `rexecd`, `tcpd` and the other
+  programs in its directory, `Mail`, `sendmail`, `refer`, `sortbib`,
+  `syslogd`. `dprog` has a smaller stack, to leave room for its data.
+- `bin/as` and `bin/ld` build the 286 assembler and linker, whose
+  sources are in `i286` in those directories. `timed`'s checksum is
+  `i286/cksum.c`, with the compiler's output used unchanged.
+- `lib/ccom` builds the 286 second pass from `i286`, where the PDP-11
+  second pass was built with its code tables (`optable`, through
+  `cvopt`). `lib/c2` builds the 286 `c2`, in `i286`, for the small
+  model, and for the large model as `c2l`, with its objects in `l`.
+  `lib/cpp` builds a `cpp` that keeps its data in memory and in
+  segments, not in a file through `libvmf`. `lib`'s list of directories
+  does not include `libkern`, the PDP-11 kernel's library, so
+  `make build` does not build it.
+- A directory's list of programs leaves out the programs the port does
+  not have: the PDP-11 debugger and the tape format programs.
+  `usr/src/local`'s list has the port's own programs, `adduser`,
+  `bench` and `ve`, in place of upstream's; upstream's all compile but
+  are not built. `man`'s lists have the pages for what the port has.
+- The Fortran libraries, `libF77`, `libI77` and `libU77`, are built for
+  the small model only, with no profiled library. Their objects are not
+  joined with `ld -x -r`, which the port does not have.
+- `as(1)`, `ld(1)` and `a.out(5)` are the 286 versions, in
+  `bin/as/i286` and `bin/ld/i286`. The Makefiles in `bin/as` and
+  `bin/ld` install them; `a.out(5)` is installed with `ld`, as `ar(5)`
+  is with `ar`. The lists in `man1` and `man5` leave out upstream's
+  versions.
+- `-i`, `-n` and `-z`, the PDP-11 options for separate instruction and
+  data spaces, are left in place: the system's `ld` accepts them and
   does nothing.
 
-A library is made for each of the 286's three models, where upstream's
-was made a second time for profiling: a file is compiled three times,
-the medium model's object put in `m` and the large's in `l`, where the
-profiled one went in `profiled`, and each model has a library, which
-is installed where `cc` links a program of that model with it (`/lib`,
-`/lib/m`, `/lib/l`; `/usr/lib` and the same). The C library is made
-for profiling as well, as upstream's is: each of its C files a fourth
-time, with `cc -p`, into `profiled`, for `/usr/lib/libc_p.a`, which is
-the small model's ([profiling](userland.md#profiling)). Besides:
+A library is built for each of the 286's three models, where upstream
+built each library a second time for profiling. Each file is compiled
+three times. The medium model's object goes in `m` and the large
+model's in `l`, where upstream's profiled object went in `profiled`.
+Each model has its own library, installed where `cc` looks when it
+links a program of that model (`/lib`, `/lib/m`, `/lib/l`; `/usr/lib`,
+`/usr/lib/m`, `/usr/lib/l`). The C library is also built for profiling, as
+upstream's is: each of its C files is compiled a fourth time, with
+`cc -p`, into `profiled`, for `/usr/lib/libc_p.a`. That library is for
+the small model ([profiling](userland.md#profiling)). Other changes:
 
-- The PDP-11's `ld -x -r` of each object, which took out its local
-  symbols, is not done: the 286's `ld` makes nothing but a program.
-  `libdbm` and `liberrlst`, which upstream makes with `ld -r`, are each a
-  library of `ar`'s with `ranlib`'s table, which the 286's `ld` looks
-  in.
-- The C library's machine dependent directory is `i286`, whose
-  Makefiles are after `pdp`'s: `crt`, `csu`, `gen`, `net` and `sys`,
-  this last with the stubs. `gen` has the C that the PDP-11 has in
-  assembly, as its Makefile says to where the machine is not that one;
-  `compat-sys5` has `strchr` and `strrchr`, which on the PDP-11 are
-  other names in `index`'s assembly; the large model's `malloc` is
-  `i286/gen/lmalloc.c`, which gets segments from the system where
+- The PDP-11 build ran `ld -x -r` on each object to remove its local
+  symbols. That is not done: the 286 `ld` makes only programs. `libdbm`
+  and `liberrlst`, which upstream makes with `ld -r`, are each an `ar`
+  library with a `ranlib` table, which the 286 `ld` searches.
+- The C library's machine-dependent directory is `i286`, with Makefiles
+  modelled on `pdp`'s, in `crt`, `csu`, `gen`, `net` and `sys`; `sys`
+  has the stubs. `gen` has in C what the PDP-11 has in assembly, as its
+  Makefile says to do on machines other than the PDP-11. `compat-sys5`
+  has `strchr` and `strrchr`, which on the PDP-11 are aliases in
+  `index`'s assembly. The large model's `malloc` is
+  `i286/gen/lmalloc.c`, which gets segments from the system, where
   `malloc.c` moves the break.
-- The monitor is two files, `mon.o` and `mcount.o`, in `libc.a` and
-  `libc_p.a`: the 286's `mcount` is assembly of its own, where
-  upstream's was put after `mon.c`'s. `mcrt0.o` is `crt0.s` made with
-  `MCRT0` alone, which upstream joined to `mon.o` with `ld -r`. The
-  stubs for `libc_p.a` count their calls (`mkstubs -p`); its other
-  assembly is the small model's.
-- No `fakcu.o`, an empty `_cleanup` for a program without `stdio`,
-  which works by the order of the library: the 286's `ld` once took it
-  in place of `stdio`'s, and the program did not flush at exit. No
-  `fpfcom.o`, `printf` without floating point, which is taken unless
-  the compiler marks a program that has it, and the 286's does not.
-- `usr.lib` makes the eight libraries the programs are linked with.
-  `libwrap` is `tcpd`'s, which its Makefile makes and does not install.
+- The profiling monitor is two files, `mon.o` and `mcount.o`, in
+  `libc.a` and `libc_p.a`. The 286 `mcount` is a separate assembly
+  file, where upstream's was appended to `mon.c`'s. `mcrt0.o` is
+  `crt0.s` assembled with only `MCRT0` defined; upstream joined it to
+  `mon.o` with `ld -r`. The stubs in `libc_p.a` count their calls
+  (`mkstubs -p`); its other assembly is the small model's.
+- There is no `fakcu.o`, an empty `_cleanup` for a program that does
+  not use `stdio`. It depends on the order of the library: the 286 `ld`
+  once linked it in place of `stdio`'s, and the program did not flush
+  its output at exit. There is no `fpfcom.o`, a `printf` without
+  floating point. It is linked unless the compiler marks a program that
+  uses floating point, and the 286 compiler does not.
+- `usr.lib` builds the libraries the programs are linked with.
+  `libwrap` belongs to `tcpd`; `tcpd`'s Makefile builds it and does not
+  install it.
 
-The other build makes the C library with the same Makefile, `lorder
-*.o | tsort` and two `ar ma`, with `tools/lorder.py`, which prints what
-the system's `lorder` does, and the tree's `tsort` compiled for the
-machine it runs on.
+The host build makes the C library with the same Makefile, including
+`lorder *.o | tsort` and two `ar ma` commands. It uses
+`tools/lorder.py`, which prints what the system's `lorder` prints, and
+the tree's `tsort` compiled for the host.
 
-And one is mended: `hack`'s made the game's directory anew and left it
-empty, and the game does not start without what its `READ_ME` says it
-reads and writes there. Its install puts those in: `data`, `help`,
-`hh` and `rumors`, an empty `record` and `perm`, and `save`.
+One Makefile is fixed. `hack`'s Makefile recreated the game's directory
+and left it empty, and the game does not start without the files that
+its `READ_ME` says it reads and writes there. Its install step now puts
+those files in: `data`, `help`, `hh` and `rumors`, an empty `record`
+and `perm`, and `save`.
 
-`/lib/cpp` says `unix` and `BSD2_11`, as upstream's does for the
-PDP-11: the Makefiles do not, and the sources ask.
+`/lib/cpp` defines `unix` and `BSD2_11`, as upstream's does on the
+PDP-11. The Makefiles do not define them, and the sources test for
+them.
 
 ## What is not a program
 
-`share`'s Makefiles install what the system has that is neither a
-program nor a page of the manual, and make some of it: `termcap`, of
-`termcap.src` by `ex` and `reorder`, with `/etc/termcap` a name for it;
-`mdoc`'s macros and `-me`'s without their comments, by `sed`; `learn`'s
-lessons, copied by `tar`, and the two objects its lessons in C link
-with, by `cc`; the time zones, by the `zic` it makes, with `zdump`.
-`man`'s format each page of `man1` to `man8` with `manroff`, `nroff -man
--h`, and `eqn(1)` through `eqn` first, install them with their other
-names, and make `/usr/man/whatis` of every page in `/usr/man` with
-`makewhatis.sed` and `sort -u`. It goes last, as upstream's Makefile
-in `/usr/src` has it, after the programs, whose Makefiles install their
-own pages.
+`share`'s Makefiles install the system's files that are neither
+programs nor manual pages, and build some of them:
 
-The programs' Makefiles make the rest: `/etc/syserrlst`, which
-`mkerrlst`'s install writes; spell's lists; the tables of
-`/usr/share/term`; the games' files; the files of `ex`'s and `tcsh`'s
-messages; `refer`'s index of `/usr/dict/papers`, which its install has
-its `runinv` make with `mkey` and `inv`. The other build makes some of
-those with programs of the machine it runs on or of Python that do the
-same, to the byte: `tools/runinv.py`, `tools/mkerrlst.py`,
-`tools/mktermcap.py`, the system's `zic` and `eqn` compiled for it.
-`eqn` keeps a pointer in yacc's values, which there are a long
-(`usr.bin/eqn/e.h`).
+- `termcap`, from `termcap.src`, with `ex` and `reorder`;
+  `/etc/termcap` is another name for it;
+- the `mdoc` macros and the `-me` macros, with their comments removed
+  by `sed`;
+- `learn`'s lessons, copied with `tar`, and the two object files that
+  its C lessons link with, built with `cc`;
+- the time zone files, with the `zic` that it builds, along with
+  `zdump`.
 
-The password file's database, the aliases' and `fstab` are a new
-system's, and a system that is in use has its own users and disks:
-`etc`'s Makefile makes the first for a new root (`make distribution`).
+`man`'s Makefiles format each page in `man1` to `man8` with `manroff`
+(`nroff -man -h`), putting `eqn(1)` through `eqn` first. They install
+the pages with links for their other names, and build `/usr/man/whatis`
+from every page in `/usr/man` with `makewhatis.sed` and `sort -u`. `man`
+is built last, as in upstream's Makefile in `/usr/src`, after the
+programs, whose Makefiles install their own pages.
+
+The programs' Makefiles build the rest:
+
+- `/etc/syserrlst`, which `mkerrlst`'s install step writes;
+- spell's word lists;
+- the tables in `/usr/share/term`;
+- the games' data files;
+- the message files of `ex` and `tcsh`;
+- `refer`'s index of `/usr/dict/papers`, which its install step builds
+  by running its `runinv`, with `mkey` and `inv`.
+
+The host build makes some of these with host programs or Python
+scripts that produce the same output, byte for byte:
+`tools/runinv.py`, `tools/mkerrlst.py`, `tools/mktermcap.py`, and the
+system's `zic` and `eqn` compiled for the host. `eqn` keeps a pointer
+in yacc's values, which on the host are a long (`usr.bin/eqn/e.h`).
+
+The password database, the aliases database and `fstab` belong to a
+new system; a system in use has its own users and disks. `etc`'s
+Makefile makes the initial ones for a new root (`make distribution`).
 
 ## A disk
 
-A disk that starts the system is made as 2.11BSD has one made
-(`usr/doc/2.10/setup.2.10`), by the same programs, with the system
-itself where upstream has a tape: the root is a dump of the root of
-the system that made and installed itself above, and the sources are
-`/usr/src`. For the AT disk controller's second drive, as root (`sd1`
-is the second SCSI disk):
+A bootable disk is made the way 2.11BSD makes one
+(`usr/doc/2.10/setup.2.10`), with the same programs, but with the
+running system where upstream has a tape. The root is a dump of the
+root of the system that built and installed itself above, and the
+sources come from `/usr/src`. For the second drive on the AT disk
+controller, as root (`sd1` is the second SCSI disk):
 
 ```sh
 disklabel wd1 > label           # the label it has, or the kernel's for it
@@ -255,8 +292,8 @@ cd /; umount /mnt
 fsck -y -t /tmp/scratch /dev/rwd1d
 ```
 
-The label is given a root, a swap area, the whole of the disk as is the
-custom, and room for the sources, in sectors:
+The label gives the disk a root, a swap area, a partition for the whole
+disk as is the custom, and space for the sources, in sectors:
 
 ```
 4 partitions:
@@ -266,38 +303,42 @@ custom, and room for the sources, in sectors:
   d: 128000 128768 2.11BSD 1024 1024
 ```
 
-- A disk with no label has one partition, all of what the system has
-  of it ([disks](disks.md#whose-disk-it-is)), which `disklabel` has
-  open and the new label makes smaller: `-W` has the kernel let it be
-  changed, and `-N` not again. `-r` writes the sector, the kernel
-  writing a label only over one.
-- The root is to have no more inodes than `fsck` can check as the
-  system starts, where it has no scratch file: 6000 on one of 48000
-  blocks, which is `newfs -i 8192`
-  ([userland](userland.md#tested-and-not)). It can be no smaller
-  than the one that is dumped.
+- A disk with no label has one partition, covering all of the disk
+  that the system has ([disks](disks.md#whose-disk-it-is)). `disklabel`
+  has that partition open, and the new label makes it smaller. `-W`
+  makes the kernel allow the label to be changed, and `-N` turns that
+  off again. `-r` writes the label sector directly, because the kernel
+  writes a label only over an existing one.
+- The root must have no more inodes than `fsck` can check at startup,
+  when it has no scratch file: 6000 on a file system of 48000 blocks,
+  which is what `newfs -i 8192` gives
+  ([userland](userland.md#tested-and-not)). It can be no smaller than
+  the root being dumped.
 - `restor` writes the file system through its raw device and leaves
-  the list of free blocks to `fsck`, as upstream's document says to
-  have it checked; `fsck` also marks it clean, so that the system
-  starts from it without checking it and starting again.
-- The dump is of a root that is in use, and has what a running system
-  writes: its logs, `/var/run`, `/tmp`. From single user it has less.
-- `/etc/fstab` is the old disk's, which is right for a disk of the same
-  kind that will be the first of it: `wd0`. One that will be `sd0` has
-  it edited.
-- `tar` takes what was made in `/usr/src` with the sources; `make
-  clean` in each directory first leaves the sources alone.
-- A disk shared with another system has the table of both in its first
-  sector, which the system cannot write: it boots if what is there
-  loads the boot block of the system's PC partition, as `mbr.bin` does.
+  the free block list to `fsck`, and upstream's document likewise says
+  to check the file system. `fsck` also marks it clean, so the system
+  boots from it without checking it and rebooting.
+- The dump is of a root that is in use, so it has what a running system
+  writes: its logs, `/var/run`, `/tmp`. A dump made in single-user mode
+  has less.
+- `/etc/fstab` is copied from the old disk, which is right for a disk
+  of the same kind that will be the first disk of that kind: `wd0`. A
+  disk that will be `sd0` needs it edited.
+- `tar` copies the files built in `/usr/src` along with the sources.
+  `make clean` in each directory first removes the built files and
+  keeps the sources.
+- A disk shared with another operating system has the partition table
+  for both in its first sector, which the system cannot write. The disk
+  boots if the code in that sector loads the boot block of the system's
+  PC partition, as `mbr.bin` does.
 
 ## A diskette
 
-A diskette that starts the system is made as upstream has an RX02
-made ([rx(4)](../usr/src/man/man4/rx.4)), with the kernel on it; the
-root stays on the hard disk
+A boot diskette is made the way upstream makes one on an RX02
+([rx(4)](../usr/src/man/man4/rx.4)), with the kernel on it; the root
+stays on the hard disk
 ([disks](disks.md#the-diskette-controller-sysi286atflc)). In a 3.5
-inch drive, with a diskette of 1.44 MB:
+inch drive, with a 1.44 MB diskette:
 
 ```
 flformat /dev/rfl0
@@ -308,22 +349,23 @@ umount /mnt
 dd if=/mdec/fluboot of=/dev/rfl0 count=1
 ```
 
-In a 5.25 inch drive the same makes a diskette of 1.2 MB: the driver
-finds what the diskette is, and tells `newfs`. A diskette of 720K,
-formatted with `flformat -f 720 /dev/rfl0`, is for files: `newfs` and
-`mount`, or `tar cf /dev/rfl0`.
+In a 5.25 inch drive the same commands make a 1.2 MB diskette: the
+driver detects the type of diskette and tells `newfs`. A 720K diskette,
+formatted with `flformat -f 720 /dev/rfl0`, is for files: use `newfs`
+and `mount`, or `tar cf /dev/rfl0`.
 
 ## A machine with nothing on its disk
 
-It is started from a diskette that has, beside `/boot` and the kernel,
-the file `miniroot`: a root file system of 800K that `/boot` loads into
-memory with the kernel, with the programs that label a disk, make a
-file system and restore a dump. 2.11BSD started its own such programs
-from tape with no kernel under them, each with drivers of its own
-(`sys/pdpstand`); the 286's kernel runs with its root in memory, so the
-programs are the system's and the drivers the kernel's, as on 4.3BSD's
-miniroot. The diskette is made after 4.3BSD's `buildmini`, on a
-formatted diskette, and the root goes with it as a dump:
+A machine with an empty disk is booted from a diskette that holds,
+besides `/boot` and the kernel, the file `miniroot`. This is an 800K
+root file system that `/boot` loads into memory along with the kernel.
+It has the programs that label a disk, make a file system and restore
+a dump. 2.11BSD ran its own standalone versions of these programs from
+tape, with no kernel, each with drivers of its own (`sys/pdpstand`).
+The 286 kernel runs with its root in memory, so the programs are the
+system's own and the drivers are the kernel's, as with 4.3BSD's
+miniroot. The diskette is made the way 4.3BSD's `buildmini` makes one,
+on a formatted diskette, and the root goes with it as a dump:
 
 ```
 flformat /dev/rfl0
@@ -331,10 +373,11 @@ sh /usr/src/sys/i286stand/buildmini fl0
 dump 0Bf 1440 /dev/rfl0 /dev/rwd0a
 ```
 
-`dump` asks for the next diskette as each is full, 1440 blocks to
-each; the root as it is made would take about twelve. On the new machine, started
-from the first diskette, the shell is at the console, and the rest is
-as [a disk](#a-disk) is made, the dump read from the diskettes:
+`dump` asks for the next diskette as each one fills, at 1440 blocks
+per diskette; the root as built would take about twelve. On the new
+machine, booted from the first diskette, the shell runs on the
+console. The rest is done as for [a disk](#a-disk), with the dump read
+from the diskettes:
 
 ```
 disklabel wd0 > label
@@ -349,252 +392,275 @@ disklabel -B wd0
 reboot
 ```
 
-- The miniroot's devices are made by `/dev/MAKEDEV`, which is
+- The miniroot's device files are made by `/dev/MAKEDEV`, which is
   upstream's with the 286's devices in place of the PDP-11's
-  (`usr/src/etc/MAKEDEV`), which makes the root's too, as `etc`'s
-  `distribution` runs it (`MAKEDEV all`).
-- The machine needs 800K above 1M for the miniroot, and what the
-  programs take beside.
+  (`usr/src/etc/MAKEDEV`). It makes the root's device files too, when
+  `etc`'s `distribution` runs it (`MAKEDEV all`).
+- The machine needs 800K of memory above 1M for the miniroot, plus
+  what the programs use.
 - `/boot` loads `miniroot` only from a diskette.
 
 ## What it takes
 
-On the machine the tests run, a 10 MHz 286 with 4 MB as 86Box has it
-(which does it some eight times as fast as the machine would):
+On the machine the tests run on, a 10 MHz 286 with 4 MB as 86Box
+emulates it (86Box runs it about eight times as fast as the real
+machine would run):
 
 | | time on the 286 |
 |---|---|
 | `/boot`, the boot blocks and the kernel | 37 minutes |
-| the C library, each model | 20 to 25 minutes |
-| the other libraries, in the three models | 24 minutes |
+| the C library, for each model | 20 to 25 minutes |
+| the other libraries, for all three models | 24 minutes |
 | the 318 programs | 7 hours 10 minutes |
 | installing the programs | 7 minutes |
-| `share` and the manual, and installing them | 2 hours 40 minutes |
+| building and installing `share` and the manual | 2 hours 40 minutes |
 | all of it | 12 hours |
-| a disk of it, with the sources | 20 minutes, on the emulator's disks, which answer at once |
+| making a disk of it, with the sources | 20 minutes, on the emulator's disks, which respond at once |
 
-The compiler does some 20 lines a second ([performance](performance.md)).
-Of the programs, `tcsh`, `ex`, `hack`, `sendmail` and `window` are half
-an hour each or more.
+The compiler handles about 20 lines a second
+([performance](performance.md)). Among the programs, `tcsh`, `ex`,
+`hack`, `sendmail` and `window` each take half an hour or more.
 
-Those are of the directories made one at a time. `make build` makes the
-C library twice, and the compiler twice besides; with the faster
-processor ([below](#what-is-checked)) it and `make installsrc` took 4
-hours 37 minutes, 42 minutes of the host's.
+Those times are for building the directories one at a time.
+`make build` builds the C library twice, and the compiler twice as
+well. With the faster processor ([below](#what-is-checked)),
+`make build` and `make installsrc` took 4 hours 37 minutes, which was
+42 minutes of the host's time.
 
 ## What is checked
 
-`tests/self/run.sh` boots the system with that file system, has it make
-`/boot`, run `config` and make the kernel, and compares each object,
-the kernel and `/boot`, and what `config` writes, with what the same
-sources make where the system is built. Last the kernel is made to say
-that it was made there, installed with `/boot`, and the machine started
-again: it must come up on that kernel, with `init`, `getty`, `login` and
-the shell that it made. `PARTS=stand` or `PARTS=kernel` makes one of
-the two.
+`tests/self/run.sh` boots the system with that file system, and has it
+build `/boot`, run `config` and build the kernel. It compares each
+object file, the kernel, `/boot`, and what `config` writes with what
+the same sources produce on the host. Last, the kernel is built so that
+it says it was built on the system, and is installed with `/boot`, and
+the machine is restarted. It must come up on that kernel, with the
+`init`, `getty`, `login` and shell that it built. `PARTS=stand` or
+`PARTS=kernel` builds only one of the two.
 
-`tests/self/progs.sh` has the system make the compiler, the libraries,
-the programs, what is not a program and the manual with `make build`
-and `make installsrc` in `/usr/src`, or `make` and `make install` in
-each of the directories it is given (`sh tests/self/progs.sh lib/libc
-bin/sed usr.bin/yacc man`). Nor is `make` to say that a command
-failed, which a Makefile that runs `make` in its directories goes on
-from. The root is then to be as it was before, which is what the
-same Makefiles made where the system is built, name for name: each file
-with its contents, mode, owner, group and other names, each directory
-with its mode, owner and group, each device and symbolic link. A
-library has the day it was made in it, and whose its members were, and
-is compared member for member, each by its name and contents and in
-their order, the table of contents among them. Nothing is to be
-gone and nothing new, but what a system that is running writes
-(`tests/self/running`), the `NAME.old` that `tcsh`'s and `init`'s
-Makefiles keep of what they install over, and the compiler's `oc0`,
-`oc1`, `oc2` and `oc2l`. Each of the root's programs
-whose sources are in those directories is to have been installed, each
-library of `/lib` and `/usr/lib`, and each page of the manual whose
-source is in one of them. A page has at its foot the day it was
-formatted, and is compared without it; the files of
-`tests/self/differs`, below, are not compared.
+`tests/self/progs.sh` has the system build the compiler, the
+libraries, the programs, the files that are not programs, and the
+manual. It runs `make build` and `make installsrc` in `/usr/src`, or
+`make` and `make install` in each directory it is given
+(`sh tests/self/progs.sh lib/libc bin/sed usr.bin/yacc man`). `make`
+must also not report that a command failed, since a Makefile that runs
+`make` in its subdirectories carries on after a failure. The root must
+then be as it was before, which is what the same Makefiles built on
+the host, name for name:
 
-All of it is half a day of the 286's time, which is for a release and
-not for a change. A change is checked two ways, and
+- each file, with its contents, mode, owner, group and other names;
+- each directory, with its mode, owner and group;
+- each device and symbolic link.
+
+A library contains the date it was built and the owners of its
+members, so it is compared member by member: each member's name and
+contents, in order, including the table of contents. Nothing may be
+missing and nothing may be new, except:
+
+- what a running system writes (`tests/self/running`);
+- the `NAME.old` files that `tcsh`'s and `init`'s Makefiles keep of
+  what they install over;
+- the compiler's `oc0`, `oc1`, `oc2` and `oc2l`.
+
+Every program in the root whose sources are in those directories must
+have been installed; so must every library in `/lib` and `/usr/lib`,
+and every manual page whose source is in one of those directories. A
+page has the date it was formatted at its foot, and is compared
+without it. The files in `tests/self/differs`, below, are not compared.
+
+All of this takes half a day of the 286's time, which is for a release,
+not for each change. A change is checked in two ways, and
 `sh tests/self/changed.sh` does both:
 
-- Booting nothing. The root the tests boot is made by the same
-  Makefiles where the system is built (`make -C usr/src root`,
-  `tools/build/build.sh`): `make build` and `make installsrc` in
-  `usr/src`, after `etc`'s `distribution`, which makes the root's
-  directories, `/etc` and `/dev`, run by that machine's `make` with the
-  rules the system's has and none of its own, and with the system's
-  compiler, assembler and linker as they are compiled for it. What
-  `make install` would put in the system's root is put in one of the
-  build's own, with what it would have of mode, owner and group noted
-  beside it, of which `tools/mkfs.py` makes the root file system. That
-  machine's `make` takes the root's directories to be there, as the
-  system's does; so is what a system has already that the Makefiles
-  read and none installs, `/usr/dict`, and the scripts `man`'s
-  Makefile installs and others run, `manroff` and `makewhatis`, which
-  are installed first. `sendmail.MX`, which upstream has and does not
-  make, is made after the rest and not installed (`EXTRA` in
-  `build.sh`), for `tests/mx` to install; a change to it calls for
-  that test and nothing on the machine. `sh tests/make/run.sh` makes
-  the root and compares it with `tests/make/list`, each file,
-  directory, device and link with its mode, owner and group: 3273
-  names, in eight minutes the first time, three after a change, and
-  seconds when nothing it is made of has changed (`build.sh` keeps the
-  root it made). `HOST=1 sh tests/self/run.sh` makes `/boot`
-  and the kernel with their Makefiles the same way and
-  compares what they make, each object (`tests/self/host.sh`). That
-  says the Makefiles name the right files, flags and order, and install
-  each where the system has it. It does not say the system's `make`
-  reads them so, nor that the tools do on the 286 what they do there.
-  A program a Makefile makes and then runs is the 286's, and is run
-  there as that machine has it: compiled for it of the same C, as
-  `awk`'s `proc`, `tcsh`'s `mkprstr`, `hack`'s `crypt` and `makedefs`,
-  `warp`'s `sm`, `boggle`'s `comp` and `nroff`'s tables; or, where it
-  writes what the 286 lays out, by a script of the other build,
-  `strfile`, `initdeck`, `setfiles`, `mkerrlst` and `refer`'s
-  `runinv`; `ex` for `termcap` and `awk`'s `tokenscript`, `zic`,
-  `spellin`, `tbl` and `eqn` are the tree's for that machine. A line
-  that does no more than run one with nothing to stand for it, as
-  `ntp`'s `ntest`, is passed over; and `adventure`'s game, which only a
-  286 can write, is not made: its Makefile installs instead what makes
-  it there when it is first played, the program, its text and a
-  Makefile of the port's (`tools/build/adventure.mk`). That
-  machine's `make` takes the `./` from a name, and then looks for it
-  in `VPATH`, where the system's does not: such a name is given it
-  whole (`ranlib`'s `./misc.o`, which is not `ar`'s); and its `cc`
-  links an object named twice once, as the system's does (`hack`'s).
-  `tests/self/differs` lists what the system does not make the same
-  way, which `tests/self/progs.sh` does not compare: `backgammon`, whose
-  Makefile writes the day into it; `adventure`'s game; and two files
-  that are made with the time, `fortune`'s table and `phantasia`'s
-  void. Before the root was made so, by the port's own Makefile, the
-  system's `sendmail`, `hack`, `backgammon`, `phantasia` and
-  `adventure` were run instead: `tests/programs` and `tests/network`
-  take a root as `ROOTFS`, and passed on one the system installed them
-  in, but for `last`, which found there the logins of the machine that
-  made them.
-- Machines are then booted, three at once at most, to make what the
-  changed files are part of and nothing else (`tests/self/select.py`):
-  the compiler and the kernel on one, and the directories dealt out to
-  the others by how many files each has. Each boots the root that
-  `tests/make` made, and makes with `make` in the
-  directory whose Makefile makes a file, and in those of the programs
-  whose sources it is among, and the kernel or the boot programs. A
-  change to the tools that do the making, or to a header of
-  `/usr/include` or `sys/h`, has the system make its compiler
-  (`tests/ccom/self.sh`), the kernel and a program of each model,
-  `sed`, `csh` and `make`. A change to the other build, or to what
-  writes `/usr/src` for the system, has it make the five programs
-  above that the other test does not. `changed.sh -n` says which, and
-  why, and runs nothing.
+- Without booting. The root the tests boot is built by the same
+  Makefiles on the host (`make -C usr/src root`,
+  `tools/build/build.sh`). The host runs `make build` and
+  `make installsrc` in `usr/src`, after `etc`'s `distribution`, which
+  makes the root's directories, `/etc` and `/dev`. These run under the
+  host's `make`, with the rules the system's `make` has and none of the
+  host's own, and with the system's compiler, assembler and linker
+  compiled for the host. What `make install` would put in the system's
+  root goes into a root of the build's own, with the mode, owner and
+  group each file would have recorded beside it. `tools/mkfs.py` makes
+  the root file system from that.
 
-Both boot the machine with a faster processor unless `CPU=286` is in
-the environment: IBM's 486SLC3 at 100 MHz, an upgrade for this same
-machine, in place of its 286 (`tests/harness/86box-486.cfg`). What the
-system makes there is the same to the byte, in less than half the time:
-five of the largest programs in 304 seconds where the 286 takes 710.
-It says nothing of whether a 286 runs the system, which is for
-`run.sh` and the other suites, on the 286.
+  The host's `make` assumes that the root's directories exist, as the
+  system's does. It assumes the same of `/usr/dict`, which a system
+  already has, which the Makefiles read and none installs, and of the
+  scripts `manroff` and `makewhatis`, which `man`'s Makefile installs
+  and other Makefiles run. Those two scripts are installed first.
+  `sendmail.MX`, which upstream has but does not build, is built after
+  the rest and not installed (`EXTRA` in `build.sh`); `tests/mx`
+  installs it. A change to `sendmail.MX` needs that test and no build
+  on the machine.
 
-`sh tests/self/split.sh` is all of it, a directory at a time, in two
-machines or three at once, each with a fixed share: three is the most,
-since each keeps a processor of the host busy for as long as it runs.
-With the faster processor that is a quarter of an hour.
+  `sh tests/make/run.sh` builds the root and compares it with
+  `tests/make/list`: each file, directory, device and link, with its
+  mode, owner and group, 3273 names in all. It takes eight minutes the
+  first time, three after a change, and seconds when nothing the root
+  is built from has changed (`build.sh` keeps the root it built).
+  `HOST=1 sh tests/self/run.sh` builds `/boot` and the kernel with
+  their Makefiles the same way, and compares the output, object by
+  object (`tests/self/host.sh`). This shows that the Makefiles name the
+  right files, flags and order, and install each file where the system
+  has it. It does not show that the system's `make` reads them the same
+  way, or that the tools do the same on the 286 as on the host.
 
-`tests/disk/run.sh` has the system make a disk that way, of a second
-drive of 133 MB with nothing on it, not a label. `tools/fsck.py` must
-find nothing wrong with the new disk's two file systems, and lists
-each (`-l`): the root must have what the system's own has, name for
-name, each file's contents, mode and owner, each other name, link and
-device, but for what a system that is running writes; and the sources
-what `/usr/src` has. Then the machine is started from that disk alone,
-and must come up and make `/boot` and the boot block from its sources,
-the same as the ones it started from. Last it is started from the first
-disk with both, and the second started from `/boot`'s prompt with
-`wd(1)` ([another system's disk](boot.md#another-systems-disk)): only
-the second has the kernel then loaded, which comes up on the first
-disk's root.
+  A program that a Makefile builds and then runs is a 286 program, so
+  on the host a host version runs in its place:
 
-`tests/floppy/run.sh` has it format a diskette of 1.44 MB that was
-never formatted, in the second drive, and make of it one that starts
-the system, as above. `tools/fsck.py` must find nothing wrong with it,
-and it must hold `/boot` and `/unix` as the root has them, begin with
-the boot block, and have no sector left as it was. The machine is then
-started from it, with a hard disk the BIOS finds nothing to start on,
-and there makes the same of a diskette of 1.2 MB in a 5.25 inch drive;
-started from that one, it formats a diskette of 720K, writes the kernel
-and the boot programs to it with `tar` and reads them back the same,
-and makes a file system on it.
+  - the same C compiled for the host: `awk`'s `proc`, `tcsh`'s
+    `mkprstr`, `hack`'s `crypt` and `makedefs`, `warp`'s `sm`,
+    `boggle`'s `comp` and `nroff`'s tables;
+  - a script of the host build, where the program writes data laid out
+    as on the 286: `strfile`, `initdeck`, `setfiles`, `mkerrlst` and
+    `refer`'s `runinv`;
+  - the tree's own programs built for the host: `ex` for `termcap` and
+    `awk`'s `tokenscript`, `zic`, `spellin`, `tbl` and `eqn`.
 
-`tests/install/run.sh` has it make the diskette to install from, and
-dump its root to a second disk as to a tape. A machine with that
-diskette and a disk with nothing on it is then started: it must come
-up on the miniroot, and there label the disk, make the file system,
-restore the dump, check it and write the boot block. The disk must
-have nothing wrong with it and hold what the system's root has, as
-`tests/disk` compares one, and the machine must start from it alone. A
-dump on more than one diskette has not been run.
+  A Makefile line that only runs such a program, with nothing to stand
+  in for it, such as `ntp`'s `ntest`, is skipped. `adventure`'s game,
+  which only a 286 can write, is not built. Instead its Makefile
+  installs what builds the game on the 286 when it is first played: the
+  program, its text, and a Makefile of the port's own
+  (`tools/build/adventure.mk`). The host's `make` strips `./` from a
+  name and then looks for the name in `VPATH`, which the system's
+  `make` does not do, so such a name is given to it whole (`ranlib`'s
+  `./misc.o`, which is not `ar`'s). The host's `cc` links an object
+  named twice only once, as the system's does (`hack`'s).
+
+  `tests/self/differs` lists what the system does not build the same
+  way, which `tests/self/progs.sh` does not compare:
+  `backgammon`, whose Makefile writes the date into it; `adventure`'s
+  game; and two files built using the time, `fortune`'s table and
+  `phantasia`'s void. Before the root was built this way, it was built
+  by the port's own Makefile, and the system's `sendmail`, `hack`,
+  `backgammon`, `phantasia` and `adventure` were run instead.
+  `tests/programs` and `tests/network` take a root as `ROOTFS`, and
+  they passed on a root that the system had installed these programs
+  in, except for `last`, which found there the logins of the machine
+  that built them.
+- With machines. Machines are then booted, at most three at once, to
+  build only what the changed files are part of
+  (`tests/self/select.py`). The compiler and the kernel go to one
+  machine, and the directories are shared out among the others by how
+  many files each has. Each machine boots the root that `tests/make`
+  built, and runs `make` in the directory whose Makefile builds a
+  changed file, in the directories of the programs whose sources
+  include it, and for the kernel or the boot programs. A change to the
+  build tools, or to a header in `/usr/include` or `sys/h`, has the
+  system build its compiler (`tests/ccom/self.sh`), the kernel, and one
+  program of each model: `sed`, `csh` and `make`. A change to the host
+  build, or to what writes `/usr/src` for the system, has it build the
+  five programs above that the host check does not cover.
+  `changed.sh -n` says which, and why, and runs nothing.
+
+`tests/self/progs.sh` and `tests/self/changed.sh` boot the machine with
+a faster processor unless `CPU=286` is in the environment: IBM's
+486SLC3 at 100 MHz, an upgrade for this same machine, in place of its
+286 (`tests/harness/86box-486.cfg`). What the system builds on it is
+identical byte for byte, in less than half the time: five of the
+largest programs take 304 seconds, where the 286 takes 710. This shows
+nothing about whether a 286 runs the system; that is for `run.sh` and
+the other suites, on the 286.
+
+`sh tests/self/split.sh` runs all of it, one directory at a time, on
+two or three machines at once, each with a fixed share. Three is the
+most, since each machine keeps one host processor busy for as long as
+it runs. With the faster processor that takes a quarter of an hour.
+
+`tests/disk/run.sh` has the system make a disk this way, on a blank
+133 MB second drive with no label. `tools/fsck.py` must find nothing
+wrong with the new disk's two file systems, and lists each one (`-l`).
+The root must have what the system's own root has, name for name:
+each file's contents, mode and owner, and each other name, link and
+device, except what a running system writes. The sources must be what
+`/usr/src` has. Then the machine boots from that disk alone, and must
+come up and build `/boot` and the boot block from its sources,
+identical to the ones it booted from. Last, the machine boots from the
+first disk with both disks attached, and the second disk's system is
+booted from `/boot`'s prompt with `wd(1)` ([another system's
+disk](boot.md#another-systems-disk)). Only the second disk then has the
+kernel that is loaded, and that kernel comes up on the first disk's
+root.
+
+`tests/floppy/run.sh` has the system format a 1.44 MB diskette that
+was never formatted, in the second drive, and make it a boot diskette,
+as above. `tools/fsck.py` must find nothing wrong with it. It must hold
+`/boot` and `/unix` identical to the root's, begin with the boot block,
+and have no sector left as it was. The machine then boots from it, with
+a hard disk that the BIOS finds nothing to boot on, and from there
+makes a 1.2 MB boot diskette the same way in a 5.25 inch drive. Booted
+from that diskette, it formats a 720K diskette, writes the kernel and
+the boot programs to it with `tar`, reads them back unchanged, and
+makes a file system on it.
+
+`tests/install/run.sh` has the system make the installation diskette,
+and dump its root to a second disk as it would to a tape. A machine
+with that diskette and a blank disk is then booted. It must come up on
+the miniroot, and there label the disk, make the file system, restore
+the dump, check it and write the boot block. The disk must have nothing
+wrong with it and must hold what the system's root has, compared as
+`tests/disk` compares a root, and the machine must boot from that disk
+alone. A dump on more than one diskette has not been tried.
 
 ## What it needed
 
-- `make` is a program of the large model. It was compiled with the
-  buffers of a machine with more memory, 28K of them on a stack of 8K,
-  and died reading any Makefile; and what the small model leaves for a
-  Makefile, the kernel's alone would fill. Its table of names was 1021
-  long, and the programs' Makefile names 4000 files: it is 8191 now,
-  from the heap, with a hash that spreads them. It gives a command 254
-  arguments at most, and the kernel 5120 characters of them: the C
-  library's Makefile gives `ar` its 359 objects through the shell, in
-  some 3500.
-- `/lib/c2`, which has a whole function in memory, had no room for the
-  kernel's two longest, `namei` and `tcp_input`; `cc` then gave the
-  assembler the code as it was, and said nothing. `/lib/c2l` is `c2` of
-  the large model, and `cc` gives it what `c2` cannot hold. It is the
-  slower of the two, so it is not the one tried first.
-- `cc -nd=NAME`, for the kernel's network, whose data is a segment of
-  its own ([the network](network.md)).
-- The compiler's second pass works out a floating constant's value
-  itself, in integers (`ctod`, `lib/ccom/i286/c14.c`). It called
-  `atof`, which on the 286 is one off in the last bit for a constant in
-  ten or so, and where the system is built is the C library's there:
-  eleven files of the mathematical library came out different, and
-  every program that has such a constant.
-- A file is named `/usr/src/...` to the compiler in both builds
-  (`tools/ncc`): `assert` puts the name in the program.
-- `/usr/include/DEFS.inc`, the library's conventions for a file of
-  assembly, and `cc` has the assembler look there; and
+- `make` is a large-model program. It was compiled with buffers sized
+  for a machine with more memory, 28K of them on an 8K stack, and
+  crashed reading any Makefile. Also, the kernel's Makefile alone would
+  fill the space the small model leaves for a Makefile. Its table of
+  names had 1021 entries, and the programs' Makefile names 4000 files:
+  the table now has 8191 entries, allocated from the heap, with a hash
+  that spreads the names out. `make` gives a command at most 254
+  arguments, and the kernel accepts at most 5120 characters of them:
+  the C library's Makefile gives `ar` its 359 object files through the
+  shell, in about 3500.
+- `/lib/c2`, which holds a whole function in memory, had no room for
+  the kernel's two longest functions, `namei` and `tcp_input`. `cc`
+  then passed the code to the assembler unchanged, and said nothing.
+  `/lib/c2l` is `c2` built for the large model, and `cc` gives it what
+  `c2` cannot hold. `c2l` is the slower of the two, so it is not the
+  one tried first.
+- `cc -nd=NAME`, for the kernel's network code, whose data is in a
+  segment of its own ([the network](network.md)).
+- The compiler's second pass works out a floating-point constant's
+  value itself, using integers (`ctod`, `lib/ccom/i286/c14.c`). It used
+  to call `atof`, which on the 286 is wrong by one in the last bit for
+  about one constant in ten, and which on the host is the host's C
+  library's. Eleven files of the mathematical library came out
+  different, and so did every program with such a constant.
+- In both builds the compiler is given a file's name as `/usr/src/...`
+  (`tools/ncc`), because `assert` puts the name in the program.
+- `/usr/include/DEFS.inc`, the library's conventions for an assembly
+  file, and `cc` has the assembler look there; and
   `/usr/include/netimp`, for `netstat`.
-- A file that is to be the same each time it is made cannot have in it
-  what a program's memory happened to hold, or the time. `setfiles`
-  wrote the members it had not set of `phantasia`'s structures as its
-  stack had them, and `initdeck` the addresses of its tables: both
-  write zeros now. `strfile -r` seeds its generator with the time, so
-  that `fortunes.dat` is not compared (`tests/self/differs`).
-- `mktab` wrote a table's numbers with `%d`, and `nroff` reads digits
-  and nothing else: where an `int` is 16 bits, the bits a printer's
-  table has `nroff` clear of the terminal's modes are a negative
-  number, which it read as 0. The tables the other build made were
-  right, an `int` being longer there; `mktab` writes them unsigned.
-- `realloc` of no memory is `malloc`. The C library's read the word
-  before the address it was given, which before address 0 is the top
-  of a PDP-11 program's stack and outside a 286 program's data: `mkstr`
-  ended there on the first file with a line across two of `fgetln`'s
-  buffers, which was `ex.c`.
-- `/usr/lib/libtermlib.a`, the other name of `libtermcap.a`, a link as
+- A file that must be identical each time it is built cannot contain
+  whatever a program's memory happened to hold, or the time. `setfiles`
+  wrote the members of `phantasia`'s structures that it had not set as
+  its stack held them, and `initdeck` wrote the addresses of its
+  tables; both write zeros now. `strfile -r` seeds its random number
+  generator with the time, so `fortunes.dat` is not compared
+  (`tests/self/differs`).
+- `mktab` wrote a table's numbers with `%d`, and `nroff` reads only
+  digits. Where an `int` is 16 bits, the terminal mode bits that a
+  printer's table has `nroff` clear form a negative number, which
+  `nroff` read as 0. The tables the host build made were right, since
+  an `int` is longer on the host. `mktab` now writes them unsigned.
+- `realloc` of a null pointer is `malloc`. The C library's `realloc`
+  read the word before the address it was given. Before address 0,
+  that word is the top of the stack in a PDP-11 program, but outside
+  the data segment in a 286 program. `mkstr` failed there on the first
+  file with a line that spanned two of `fgetln`'s buffers, which was
+  `ex.c`.
+- `/usr/lib/libtermlib.a`, another name for `libtermcap.a`, a link as
   upstream installs it: `battlestar`'s Makefile and others ask for
   `-ltermlib`.
 - `tcsh`'s `sh.err.c` has the 286's flags under `#ifdef i286`, which
-  the `unifdef` its Makefile runs can read; it does not read
-  `#if defined`.
+  the `unifdef` that its Makefile runs can read. That `unifdef` does
+  not read `#if defined`.
 
 ## What it does not make yet
 
-- The Makefiles of the kernel, of the programs that load it and of what
-  is not a program, as above: they are written
-  from the repository's, and a change made to one on the system is lost
-  when they are written again. Upstream has one for each of those
-  too.
-- A disk's first sector when it is shared with another system
-  (`mbr.bin`, which is made): there is no device for it.
+- The first sector of a disk shared with another operating system
+  (`mbr.bin`, which is built): there is no device to write it with.
