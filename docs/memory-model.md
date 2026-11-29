@@ -1,10 +1,8 @@
 # Memory model
 
-How programs and the kernel use the 286's segments. Decided in November
-2026. The numbers are from compiling this tree with Open Watcom and from
-the clock counts in Intel's *80286 and 80287 Programmer's Reference
-Manual*. The kernel described here runs, but nothing has been timed, so
-the performance figures are still estimates.
+How programs and the kernel use the 286's segments. The clock counts
+are from Intel's *80286 and 80287 Programmer's Reference Manual*;
+[performance](performance.md) has what the system measures.
 
 ## What the 286 charges for
 
@@ -20,9 +18,8 @@ Costs in protected mode, in clocks (100 ns each at 10 MHz):
 | trap from user to kernel, and return | 78 + 55 |
 
 Crossing a segment costs three to four times what staying inside one does.
-The design below keeps the common paths inside one code segment and one
-data segment, and spends segment loads only where data is too big to live
-there.
+The design below keeps data in one segment where it can, and spends
+segment loads only where data is too big to live there.
 
 ## User programs
 
@@ -39,21 +36,17 @@ same program.
 
 Rules:
 
-- A program states its model in its Makefile. Small is the default. The
-  executable records the model, and the linker refuses to mix objects or
-  libraries of different models.
-- Models arrive in that order. Small comes first, because every existing
-  program works in it unchanged. Medium comes next: 15 programs in the
-  tree are linked with overlays today (csh, ex, sendmail, f77, named and
-  others). csh, ex, tcsh, sendmail, UUCP, f77, efl and the games hack,
-  phantasia, rogue and warp are built as medium model. Large comes last:
-  `window` is built as large model.
+- A program states its model in its Makefile. Small is the default,
+  because every existing program works in it unchanged. The executable
+  records the model, and the linker refuses to mix objects or libraries
+  of different models.
 - Moving a program to the large model is a deliberate change made after
   cleaning it up. Old C that passes a bare `0` for a pointer, keeps a
   pointer in an `int`, or calls an undeclared function that returns a
   pointer compiles without complaint in large model and then fails.
+  `tools/lmlint.py` finds most of these.
 - Objects over 64K are available through the `__huge` keyword in a
-  large-model program, not as a model of their own.
+  large-model program built by Open Watcom, not as a model of their own.
 - A system call gives a process extra data segments, so that a small-model
   program can keep one big buffer behind `__far` pointers without being
   converted (`segalloc(2)`, [processes](processes.md)).
@@ -81,33 +74,18 @@ program the same way, and their libraries' assembly code is the same.
   data, which is limited to 64K as in the other models. The system's
   own compiler keeps all objects there.
 - **`malloc` takes its memory from `segalloc`**, a segment at a time, and
-  grows each to 64K before it asks for another (`gen/lmalloc.c`). The
-  largest block is 65508 bytes. `sbrk` still moves the end of the
+  grows each to 64K before it asks for another
+  (`libc/i286/gen/lmalloc.c`). `sbrk` still moves the end of the
   program's own data segment.
 - **`NULL` is `0L`**, so that it is four bytes when it is passed to a
   function with no prototype in scope. A bare `0` there is two bytes,
   and the function reads a pointer whose selector is whatever was next
   on the stack. This is the most common way old C fails in this model.
-- **`__huge` pointers** step from one segment to the next. `__PIA`,
-  `__PIS`, `__PTS` and `__PTC` (`crt/pia.s`) do their arithmetic, and
-  the memory `segalloc` gives for more than 64K is laid out to suit
-  them. Only the cross compiler has them. With the system's own
-  compiler, `SEGADDR` (`<segment.h>`) gives the address of a byte in
-  such a piece of memory.
-- Start-up, `setjmp` and `longjmp`, the signal trampoline and the system
-  call stubs each have a version for the large model. The stubs are
-  made from the same table as the others (`mkstubs -m l`).
-
-Before a program is tried in the large model, `tools/lmlint.py` checks
-it for code that the model breaks, in the program's own files or the
-library's:
-
-- a `0` passed for a pointer, or a pointer passed for an `int`;
-- a function that returns a pointer, called with no declaration;
-- a call whose number of arguments differs from the definition.
-
-`window` is the first program moved to the large model
-([userland](userland.md)).
+- **`__huge` pointers** step from one segment to the next, through the
+  helper routines in `crt/pia.s` ([the ABI](abi.md)). Only the cross
+  compiler has them. With the system's own compiler, `SEGADDR`
+  (`<segment.h>`) gives the address of a byte in memory that `segalloc`
+  gave in a piece of more than 64K.
 
 ## The kernel
 
@@ -138,43 +116,24 @@ process are always at one address. The 286 cannot remap part of a segment,
 and the compiler needs the stack inside the data segment so that the
 address of a local variable is an ordinary pointer.
 
-Three ways to give each process its own `u`, measured on the 54
-machine-independent kernel files that compile today:
+Two ways to give each process its own `u` were rejected:
 
-| `u` is | code size | segment-register loads in the code |
-|--------|-----------|-------------------------------------|
-| a fixed global, copied out and in at every switch | 47,244 | 20 |
-| reached through a near pointer | 49,168 | 20 |
-| in a segment of its own | 50,434 | 399 |
+- **A fixed global, copied out and in at every switch.** Copying the
+  878-byte `struct user` and a few hundred bytes of stack both ways is
+  about 5,800 clocks, 0.6 ms, per switch. That is too much here: the
+  expected load is telnet sessions, where `telnetd` and the user's
+  program trade the processor for every chunk of input or output.
+- **A segment of its own.** It adds a segment load at about 380 places
+  on the most-used structure in the kernel, it turns every `&u.u_x`
+  passed to a function into a bug (the compiler flagged 24), and it
+  still leaves the stack to copy.
 
-`struct user` is 878 bytes. Copying it and a few hundred bytes of stack
-both ways is about 5,800 clocks, 0.6 ms, per switch. That is too much here:
-the expected load is telnet sessions, where `telnetd` and the user's
-program trade the processor for every chunk of input or output.
-
-A segment of its own was rejected. It adds a segment load at about 380
-places on the most-used structure in the kernel, it turns every `&u.u_x`
-passed to a function into a bug (the compiler flagged 24), and it still
-leaves the stack to copy.
-
-The design is **slots**:
-
-- `u` is a macro for `*up`, where `up` is a near pointer. None of the
-  references to `u` change.
-- The kernel's data segment holds several slots, each with one process's
-  user area and kernel stack: 3,584 bytes as built, 878 of them the user
-  area.
-- A process is given a slot when it is made and runs only there, because
-  its kernel stack holds pointers into itself. Switching between
-  processes in different slots means changing `uptr` and the stack
-  pointer. Nothing is copied.
-- Processes that share a slot are copied in and out of it as they take
-  turns, each to and from memory of its own, and only the user area and
-  the used part of the stack.
-- The number of slots is a parameter of the kernel (6 as configured, one
-  of them the swapper's).
-
-[Processes](processes.md) describes it as built.
+The design is **slots**: `u` is `*uptr`, a near pointer into one of a
+few slots in the kernel's data segment, each holding one process's user
+area and kernel stack. Switching between processes in different slots
+changes `uptr` and the stack pointer and copies nothing.
+[Processes](processes.md#slots-the-user-structure-and-kernel-stack)
+describes it as built.
 
 Slots compete with the process, inode and file tables for the 64K. Each
 active telnet user keeps two processes busy, so the number of slots should
@@ -182,33 +141,17 @@ be about twice the number of users working at once.
 
 ## Assembly
 
-The machine-dependent layer is assembly, as it is on the PDP-11 (6,800
-lines there): traps, system call entry, context switch, copies between
-kernel and user, character queues.
+The machine-dependent layer is assembly, as it is on the PDP-11: traps,
+system call entry, context switch, and copies between kernel and user.
 
-Beyond that, these machine-independent paths get assembly versions, each
-with its C version kept beside it as the reference:
-
-- the network interface's packet transfer, using `rep insw` and `rep outsw`;
-- the Internet checksum;
-- copies of packet and socket buffers;
-- the terminal line discipline's per-character path, which pseudo-terminals
-  share;
-- pathname component scanning and directory search;
-- buffer cache hash lookup.
-
-More is added only where a profile shows the need, because a file rewritten
+Machine-independent code goes to assembly only where a profile shows the
+need, with its C version kept as the reference, because a file rewritten
 in assembly stops receiving upstream's patches, which are diffs to the C.
+So far that is the Internet checksum, `namei`'s scan of a path name
+component, `scanc` for terminal output, and the network card's packet
+transfer with `rep insw` and `rep outsw`
+([performance](performance.md#what-was-done-about-it)).
 
-Two structural measures matter as much:
-
-- Hot paths are grouped into one code segment and call each other near.
-  The 54 files above contain 804 far calls; each costs 33 clocks more than
-  a near one.
-- Open Watcom's register calling convention made the same code 5.6%
-  smaller. It is safe only for functions declared with prototypes, so it is
-  a candidate for chosen kernel functions, not a default.
-
-An idea set aside until the plain port can be measured: joining a socket to
-a pseudo-terminal inside the kernel, which would take `telnetd` and its
-two context switches per character out of the path.
+An idea not yet tried: joining a socket to a pseudo-terminal inside the
+kernel, which would take `telnetd` and its two context switches per
+character out of the path.
