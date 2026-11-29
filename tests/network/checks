@@ -76,7 +76,7 @@ tcpdchk
 client:   hostname localhost
 client:   address  127.0.0.1
 server:   process  telnetd
-matched:  /etc/hosts.allow line 10
+matched:  /etc/hosts.allow line 11
 access:   granted
 access:   granted
 access:   denied
@@ -163,7 +163,7 @@ cmp get /etc/services && echo get; cmp put /etc/motd && echo put; cmp big /etc/t
 --
 tftp> Received 1737 bytes
 tftp> Sent 27 bytes
-tftp> tftp> Received 145945 bytes
+tftp> tftp> Received 145959 bytes
 tftp> Error code 2: Access violation
 
 get
@@ -208,7 +208,7 @@ rm /home/guest/ft3
 215 UNIX Type: L8 Version: BSD-202610
 200 Type set to I.
 227 Entering Passive Mode
-150 Opening BINARY mode data connection for /etc/termcap (145945 bytes).
+150 Opening BINARY mode data connection for /etc/termcap (145959 bytes).
 226 Transfer complete.
 227 Entering Passive Mode
 150 Opening BINARY mode data connection for ft2.
