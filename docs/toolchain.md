@@ -39,7 +39,7 @@ The system can also build these tools from their own source
 | `/lib/c0` | the compiler's first pass: C to trees | upstream's (`lib/ccom`), with the changes for the 286 under `#ifdef i286` |
 | `/lib/c1` | the compiler's second pass: trees to assembly | written for the 286 (`lib/ccom/i286`): upstream's tree reader and tree optimizer, with a code generator in place of the PDP-11's code tables |
 | `/lib/c2` | the object code improver, run with `-O` | written for the 286 (`lib/c2/i286`), based on upstream's design |
-| `/lib/c2l` | the same program, built for the large model: `cc` gives it any file with a function too large for `c2`, which means a function of about 600 lines | the same sources |
+| `/lib/c2l` | the same program, built for the large model: `cc` gives it any file with a function too large for `c2` | the same sources |
 | `/bin/as` | the assembler | new (`bin/as/i286`) |
 | `/bin/ld` | the linker | new (`bin/ld/i286`), based on upstream's design |
 
@@ -100,23 +100,12 @@ model as it is built](memory-model.md#the-large-model-as-it-is-built)).
 So a variable is addressed as `[ss:_x]`, or as `[ss:bx+_x]` when it is
 reached through BX, SI or DI, as an array is. A variable in the stack
 frame is `[bp-4]` as always. A variable's address is made far with SS.
-The second pass is given a variable's address as a near address made
-far. When it adds to that address, or uses what it points at, it goes
-back to the near address, so that `a[i]` and `s.m` are still operands
-of a single instruction.
 
 `cc -ml` defines `__LARGE__` for the preprocessor, which is how the
 headers tell the model. It also defines `NULL` as `0L`, so that the
 value is four bytes when it is passed to a function with no prototype.
 For the assembler it defines `FARDATA` as well as `FAR`, as for the
 library's assembly files.
-
-Two things the cross compiler has and this one does not:
-
-- In the large model, a variable larger than 32K is in the program's
-  own data unless it is declared `__far`. The cross compiler gives such
-  a variable a segment of its own.
-- There is no `__huge`.
 
 `ld -mm` looks in the `m` directories for `-l` libraries, and `ld -ml`
 looks in the `l` directories. The system has these libraries, each for
@@ -132,12 +121,9 @@ variable is not in the program's data segment. It is in a segment that
 belongs to its file, `FILE_FAR`, of class `FAR_DATA`. (In the small
 model that segment is `FAR_DATA`, and every file shares it.) The linker
 combines these segments with others as they fit
-([below](#the-linker)). The first pass treats the variable as the
-object that its far address points at. The second pass builds that
-address from the name, with `seg _x` for the segment (`XTOF`). Anything
-added to the address, such as an index or a member's offset, is added
-to the near part. A far variable with no initial value is defined, not
-common.
+([below](#the-linker)). Anything added to its address, such as an index
+or a member's offset, is added to the near part. A far variable with no
+initial value is defined, not common.
 
 Two more kinds of pointer are for the kernel. Both are near pointers,
 like an ordinary one:
@@ -149,8 +135,7 @@ like an ordinary one:
   only one such segment.
 
 To reach what either kind points at, the compiler makes the pointer
-far, with SS or `NAME` as its segment (`STOF`, `BTOF`), as for a far
-pointer. Taking the address of what one of these pointers points at
+far, with SS or `NAME` as its segment, as for a far pointer. Taking the address of what one of these pointers points at
 gives a pointer of the same kind.
 
 `-nd=NAME` to `tools/ncc` (`c0 -S`, `c1 -NNAME`) is for code whose DS
@@ -198,10 +183,8 @@ registers a function may: AX, BX, CX, DX, ES and the flags. A line that
 begins with a name and a colon is a label; any other line is an
 instruction. `%%NAME` is a label local to that one expansion, as in a
 NASM macro. A name that begins with `_` is a C name, and the assembler
-is told about it like any other name the file uses. The first pass
-sends the body to the second pass (`INLDEF`), which keeps it with the
-file's external names. The function itself is not compiled and has no
-address, so a header may define it in every file that includes the
+is told about it like any other name the file uses. The function
+itself is not compiled and has no address, so a header may define it in every file that includes the
 header. A body is at most 510 characters, with at most eight labels.
 `c2` treats the body as it treats the code around it. It knows `jz` and
 the other names of the conditional jumps, and treats `[ss:_x]` and
@@ -267,16 +250,6 @@ compiler does. The assembler works it out between its two passes: it
 starts with every jump short and lengthens the ones that do not reach
 until none is left, so the code is as short as it can be.
 
-On the 286, what the assembler keeps between its passes has to fit in
-what is left of a small-model program's 64K once its own variables,
-its stack and its file buffers take about 27K. A symbol takes 14 bytes
-plus its name. The compiler's labels, `L12` and `LL12`, of which a file
-has hundreds, are stored by number and have no name. A jump takes 12
-bytes; jumps are kept in segments of their own (`segalloc`), 1024 to a
-segment, outside the 64K. The file in the system that needs the most is
-the scanner `lex` makes for `style`, with 1,691 labels. It raises the
-break to 55,296 bytes, of the 63,488 the assembler can have.
-
 With `-b` it writes a flat image, the bytes and nothing else, as NASM's
 `-f bin` does: a boot block. Its addresses are those of the place where
 it will be loaded, which `org` gives. It is all text, with nothing from
@@ -317,10 +290,6 @@ segments:
 | `R_OFF` | adds the offset of the symbol, or of this file's part of the segment, within its segment |
 | `R_SEG` | stores the selector of the segment that the symbol or segment part is in |
 | `R_PCREL` | adds the target's distance from the start of this file's part of the word's own segment: for a near call or jump |
-
-The PDP-11 has a relocation word for every word of text and data. A 286
-instruction can have addresses at any byte, and few words are
-addresses, so here relocation is a list.
 
 A symbol's type says which of the three segments it is in (text, data
 or bss), and its value is its offset in that segment. (`n_ovly` is 0
@@ -396,7 +365,8 @@ all hold the same segment. Nothing in the image may be a selector. It
 is a PDP-11 program without separate text and data, minus the header.
 
 The PDP-11 options `-i`, `-n` and `-z` are accepted and ignored. Its
-overlay options (`-Z`, `-L`, `-Y`) and `-r` are not supported.
+overlay options `-Z` and `-Y`, and `-r`, are not supported. `-L` names
+a directory of libraries, not an overlay.
 
 ## Where the system is built
 
@@ -431,9 +401,7 @@ system headers, a 32-bit type for `#if` arithmetic (a `long` on the
 (`lib/cpp/i286`), so that it writes what `/lib/cpp` writes. The
 compiler evaluates constant expressions in the 286's 16 bits on any
 machine, in its first pass (`fold`, `c01.c`) as in its second
-(`Xconst`, `i286/c12.c`). On the host `int` is wider, and
-`((unsigned)-1)>>1`, which `adb` has, was 0xffff there where it should
-be 0x7fff.
+(`Xconst`, `i286/c12.c`).
 
 ## The system makes its own compiler
 
@@ -457,15 +425,9 @@ from it on the host. Then the system installs them in place of the ones
 it booted with, and builds them all again with those. The second time,
 the compiler is the one the system built.
 
-All 24 match. On the host the files also go through the system's own
-preprocessor, built for the host, so the comparison covers the
-preprocessor's output as well.
-
-The first run found two problems that a program of two small files had
-not shown ([what the programs needed](userland.md#the-compiler)).
-`/lib/cpp`, as the cross compiler compiled it, did not recognise a
-macro with no arguments. And the assembler's object files had their
-symbols in a different order on the 286 than on the host.
+On the host the files also go through the system's own preprocessor,
+built for the host, so the comparison covers the preprocessor's output
+as well.
 
 ## The kernel
 
@@ -478,15 +440,11 @@ system's own tools as built for the host:
 - the kernel's assembly files with `as`;
 - the whole kernel with `ld -gdt 16`.
 
-It has the same segments as the cross compiler's kernel, in the same
-order:
-
-| | this kernel | the cross compiler's |
-|---|---|---|
-| code | 185,040 bytes in 3 segments | 165,870 in 3 |
-| data (DGROUP) | 63,604 | 63,544 |
-| network data (NET_GROUP) | 58,806 | 58,802 |
-| character blocks (CLIST) and far variables | 46,352 and 27,704 | 32,768, 13,584 and 27,704 |
+Its segments are laid out as the cross compiler's kernel's are: the
+code, then the data (DGROUP), the network's data (NET_GROUP), and the
+character blocks (CLIST) with the far variables. Its code is larger and
+can take one more segment. `unix.map` in `obj/nPC` and `obj/PC` has the
+sizes.
 
 Both compilers expand the spl routines and the network's byte swaps
 (`htons` and the rest) in line ([above](#in-line-functions)).
@@ -497,15 +455,6 @@ network's pointers into SS
 The tests that boot the system boot it with this kernel, or with the
 cross compiler's kernel when given `TOOLS_KERNEL=cross` or
 `TOOLS=cross` ([tests](development.md#tests)).
-
-The kernel needed these features:
-
-- in the compiler: far variables, the two kinds of based pointer, and
-  `-nd` ([above](#far-variables-and-pointers-into-a-segment));
-- in the assembler: `%if`, `%assign`, `%rep`, `%+`, a `%define` with
-  arguments, a macro that uses another, `alignb` and `fsetpm`, and
-  named segments in its object files;
-- in the linker: those named segments, and `-gdt`.
 
 ## Fortran
 
@@ -526,21 +475,13 @@ f77 -O -o prog prog.f sub.f
 - A Fortran program uses the small model, as on the PDP-11: 64K of
   code and 64K of data, with `COMMON` in the data. A common block
   larger than 64K is an error.
-- `c1` has two features for Fortran that C does not use: the
-  arithmetic `IF`, a jump on the sign of a value, and the assigned
-  `GO TO`, a jump to an address held in a variable.
-- A procedure saves `SI`, which holds the address of its arguments,
-  and `DI`, its one register variable, which `-O1` asks for.
-- `f77` writes a procedure's prologues after its body, and they jump
-  back into the body. `c2` assumes a routine ends at its return, so
-  each return jumps to the procedure's single return, which is last.
 - `REAL` and `DOUBLE PRECISION` are the 287's IEEE formats, and
   `libF77`'s `flmax` and the related functions give the IEEE limits.
 
 There is no `f77` on the host. Upstream's is older C than the host's
 compiler accepts, and older than the cross compiler accepts. So in a
 `TOOLS=cross` build the cross compiler leaves `f77`, `efl` and `struct`
-to the system's own compiler (`tools/build/cc.py`). `libU77`'s one
+to the system's own compiler (`tools/build/native.py`). `libU77`'s one
 Fortran file, `ioinit.f`, is supplied on the host as the output of the
 system's `f77 -O -S`, `tools/build/ioinit.s`. `tests/fortran` checks
 that this file is still the same as that output.
@@ -551,10 +492,8 @@ The system's `c2` keeps track of what `les` loaded into ES and BX, so a
 far pointer used again is not loaded again while nothing can have
 changed it. It also
 knows that an access through SS is to the program's data, which is how
-the large model addresses it. The system compiler's code is nearly a
-tenth larger than the cross compiler's: the 317 programs have 5,858,994
-bytes of code when the system's own tools build them, and 5,344,626
-when the cross compiler does.
+the large model addresses it. Over all the programs, the system
+compiler's code is nearly a tenth larger than the cross compiler's.
 
 A far pointer is declared as in the cross compiler, with `__far` before
 the `*`, and takes the same four bytes: `char __far *p`, `int
@@ -571,8 +510,10 @@ a far pointer:
 
 Features of the cross compiler that the tree's compiler does not have:
 
-- `__huge` pointers, and, in the large model, a segment of its own for
-  a variable larger than 32K ([models](#models)).
+- `__huge` pointers.
+- In the large model, a segment of its own for a variable larger than
+  32K. The tree's compiler keeps such a variable in the program's own
+  data unless it is declared `__far`.
 - `__interrupt`, and `#pragma aux`. The headers use `#pragma aux` only
   under `__WATCOMC__`, and `__inline` for this compiler ([in-line
   functions](#in-line-functions)). For this compiler alone, `alloca` is
@@ -602,22 +543,12 @@ to read what a system built by the other writes:
   define.
 
 `tools/layouts.py` has both compilers compile every structure and union
-in `usr/include` and in the kernel's headers, in each model (338 of
-them), and in the programs' own sources, in each program's model (569).
-It compares their sizes, their members' offsets and their bit fields'
-bits. Every structure that differed and is stored in a file, or passed
-between the kernel and a program, is now the same to both:
-
-- `struct tty`, which `pstat` reads through `/dev/kmem`: a padding byte
-  before `t_chars` puts it at offset 50 for the cross compiler, as for
-  the tree's compiler. It was at 49.
-- `hack`'s `struct you`, in its save files: the unused rest of its bit
-  fields' word is now declared, which keeps the layout the cross
-  compiler had.
-- `hack`'s fake corridors, in the vault guard's part of a monster in
-  its save and bones files: now 4 bytes to both compilers, where they
-  were 3 to the cross compiler. The cross compiler's `hack` now writes
-  a guard this way, and does not read a guard that it wrote before.
+in `usr/include` and in the kernel's headers, in each model, and in the
+programs' own sources, in each program's model. It compares their
+sizes, their members' offsets and their bit fields' bits. Every
+structure that differed and is stored in a file, or passed between the
+kernel and a program, is now the same to both, with padding where
+needed (`t_spare` in `sys/tty.h`, for example).
 
 The structures that still differ exist only in one program's memory:
 

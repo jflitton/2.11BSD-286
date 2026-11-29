@@ -14,7 +14,7 @@ the value the linker step wrote into the program
 ([executable format](executable-format.md)). A small-model program runs
 with CS = 0x0F and DS = SS = ES = 0x17.
 
-A process's memory is that list of segments, 32 at most, and nothing
+A process's memory is that list of segments, 31 at most, and nothing
 else. There is no fixed text, data and stack as on the PDP-11. The
 kernel keeps two tables with an entry for every slot of every process
 (`pseg` and `ldt`, `sys/i286/seg.h`). One holds what the kernel knows
@@ -23,10 +23,9 @@ uses. Both are far arrays outside the kernel's data segment.
 
 - **Code segments are shared.** All the code segments of one executable
   lie one after another in a single piece of memory, which belongs to
-  the file's text structure. A PDP-11 program's text and overlays are
-  kept the same way. Every process running the program has descriptors
-  that point into that piece. The descriptors are ring 3, readable and
-  not writable.
+  the file's text structure. Every process running the program has
+  descriptors that point into that piece. The descriptors are ring 3,
+  readable and not writable.
 - **Every other segment is the process's own**: a separate piece of
   memory, ring 3 and writable, which `fork` copies.
 - A descriptor's limit is the segment's exact size in bytes.
@@ -61,8 +60,7 @@ address that `segalloc` returned, and never a segment the program
 started with. The memory belongs to the process like the rest of its
 memory. It counts against the same limit of 2 MB (`MAXMEM`), `fork`
 copies it, it is swapped with the process, it is written to a core file,
-and it is freed at `exec` and `exit`. None of that code needed changing,
-since it already works from the list of slots.
+and it is freed at `exec` and `exit`.
 
 A selector that `segfree` or a shrinking `segsize` removes may still be
 in DS or ES when the call returns. The kernel puts the null selector in
@@ -126,13 +124,6 @@ segments. An interrupt saves ES and then cannot restore it, since the
 process now running has no such segment. `trap` sees that the frame is
 the kernel's, puts the null selector in ES and continues. The
 interrupted code was not using ES, or it would have loaded ES since.
-Before `trap` told the two cases apart, the process that happened to be
-running got the segmentation violation. The bug needs one program with
-more segments than another, so it did not appear until a medium-model
-program, `csh`, was running while the disk and the daemons kept the
-kernel busy. Once `tests/system` had `syslogd`, `cron` and accounting
-running, a program started by the user's `csh`, or root's `telnet`,
-died this way in every run.
 
 ## System calls
 
@@ -144,8 +135,9 @@ died this way in every run.
 
 Arguments are passed in registers, one word each, in the order BX, CX,
 DX, SI, DI, BP. A `long` is two words, low word first. In every memory
-model a pointer is two words, offset and then selector. A small-model
-program's stub passes DS as the selector, or 0 for a null pointer. The
+model a pointer is two words, offset and then selector. In a model with
+near pointers, the stub passes DS as the selector (CS for a pointer to a
+function), or 0 for a null pointer. The
 kernel therefore sees one argument layout. It never needs to know a
 program's model to find or widen an argument.
 
@@ -157,9 +149,7 @@ it runs, and a call that is interrupted and restarted must find the
 process's registers as the process left them.
 
 A call with more than six words of arguments takes one argument instead:
-the far address of all of them. The kernel copies them in. Seven calls
-do this: `select`, `pselect`, `sigaction`, `sysctl`, `sendto`,
-`recvfrom` and `getsockopt`.
+the far address of all of them. The kernel copies them in.
 
 On success the kernel returns with the carry flag clear and the result
 in AX, or in DX:AX for a `long` or a second value. On error it returns
@@ -169,27 +159,23 @@ number in `errno` and returns -1. Every other register is unchanged.
 The system call gate leaves interrupts enabled. Apart from 3
 (breakpoint) and 4 (`INTO`), it is the only gate a process may use.
 
-A structure that a program passes to the kernel has the same layout in
-every memory model: any pointer in it is far. At present these
-structures are `struct iovec`, `struct msghdr`, `struct sigaction` and
-`struct sigaltstack`. The library for a model with near pointers
-converts them. One structure cannot be converted this way, because an
-`ioctl` passes it: `struct ifconf`. Its pointer is far in every model
+The kernel takes a structure that holds pointers with every pointer
+far: `struct iovec`, `struct msghdr`, `struct sigaction` and
+`struct sigaltstack`. A program declares them with its own model's
+pointers, and the library for a model with near pointers converts them.
+One structure cannot be converted this way, because an `ioctl` passes
+it: `struct ifconf`. Its pointer is far in every model
 ([the network](network.md)). The one exception to the rule is the lists
 of arguments and environment strings given to `execve`, which may be
 long. The kernel reads them in the form the calling program's model
 uses: near pointers in the list's own segment, or far pointers.
 
 The C library's `mkstubs` (`usr/src/lib/libc/i286/sys/mkstubs.c`)
-writes the stubs from a table of each call's arguments. It writes them
-for the small model or for the medium model, where a stub is called far
-and a pointer to a function is already far. The C library's table is
-`usr/src/lib/libc/i286/sys/syscalls.tab`. Each line of it is checked
-against the kernel's own table: the stub must pass as many words as the
-kernel takes for the call. `vfork` needs a stub of its own. The child
-runs on its parent's stack until it executes another program, so the
-stub leaves nothing on the stack, and keeps its return address in a
-register across the call.
+writes the stubs for each model from `syscalls.tab`, beside it, and
+checks each against the kernel's own table. `vfork`'s stub is
+different: the child runs on its parent's stack until it executes
+another program, so the stub leaves nothing on the stack, and keeps its
+return address in a register across the call.
 
 ## A program's start
 
@@ -240,8 +226,7 @@ successful path two stores.
 
 In `tests/user` a process passes every selector of the global
 descriptor table to system calls that read and write through them, and
-all are refused. If the one instruction that sets the privilege bits is
-removed, the process in the same test overwrites the kernel.
+all are refused.
 
 The kernel's side of a copy is a far pointer too, so the same routines
 work for the kernel's data segment and for memory outside it. The
@@ -339,11 +324,7 @@ exception in the kernel arrives with them off.
 
 A process runs at level 0. The PDP-11 does this by restoring the PS on
 the way back to user mode. Here `userret`, which every return path to a
-process passes through, lowers the level. Without this, a process ran
-at whatever level the kernel was at when it switched to the process.
-For a new or preempted process that level was 7, so every interrupt was
-deferred until the kernel next lowered the level, and the serial ports
-lost characters.
+process passes through, lowers the level.
 
 Interrupt handlers run on a stack of their own, so a process's kernel
 stack does not need room for them. On the way back to a process, if
@@ -366,9 +347,7 @@ charged to user time, nice time, system time or idle time
 On the PDP-11 the interrupted level is in the processor status word
 that the interrupt saved. Here `intr` records it for the clock
 (`intrcpl`). `idle()` sets `noproc`, which says that no process is
-running, as the PDP-11 version does. Before it did, the time the
-machine spent waiting was charged to process 0 as system time, and `ps`
-showed the swapper with all of it.
+running, as the PDP-11 version does.
 
 Traps and system calls are counted in `trap.c`. Interrupts, including
 the software interrupts of the clock and the network, are counted in
@@ -376,8 +355,7 @@ the software interrupts of the clock and the network, are counted in
 swaps where they happen. The disk drivers count each transfer and how
 much data it moved. They also mark the drive busy while the transfer
 lasts, and the clock counts that busy time too (`dk_xfer`, `dk_wds`,
-`dk_busy`, `dk_time`). The counts cost 472 bytes of the kernel's data
-segment, and a little under 1.5K of code.
+`dk_busy`, `dk_time`).
 
 ## Signals
 

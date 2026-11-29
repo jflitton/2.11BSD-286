@@ -31,23 +31,22 @@ names the segment, and the kernel's Makefile lists them as `NET`.
 As built, the segment is 57K: 256 mbufs of 128 bytes, 20 clusters of 1K,
 and about 6K of variables, including ARP's table. Upstream's 170 mbufs
 and 12 clusters are what the PDP-11 had room for; six users on telnet at
-once ran out of them ([performance](performance.md)). With the network
-in a segment of its own, the kernel's own data segment grew by 6 bytes.
-Where upstream chose a value for 16-bit machines, the 286 uses the
-PDP-11's value: at most 15 packets in an interface's queue, and 8K in a
-socket buffer, whose counts are 16 bits.
+once ran out of them ([performance](performance.md)). Where upstream
+chose a value for 16-bit machines, the 286 uses the PDP-11's value: at
+most 15 packets in an interface's queue, and 8K in a socket buffer,
+whose counts are 16 bits.
 
 ## Its stack
 
 The network runs on the kernel's stacks: the process's kernel stack
 during a system call, and the interrupt stack during the network's
 software interrupt. So in the network's code DS is the network's own
-segment and SS is always the kernel's (`-zu` tells the compiler that the
-two differ), and the network reaches the kernel's data through SS.
-A pointer into the kernel's data through SS is declared with `KSPACE`
-(`machine/machparam.h`). In the network, `KSPACE` is Open Watcom's
-`__based(__segname("_STACK"))`; in the kernel it is nothing.
-The network uses such pointers to reach:
+segment and SS is always the kernel's, and the network reaches the
+kernel's data through SS. A pointer into the kernel's data through SS
+is declared with `KSPACE` (`machine/machparam.h`). In the network,
+`KSPACE` is `__ss` to the system's own compiler and
+`__based(__segname("_STACK"))` to Open Watcom; in the kernel it is
+nothing. The network uses such pointers to reach:
 
 - `u`, through `netuptr`, a copy of `uptr` that `KScall` keeps;
 - the `struct uio` of a read or write;
@@ -61,8 +60,8 @@ slot, copied with the slot when processes take turns in it. The
 interrupt entry would also have to switch stacks when it found the
 processor on one of those stacks. Running on the kernel's stacks has a
 cost instead wherever the network takes the address of one of its local
-variables. A trial compile found about 16 such places, because the
-network's data is mostly in mbufs.
+variables. There are few such places, because the network's data is
+mostly in mbufs.
 
 In the network, the address of a local variable is far: SS and an
 offset. Passed where a far pointer is expected, as to `bcopy`, it is
@@ -70,23 +69,17 @@ correct. Used as a near pointer, it would be an offset in the wrong
 segment. The compiler gives no warning when a cast makes it near, as in
 `(caddr_t)&local`, or when the far pointer is passed to a function with
 no prototype, which then gets two bytes it does not expect. Each such
-place was found and changed:
+place is handled in one of these ways:
 
-- Routines that take a local's address as a pointer argument declare
-  that argument `KSPACE`: the address family's hash routine (`&h` in
-  `rtalloc`), the protocols' option routines (`sosetopt`'s `&m0`), and
-  `ip_insertoptions` (`&len`).
-- `rtinit` takes its addresses as `ANYSPACE` (far) pointers, with a
-  prototype in `route.h`, because some callers pass locals and some pass
-  the network's data. A pointer that starts at a list head on the stack
-  and walks down the list's links, as in `m_copy` and `sosend`, is also
-  `ANYSPACE`.
-- Locals that are really the network's own data moved off the stack.
-  The spare routes in `ip_output` and `rtredirect` are static (both
-  routines run at `splnet` and do not sleep), and `rtinit`'s entry and
-  `sorflush`'s copy of a socket buffer are in mbufs.
-- Casts of locals' addresses to near pointers were removed (`in_ifinit`,
-  `ip_dooptions`, `ifconf`).
+- A routine that takes a local's address declares that argument
+  `KSPACE`.
+- A routine that may be given either a local or the network's data
+  takes an `ANYSPACE` (far) pointer, with a prototype. So does a pointer
+  that starts at a list head on the stack and walks down the list's
+  links.
+- A local that is really the network's own data is static, where its
+  routine cannot be entered twice at once, or in an mbuf.
+- A cast of a local's address to a near pointer is removed.
 
 `tools/netcheck.py` (below) keeps count of the places that remain.
 
@@ -201,10 +194,6 @@ above, and the `KSPACE` pointers that reach a function through one of
 upstream's function pointers, which have no prototype, such as the hash
 routine and the protocols' option and sysctl routines.
 
-netcheck's first run found three protocols calling the kernel's
-`sysctl_int`, whose arguments would have been in the wrong segment. The
-count found the places listed above.
-
 Three more mistakes of the same kind came up during the work, and
 netcheck does not catch them:
 
@@ -215,9 +204,7 @@ netcheck does not catch them:
 - The cross compiler passes a `KSPACE` pointer to a function with no
   prototype, such as `SKcall`, as a far pointer of four bytes. So the
   macros that pass the kernel one of its own structures through
-  `SKcall` first make the pointer near with `(int)`. Without that, SLIP's
-  `q_to_b` was given the segment as its buffer and the offset as its
-  count, and wrote over the interrupt table.
+  `SKcall` first make the pointer near with `(int)`.
 
 ## The loopback interface and pseudo-terminals
 
@@ -233,22 +220,16 @@ programs are described in [the C library and
 programs](userland.md#the-networks-programs).
 
 `telnetd` asks the client for its terminal type and window size. It
-gives the pseudo-terminal that size and sets `TERM` to that type.
-Upstream's `telnetd` took the size only from a client that offered it
-without being asked, as BSD's `telnet` does. A terminal type that the
-termcap lacks is often a newer name for a type it has, made by adding to
-the name: `xterm-256color` and `xterm-ghostty` are xterms. So `telnetd`
-shortens such a name one part at a time, at each `-`, until the termcap
-knows it. If the termcap never does, `telnetd` leaves the name as it
-came. Upstream's `telnetd` set the erase and kill characters from an
-uninitialized variable. They are now `gettytab`'s, DEL and ^U, which
-`login` sets again anyway. A terminal emulator's Backspace key sends
-DEL. Upstream's `telnetd` also set the modes that echoing needs after it
-had started `login`. Setting a pseudo-terminal's modes from the server
-side discards whatever is waiting to be read from it. On a busy machine
-that was `login`'s prompt, so the user saw the banner and nothing after
-it. The modes are now set before `login` is started
-([performance](performance.md)).
+gives the pseudo-terminal that size and sets `TERM` to that type. A
+terminal type that the termcap lacks is often a newer name for a type it
+has, made by adding to the name: `xterm-256color` and `xterm-ghostty`
+are xterms. So `telnetd` shortens such a name one part at a time, at
+each `-`, until the termcap knows it. If the termcap never does,
+`telnetd` leaves the name as it came. The erase and kill characters are
+`gettytab`'s, DEL and ^U; a terminal emulator's Backspace key sends DEL.
+`telnetd` sets the modes that echoing needs before it starts `login`,
+because setting a pseudo-terminal's modes from the server side discards
+whatever is waiting to be read from it, such as `login`'s prompt.
 Root's `.profile` and `.login` make ^H the erase character only on the
 console screens, whose Backspace key sends ^H ([the
 console](console.md)).
@@ -323,11 +304,7 @@ which the clones follow:
 Frames are copied directly between the card and mbufs, into clusters
 when they are long, and one frame is sent at a time. A received ARP
 frame goes to `arpinput` at once, at `splimp`, as on the PDP-11, and an
-IP frame goes to IP's queue. ARP, `netinet/if_ether.c`, needed two
-changes of the kind described above. The locals of `arpwhohas` and
-`in_arpinput` whose addresses ARP passes as near pointers are static,
-since neither routine is entered twice at once. And `arpresolve`
-takes the output routine's locals as far pointers.
+IP frame goes to IP's queue.
 
 The card's interrupt handler is in the network, so the kernel calls it
 through `KScall`. The driver gives `setirq` the handler marked with
@@ -352,9 +329,9 @@ between them are 8 and 16 bits wide and have 8K or 16K of memory. It has
 run at each port in the list, and on lines 3, 5, 7, 10 and 11.
 `tests/system` uses the 8-bit NE2000; `NETCARD` selects another. The
 32K layout and the PROM bytes given only once are what emulations
-derived from Bochs's NE2000 do. The PicoMEM has one of these: it is an 8-bit
-card whose data port is a byte wide however the controller is set. The
-driver has not run on a PicoMEM, nor on any real card.
+derived from Bochs's NE2000 do. The PicoMEM has one of these: it is an
+8-bit card whose data port is a byte wide however the controller is
+set. The driver has also run on a real machine.
 
 ## SLIP
 
@@ -439,6 +416,25 @@ fit in a frame and packets that IP fragments in two, and copies `sh`
 there and back with `rcp`. Neither the interface nor IP may count an
 error.
 
+## Described elsewhere
+
+- the network programs in [the C library and
+  programs](userland.md#the-networks-programs);
+- `named` and `identd` in [named, identd and
+  rdist](userland.md#named-identd-and-rdist);
+- mail and `sendmail`'s SMTP server in [mail](userland.md#mail);
+- `rn`, which reads news from an NNTP server, in [kermit, rn and
+  inews](userland.md#kermit-rn-and-inews);
+- `nntpd`, which serves news, in [the NNTP
+  server](userland.md#the-nntp-server);
+- `netstat`, `arp` and `route -f`, which read the network tables
+  through `/dev/kmem`, in [programs that read the
+  kernel](userland.md#programs-that-read-the-kernel).
+
+Unix-domain sockets carry datagrams to `syslogd`, at `/dev/log`
+([the log](userland.md#the-log-and-what-the-clock-runs)), and `lpr`'s
+requests to `lpd` over a stream socket (`tests/lp`).
+
 ## Not done
 
 - In the Ethernet driver:
@@ -449,26 +445,7 @@ error.
     remote write.
 - `syslogd` receiving messages from other machines on its UDP port has
   not been tried, nor has sending messages to another machine.
-  The rest of the network software is described elsewhere:
-  - the network programs in [the C library and
-    programs](userland.md#the-networks-programs);
-  - `named` and `identd` in [named, identd and
-    rdist](userland.md#named-identd-and-rdist);
-  - mail and `sendmail`'s SMTP server in [mail](userland.md#mail);
-  - `rn`, which reads news from an NNTP server, in [kermit, rn and
-    inews](userland.md#kermit-rn-and-inews);
-  - `nntpd`, which serves news, in [the NNTP
-    server](userland.md#the-nntp-server).
-
-  `netstat`, `arp` and `route -f` read the network tables through
-  `/dev/kmem` ([programs that read the
-  kernel](userland.md#programs-that-read-the-kernel)).
-- Unix-domain sockets carry datagrams to `syslogd`, at `/dev/log`
-  ([the log](userland.md#the-log-and-what-the-clock-runs)). Unix-domain
-  stream sockets have not been tried.
 - `recvmsg` and `sendmsg` in the C library. The kernel's `struct
   msghdr` holds far pointers now, as `struct iovec` does.
-- Mbuf copies and the network card's transfers in assembly, as the
-  checksum is ([memory model](memory-model.md)).
-- Most of this has run in the emulator only. On a real machine, the
-  system has also been logged in to over the network.
+- Mbuf copies in assembly, as the checksum is ([memory
+  model](memory-model.md#assembly)).
