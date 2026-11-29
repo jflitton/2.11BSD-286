@@ -68,6 +68,13 @@ These similarities make 2.11BSD much easier to port to the 286 than its
   `/usr/local`, where 2.11BSD puts a site's own programs. So far these
   are `adduser`, `bench` and `ve`, an editor in the style of `vim`.
 
+## Running it
+
+Each [release](../../releases) is a disk image and an 86Box machine that
+runs it. Unzip it, open it in 86Box 6.0 or later, and log in as `root`.
+The same image boots a real machine from a SCSI disk, or from a ZuluSCSI
+or BlueSCSI card ([releases](docs/release.md)).
+
 ## Building
 
 The system is built on Linux or macOS with its own compiler, assembler
@@ -100,6 +107,8 @@ does.
   toolchain, the tools and the tests.
 - [The system makes itself](docs/self-hosting.md): building it on the
   286, from `/usr/src`.
+- [Releases](docs/release.md): what a release holds, and how to make
+  one.
 - [The upstream branch](docs/upstream.md): 2.11BSD as distributed, so
   that `git diff upstream main` shows the port, and what the port
   leaves out.
