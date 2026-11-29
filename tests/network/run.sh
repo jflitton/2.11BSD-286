@@ -122,7 +122,8 @@ set -- --type "login: " "root" \
     --type "Login name: " 'guest' \
     --type "Full name: " 'Guest User' \
     --type "Group [staff]: " 'guest' \
-    --type "Shell [/bin/csh]: " '/bin/sh' \
+    --type "Other groups: " '' \
+    --type "Shell [/bin/tcsh]: " '/bin/sh' \
     --type "Home directory [/home/guest]: " '' \
     --type "Uid [100]: " '' \
     --type "Add this user [y]: " '' \
@@ -132,7 +133,8 @@ set -- --type "login: " "root" \
     --type "Login name: " 'ftp' \
     --type "Full name: " 'Anonymous FTP' \
     --type "Group [staff]: " 'guest' \
-    --type "Shell [/bin/csh]: " '/bin/sh' \
+    --type "Other groups: " '' \
+    --type "Shell [/bin/tcsh]: " '/bin/sh' \
     --type "Home directory [/home/ftp]: " '' \
     --type "Uid [101]: " '' \
     --type "Add this user [y]: " '' \

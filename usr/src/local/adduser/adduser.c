@@ -4,15 +4,18 @@
  * This port's own program (docs/userland.md).  2.11BSD has adduser(8)
  * only as a manual page that says how to add a user by hand.  This
  * program does those steps with upstream's tools.  It asks for the
- * login name (unless given), the full name, the group, the shell, the
- * home directory and the uid.  For each it offers what most users would
- * have: staff, the C shell, /home/name, and the lowest unused uid from
- * 100 up.  Then it runs chpass -a to add the entry, so that the password
- * file is locked and its database rebuilt as vipw and passwd do.  It
- * makes the home directory, with copies of the files in /usr/skel, all
- * owned by the new user.  Last it runs passwd to set the password.  The
- * entry is added with the password "*", which nothing matches, so the
- * account cannot be used until passwd gives it a password.
+ * login name (unless given), the full name, the group, other groups,
+ * the shell, the home directory and the uid.  For each it offers what
+ * most users would have: staff, no other groups, tcsh, /home/name, and
+ * the lowest unused uid from 100 up.  Then it runs chpass -a to add the
+ * entry, so that the password file is locked and its database rebuilt
+ * as vipw and passwd do.  It adds the user to the other groups' lists
+ * of members in /etc/group; su lets only the members of group 0, wheel,
+ * become root.  It makes the home directory, with copies of the files
+ * in /usr/skel, all owned by the new user.  Last it runs passwd to set
+ * the password.  The entry is added with the password "*", which
+ * nothing matches, so the account cannot be used until passwd gives it
+ * a password.
  */
 #include <sys/param.h>
 #include <sys/stat.h>
@@ -31,10 +34,14 @@
 #define	SKEL		"/usr/skel"
 #define	CHPASS		"/bin/chpass"
 #define	PASSWD		"/bin/passwd"
+#define	GROUP		"/etc/group"
+#define	GROUPTMP	"/etc/group.tmp"
 #define	FIRSTUID	100
 
 static char	*ask(char *, char *);
 static int	 badname(char *);
+static int	 groupnames(char *, char **);
+static int	 addgroups(char *, char **, int);
 static int	 knownshell(char *);
 static int	 makedirs(char *);
 static int	 copyskel(char *, int, int);
@@ -46,8 +53,9 @@ main(int argc, char **argv)
 	struct group *gr;
 	struct stat st;
 	char *name, *gecos, *group, *shell, *home, *p;
+	char *others[NGROUPS];
 	char line[400], dflt[MAXPATHLEN];
-	int uid, gid, i;
+	int uid, gid, i, nothers, bad = 0;
 
 	if (getuid() != 0) {
 		fprintf(stderr, "adduser: only root can add users\n");
@@ -85,8 +93,10 @@ main(int argc, char **argv)
 		fprintf(stderr, "adduser: no group %s in /etc/group\n", group);
 	}
 	gid = gr->gr_gid;
+	while ((nothers = groupnames(ask("Other groups", ""), others)) < 0)
+		;
 	for (;;) {
-		shell = ask("Shell", "/bin/csh");
+		shell = ask("Shell", "/bin/tcsh");
 		if (knownshell(shell))
 			break;
 		fprintf(stderr, "adduser: %s is not in /etc/shells\n", shell);
@@ -123,6 +133,12 @@ main(int argc, char **argv)
 	(void)sprintf(line, "%s:*:%d:%d::0:0:%s:%s:%s", name, uid, gid,
 	    gecos, home, shell);
 	printf("\n%s\n", line);
+	if (nothers > 0) {
+		printf("Also in:");
+		for (i = 0; i < nothers; i++)
+			printf(" %s", others[i]);
+		printf("\n");
+	}
 	p = ask("Add this user", "y");
 	if (*p != 'y' && *p != 'Y') {
 		printf("Not added.\n");
@@ -146,6 +162,11 @@ main(int argc, char **argv)
 		}
 		sleep(1);
 	}
+	if (nothers > 0 && addgroups(name, others, nothers) != 0) {
+		fprintf(stderr, "adduser: add %s to the groups' members in %s "
+		    "by hand\n", name, GROUP);
+		bad = 1;
+	}
 
 	if (makedirs(home) || chown(home, uid, gid) < 0) {
 		fprintf(stderr, "adduser: %s: %s\n", home, strerror(errno));
@@ -160,7 +181,7 @@ main(int argc, char **argv)
 		    "with passwd %s\n", name, name);
 		exit(1);
 	}
-	exit(0);
+	exit(bad);
 }
 
 /*
@@ -209,6 +230,118 @@ badname(char *name)
 		if (!islower(*p) && !isdigit(*p) && *p != '_' && *p != '-')
 			return (1);
 	return (0);
+}
+
+/*
+ * Put in NAMES the groups in LIST, names or numbers separated by spaces
+ * or commas, each once, by its name in /etc/group.  Return how many, or
+ * -1, having said why, if one is not a group or there are too many for
+ * login to give a user with its own group.
+ */
+static int
+groupnames(char *list, char **names)
+{
+	struct group *gr;
+	char *p;
+	int n = 0, i;
+
+	for (p = strtok(list, " ,\t"); p != NULL; p = strtok(NULL, " ,\t")) {
+		gr = isdigit(*p) ? getgrgid(atoi(p)) : getgrnam(p);
+		if (gr == NULL) {
+			fprintf(stderr, "adduser: no group %s in %s\n", p, GROUP);
+			return (-1);
+		}
+		for (i = 0; i < n; i++)
+			if (strcmp(names[i], gr->gr_name) == 0)
+				break;
+		if (i < n)
+			continue;
+		if (n == NGROUPS - 1) {
+			fprintf(stderr, "adduser: at most %d other groups\n",
+			    NGROUPS - 1);
+			return (-1);
+		}
+		if ((names[n++] = strdup(gr->gr_name)) == NULL) {
+			fprintf(stderr, "adduser: out of memory\n");
+			exit(1);
+		}
+	}
+	return (n);
+}
+
+/*
+ * Add NAME to the members of the N groups in GROUPS.  /etc/group is
+ * written anew as /etc/group.tmp, which is then renamed.  The new file
+ * is made only if it is not there already, so that two of these do not
+ * change /etc/group at once.  Return 0, or -1 having said why.
+ */
+static int
+addgroups(char *name, char **groups, int n)
+{
+	FILE *in, *out;
+	char buf[1024], *p;
+	int fd, i, len, colons, done = 0;
+
+	if ((fd = open(GROUPTMP, O_WRONLY|O_CREAT|O_EXCL, 0644)) < 0) {
+		fprintf(stderr, "adduser: %s: %s\n", GROUPTMP, strerror(errno));
+		return (-1);
+	}
+	if ((out = fdopen(fd, "w")) == NULL) {
+		fprintf(stderr, "adduser: %s: %s\n", GROUPTMP, strerror(errno));
+		(void)close(fd);
+		(void)unlink(GROUPTMP);
+		return (-1);
+	}
+	if ((in = fopen(GROUP, "r")) == NULL) {
+		fprintf(stderr, "adduser: %s: %s\n", GROUP, strerror(errno));
+		(void)fclose(out);
+		(void)unlink(GROUPTMP);
+		return (-1);
+	}
+	while (fgets(buf, sizeof buf, in) != NULL) {
+		if ((p = strchr(buf, '\n')) == NULL) {
+			fprintf(stderr, "adduser: a line in %s is too long\n",
+			    GROUP);
+			goto fail;
+		}
+		*p = '\0';
+		for (colons = 0, p = buf; *p; p++)
+			if (*p == ':')
+				colons++;
+		for (i = 0; i < n; i++) {
+			len = strlen(groups[i]);
+			if (strncmp(buf, groups[i], len) == 0 && buf[len] == ':')
+				break;
+		}
+		/* name:password:gid:members, the members separated by commas */
+		if (i < n && colons == 3) {
+			fprintf(out, "%s%s%s\n", buf, p[-1] == ':' ? "" : ",",
+			    name);
+			done++;
+		} else
+			fprintf(out, "%s\n", buf);
+	}
+	if (ferror(in) || ferror(out)) {
+		fprintf(stderr, "adduser: %s: %s\n", GROUP, strerror(errno));
+		goto fail;
+	}
+	if (done < n) {
+		fprintf(stderr, "adduser: a group's line in %s is not "
+		    "name:password:gid:members\n", GROUP);
+		goto fail;
+	}
+	(void)fclose(in);
+	if (fclose(out) == EOF || rename(GROUPTMP, GROUP) < 0) {
+		fprintf(stderr, "adduser: %s: %s\n", GROUP, strerror(errno));
+		(void)unlink(GROUPTMP);
+		return (-1);
+	}
+	return (0);
+fail:
+	(void)fclose(in);
+	(void)fclose(out);
+	(void)unlink(GROUPTMP);
+	return (-1);
 }
 
 /* Is SHELL listed in /etc/shells, which chsh and ftpd check? */

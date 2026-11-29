@@ -30,19 +30,25 @@ where 2.11BSD keeps a site's own programs. Each has a directory in
 `usr/src/local` with its own Makefile, which installs the program in
 `/usr/local`, and each has a manual page in `/usr/local/man`. `man`
 searches that directory after `/usr/man` and `/usr/new/man`. As in
-upstream, the csh's `path` includes `/usr/local` and root's `.profile`
-does not, so root runs these programs by their full name, such as
-`/usr/local/adduser`. `usr/src/local/Makefile` builds them, along with
-the other programs in its `SUBDIR` list.
+upstream, the csh's `path` includes `/usr/local`. Root's `.profile`
+includes it too, last, where upstream's leaves it out, so root runs
+these programs by name, such as `adduser`. `usr/src/local/Makefile`
+builds them, along with the other programs in its `SUBDIR` list.
 
 The first is `adduser`. In 2.11BSD, `adduser(8)` is only a manual page
 that says how to add a user by hand. This `adduser`:
 
-- asks for the login name, full name, group, shell, home directory and
-  uid, and offers `staff`, `/bin/csh`, `/home/name` and the lowest uid
-  from 100 up that is not in use;
+- asks for the login name, full name, group, other groups, shell, home
+  directory and uid, and offers `staff`, no other groups, `/bin/tcsh`,
+  `/home/name` and the lowest uid from 100 up that is not in use;
 - has upstream's `chpass -a` add the entry, so that the password file is
   locked and its database rebuilt, as `vipw` does;
+- adds the user to each of the other groups' lists of members in
+  `/etc/group`. `su` lets only the members of group 0, `wheel`, become
+  root; a user whose own group is `wheel` is not one of them. The new
+  file is written as `/etc/group.tmp` and renamed. If that file is there
+  already, another `adduser` may be changing `/etc/group`, so this one
+  leaves it alone and says to add the user by hand;
 - makes the home directory, with copies of the files in `/usr/skel`,
   all owned by the user;
 - runs `passwd`.
@@ -3503,6 +3509,10 @@ upstream's tree has nothing in it, so these files are this port's own.
 `adduser`'s Makefile installs them with `adduser`
 (`usr/src/local/adduser`). They are root's files without root's prompt
 and paths, and with the same erase character on the console's screens.
+Under `tcsh`, `.cshrc` sets the prompt to the user, the machine and the
+directory, as in `guest@pc286:~% `. Root's `.cshrc` and `.login` do the
+same with `#` at the end. The C shell knows nothing of these `%`
+escapes, so it keeps the prompts it had.
 
 Upstream's `rc` is written for the PDP-11, with its buses and network
 interfaces. This port's `rc` checks the file systems as upstream's does.

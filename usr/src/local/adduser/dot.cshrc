@@ -6,4 +6,5 @@ if ($?prompt) then
 	set history=30
 	set filec
 	set prompt="\!% "
+	if ($?tcsh) set prompt="%n@%m:%~%% "
 endif

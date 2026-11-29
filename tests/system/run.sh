@@ -183,13 +183,14 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "Login name: " 'guest' \
     --type "Full name: " 'Guest User' \
     --type "Group [staff]: " 'guest' \
-    --type "Shell [/bin/csh]: " '' \
+    --type "Other groups: " 'wheel,staff' \
+    --type "Shell [/bin/tcsh]: " '' \
     --type "Home directory [/home/guest]: " '' \
     --type "Uid [100]: " '' \
     --type "Add this user [y]: " '' \
     --type "New password:" 'Gu3st-pw' \
     --type "Retype new password:" 'Gu3st-pw' \
-    --type "# " 'sleep 3; ls -lga /home/guest; newfs wd0d' \
+    --type "# " 'sleep 3; grep guest /etc/group; ls -lga /home/guest; newfs wd0d' \
     --type "# " 'fsck /dev/rwd0d' \
     --type "# " 'mount /dev/wd0d /mnt; cp /etc/termcap /etc/motd /mnt; mkdir /mnt/d; df /mnt' \
     --type "# " 'umount /mnt; fsck -p /dev/rwd0d; fsck -f /dev/rwd0d' \
@@ -258,8 +259,9 @@ for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "lo0: flags=9<UP,LOOPBACK>" "inet 127.0.0.1 netmask 0xff000000" \
     "2 packets transmitted, 2 packets received" "Connected to 127.0.0.1" \
     "db-same" "Added guest, uid 100, in /home/guest." \
+    "Also in: wheel staff" "^wheel:\*:0:root,guest" "^staff:\*:10:guest" \
     "rw-r--r-- *1 guest *guest .* .cshrc" \
-    "guest:\*:100:31:Gus Guest,,,:/home/guest:/bin/csh" \
+    "guest:\*:100:31:Gus Guest,,,:/home/guest:/bin/tcsh" \
     "newfs: /sbin/mkfs -m 2 -n [0-9]* -i 4096 -s 2000 /dev//*rwd0d" "m/n = 2 " \
     "\*\* Phase 5 - Check Free List" "FILE SYSTEM WAS MODIFIED" \
     "^/dev/wd0d .* /mnt" "/dev/rwd0d: file system is clean; not checking" \
