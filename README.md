@@ -2,9 +2,9 @@
 
 The 286 deserves a high-quality, open source UNIX, and now it has one!
 
-This is 2.11BSD, ported to the 286 in protected mode. It boots from a 
-hard disk to multi-user mode. Users can log in on the local consoles 
-(4 in all), on a serial terminal, or over the network with `telnet` 
+This is 2.11BSD, ported to the 286 in protected mode. It boots from a
+hard disk to multi-user mode. Users can log in on the local consoles
+(4 in all), on a serial terminal, or over the network with `telnet`
 or `rlogin`.
 
 All programs have been ported (over 450), among them
@@ -21,8 +21,8 @@ parts of 4.3BSD, which ran on the 32-bit VAX, to a 16-bit machine:
 TCP/IP, the C shell, `vi` and `sendmail`. It first came out in 1991 and
 is still maintained. This port starts from patch level 500, from 2026.
 
-Why 2.11BSD you might ask?  It's because the PDP-11 and 286 have similar
-features/contstraints:
+Why 2.11BSD, you might ask?  It's because the PDP-11 and 286 have similar
+features/constraints:
 
 - Both are 16-bit machines whose programs address 64K of RAM at a time.
 - Both map those 64K spaces into a larger physical memory, under a
