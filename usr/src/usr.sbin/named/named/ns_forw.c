@@ -159,7 +159,7 @@ nslookup(nsp, qp)
 	register int n, i;
 	struct hashbuf *tmphtp;
 	char *dname, *fname;
-	int oldn, naddr, class, found_arr;
+	int oldn, naddr, class, found_arr, hint;
 	time_t curtime;
 	int qcomp();
 
@@ -188,7 +188,8 @@ fprintf(ddt, "skipping used NS w/name %s\n", nsdp->d_data);
 				goto skipserver;
 			}
 
-		tmphtp = ((nsdp->d_flags & DB_F_HINT) ? fcachetab : hashtab);
+		hint = nsdp->d_flags & DB_F_HINT;
+		tmphtp = (hint ? fcachetab : hashtab);
 		np = nlookup(dname, &tmphtp, &fname, 1);
 		if (np == NULL || fname != dname) {
 #ifdef DEBUG
@@ -200,6 +201,7 @@ fprintf(ddt, "skipping used NS w/name %s\n", nsdp->d_data);
 		found_arr = 0;
 		oldn = n;
 		/* look for name server addresses */
+again:
 		for (dp = np->n_data; dp != NULL; dp = dp->d_next) {
 			if (dp->d_type != T_A || dp->d_class != class)
 				continue;
@@ -249,6 +251,22 @@ fprintf(ddt, "skipping used NS w/name %s\n", nsdp->d_data);
 #endif
 		if (found_arr == 0 && qp->q_system == 0)
 			(void) sysquery(dname, class, T_A);
+		/*
+		 * 80286: a forwarder answers the query for the root's
+		 * name servers without their addresses, and no query
+		 * can go out, even to the forwarder, until they come.
+		 * Take the addresses from the cache file meanwhile, as
+		 * findns takes the name servers from it.
+		 */
+		if (n == oldn && !hint) {
+			hint = 1;
+			tmphtp = fcachetab;
+			np = nlookup(dname, &tmphtp, &fname, 0);
+			if (np != NULL && fname == dname) {
+				found_arr = 1;
+				goto again;
+			}
+		}
 skipserver:	;
 	}
 out:

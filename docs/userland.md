@@ -1222,7 +1222,7 @@ with those of `named`, `identd` and `rdist` below, and `rlogin` and
 
 ## named, identd and rdist
 
-`named`, the name server, is upstream's BIND 4.8 unchanged, with
+`named`, the name server, is upstream's BIND 4.8 with one fix, with
 `nslookup`, `nsquery` and `nstest`. Upstream's Makefile links it without
 overlays, which the Makefile says it needs only when compiled with
 `DEBUG` and `STATS`. Here it is a small-model program too: 58K of code
@@ -1241,6 +1241,17 @@ there is no such file, and reads `/etc/hosts` when no server answers.
 `tests/network` has `named` serve a zone of its own and the zone of
 127.0.0.1's name, asks it with `nslookup`, and has `finger` find a host
 by an alias in that zone.
+
+The fix is for `forwarders`. `named` sends no question, not even to a
+forwarder, until it has an address for one of the root's name servers.
+When it starts, it asks its forwarder for the root's name servers.
+Today's servers answer with their names alone, so `named` had no
+address for any of them, and every question it should have passed on
+went unanswered. Now `nslookup()` in `ns_forw.c` takes a name server's
+addresses from the cache file (`root.cache`) when its cache has none,
+as `findns()` already takes the name servers from that file. The
+release's `named` passes its questions to 86Box's name server this way
+([releases](release.md)).
 
 `identd` tells another machine which user a connection to it belongs to,
 for that machine's `tcpd` or its logs. Like `fstat`, it finds the
