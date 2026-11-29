@@ -7,8 +7,10 @@ hard disk to multi-user mode. Users can log in on the local consoles
 (4 in all), on a serial terminal, or over the network with `telnet` 
 or `rlogin`.
 
-All programs have been ported (over 400), among them
-`vi`, mail, the man pages, and the C, Fortran, and Pascal compilers.
+All programs have been ported (over 450), among them
+`vi`, mail, the man pages, and the C, Fortran, and Pascal compilers.  A
+handful of PDP-11-specific programs have not.
+
 It runs in 86Box and on real machines and is fully self-hosting, meaning
 the entire system can be compiled on a 286.
 
