@@ -1087,8 +1087,8 @@ with it `testnet`, which says whether the kernel has the network, as
 upstream's `netstart` asks; the port's kernel always has it.
 `mkhosts` is built as upstream builds it, and not installed: it needs
 `gethostent`, which the library's name server routines do not have
-([the network](unported.md#the-network)). `trpt` and `trsp` came
-later ([printers, and the
+([what main leaves out](upstream.md#what-main-leaves-out)). `trpt`
+and `trsp` came later ([printers, and the
 rest of upstream's](#printers-and-the-rest-of-upstreams)), `tn3270`
 with [troff](#troff-graph-and-plot), and `uucp` ([UUCP](#uucp)).
 
@@ -3500,7 +3500,8 @@ and `ruusend` in `/usr/bin`; `uucico` and `uuclean` in `/usr/sbin`;
 whose sources are UUCP's, in `/usr/bin`. Not `acucntrl`, which turns a
 DZ11's or a DH11's line between dialling in and out through `/dev/kmem`
 and which `uucico` runs only when `uucp.h` sets `DIALINOUT`, as it does
-not ([not to be ported](unported.md#not-to-be-ported)). All are of the
+not ([what main leaves out](upstream.md#what-main-leaves-out)). All
+are of the
 medium model, where the PDP-11 had `uucico` in overlays: its code is
 63K in the small model with the cross compiler, and a tenth more with
 the system's own, and the rest are linked with the same library of its
@@ -3807,8 +3808,6 @@ Not done, or not tested:
 - `ex`'s saving of what it was editing when its terminal hangs up has
   not been tried, only its `preserve` command, which runs the same
   `expreserve`.
-- Many programs are not built yet. [What is not ported](unported.md)
-  lists them, with what each waits on.
 - Of the network's programs, `tests/network` has only the machine
   itself to talk to, and the emulator's gateway for one hop of
   `traceroute`: nothing has been tried against another system's `ftpd`,

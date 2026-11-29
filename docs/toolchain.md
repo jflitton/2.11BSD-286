@@ -20,7 +20,8 @@ Watcom ([building](development.md)). The tests boot either, `TOOLS=cross` or
 `TOOLS=native`, the second all these tools' work and what they boot
 unless told
 ([tests](development.md#tests)), and what one's system writes
-the other's reads ([structures](unported.md#the-compiler-and-object-files)).
+the other's reads ([where the two compilers
+differ](#where-the-two-compilers-differ)).
 And the system makes them of their
 sources itself ([below](#the-system-makes-its-own-compiler)).
 
@@ -491,8 +492,93 @@ this machine's compiler takes, or the cross compiler, which leaves it,
 is given there as what the system's `f77 -O -S` makes of it,
 `tools/build/ioinit.s`, which `tests/fortran` checks is still so.
 
+## Where the two compilers differ
+
+The system's `c2` knows what `les` gave ES and BX, so that a far pointer gone through
+again is not fetched again while nothing can have changed it, and that
+what is by way of SS is the program's data, which the large model names
+so. The compiler's code is nearly a tenth larger than the cross
+compiler's: the 317 programs have 5,858,994 bytes of it as the system's
+own tools make them, and 5,344,626 as the cross compiler does.
+
+A far pointer is declared as the cross compiler has it, with `__far`
+before the `*`, and is the same four bytes: `char __far *p`, `int
+(__far *f)()`. In the medium model a pointer to a function is far
+without being said to be. The two compilers agree on what is done with
+one: it is added to in its offset alone; two are equal if both words
+are, and are ordered and subtracted by their offsets; a near pointer
+made far takes the data segment, or the code segment if it points at a
+function, and only the constant 0 is nowhere.
+
+What the tree's compiler does not have of the cross compiler's:
+
+- `__huge` pointers, and in the large model a variable of more than 32K
+  in a segment of its own ([models](#models)).
+- `__interrupt`, and `#pragma aux`. The headers have `#pragma aux` only
+  for `__WATCOMC__`, and `__inline` for this compiler ([in-line
+  functions](#in-line-functions)). `alloca` is a function in the
+  library for this compiler alone (`usr/src/lib/libc/i286/gen/alloca.s`),
+  where the cross compiler has it in line.
+- More than four of `*`, `[]` and `()` in one type, where the PDP-11's
+  compiler had five: the far pointer took the room (`lib/ccom/c0.h`).
+  Nothing in the tree has five.
+
+The two compilers do not lay every structure out alike, and either
+builds the system, so what one's system writes the other's is to read:
+
+- A structure of characters alone is filled out to a word by the
+  tree's compiler, as on the PDP-11, and put at a word, and not by the
+  cross compiler: `struct { char c[3]; }` is 4 bytes to one and 3 to
+  the other.
+- An `enum` is an `int` to the tree's compiler, and to the cross
+  compiler the smallest type that holds its values.
+- Bit fields of an `int` that leave its second byte unused leave that
+  byte to a `char` after them to the tree's compiler, and the whole
+  word to the cross compiler.
+- A member that is a structure or union with no name is the cross
+  compiler's; the tree's compiler has instead the old use of a
+  member's name with any structure. `sed.h` has its union both ways,
+  chosen by `__WATCOMC__`, which `tools/ncc` does not define.
+
+`tools/layouts.py` has both compile every structure and union of
+`usr/include` and of the kernel's headers, in each model, 338 of them,
+and of the programs' own sources, in each one's model, 569, and
+compares their sizes, their members' offsets and their bit fields'
+bits. What differed and is in a file or passes between the kernel and
+a program is the same to both now:
+
+- `struct tty`, which `pstat` reads through `/dev/kmem`: a byte before
+  `t_chars` puts it at 50 to the cross compiler as to the other, where
+  it was at 49.
+- `hack`'s `struct you`, in its save files: the rest of the word of its
+  bit fields is said, which leaves it as the cross compiler had it.
+- `hack`'s fake corridors, in the vault guard's part of a monster in
+  its save and bones files: 4 bytes to both, where they were 3 to the
+  cross compiler, whose `hack` now writes a guard so, and does not read
+  one it wrote before.
+
+What still differs is in one program's memory alone: `struct uio`, the
+kernel's, by its `enum`s; `popper`'s state, by an `enum`; `tar`'s
+`struct header`, whose members are where they were in the 512 bytes of
+`union hblock` that go on the tape; `addbib`'s skeleton; `monop`'s
+`struct rr_st`, whose save files are its data as they are in memory,
+which only the same program reads; and `hack`'s table of what a
+character starts with. Nothing on the network differs, and the host
+tools that write a structure for the root file system and the disks lay
+it out as both compilers do (`tests/layouts`).
+
 ## What is not there
 
-- Profiling of the medium and large models, and `ld -r`.
-- In the large model, a variable of more than 32K in a segment of its
-  own, which the cross compiler makes, and `__huge` pointers.
+- Profiling of the medium and large models. The kernel's record of
+  where a program is, `profil(2)`, is of IP, which does not say which
+  segment of code it is in ([profiling](userland.md#profiling)).
+- `ld -r`, and so objects joined into one: it is not written.
+- Fortran of the medium model. `f77` makes the small model's code
+  alone, and its libraries are built so; a procedure's address would
+  be two words ([Fortran](#fortran)).
+- What the cross compiler has and this one has not
+  ([above](#where-the-two-compilers-differ)).
+
+Upstream has no `lint`: its `lint` is a script that says the old one
+did not understand prototypes and that another is to come, and that
+script is what the system has.

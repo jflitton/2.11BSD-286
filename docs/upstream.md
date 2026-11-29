@@ -59,6 +59,33 @@ ownership, time stamps, and 29 empty directories (each library's
 `usr.sbin/sendmail.MX/cf.named`, and INGRES's `data/base`). A build has to
 create the `profiled/` directories.
 
+## What main leaves out
+
+`main` builds all of upstream's tree but what was the PDP-11's, or for
+what the PDP-11 needed:
+
+| program | why |
+|---|---|
+| `gt307` | a clock board for the PDP-11 |
+| `rxformat` | formats an RX02 diskette; `flformat` is it for a PC's |
+| `bad144` | DEC's table of bad sectors; neither driver forwards them |
+| `acucntrl` | turns a DZ11's or a DH11's line between dialling in and out through the driver's structures in `/dev/kmem`; `uucico` runs it only with `DIALINOUT`, which `uucp.h` does not set |
+| `sysgen` | gives Qbus and UNIBUS devices their addresses |
+| `tp` | DECtape's format |
+| `lib2648` | graphics on an HP 2648 terminal |
+| `ctimed` | does `ctime` for programs that had no room for it |
+| `mkovmake`, `libstubs`, `strcompact`, `symcompact`, `symdump`, `symorder` | overlays, and the PDP-11's kernel's symbols |
+| `m11`, `l11` | the Macro-11 assembler, written in Macro-11, and its linker |
+| `libkern` | the PDP-11 kernel's part of the C library; the 286's kernel compiles its own (`sys/conf/Make.i286`) |
+| `games/pdp` | PDP-11 assembly |
+
+`mkhosts` is built as upstream builds it: its Makefile runs and
+installs nothing. It writes `/etc/hosts` as a dbm database for the C
+library's other host routines, `net/hosttable`. Upstream's library, and
+this one, use `net/named` instead (`HOSTLOOKUP` in `lib/libc/Makefile`).
+That has no `gethostent`, so `mkhosts` does not link, and it never
+reads the database.
+
 ## Checking it
 
 ```sh

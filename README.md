@@ -57,8 +57,8 @@ The PDP-11 and the 286 are close enough that the tree carries over:
   system is built with them. `adb` debugs programs, their core files,
   the running kernel and the dumps a panic leaves
   ([adb](docs/userland.md#adb)).
-- [What is not ported](docs/unported.md) lists what is left of
-  upstream's tree.
+- All of upstream's tree is built but what was the PDP-11's own
+  ([what main leaves out](docs/upstream.md#what-main-leaves-out)).
 - Upstream's programs are kept as 2.11BSD has them, changed only for
   bugs, the compiler and each machine's settings. Newer behaviour goes
   in programs of the port's own, in `/usr/local` as 2.11BSD has a site's
@@ -96,7 +96,8 @@ the tests, which boot the system in 86Box and check what it does.
 - [The system makes itself](docs/self-hosting.md): building it on the
   286, from `/usr/src`.
 - [The upstream branch](docs/upstream.md): 2.11BSD as distributed, so
-  that `git diff upstream main` is the port.
+  that `git diff upstream main` is the port, and what the port leaves
+  out of it.
 - The design: [memory model](docs/memory-model.md), [calling convention
   and kernel interface](docs/abi.md), [executable
   format](docs/executable-format.md), [the compiler, the assembler and
@@ -105,8 +106,6 @@ the tests, which boot the system in 86Box and check what it does.
 - The system: [the console](docs/console.md), [the
   network](docs/network.md), [the C library and programs](docs/userland.md),
   [performance](docs/performance.md).
-- [What is not ported](docs/unported.md), and what each program waits
-  on.
 
 ## License
 

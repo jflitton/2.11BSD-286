@@ -9,7 +9,7 @@ The system is built either by its own compiler or by the cross
 compiler, and what one build writes the other must read.  So a
 structure kept in a file, sent on the network, or passed between the
 kernel and a program must be laid out the same by both.  They do not
-lay out every structure the same (docs/unported.md).
+lay out every structure the same (docs/toolchain.md).
 
 The first form finds every structure and union that the headers
 define, in usr/include and in the kernel's headers (usr/src/sys/h,
