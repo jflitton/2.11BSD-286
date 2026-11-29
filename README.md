@@ -1,15 +1,16 @@
 # 2.11BSD for the 80286
 
-The 286 deserves a high-quality open-source UNIX complete with TCP/IP,
-and now it has one.
+The 286 deserves a high-quality, open source UNIX, and now it has one!
 
-This is 2.11BSD, at its current patch level, ported to the 286 in
-protected mode. It boots from a hard disk to multi-user mode. Users can
-log in on the local consoles (4 in all), on a serial terminal, or over
-the network with `telnet` or `rlogin`. Shells include `sh`, `csh` and
-`tcsh`. Most programs have been ported (over 400 so far), among them
-`vi`, mail, the manual and a C compiler. It runs in 86Box and on real
-machines.
+This is 2.11BSD, ported to the 286 in protected mode. It boots from a 
+hard disk to multi-user mode. Users can log in on the local consoles 
+(4 in all), on a serial terminal, or over the network with `telnet` 
+or `rlogin`.
+
+All programs have been ported (over 400), among them
+`vi`, mail, the man pages, and the C, Fortran, and Pascal compilers.
+It runs in 86Box and on real machines and is fully self-hosting, meaning
+the entire system can be compiled on a 286.
 
 ## Lineage
 
@@ -18,33 +19,28 @@ parts of 4.3BSD, which ran on the 32-bit VAX, to a 16-bit machine:
 TCP/IP, the C shell, `vi` and `sendmail`. It first came out in 1991 and
 is still maintained. This port starts from patch level 500, from 2026.
 
-The PDP-11 and the 286 are similar enough that the source tree carries
-over:
+Why 2.11BSD you might ask?  It's because the PDP-11 and 286 have similar
+features/contstraints:
 
-- Both are 16-bit machines whose programs address 64K at a time.
+- Both are 16-bit machines whose programs address 64K of RAM at a time.
 - Both map those 64K spaces into a larger physical memory, under a
-  kernel that user programs cannot touch. The PDP-11 maps them into as
-  much as 4 MB. The 286 maps them into 16 MB, through a table of
-  descriptors for each process.
+  kernel that user programs cannot touch.
 - Neither has paging. 2.11BSD swaps whole processes.
-- Where the PDP-11 runs out of space, the 286 can go further. On the
-  PDP-11, a program with more than 64K of code needed overlays. On the
-  286 its code is in several segments, with far calls between them. A
-  process can also have more than one data segment, which the PDP-11
-  could not provide.
 
-## Hardware
+These similarities make 2.11BSD much easier to port to the 286 than its
+32-bit cousins.
+
+## Supported Hardware
 
 - An AT-compatible 286 with a 287.
+- VGA and keyboard, a terminal on a serial port, or both.
 - 1 MB of memory required; 2 MB or more for several users at once
   ([how much memory](docs/performance.md#how-much-memory)).
 - A hard disk: IDE on an AT controller, or SCSI on an Adaptec
   AHA-1540/1542.
-- SCSI tape drives on the same Adaptec: QIC, DAT or any other kind
-  (optional). `mt`, `tar` and `dump` use them
-  ([tapes](docs/disks.md#scsi-tapes-sysi286atstc)).
-- VGA and keyboard, a terminal on a serial port, or both.
 - NE1000 and NE2000 compatible network cards (optional).
+- SCSI tape drives: QIC, DAT or any other kind (optional)
+  ([tapes](docs/disks.md#scsi-tapes-sysi286atstc)).
 
 ## Status
 
