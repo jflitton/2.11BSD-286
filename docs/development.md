@@ -275,6 +275,7 @@ describes the hardware that the driver talks to.
 | `tools/mkdisk.py` | makes a hard disk image: with or without a partition table, a label, partitions, and the boot sectors |
 | `tools/fsck.py` | checks a file system in an image without changing it, prints a file from it, or lists its contents |
 | `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card, carrying over the machine's own files from the card's old image; one command, see below |
+| `tools/release.py` | makes a release: builds the system, makes the SCSI disk image and the 86Box machine that runs it, boots the image on that machine, and zips them ([releases](release.md)) |
 | `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |
 | `tools/kprof.py` | shows where the system spent its time: the functions, in the kernel and in programs, that the samples of the emulated processor taken by `runtest.py --profile` fell in |
 | `tools/strip.py` | copies an executable file without its symbol table, as `strip` would; the programs in the root file system are such copies, unless the root is made with `STRIP=no` |
@@ -836,6 +837,13 @@ same work in less than half the time. It is for the tests of what the system
 builds from itself (`tests/self/changed.sh`, `split.sh`), which compare
 bytes. It is not for any test that is meant to show that a 286 runs the
 system.
+
+With `CPU=at`, the machine is the one a release ships: a GW-286CT GEAR,
+an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB
+(`tests/harness/86box-at.cfg`, [releases](release.md)). Each machine's
+CMOS memory is the file in `tests/harness` named for it, here
+`gw286ct.nvr`. `--fda` and `--fdb` work only on the PS/2, whose CMOS
+memory `runtest.py` knows how to change for them.
 
 `runtest.py` works with a released 86Box, which opens a window and runs in
 real time. It works better with an 86Box built with the automation socket, a

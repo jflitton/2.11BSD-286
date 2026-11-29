@@ -166,6 +166,7 @@ import json
 import mmap
 import os
 import random
+import re
 import shutil
 import signal
 import socket
@@ -573,12 +574,15 @@ def free_port():
     return port
 
 
-# CPU in the environment picks the machine's processor, and with it the
-# file that describes the machine.  286 is the machine the system is
-# for.  486 is the same machine with IBM's 486SLC3 in place of its 286.
-# It does the same work in less than half the time.  It is for a test of
-# what the system produces, not of whether a 286 runs it.
-CPUS = {"286": "86box.cfg", "486": "86box-486.cfg"}
+# CPU in the environment picks the machine, and the file that describes
+# it.  286 is the IBM PS/2 Model 30 286, the machine the system was
+# first made for.  486 is the same machine with IBM's 486SLC3 in place
+# of its 286.  It does the same work in less than half the time.  It is
+# for a test of what the system produces, not of whether a 286 runs it.
+# at is a 25 MHz AT clone with 16 MB, the machine a release ships
+# (tools/release.py).  Each machine's CMOS memory is the file named for
+# it in 86Box (machine = NAME), NAME.nvr.
+CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "at": "86box-at.cfg"}
 
 
 def find_86box():
@@ -627,25 +631,23 @@ def cmos_drives(nvr):
     open(nvr, "wb").write(d)
 
 
-def start_86box(box, img, out, com1, args=(), env=None):
-    """Start 86Box on a copy of the harness's machine.  The diskette
-    image, if there is one, is in drive A.  COM1 is set up by the
-    configuration lines COM1.  The hard disk HD is attached if there is
-    one.  Returns the process and the machine's directory."""
-    vm = os.path.join(out, "86box")
-    shutil.rmtree(vm, ignore_errors=True)
-    os.makedirs(os.path.join(vm, "nvr"))
+def machine_config(img, com1, path=os.path.abspath):
+    """The harness's machine as an 86Box configuration, as text.  The
+    diskette image IMG, if there is one, is in drive A.  COM1 is set up
+    by the configuration lines COM1.  The hard disks, tapes, diskette
+    drive B, parallel port and network card are as the options set
+    them.  PATH gives the name the configuration uses for each image
+    file.  tools/release.py makes the released machine with it."""
     cpu = os.environ.get("CPU", "286")
     if cpu not in CPUS:
         sys.exit("CPU must be one of " + ", ".join(sorted(CPUS)))
     cfg = open(os.path.join(HARNESS, CPUS[cpu])).read()
     scsi = HD[4].split(":")[1:] if HD and HD[4].startswith("scsi") else None
-    ide = "hdc_1 = ide_isa\n"
-    assert ide in cfg
+    hdc = re.search(r"(?m)^hdc_1 = .*\n", cfg).group(0)
     if scsi:
-        cfg = cfg.replace(ide, ide + "scsicard_1 = aha154xcf\n")
+        cfg = cfg.replace(hdc, hdc + "scsicard_1 = aha154xcf\n")
     elif HD and HD[4] == "xtide":
-        cfg = cfg.replace(ide, "hdc_1 = xtide_at_ps2_1ch\n")
+        cfg = cfg.replace(hdc, "hdc_1 = xtide_at_ps2_1ch\n")
     if FD[0]:
         a = "fdd_01_type = 35_2hd\n"
         assert a in cfg
@@ -655,54 +657,69 @@ def start_86box(box, img, out, com1, args=(), env=None):
         assert b in cfg
         cfg = cfg.replace(b, "fdd_02_type = %s\nfdd_02_turbo = 1\n"
                           "fdd_02_fn = %s\n"
-                          % (FD[1][1], os.path.abspath(FD[1][0])))
-    with open(os.path.join(vm, "86box.cfg"), "w") as f:
-        f.write(cfg + ("fdd_01_fn = %s\n" % img if img else "")
-                + "\n[Ports (COM & LPT)]\n" + com1
-                + ("lpt1_device = text_prt\n" if LPT else ""))
-        if HD:
-            f.write("\n[Hard disks]\nhdd_01_parameters = %d, %d, %d, 0, %s\n"
-                    "hdd_01_fn = %s\n"
-                    % (HD[3], HD[2], HD[1], "scsi" if scsi else "ide",
-                       os.path.abspath(HD[0])))
+                          % (FD[1][1], path(FD[1][0])))
+    text = [cfg + ("fdd_01_fn = %s\n" % img if img else "")
+            + "\n[Ports (COM & LPT)]\n" + com1
+            + ("lpt1_device = text_prt\n" if LPT else "")]
+    w = text.append
+    if HD:
+        w("\n[Hard disks]\nhdd_01_parameters = %d, %d, %d, 0, %s\n"
+          "hdd_01_fn = %s\n"
+          % (HD[3], HD[2], HD[1], "scsi" if scsi else "ide", path(HD[0])))
+        if scsi:
+            w("hdd_01_scsi_location = 0:%02d\n" % int(scsi[3]))
+        else:
+            w("hdd_01_ide_channel = 0:0\n")
+        if HD2:
+            w("hdd_02_parameters = %d, %d, %d, 0, %s\n"
+              "hdd_02_fn = %s\n"
+              % (HD2[3], HD2[2], HD2[1], "scsi" if scsi else "ide",
+                 path(HD2[0])))
             if scsi:
-                f.write("hdd_01_scsi_location = 0:%02d\n" % int(scsi[3]))
+                w("hdd_02_scsi_location = 0:%02d\n" % HD2[4])
             else:
-                f.write("hdd_01_ide_channel = 0:0\n")
-            if HD2:
-                f.write("hdd_02_parameters = %d, %d, %d, 0, %s\n"
-                        "hdd_02_fn = %s\n"
-                        % (HD2[3], HD2[2], HD2[1], "scsi" if scsi else "ide",
-                           os.path.abspath(HD2[0])))
-                if scsi:
-                    f.write("hdd_02_scsi_location = 0:%02d\n" % HD2[4])
-                else:
-                    f.write("hdd_02_ide_channel = 0:1\n")
-            if scsi:
-                f.write("\n[Adaptec AHA-154xCF #1]\nbase = %04X\nirq = %d\n"
-                        "dma = %d\nbios_addr = %05X\n"
-                        % (int(scsi[0], 16), int(scsi[1]),
-                           int(scsi[2]), int(scsi[4], 16)))
-            if TAPES:
-                f.write("\n[Other removable devices]\n")
-            for n, (image, drive, sid, ro) in enumerate(TAPES, 1):
-                f.write("tape_%02d_parameters = %d, scsi\n"
-                        "tape_%02d_scsi_location = 0:%02d\n"
-                        "tape_%02d_image_path = %s\n"
-                        % (n, TAPETYPES[drive], n, sid, n,
-                           os.path.abspath(image)))
-                if ro:
-                    f.write("tape_%02d_writeprot = 1\n" % n)
-        if NET:
-            card, port, irq, hostport = NET
-            f.write("\n[Network]\nnet_01_card = %s\nnet_01_net_type = slirp\n\n"
-                    "[%s #1]\nbase = %04X\nirq = %d\nmac = 12:34:56\n\n"
-                    "[SLiRP Port Forwarding #1]\n0_protocol = tcp\n"
-                    "0_external = %d\n0_internal = 23\n"
-                    % (card, NETCARDS[card], port, irq, hostport))
-    shutil.copy(os.path.join(HARNESS, "ibmps2_m30_286.nvr"), os.path.join(vm, "nvr"))
+                w("hdd_02_ide_channel = 0:1\n")
+        if scsi:
+            w("\n[Adaptec AHA-154xCF #1]\nbase = %04X\nirq = %d\n"
+              "dma = %d\nbios_addr = %05X\n"
+              % (int(scsi[0], 16), int(scsi[1]),
+                 int(scsi[2]), int(scsi[4], 16)))
+        if TAPES:
+            w("\n[Other removable devices]\n")
+        for n, (image, drive, sid, ro) in enumerate(TAPES, 1):
+            w("tape_%02d_parameters = %d, scsi\n"
+              "tape_%02d_scsi_location = 0:%02d\n"
+              "tape_%02d_image_path = %s\n"
+              % (n, TAPETYPES[drive], n, sid, n, path(image)))
+            if ro:
+                w("tape_%02d_writeprot = 1\n" % n)
+    if NET:
+        card, port, irq, hostport = NET
+        w("\n[Network]\nnet_01_card = %s\nnet_01_net_type = slirp\n\n"
+          "[%s #1]\nbase = %04X\nirq = %d\nmac = 12:34:56\n\n"
+          "[SLiRP Port Forwarding #1]\n0_protocol = tcp\n"
+          "0_external = %d\n0_internal = 23\n"
+          % (card, NETCARDS[card], port, irq, hostport))
+    return "".join(text)
+
+
+def start_86box(box, img, out, com1, args=(), env=None):
+    """Start 86Box on a copy of the harness's machine (machine_config).
+    Returns the process and the machine's directory."""
+    vm = os.path.join(out, "86box")
+    shutil.rmtree(vm, ignore_errors=True)
+    os.makedirs(os.path.join(vm, "nvr"))
+    cfg = machine_config(img, com1)
+    with open(os.path.join(vm, "86box.cfg"), "w") as f:
+        f.write(cfg)
+    nvr = re.search(r"(?m)^machine = (\S+)", cfg).group(1) + ".nvr"
+    if os.path.exists(os.path.join(HARNESS, nvr)):
+        shutil.copy(os.path.join(HARNESS, nvr), os.path.join(vm, "nvr"))
     if FD[0] or FD[1]:
-        cmos_drives(os.path.join(vm, "nvr", "ibmps2_m30_286.nvr"))
+        if nvr != "ibmps2_m30_286.nvr":
+            sys.exit("--fda and --fdb: only the PS/2's CMOS memory can be "
+                     "set for them")
+        cmos_drives(os.path.join(vm, "nvr", nvr))
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
                              + list(args), env=env, stdout=o,
@@ -872,9 +889,18 @@ def run_86box_socket(box, img, out):
     try:
         auto = Automation(path, p)
         # The BIOS is done with its own exceptions and resets once the
-        # boot sector is in memory.
+        # boot sector is in memory.  86Box looks for it between slices of
+        # a millisecond.  A hard disk's first sector may be mbr.s, which
+        # reads the system's boot block over itself, and on a fast
+        # machine is gone before that.  So with a partition table, the
+        # sector looked for is the boot block, the first of the active
+        # partition.  It stays until /boot's load reaches it.
         with open(img or HD[0], "rb") as f:
-            boot = f.read(16).hex()
+            first = f.read(512)
+            if not img and first[510:] == b"\x55\xaa" and first[446] == 0x80:
+                f.seek(struct.unpack_from("<L", first, 454)[0] * 512)
+                first = f.read(512)
+        boot = first[:16].hex()
         if auto.ask("wait mem %d 0x7c00 %s" % (TIMEOUT * 1000, boot))["matched"]:
             mark = scan = events(auto, 1 << 62)[1]
         else:
