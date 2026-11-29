@@ -2813,8 +2813,7 @@ cache at its default of 128K, so that seven eighths of the file is in
 - Deleting half its lines and undoing that takes 40 seconds.
 - A search that goes through the whole file and finds nothing until the end
   takes up to 25 seconds, when every line begins as the pattern does.
-- `:%s/abc/X/g`, which changes a line in four places or so, takes 74
-  seconds.
+- `:%s/abc/X/g` takes 74 seconds.
 - A `:g` that deletes every third line takes 110 seconds.
 
 Each pass over the file reads a megabyte from `/tmp` and writes back what it
