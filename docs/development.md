@@ -264,6 +264,7 @@ describes the hardware that the driver talks to.
 | `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card, carrying over the machine's own files from the card's old image; one command, see below |
 | `tools/release.py` | makes a release: builds the system, makes the SCSI disk image and the 86Box machine that runs it, boots the image on that machine, and zips them ([releases](release.md)) |
 | `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |
+| `tools/dsfree.py` | says how many bytes of an executable's data segment are free; the kernel's build prints this for the kernel, whose near data must fit in one 64K segment |
 | `tools/kprof.py` | shows where the system spent its time: the functions, in the kernel and in programs, that the samples of the emulated processor taken by `runtest.py --profile` fell in |
 | `tools/strip.py` | copies an executable file without its symbol table, as `strip` would; the programs in the root file system are such copies, unless the root is made with `STRIP=no` |
 | `tools/farlint.py` | looks for far pointers that kernel code truncates without the compiler noticing |

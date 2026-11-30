@@ -206,8 +206,11 @@ $(O)/fdboot.bin: $(SYS)/i286stand/fdboot.s | $(O)/config/made
 	nasm -f bin -o $@ $<
 endif
 
+# The kernel's near data is one segment of 64K at most, and ld fails if
+# it grows past that.  Say how much is left, so that it is seen coming.
 $(O)/unix.img: $(O)/unix $(O)/fdboot.bin
 	python3 -I $(TOP)/tools/mkfd.py $(O)/fdboot.bin $(O)/unix $@
+	@cd $(O) && python3 -I $(TOP)/tools/dsfree.py unix
 
 # List the objects, so tests/self can compare them with the system's
 # own make.

@@ -567,8 +567,8 @@ TOOLS = [
      ["sys/param.h", "sys/disklabel.h"], "s", "struct partition", 12,
      [("p_size", "L"), ("p_offset", "L"), ("p_fsize", "H"),
       ("p_fstype", "B"), ("p_frag", "B")]),
-    ("strip.py, ar.py, ne2aout.py, kpatch.py, kprof.py, mkfd.py: the "
-     "header", ["a.out.h"], "s", "struct exec", 24,
+    ("strip.py, ar.py, ne2aout.py, kpatch.py, kprof.py, mkfd.py, "
+     "dsfree.py: the header", ["a.out.h"], "s", "struct exec", 24,
      [("a_magic", "H"), ("a_model", "H"), ("a_nseg", "H"), ("a_eseg", "H"),
       ("a_entry", "H"), ("a_dseg", "H"), ("a_stack", "H"),
       ("a_unused", "H"), ("a_syms", "L"), ("a_strs", "L")]),
