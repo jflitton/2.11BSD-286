@@ -153,16 +153,16 @@ static struct {
 #define	FL_XFER		5	/*   a transfer, or a track format */
 
 /*
- * A bounce buffer.  A sector whose buffer crosses a 64K boundary is
- * copied through here, because DMA cannot cross one.  It also holds the
- * sector headers a track is formatted with.  Of its 1024 bytes, 512 do
- * not cross a 64K boundary, and flbp and flbpa point to those.
+ * A bounce buffer, in a segment of its own, out of the kernel's data
+ * segment.  A sector whose buffer crosses a 64K boundary is copied
+ * through here, because DMA cannot cross one.  It also holds the sector
+ * headers a track is formatted with.  Of its 1024 bytes, 512 do not
+ * cross a 64K boundary, and flbp and flbpa point to those.
  */
-static char flbuf[1024];
-static char *flbp;
+static char __far flbuf[1024];
+static char __far *flbp;
 static long flbpa;		/* its physical address */
 static u_char flst[7];		/* the last command's results */
-extern long kdbase;
 
 int	flstrategy();
 static int flintr(), flwatch(), flwake();
@@ -290,7 +290,7 @@ flopen(dev, flag, mode)
 				    fltypes[fldrive[i] == RTCD_720 ? 0 :
 				    fldrive[i] == RTCD_1200 ? 1 : 2].ft_name);
 		}
-		flbpa = kdbase + (u_int)flbuf;
+		flbpa = fartophys(flbuf);
 		flbp = flbuf;
 		if ((flbpa & 0xFFFF) > 0x10000L - 512) {
 			flbpa += 512;
