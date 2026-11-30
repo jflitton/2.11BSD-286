@@ -261,6 +261,7 @@ describes the hardware that the driver talks to.
 | `tools/mkfs.py` | makes a file system image from a list of files, with their modes, owners and groups |
 | `tools/mkdisk.py` | makes a hard disk image: with or without a partition table, a label, partitions, and the boot sectors |
 | `tools/fsck.py` | checks a file system in an image without changing it, prints a file from it, or lists its contents |
+| `tools/findcodes.py` | writes `/var/db/find.codes`, the database `find` *name* searches, for a disk's file systems, as the system's `updatedb` would write it; `release.py` puts one in the release's root |
 | `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card, carrying over the machine's own files from the card's old image; one command, see below |
 | `tools/release.py` | makes a release: builds the system, makes the SCSI disk image and the 86Box machine that runs it, boots the image on that machine, and zips them ([releases](release.md)) |
 | `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |

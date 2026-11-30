@@ -665,7 +665,8 @@ with `makewhatis`. It has `updatedb` make `/var/db/find.codes`, the list
 of the system's files in which `find` looks up a name when it is given
 only the name. It runs `updatedb` as `nobody`, so that the list has only
 what anyone may see; the root file system has the file, empty and owned
-by `nobody`, for it to write. `monthly`, on the first of the month,
+by `nobody`, for it to write. A release's root has it filled in
+([releases](release.md)). `monthly`, on the first of the month,
 totals each user's login time with `ac -p` and keeps six months of
 `wtmp`. `bigram` and `code`, which `updatedb` runs, are in
 `/usr/libexec/find` with it.

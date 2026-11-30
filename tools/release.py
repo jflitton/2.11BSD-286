@@ -22,9 +22,13 @@ trying the script out.  The steps:
    - /etc/motd gives the release;
    - /etc/resolv.conf is added: it names SLiRP's name server, 10.0.2.3.
      The C library asks that server, and reads /etc/hosts for a name
-     the server does not find, such as pc286.
+     the server does not find, such as pc286;
+   - /var/db/find.codes, which find NAME searches, lists the names on
+     the disk, as updatedb would when /usr/adm/weekly runs it
+     (tools/findcodes.py).  The build's is empty, as upstream's is.
 3. Boot a copy of the image on the machine the release describes, log in
-   as root on the serial port and over telnet, look up names, and halt.
+   as root on the serial port and over telnet, look up names, look up a
+   file in find's database, and halt.
    The machine is the test harness's with CPU=at (tests/harness/
    86box-at.cfg, written by runtest.py's machine_config): a GW-286CT
    GEAR, an AT clone at 25 MHz with a 287 and 16 MB, with an Adaptec
@@ -144,6 +148,9 @@ def make_image(version, image):
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
     made, new = release_files(version, WORK)
+    codes = os.path.join(WORK, "find.codes")
+    open(codes, "wb").close()
+    made["/var/db/find.codes"] = codes
     lines = []
     for line in open(card.PROTO).read().splitlines():
         w = line.split()
@@ -162,9 +169,12 @@ def make_image(version, image):
 
     card.say("making the file systems and the disk image")
     root = os.path.join(WORK, "root.fs")
-    card.run(card.PY + [card.tool("mkfs.py"), "-s", card.ROOT_BLOCKS,
-                        "-i", card.ROOT_INODES, proto, root],
-             stdout=subprocess.DEVNULL)
+
+    def make_root():
+        card.run(card.PY + [card.tool("mkfs.py"), "-s", card.ROOT_BLOCKS,
+                            "-i", card.ROOT_INODES, proto, root],
+                 stdout=subprocess.DEVNULL)
+    make_root()
     src = os.path.join(WORK, "src")
     card.run(card.PY + [card.tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
     card.run(card.PY + [card.tool("mkfs.py"), "-s", card.SRC_BLOCKS,
@@ -172,6 +182,12 @@ def make_image(version, image):
                         os.path.join(src, "proto"),
                         os.path.join(WORK, "src.fs")],
              stdout=subprocess.DEVNULL)
+    # find's database lists the names in both file systems, so it can
+    # only be made from them.  The root is then made again with it; its
+    # names stay the same.
+    card.run(card.PY + [card.tool("findcodes.py"), codes, root,
+                        "/usr/src=" + os.path.join(WORK, "src.fs")])
+    make_root()
     card.run(card.PY + [card.tool("mkdisk.py"), "-t", "scsi",
                         "-g", "%d,%d,%d" % GEOMETRY, "-p",
                         "-b", os.path.join(card.STAND, "hdboot.bin"),
@@ -185,7 +201,8 @@ def make_image(version, image):
 
 def boot(version, image):
     """Boot a copy of IMAGE, log in on the serial port and over telnet,
-    look at the network and the disks, and halt."""
+    look at the network and the disks, look up a file in find's
+    database, and halt."""
     card.say("booting the image on the release's machine")
     copy = os.path.join(WORK, "boot.hda")
     shutil.copyfile(image, copy)
@@ -206,7 +223,7 @@ def boot(version, image):
         "--type", "# ", 'ping -c 1 %s; ping -c 1 localhost; ping -c 1 '
                         'example.com || ping -c 1 example.com' % NAME,
         "--type", "# ", 'hostname; ifconfig ne0; netstat -rn; df; '
-                        'echo "@ex""it 00"; sync; halt',
+                        'find resolv.conf; echo "@ex""it 00"; sync; halt',
         "--boot", "release"], env=env, cwd=TOP)
     out = os.path.join(TOP, "obj", "tests", "release")
     for name, wants in (
@@ -218,7 +235,8 @@ def boot(version, image):
                             r"PING %s\.%s \(%s\)" % (NAME, re.escape(DOMAIN),
                                                     re.escape(ADDRESS)),
                             r"PING localhost\S* \(127\.0\.0\.1\)",
-                            r"PING example\.com \(", "halting")),
+                            r"PING example\.com \(",
+                            r"^/etc/resolv\.conf\r?$", "halting")),
             ("telnet.txt", ("^over-telnet %s" % NAME,))):
         text = open(os.path.join(out, name), errors="replace").read()
         for want in wants:

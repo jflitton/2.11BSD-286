@@ -40,6 +40,9 @@ changes:
 - `/etc/hosts` names `pc286`, in the domain `home.arpa`, the domain set
   aside for home networks;
 - `/etc/motd` gives the release;
+- `/var/db/find.codes`, which `find` *name* searches, lists the names
+  on the disk, as `updatedb` would when the weekly run makes it
+  (`tools/findcodes.py`). The build's is empty, as upstream's is;
 - `/etc/resolv.conf` is added, naming SLiRP's name server, 10.0.2.3.
 
 The C library asks that server for each name, and looks in `/etc/hosts`
