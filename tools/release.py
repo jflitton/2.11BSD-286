@@ -17,14 +17,12 @@ trying the script out.  The steps:
    - /etc/fstab names sd0 and mounts /usr/src;
    - /etc/rc.conf gives the machine the name pc286 and the address that
      86Box's own network (SLiRP) expects, 10.0.2.15, with 10.0.2.2 as
-     the gateway, and starts named;
+     the gateway;
    - /etc/hosts names pc286;
    - /etc/motd gives the release and says that root has no password;
-   - /etc/resolv.conf, /etc/named.boot and the zones in /etc/namedb are
-     added.  named answers for pc286 and localhost, in the domain
-     home.arpa, and for their addresses, and passes every other question
-     to SLiRP's name server, 10.0.2.3.  The C library asks named, and
-     reads /etc/hosts only when no name server answers.
+   - /etc/resolv.conf is added: it names SLiRP's name server, 10.0.2.3.
+     The C library asks that server, and reads /etc/hosts for a name
+     the server does not find, such as pc286.
 3. Boot a copy of the image on the machine the release describes, log in
    as root on the serial port and over telnet, look up names, and halt.
    The machine is the test harness's with CPU=at (tests/harness/
@@ -73,14 +71,7 @@ TELNET = 2323                           # the host's port for telnet
 ADDRESS, GATEWAY, NAME = "10.0.2.15", "10.0.2.2", "pc286"
 DOMAIN, DNS = "home.arpa", "10.0.2.3"   # SLiRP's name server
 CPU = "at"                              # runtest.py's machine
-ROOTS = (("A", "198.41.0.4"), ("B", "170.247.170.2"), ("C", "192.33.4.12"),
-         ("D", "199.7.91.13"), ("E", "192.203.230.10"), ("F", "192.5.5.241"),
-         ("G", "192.112.36.4"), ("H", "198.97.190.53"), ("I", "192.36.148.17"),
-         ("J", "192.58.128.30"), ("K", "193.0.14.129"), ("L", "199.7.83.42"),
-         ("M", "202.12.27.33"))
 NVR = "gw286ct.nvr"                     # that machine's CMOS memory
-SOA = ("@\tIN SOA %s.%s. root.%s.%s. ( 1 3600 300 3600000 3600 )\n"
-       "\tIN NS %s.%s.\n" % ((NAME, DOMAIN) * 3))
 
 
 def check_tree(version):
@@ -121,49 +112,25 @@ def release_files(version, made):
             card.fail("rc.conf has no commented-out %s line to set" % var)
     rc = rc.replace("hostname=" + NAME,
                     "# Set for 86Box's network, SLiRP.  On another network,\n"
-                    "# change these, the names in /etc/hosts and\n"
-                    "# /etc/namedb, and the forwarders in /etc/named.boot.\n"
+                    "# change these, the name in /etc/hosts, and the name\n"
+                    "# server in /etc/resolv.conf.\n"
                     "hostname=" + NAME, 1)
-    rc, n = re.subn(r"(?m)^named=NO$", "named=YES", rc)
-    if n != 1:
-        card.fail("rc.conf has no line named=NO to set")
     files["/etc/rc.conf"] = rc
 
     hosts = open(os.path.join(dest, "etc", "hosts")).read()
     files["/etc/hosts"] = hosts + "%s\t%s.%s %s\n" % (ADDRESS, NAME, DOMAIN, NAME)
 
     new["/etc/resolv.conf"] = (
-        "# Names are looked up by named, on this machine (/etc/named.boot).\n"
-        "domain %s\nnameserver 127.0.0.1\n" % DOMAIN)
-    new["/etc/named.boot"] = (
-        "; named answers for this machine's names and addresses, and passes\n"
-        "; every other question to the name server of 86Box's network.\n"
-        "directory\t/etc/namedb\n"
-        "cache\t\t.\t\t\troot.cache\n"
-        "primary\t\t%s\t\t%s\n"
-        "primary\t\t2.0.10.in-addr.arpa\t10.0.2\n"
-        "primary\t\t0.0.127.in-addr.arpa\t127.0.0\n"
-        "forwarders\t%s\n"
-        "slave\n" % (DOMAIN, DOMAIN, DNS))
-    new["/etc/namedb/" + DOMAIN] = (
-        SOA + "%s\tIN A %s\nlocalhost\tIN A 127.0.0.1\n" % (NAME, ADDRESS))
-    new["/etc/namedb/10.0.2"] = (
-        SOA + "%s\tIN PTR %s.%s.\n" % (ADDRESS.split(".")[3], NAME, DOMAIN))
-    new["/etc/namedb/127.0.0"] = SOA + "1\tIN PTR localhost.\n"
-    # named finds the root's servers before it asks its forwarders, so
-    # it needs them, although as a slave it never asks them itself.
-    new["/etc/namedb/root.cache"] = (
-        "; The root's name servers.\n"
-        + "".join(".\t\t\t3600000\tIN NS\t%s.ROOT-SERVERS.NET.\n" % c
-                  for c, _ in ROOTS)
-        + "".join("%s.ROOT-SERVERS.NET.\t3600000\tIN A\t%s\n" % r
-                  for r in ROOTS))
+        "# The name server of 86Box's network, SLiRP; on another network,\n"
+        "# that network's.  A name it does not find is looked up in\n"
+        "# /etc/hosts.\n"
+        "nameserver %s\n" % DNS)
 
     motd = open(os.path.join(dest, "etc", "motd")).read().rstrip("\n")
     files["/etc/motd"] = (
         "%s, release %s\n\n"
-        "root has no password, as in 2.11BSD.  Give it one with passwd\n"
-        "before other machines can reach this one.\n\n" % (motd, version))
+        "root has no password and can log in over telnet.  Set one now:\n"
+        "passwd\n\n" % (motd, version))
 
     def write(texts):
         out = {}
@@ -183,7 +150,7 @@ def make_image(version, image):
     lines = []
     for line in open(card.PROTO).read().splitlines():
         w = line.split()
-        if len(w) >= 2 and w[1] in new or w[1:2] == ["/etc/namedb"]:
+        if len(w) >= 2 and w[1] in new:
             card.fail("the root already has " + w[1])
         if len(w) >= 4 and w[0] == "f" and w[1] in made:
             w[3] = made.pop(w[1])
@@ -191,7 +158,6 @@ def make_image(version, image):
         lines.append(line)
     if made:
         card.fail("the root has no " + ", ".join(sorted(made)))
-    lines.append("d /etc/namedb 755")
     lines += ["f %s 644 %s" % (path, f) for path, f in sorted(new.items())]
     proto = os.path.join(WORK, "root.proto")
     with open(proto, "w") as f:
@@ -229,10 +195,10 @@ def boot(version, image):
     hd = "%s,%d,%d,%d,%s" % ((copy,) + GEOMETRY + (SCSI,))
     net = "%s:%x:%d" % NET
     env = dict(os.environ, CPU=CPU, TIMEOUT=os.environ.get("TIMEOUT", "900"))
-    # named waits 4 seconds for a forwarder's answer.  The harness runs
-    # the machine several times faster than real time, so a slow answer
-    # from the host's name server can take longer than that here; the
-    # second try finds it in the host's cache.
+    # The resolver waits a few seconds for the name server's answer.  The
+    # harness runs the machine several times faster than real time, so a
+    # slow answer from the host's name server can take longer than that
+    # here; the second try finds it in the host's cache.
     card.run(card.PY + [
         os.path.join(TOP, "tests", "harness", "runtest.py"),
         "--hd", hd, "--until", "halting", "--net", net,
@@ -315,16 +281,16 @@ Running it in 86Box
 The machine is a GW-286CT GEAR, an AT clone: a 25 MHz 286 with a 287
 and 16 MB of memory, VGA, an Adaptec AHA-1542CF with the disk at SCSI
 id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP. There the
-system's address is {address} and the host's is {gateway}. `named` runs
-on the system: it answers for `{name}` and `localhost`, and asks
-86Box's name server, {dns}, for every other name.
+system's address is {address} and the host's is {gateway}. The system
+asks 86Box's name server, {dns}, for names, and looks in `/etc/hosts`
+for a name it does not find, such as `{name}`.
 
 Root has no password
 --------------------
 
-As in 2.11BSD, root has no password and may log in over telnet. 86Box
-accepts connections to port {telnet} from other machines too. Give root a
-password with `passwd` before other machines can reach yours.
+Root has no password and can log in over telnet, and 86Box accepts
+connections to port {telnet} from other machines too. Set a password now:
+log in as root and run `passwd`.
 
 On a real machine
 -----------------
@@ -333,9 +299,8 @@ It needs an AT-compatible 286 with a 287, at least 1 MB of memory (2 MB
 or more for several users), and an Adaptec AHA-1540 or 1542 (model B, C,
 CF or CP). Write `{disk}` to a SCSI disk at id 0, or copy it as
 it is to the card of a ZuluSCSI or BlueSCSI. Then set the machine's name
-and address in `/etc/rc.conf`, its name in `/etc/hosts` and
-`/etc/namedb`, and your network's name server as the `forwarders` in
-`/etc/named.boot`.
+and address in `/etc/rc.conf`, its name in `/etc/hosts`, and your
+network's name server in `/etc/resolv.conf`.
 
 More
 ----

@@ -919,7 +919,10 @@ has examples of that file in `usr/src/usr.sbin/named/master` and
 installs none. The C library asks `named`: `HOSTLOOKUP` is `named` in
 `lib/libc/Makefile`, as upstream has it. So `gethostbyname` asks the
 server that `/etc/resolv.conf` names, or this machine's server when
-there is no such file, and reads `/etc/hosts` when no server answers.
+there is no such file. It reads `/etc/hosts` when that lookup fails,
+whether no server answered or the server did not find the name: the
+code that would read it only when no server answers is under `BQT`,
+which the library does not define (`net/named/gethnamadr.c`).
 `tests/network` has `named` serve a zone of its own and the zone of
 127.0.0.1's name, asks it with `nslookup`, and has `finger` find a host
 by an alias in that zone.
@@ -929,9 +932,7 @@ forwarder, until it has an address for one of the root's name servers,
 and today's servers give the root's servers by name alone. So
 `nslookup()` in `ns_forw.c` takes a name server's addresses from the
 cache file (`root.cache`) when its cache has none, as `findns()`
-already takes the name servers from that file. The
-release's `named` passes its questions to 86Box's name server this way
-([releases](release.md)).
+already takes the name servers from that file.
 
 `identd` tells another machine which user a connection to it belongs to,
 for that machine's `tcpd` or its logs. Like `fstat`, it finds the

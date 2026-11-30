@@ -35,31 +35,25 @@ The root is the one the build makes (`TOOLS=native`), with these
 changes:
 
 - `/etc/fstab` names `sd0` and mounts `/usr/src`;
-- `/etc/rc.conf` names the machine `pc286`, gives it the address that
-  86Box's SLiRP expects, 10.0.2.15, with 10.0.2.2 as the gateway, and
-  starts `named`;
-- `/etc/hosts` names `pc286`;
+- `/etc/rc.conf` names the machine `pc286` and gives it the address
+  that 86Box's SLiRP expects, 10.0.2.15, with 10.0.2.2 as the gateway;
+- `/etc/hosts` names `pc286`, in the domain `home.arpa`, the domain set
+  aside for home networks;
 - `/etc/motd` gives the release, and says that root has no password;
-- `/etc/resolv.conf`, `/etc/named.boot` and the zones in `/etc/namedb`
-  are added.
+- `/etc/resolv.conf` is added, naming SLiRP's name server, 10.0.2.3.
 
-`named` answers for `pc286` and `localhost` in the domain `home.arpa`,
-the domain set aside for home networks, and for their addresses. It
-passes every other question to SLiRP's name server, 10.0.2.3
-(`forwarders` and `slave` in `/etc/named.boot`). SLiRP answers there
-from 86Box 6.0 on, so the README asks for 6.0 or later. `named` still
-needs the root's servers and their addresses, `/etc/namedb/root.cache`,
-although as a slave it never asks them anything: it sends no question,
-even to a forwarder, until it has an address for one of them
-([named](userland.md#named-identd-and-rdist)). `named` is needed
-because the C library reads `/etc/hosts` only when no name server
-answers. With `resolv.conf` naming SLiRP's server alone, `pc286` and
-`localhost` would not be found.
+The C library asks that server for each name, and looks in `/etc/hosts`
+for a name the server does not find
+([named](userland.md#named-identd-and-rdist)). So `pc286` and
+`localhost` come from `/etc/hosts`, and other names from the host's
+own name server, through SLiRP. SLiRP answers at 10.0.2.3 from 86Box
+6.0 on, so the README asks for 6.0 or later. On a real machine,
+`resolv.conf` names that network's server instead.
 
-Root has no password, as in 2.11BSD, and the pseudo-terminals are
-marked `secure`, as upstream's are, so root can log in over telnet.
-86Box accepts connections on the forwarded port from other machines
-too, so the README and `/etc/motd` tell the user to set a password.
+Root has no password, and the pseudo-terminals are marked `secure`, so
+root can log in over telnet. 86Box accepts connections on the forwarded
+port from other machines too. The README and `/etc/motd` tell the user
+to set a password at once.
 
 ## Making one
 
