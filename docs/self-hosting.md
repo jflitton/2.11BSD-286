@@ -25,8 +25,8 @@ python3 tools/mkfs.py -s 64000 obj/src/proto obj/src.fs
 
 `obj/src.fs` is a file system to mount on `/usr/src`, as a partition of
 the system's disk (`tools/mkdisk.py ... d=obj/src.fs`,
-[disks](disks.md)). It holds 24 MB of sources, in the same directories
-as in the repository, and room for the files built from them, which
+[disks](disks.md)). It holds the sources, in the same directories as
+in the repository, and room for the files built from them, which
 are left beside the sources. The root file system has the `/usr/src`
 directory, and `/sys` is another name for `/usr/src/sys`.
 
@@ -120,8 +120,8 @@ program the way 2.11BSD does:
 
 - `yacc` and `lex` generate the parsers and scanners;
 - a program of `awk`'s own generates `awk`'s table;
-- `csh`, `make`, `fsck`, `yacc` and `Mail` have their strings extracted
-  by `xstr`;
+- `csh`, `make`, `fsck`, `yacc`, `Mail`, `sendmail` and others have
+  their strings extracted by `xstr`;
 - `ex` and `tcsh` have their messages extracted first, into
   `/usr/share/misc/exstrings` by `mkstr` and into `/etc/tcsh6.00strgs`
   by `tcsh`'s own `mkprstr`;
@@ -135,14 +135,15 @@ with its directory's group, unless its Makefile says otherwise. What
 was changed in the Makefiles for the 286:
 
 - A program too large for the small model has its model, `-mm` or
-  `-ml`, in its Makefile, where the PDP-11 used overlays (`ld -Z`).
-  `csh`, `tcsh`, `ex`, `sendmail`, `rogue`, `warp`, `hack`,
-  `phantasia` and the UUCP programs use the medium model; `make` and
-  `window` use the large model.
+  `-ml`, in its Makefile, where the PDP-11 used overlays (`ld -Z`). The
+  medium-model programs are listed in [the C library and
+  programs](userland.md#building); `make`, `window` and `c2l` use the
+  large model.
 - A program that needs a stack larger than the default 8K has
-  `-stack N`: `ftp`, `ftpd`, `rshd`, `rexecd`, `tcpd` and the other
-  programs in its directory, `Mail`, `sendmail`, `refer`, `sortbib`,
-  `syslogd`. `dprog` has a smaller stack, to leave room for its data.
+  `-stack N`: `make`, `ftp`, `ftpd`, `rshd`, `rexecd`, `tcpd` and the
+  other programs in its directory, `Mail`, `sendmail`, `syslogd`, `px`,
+  `refer`, `sortbib`, `afio` and `mtools`. `spell` and `dprog` have a
+  smaller one, to leave room for their data.
 - `bin/as` and `bin/ld` build the 286 assembler and linker, whose
   sources are in `i286` in those directories. `timed`'s checksum is
   `i286/cksum.c`, with the compiler's output used unchanged.
@@ -156,9 +157,9 @@ was changed in the Makefiles for the 286:
   `make build` does not build it.
 - A directory's list of programs leaves out the programs the port does
   not have: the PDP-11 debugger and the tape format programs.
-  `usr/src/local`'s list has the port's own programs, `adduser`,
-  `bench` and `ve`, in place of upstream's; upstream's all compile but
-  are not built. `man`'s lists have the pages for what the port has.
+  `usr/src/local`'s list adds the port's own programs, `adduser`,
+  `bench` and `ve`, and leaves out `mkovmake`, for the PDP-11's
+  overlays. `man`'s lists have the pages for what the port has.
 - The Fortran libraries, `libF77`, `libI77` and `libU77`, are built for
   the small model only, with no profiled library. Their objects are not
   joined with `ld -x -r`, which the port does not have.
@@ -215,11 +216,10 @@ The host build makes the C library with the same Makefile, including
 `tools/lorder.py`, which prints what the system's `lorder` prints, and
 the tree's `tsort` compiled for the host.
 
-One Makefile is fixed. `hack`'s Makefile recreated the game's directory
-and left it empty, and the game does not start without the files that
-its `READ_ME` says it reads and writes there. Its install step now puts
-those files in: `data`, `help`, `hh` and `rumors`, an empty `record`
-and `perm`, and `save`.
+`hack`'s install step puts in its directory the files that its
+`READ_ME` says the game reads and writes there, without which it does
+not start: `data`, `help`, `hh` and `rumors`, an empty `record` and
+`perm`, and `save`.
 
 `/lib/cpp` defines `unix` and `BSD2_11`, as upstream's does on the
 PDP-11. The Makefiles do not define them, and the sources test for
@@ -374,7 +374,7 @@ dump 0Bf 1440 /dev/rfl0 /dev/rwd0a
 ```
 
 `dump` asks for the next diskette as each one fills, at 1440 blocks
-per diskette; the root as built would take about twelve. On the new
+per diskette. On the new
 machine, booted from the first diskette, the shell runs on the
 console. The rest is done as for [a disk](#a-disk), with the dump read
 from the diskettes:
@@ -411,15 +411,15 @@ machine would run):
 | `/boot`, the boot blocks and the kernel | 37 minutes |
 | the C library, for each model | 20 to 25 minutes |
 | the other libraries, for all three models | 24 minutes |
-| the 318 programs | 7 hours 10 minutes |
+| the programs | 7 hours 10 minutes |
 | installing the programs | 7 minutes |
 | building and installing `share` and the manual | 2 hours 40 minutes |
 | all of it | 12 hours |
 | making a disk of it, with the sources | 20 minutes, on the emulator's disks, which respond at once |
 
-The compiler handles about 20 lines a second
-([performance](performance.md)). Among the programs, `tcsh`, `ex`,
-`hack`, `sendmail` and `window` each take half an hour or more.
+The compiler handles about 20 lines a second. Among the programs,
+`tcsh`, `ex`, `hack`, `sendmail` and `window` each take half an hour or
+more.
 
 Those times are for building the directories one at a time.
 `make build` builds the C library twice, and the compiler twice as
@@ -496,7 +496,7 @@ not for each change. A change is checked in two ways, and
 
   `sh tests/make/run.sh` builds the root and compares it with
   `tests/make/list`: each file, directory, device and link, with its
-  mode, owner and group, 3273 names in all. It takes eight minutes the
+  mode, owner and group. It takes eight minutes the
   first time, three after a change, and seconds when nothing the root
   is built from has changed (`build.sh` keeps the root it built).
   `HOST=1 sh tests/self/run.sh` builds `/boot` and the kernel with
@@ -530,16 +530,11 @@ not for each change. A change is checked in two ways, and
   named twice only once, as the system's does (`hack`'s).
 
   `tests/self/differs` lists what the system does not build the same
-  way, which `tests/self/progs.sh` does not compare:
-  `backgammon`, whose Makefile writes the date into it; `adventure`'s
-  game; and two files built using the time, `fortune`'s table and
-  `phantasia`'s void. Before the root was built this way, it was built
-  by the port's own Makefile, and the system's `sendmail`, `hack`,
-  `backgammon`, `phantasia` and `adventure` were run instead.
-  `tests/programs` and `tests/network` take a root as `ROOTFS`, and
-  they passed on a root that the system had installed these programs
-  in, except for `last`, which found there the logins of the machine
-  that built them.
+  way, which `tests/self/progs.sh` does not compare: `backgammon` and
+  `pi`, whose Makefiles write the date or time into them; `adventure`'s
+  game; `fortune`'s table, which `strfile -r` shuffles by the time; and
+  `phantasia`'s `void`. `tests/programs` and `tests/network` take a
+  root as `ROOTFS`.
 - With machines. Machines are then booted, at most three at once, to
   build only what the changed files are part of
   (`tests/self/select.py`). The compiler and the kernel go to one
@@ -559,8 +554,7 @@ not for each change. A change is checked in two ways, and
 a faster processor unless `CPU=286` is in the environment: IBM's
 486SLC3 at 100 MHz, an upgrade for this same machine, in place of its
 286 (`tests/harness/86box-486.cfg`). What the system builds on it is
-identical byte for byte, in less than half the time: five of the
-largest programs take 304 seconds, where the 286 takes 710. This shows
+identical byte for byte, in less than half the time. This shows
 nothing about whether a 286 runs the system; that is for `run.sh` and
 the other suites, on the 286.
 
@@ -570,7 +564,7 @@ most, since each machine keeps one host processor busy for as long as
 it runs. With the faster processor that takes a quarter of an hour.
 
 `tests/disk/run.sh` has the system make a disk this way, on a blank
-133 MB second drive with no label. `tools/fsck.py` must find nothing
+second drive with no label. `tools/fsck.py` must find nothing
 wrong with the new disk's two file systems, and lists each one (`-l`).
 The root must have what the system's own root has, name for name:
 each file's contents, mode and owner, and each other name, link and
@@ -606,59 +600,33 @@ alone. A dump on more than one diskette has not been tried.
 
 ## What it needed
 
-- `make` is a large-model program. It was compiled with buffers sized
-  for a machine with more memory, 28K of them on an 8K stack, and
-  crashed reading any Makefile. Also, the kernel's Makefile alone would
-  fill the space the small model leaves for a Makefile. Its table of
-  names had 1021 entries, and the programs' Makefile names 4000 files:
-  the table now has 8191 entries, allocated from the heap, with a hash
-  that spreads the names out. `make` gives a command at most 254
-  arguments, and the kernel accepts at most 5120 characters of them:
-  the C library's Makefile gives `ar` its 359 object files through the
-  shell, in about 3500.
-- `/lib/c2`, which holds a whole function in memory, had no room for
-  the kernel's two longest functions, `namei` and `tcp_input`. `cc`
-  then passed the code to the assembler unchanged, and said nothing.
-  `/lib/c2l` is `c2` built for the large model, and `cc` gives it what
-  `c2` cannot hold. `c2l` is the slower of the two, so it is not the
-  one tried first.
+- `make` is a large-model program, with its table of names allocated
+  from the heap and a hash that spreads them out, because the programs'
+  Makefile names thousands of files. It gives a command at most 254
+  arguments, and the kernel accepts at most 5120 characters of them
+  (`NCARGS`).
+- `/lib/c2`, which holds a whole function in memory, has no room for the
+  kernel's longest functions, such as `namei` and `tcp_input`. `cc`
+  gives what `c2` cannot hold to `/lib/c2l`, `c2` built for the large
+  model, which is slower and so is not tried first.
 - `cc -nd=NAME`, for the kernel's network code, whose data is in a
   segment of its own ([the network](network.md)).
 - The compiler's second pass works out a floating-point constant's
-  value itself, using integers (`ctod`, `lib/ccom/i286/c14.c`). It used
-  to call `atof`, which on the 286 is wrong by one in the last bit for
-  about one constant in ten, and which on the host is the host's C
-  library's. Eleven files of the mathematical library came out
-  different, and so did every program with such a constant.
+  value itself, using integers (`ctod`, `lib/ccom/i286/c14.c`), so that
+  the compiler on the host and on the system write the same bits.
 - In both builds the compiler is given a file's name as `/usr/src/...`
   (`tools/ncc`), because `assert` puts the name in the program.
 - `/usr/include/DEFS.inc`, the library's conventions for an assembly
-  file, and `cc` has the assembler look there; and
-  `/usr/include/netimp`, for `netstat`.
-- A file that must be identical each time it is built cannot contain
-  whatever a program's memory happened to hold, or the time. `setfiles`
-  wrote the members of `phantasia`'s structures that it had not set as
-  its stack held them, and `initdeck` wrote the addresses of its
-  tables; both write zeros now. `strfile -r` seeds its random number
-  generator with the time, so `fortunes.dat` is not compared
-  (`tests/self/differs`).
-- `mktab` wrote a table's numbers with `%d`, and `nroff` reads only
-  digits. Where an `int` is 16 bits, the terminal mode bits that a
-  printer's table has `nroff` clear form a negative number, which
-  `nroff` read as 0. The tables the host build made were right, since
-  an `int` is longer on the host. `mktab` now writes them unsigned.
-- `realloc` of a null pointer is `malloc`. The C library's `realloc`
-  read the word before the address it was given. Before address 0,
-  that word is the top of the stack in a PDP-11 program, but outside
-  the data segment in a 286 program. `mkstr` failed there on the first
-  file with a line that spanned two of `fgetln`'s buffers, which was
-  `ex.c`.
-- `/usr/lib/libtermlib.a`, another name for `libtermcap.a`, a link as
-  upstream installs it: `battlestar`'s Makefile and others ask for
-  `-ltermlib`.
-- `tcsh`'s `sh.err.c` has the 286's flags under `#ifdef i286`, which
-  the `unifdef` that its Makefile runs can read. That `unifdef` does
-  not read `#if defined`.
+  file, where `cc` has the assembler look; and `/usr/include/netimp`,
+  for `netstat`.
+- A file that must be identical each time it is built cannot hold
+  whatever a program's memory held: `setfiles` and `initdeck` write
+  zeros there.
+- `/usr/lib/libtermlib.a`, another name for `libtermcap.a`, as upstream
+  installs it: `battlestar`'s Makefile and others ask for `-ltermlib`.
+- `tcsh`'s `sh.err.c` has the 286's flags under `#ifdef i286`, which the
+  `unifdef` that its Makefile runs can read. That `unifdef` does not
+  read `#if defined`.
 
 ## What it does not make yet
 

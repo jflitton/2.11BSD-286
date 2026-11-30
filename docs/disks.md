@@ -27,15 +27,9 @@ read the whole 1K block that holds the superblock.
 
 A device's inode holds the device number where a file's inode holds the
 addresses of its blocks. A device inode has no size, and truncating one
-does nothing (`itrunc`), as in 4.4BSD. Upstream's kernel extended a
-device inode's size as it would a file's. `dd` does this to its output
-with `ftruncate` when it is given `seek` and not `conv=notrunc`. The
-next open of the device with `O_TRUNC`, which is how `mkfs` opens a
-disk, then freed the device number as though it were a block address.
-The kernel printed "bad block", the inode was left with device number
-0, 0 (the console's), and `newfs` wrote its file system on the screen.
-`tests/programs` checks that a raw disk keeps its device number after
-both operations.
+does nothing (`itrunc`), as in 4.4BSD, so `dd` with `seek` and an open
+with `O_TRUNC`, which is how `mkfs` opens a disk, leave its device number
+alone. `tests/programs` checks this.
 
 ## Whose disk it is
 
@@ -175,31 +169,13 @@ The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
 - The adapter holds the AT bus for 11 microseconds at a time and
   releases it for 4, which is its factory setting. Other drivers for the
   adapter set 7 and 5, so that a diskette drive's DMA is not kept
-  waiting. The diskette driver has not been run alongside this one. On a
-  real machine, with a disk that had negotiated 5 MB/s and the AT bus at
-  5 MB/s, reading the disk device directly, 32K at a time, gave:
-
-  | held, released | MB/s |
-  |---|---|
-  | 7, 5 (used as 4: the adapter counts the second value in steps of 4) | 2.03 |
-  | 11, 4 | 2.38 |
-  | 15, 1, the most and the least the adapter allows | 2.77 |
-
-  These figures fit, to within 2%, a cost of 4.7 ms for each command plus
-  the data moving at 5 MB/s for the share of time the adapter has the
-  bus. Most of the 4.7 ms was spent by that disk, which was slow to
-  respond at the time for a reason that was not found. The same read at
-  11 and 4 gave 3.3 MB/s later the same day, 1 ms per command, with
-  nothing changed in the path the read takes. The processor loses the
-  bus for 200 ns per byte whichever setting is used. But at 15 and 1 the
-  processor has the bus only a sixteenth of the time while a transfer
-  lasts, and the longest transfer, 64K, lasts 14 ms. Interrupts are then
-  served that much more slowly, a serial port with no FIFO can lose
-  characters that arrive meanwhile, and memory refresh has no room.
-  Memory refresh is the reason 15 is the longest the adapter may hold
-  the bus. Files gained nothing from these settings when each 1K block
-  of a file was a command of its own, because the command was nearly all
-  of what a block cost. See below for how file transfers work now. All
+  waiting; the diskette driver has not been run alongside this one.
+  Holding the bus longer reads a disk faster: on a real machine,
+  2.0 MB/s at 7 and 5, 2.4 at 11 and 4, and 2.8 at 15 and 1, the most
+  and the least the adapter allows. But at 15 and 1 the processor has
+  the bus only a sixteenth of the time while a transfer lasts, up to 14
+  ms for 64K, so interrupts are served that much later, a serial port
+  with no FIFO can lose characters, and memory refresh has no room. All
   three settings can be read and changed while the system runs, between
   commands: `sysctl machdep.aha_buson`, `aha_busoff` (in microseconds)
   and `aha_speed` (50, 57, 67, 80 or 100, in tenths of a megabyte per
@@ -218,13 +194,8 @@ The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
   nothing is copied. A command costs the processor and the disk as much
   for 1K as for 16K, and a file is a series of 1K transfers. The
   transfers in the outstanding command are kept off the queue until the
-  command ends. When they were left on the queue, `disksort` could put a
-  read after the first write in the queue, which was one of those
-  transfers. The read was then completed along with the writes when
-  their command ended, without ever having been read. On a real disk,
-  where writes do wait in the queue and get joined, that made a block of
-  the free list read as whatever its buffer held, and gave "file system
-  full".
+  command ends, so that `disksort` cannot put another transfer among
+  them.
 - Transfers can be joined only if they are in the queue together.
   Blocks written to a file are queued together when the disk is slower
   than the program writing them. Blocks read from a file would arrive
@@ -436,8 +407,7 @@ next boot `/etc/rc` runs `savecore` to save the dump
   written after a panic. An exception in the kernel arrives with
   interrupts off. `boot` turns them on, and `tsleep` lowers the priority
   level so they can come in ([interrupts and their
-  priority](processes.md#interrupts-and-their-priority)). Before this, a
-  panic from an exception stopped at "syncing disks".
+  priority](processes.md#interrupts-and-their-priority)).
 
 ## Tools
 
@@ -491,8 +461,6 @@ command's end only at the next clock tick (`ahatest`), which acts as a
 slow disk. The emulator's own disk answers before a second transfer can
 be queued. Without `ahatest`, no write is ever joined to another, and
 nothing arrives while a command for several transfers is outstanding.
-That is why the fault described above, a read given back with the
-writes without being read, went unnoticed until a real disk showed it.
 
 The emulated machine's BIOS, as the tests set it up, does not boot from
 a drive on an IDE controller. So for the IDE boots the emulator also
@@ -531,16 +499,14 @@ Not done, or not tested:
   has been taken on a real machine.
 - `disklabel -B` installs the boot block, and `/boot` is a file, but
   only `tools/mkdisk.py` writes the first sector of a shared disk, with
-  its partition table and `mbr.s`. Booting from a disk after
-  `disklabel -B` has not been tried; `tests/programs` reads the sector
-  back.
+  its partition table and `mbr.s`. `tests/disk` and `tests/install`
+  boot from a disk after `disklabel -B`.
 - The kernel mounts only a partition that the label marks as a 2.11BSD
   file system. `disklabel` changes the label ([the C library and
   programs](userland.md#disks-and-file-systems)). `tests/programs` has
   `disklabel` mark a partition as a 2.11BSD file system, and checks that
   `disklabel` is refused a partition that runs past the system's PC
-  partition. These
-  checks have run on an IDE disk only.
+  partition. These checks have run on an IDE disk only.
 - Most of this has run in the emulator only. The system has also booted
   on a real machine from a SCSI disk, and from a diskette it made on
   that machine.

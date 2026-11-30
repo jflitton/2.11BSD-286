@@ -150,7 +150,7 @@ in assembly stops receiving upstream's patches, which are diffs to the C.
 So far that is the Internet checksum, `namei`'s scan of a path name
 component, `scanc` for terminal output, and the network card's packet
 transfer with `rep insw` and `rep outsw`
-([performance](performance.md#what-was-done-about-it)).
+([performance](performance.md#what-was-done-and-why)).
 
 An idea not yet tried: joining a socket to a pseudo-terminal inside the
 kernel, which would take `telnetd` and its two context switches per

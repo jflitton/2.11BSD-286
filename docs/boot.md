@@ -2,7 +2,7 @@
 
 How the kernel gets into memory and into protected mode, from a
 diskette or from the hard disk that has the root file system. This runs
-under `tests/pm` and `tests/kernel`.
+under `tests/pm`, `tests/kernel` and every test that boots the system.
 
 The boot programs are in `sys/i286stand`.
 `make -C usr/src/sys/i286stand` builds them with the system's own
@@ -125,10 +125,9 @@ Memory while the boot programs run:
 
 `/boot` is a file of code and data exactly as they are in memory,
 linked as one segment (`wlink`'s "DOS .COM", or `ld -b`). It must fit in
-56K, including the memory it uses that the file does not hold. At
-present it takes 8K. When the kernel starts, it gives all memory from 4K
-up to its own first segment to processes, so nothing of the boot
-programs is kept.
+56K, including the memory it uses that the file does not hold. When the
+kernel starts, it gives all memory from 4K up to its own first segment
+to processes, so nothing of the boot programs is kept.
 
 `/boot` writes to the display and reads the keyboard through the BIOS.
 It does the same with the first serial port, if there is one, with the
@@ -268,7 +267,7 @@ when the kernel was linked, and mean nothing in real mode.
 | 5 | 0x28 | set to point at the memory a disk driver is moving sectors to or from |
 | 6 to 15 | | reserved for later use |
 | 16 to 31 | 0x80 up | the kernel's segments, in the executable's order |
-| 32 to 63 | 0x100 up | allocated as the kernel starts: so far, one for each 64K of the buffer pool's data |
+| 32 to 63 | 0x100 up | allocated as the kernel starts (`gdtalloc`): the display's memory, and one for each 64K of the buffer pool's data |
 
 The kernel's segments have fixed slots because `ne2aout.py --gdt 16`
 writes their selectors into the kernel when it is linked. For the

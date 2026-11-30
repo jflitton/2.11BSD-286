@@ -28,7 +28,7 @@ The 286 code goes in these directories, each beside its PDP-11 counterpart:
 | new | beside | holds |
 |-----|--------|-------|
 | `usr/src/sys/i286/` | `pdp/` | startup, traps, system calls, copy routines, segments, context switching, signals, the 287, the clock, the display console, a RAM disk; the calls between the kernel and the network code, and the network code's side of those calls ([the network](network.md)) |
-| `usr/src/sys/i286at/` | `pdpuba/` | AT-bus drivers: the Adaptec SCSI adapter and its disks, the AT disk controller (IDE), the PC partition table, and the diskette controller; the serial ports, the keyboard, and the console's VT102 terminal emulator ([the console](console.md)) |
+| `usr/src/sys/i286at/` | `pdpuba/` | AT-bus drivers: the Adaptec SCSI adapter and its disks and tapes, the AT disk controller (IDE), the PC partition table, and the diskette controller; the serial ports, the parallel port, the keyboard, and the console's VT102 terminal emulator ([the console](console.md)) |
 | `usr/src/sys/i286if/` | `pdpif/` | network interface drivers: the NE1000 and NE2000 and compatible cards ([the network](network.md)) |
 | `usr/src/sys/i286stand/` | `pdpstand/`, `mdec/` | the programs that load the kernel: for a hard disk, its first sector, the boot block and `/boot`; for a diskette, its boot block, and the boot sector of a diskette with no file system. Also the Makefile that the system builds them with, based on `pdpstand`'s, and a `GNUmakefile` that builds them on this machine: `make -C usr/src/sys/i286stand` builds them in `obj/nstand` |
 | `usr/src/sys/conf/PC` | `conf/GENERIC` | the configuration file of the kernel that the system is built with; `config` writes `sys/PC` from it ([configuring the kernel](#configuring-the-kernel)) |
@@ -61,8 +61,9 @@ tools/install-watcom.sh              # unpack this host's build into toolchain/
 
 The build also uses the C compiler of the machine it runs on, `cc`, to build
 the tree's own `yacc` and `lex`, which generate the parsers and scanners of
-the system's programs; the tree's `nroff`, which formats the manual ([the C
-library and programs](userland.md)); and `tests/vt`.
+the system's programs; the tree's `nroff` and `eqn`, which format the manual
+([the C library and programs](userland.md)); `zic` (`tools/build/host.mk`);
+and `tests/vt`.
 
 Why Open Watcom was chosen, based on compiling test code and 448 unmodified
 files of this tree with each candidate compiler (November 2026):
@@ -88,7 +89,7 @@ What it costs:
 
 - It cannot run on the 286. When it was chosen, none of the compilers
   small enough to run there (pcc, ACK, C86, the Fuzix compiler, bcc) had
-  far data. The system now has its own compiler, which came later
+  far data. The system now has its own compiler
   ([the compiler](toolchain.md)).
 - Its object files are OMF, and its assembler takes Intel syntax. None of
   the tree's own `as`, `ld`, `ar`, `nm` or a.out format carries over
@@ -98,22 +99,7 @@ What it costs:
   disagree with a prototype, and functions that mix `return;` with
   `return x;`. gcc-ia16 rejects about as many.
 
-Flags that worked in those trials:
-
-- `-2`: 286 instructions.
-- `-fpi87 -fp2`: inline 287 instructions.
-- `-ecc`: arguments on the stack, removed by the caller. Old-style calls
-  with mismatched argument counts depend on this.
-- `-s`: no stack probes.
-- `-zl -zls`: no references to Open Watcom's libraries.
-- `-ms`, `-mm`, `-ml`, `-mh`: the memory model.
-- `-Drestrict=`, because the headers use `restrict` while other files use
-  `inline` as an identifier.
-
-The trials did not show the need for one flag: `-j`, which makes a plain
-`char` signed. Open Watcom's plain `char` is unsigned by default. The tree's
-code keeps negative numbers in `char` variables, and nothing fails to
-compile either way.
+`tools/cc286` gives the flags the build uses, each with its reason.
 
 ## Building
 
@@ -150,7 +136,7 @@ system's linker, so the system's own tools build it too
 (`tools/build/native.py`).
 
 The last command makes a bootable image of a 40 MB IDE disk with the root
-and 2 MB of swap. The root file system is 24 MB, with 16 MB used.
+and 2 MB of swap. The root file system is 24 MB.
 `make root ROOTSIZE=` makes it larger. `ROOTDISK=sd0` makes it for a SCSI
 disk, and `mkdisk.py -t scsi` makes the image of that disk. `KERNEL=` names
 a different kernel, and `STAND=` a different directory holding `/boot` and
@@ -178,22 +164,19 @@ make -C ../MINE                     # obj/nMINE/unix, here
 
 The file sets:
 
-- the clock rate;
+- the clock rate (`LINEHZ`) and the time zone (`TIMEZONE`);
 - `MAXUSERS`, which sets the size of the process, file and inode tables;
 - the maximum number of buffers;
 - the slots
   ([processes](processes.md#slots-the-user-structure-and-kernel-stack));
-- `UCB_METER`;
+- `UCB_METER` and `QUOTA`, and `INET` for the network;
 - a count of each device: `NWD` IDE disks, `NSD` SCSI disks, `NST` SCSI
   tapes, `NFL` diskette drives, `NRD` RAM disks, `NCOM` serial ports, `NLP`
   parallel ports, `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
   pseudo-terminals.
 
 A driver whose count is 0 is left out of the kernel, and its entries in the
-device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD. A
-kernel with only the IDE disks, the console and the serial ports is 196,475
-bytes, compared with 222,562 bytes for `PC`, and it boots the system from
-its disk.
+device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
 
 In the directory it writes under `usr/src/sys`, `config` puts a header file
 for each count, `param.c` from `conf/param.c`, and the Makefile. The
@@ -256,7 +239,7 @@ describes the hardware that the driver talks to.
 | `tools/fetch-reference.py` | fetches `reference/` from the manifest |
 | `tools/install-watcom.sh` | installs the cross-compiler for this host into `toolchain/` |
 | `tools/env.sh` | when sourced, puts the toolchain on `PATH` |
-| `tools/cc286`, `tools/cc286.h` | compile one C file with the system's memory model and calling convention |
+| `tools/cc286`, `tools/cc286.h` | compile one C file with the cross compiler, in the system's memory model and calling convention |
 | `tools/cc` | compiles programs and links them with the C library, as `cc` would; with `-ccom`, uses the system's own compiler, assembler and linker ([toolchain](toolchain.md)) |
 | `tools/ncc` | compiles one file with the system's own preprocessor, compiler and assembler, as built for this machine |
 | `tools/ar.py` | makes a library from the system's object files, with its table of contents, as `ar` and `ranlib` do |
@@ -268,6 +251,10 @@ describes the hardware that the driver talks to.
 | `tools/setfiles.py` | makes `phantasia`'s character and grail files, as its `setfiles` does when it is installed |
 | `tools/mkpasswd.py` | makes `/etc/passwd` and the password database from `master.passwd`, as `mkpasswd -p` does |
 | `tools/mkaliases.py` | makes the database for `/etc/aliases`, as `newaliases` does |
+| `tools/mktermcap.py` | makes the terminal capability file, as `share/termcap`'s Makefile does |
+| `tools/runinv.py` | makes the index `refer` searches `/usr/dict/papers` with, as its `runinv` does |
+| `tools/lorder.py` | prints what the system's `lorder` prints for a set of object files |
+| `tools/srcmk.py` | writes the system's own `/usr/src`, for building it on the system ([the system makes itself](self-hosting.md)) |
 | `tools/build/` | builds the system on this machine with the system's own Makefiles. It holds `build.sh`, which `make -C usr/src` runs, and versions of the system's commands that run on this machine (the C compiler and the rest). Each of these commands puts what `make install` installs into a separate root, and records the mode, owner and group the file would have on the system (`proto.py` lists that root for `mkfs.py`) |
 | `tools/ne2aout.py` | converts wlink's output to the system's executable format; `--dump` prints the contents of an executable |
 | `tools/mkfd.py` | makes a bootable diskette image from an executable, optionally with a file system image for the kernel's RAM disk |
@@ -307,24 +294,20 @@ with as the result. It can also:
 
 ```sh
 . tools/env.sh
-tests/crt/run.sh        # the compiler's helper routines: 5,161 checks
-tests/pm/run.sh         # the kernel's start-up and trap entry: 54 checks
-tests/user/run.sh       # a process in ring 3: 58 checks
+tests/crt/run.sh        # the compiler's helper routines
+tests/pm/run.sh         # the kernel's start-up and trap entry
+tests/user/run.sh       # a process in ring 3
 tests/kernel/run.sh     # the kernel, with a test program as init, booted
-                        # six times: 82 checks, then 98 on each of five
-                        # disks
-tests/libc/run.sh       # the C library, with a test program as init: 74
-                        # checks in the small model, 74 in the medium
-                        # and 84 in the large
-tests/ccom/run.sh       # the system's own C compiler, run here: 1781
-                        # checks of the code it generates, as it is and
-                        # again as c2 improves it; 59 by a program it
-                        # compiled, in the small model and the medium,
-                        # and 62 in the large, that the system's
-                        # assembler and linker made; the 1781 again in
-                        # the large model, run on the system; and the
-                        # compiler's two passes and c2 as it compiled
-                        # them, run there too
+                        # from a RAM disk and then from five hard disks
+tests/libc/run.sh       # the C library, with a test program as init, in
+                        # each model
+tests/ccom/run.sh       # the system's own C compiler, run here: the code
+                        # it generates, as it is and again as c2
+                        # improves it, and a program it compiled in each
+                        # model, that the system's assembler and linker
+                        # made; the same checks in the large model, run
+                        # on the system; and the compiler's two passes
+                        # and c2 as it compiled them, run there too
 tests/ccom/self.sh      # the system making its compiler: cc, cpp, the
                         # passes, as, ld and the rest, twelve programs
                         # from their sources on the 286, twice, the
@@ -363,8 +346,8 @@ tests/disk/run.sh       # the system making a disk, as upstream has one
                         # drive, which must have what the system has,
                         # and start it, alone and from the first
                         # disk's /boot (wd(1))
-tests/as/run.sh         # the system's assembler against NASM: 455
-                        # files that both are to make the same of, the
+tests/as/run.sh         # the system's assembler against NASM: files
+                        # that both are to make the same of, the
                         # kernel's assembly and the boot blocks among
                         # them (no emulator)
 tests/preflight/run.sh  # tools/preflight.py, on two files with one of each
@@ -374,12 +357,12 @@ tests/layouts/run.sh    # the host tools that write the system's
                         # each laid out as both compilers lay it out
                         # (no emulator)
 tests/bench/run.sh      # how fast the system is: its benchmark, each
-                        # of 18 tests timed by the system's clock and by
-                        # the emulator's, and a profile of each; fails
+                        # test timed by the system's clock and by the
+                        # emulator's, and a profile of each; fails
                         # only if the measuring does
 tests/network/run.sh    # the network's programs, on the system booted to
-                        # multi-user with an emulated NE2000: 45 checks,
-                        # of ftp, rsh, rcp, tftp, finger, tcpd, nc, the
+                        # multi-user with an emulated NE2000: ftp, rsh,
+                        # rcp, tftp, finger, tcpd, nc, the
                         # daemons, hunt, mail, news and nntpd, and
                         # rlogin, rn, biff and talk at terminals
 tests/programs/run.sh   # the programs that work on text and files, on the
@@ -391,11 +374,10 @@ tests/programs/run.sh   # the programs that work on text and files, on the
                         # program there and adb on its core, yacc and
                         # lex with their libraries, mkdep, calendar and
                         # learn, the games, segalloc, ve, kermit and
-                        # rcs: 189 checks,
-                        # each a few lines for the shell and what they
-                        # must write,
-                        # and more, man, script, lock, tset, six games,
-                        # window, ve and shutdown at a terminal
+                        # rcs, each check a few lines for the shell
+                        # and what they must write; and more, man,
+                        # script, lock, tset, six games, window, ve,
+                        # less, jove, tip and shutdown at a terminal
 tests/system/run.sh     # the system, booted from a hard disk to multi-user:
                         # checks its root with fsck and starts again,
                         # logs in on a serial port and on two of the
@@ -437,17 +419,18 @@ tests/pascal/run.sh     # pi, px, pix and pxp: programs translated on
 tests/prof/run.sh       # cc -p, f77 -p and prof: programs profiled on
                         # the system, and the calls prof counted
 tests/vt/run.sh         # the console's terminal emulator, on the machine
-                        # the system is built on: 302 checks
-tests/ve/run.sh         # the editor ve, built for that machine too: 115
-                        # checks, of what it makes of a file and of
-                        # the screen it draws (no emulator)
+                        # the system is built on
+tests/ve/run.sh         # the editor ve, built for that machine too: what
+                        # it makes of a file and the screen it draws
+                        # (no emulator)
 ```
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
 `tests/slip`, `tests/lp`, `tests/tape`, `tests/uucp`, `tests/fortran`,
-`tests/pascal`, `tests/prof`, `tests/bench`, `tests/libc`, and `tests/ccom`
-with `self.sh`. These can boot either build of the system
+`tests/pascal`, `tests/prof`, `tests/bench`, `tests/libc`, `tests/disk`,
+`tests/floppy`, `tests/install`, `tests/self`, and `tests/ccom` with
+`self.sh`. These can boot either build of the system
 (`tests/harness/system.sh`):
 
 - with `TOOLS=cross`, the cross compiler's build;
@@ -575,8 +558,8 @@ say. Their directories are named the same way (`tests/crt` in
   programs](userland.md), [the console](console.md), [the
   network](network.md)).
 - `tests/programs` boots the same system, with a file system of checks
-  beside the root. There are 189 checks, each a few lines for the shell and
-  the output they must write, to the byte. Some test `sort`, `sed`, `diff`,
+  beside the root. Each check is a few lines for the shell and the output
+  they must write, to the byte. Some test `sort`, `sed`, `diff`,
   `tar`, `patch`, `m4`, `compress` and the other programs that work on text
   and files. Others test `nroff`, which must format three of the manual's
   pages as the build did, and `man`; `tbl`, `eqn`, `refer`, `spell` and the
@@ -587,10 +570,11 @@ say. Their directories are named the same way (`tests/crt` in
   and dumps on. The rest test `adb` on a program's core file, on the running
   program and on the kernel, and the games that can be played from a file.
   Then the test uses the programs that need a terminal: `more`, `man`,
-  `script`, `lock` and `tset`, `battlestar`, `hack`, `rogue`, `robots` and
-  `hangman`, and `window`. Last, it stops the system with `shutdown` ([the C
-  library and programs](userland.md)).
-- `tests/network` boots the system with the Ethernet card and runs 45
+  `script`, `lock` and `tset`; `battlestar`, `hack`, `backgammon`, `rogue`,
+  `robots` and `hangman`; and `window`, `ve`, `less`, `jove`, `tip`, `qterm`
+  and `tk`. Last, it stops the system with `shutdown` ([the C library and
+  programs](userland.md)).
+- `tests/network` boots the system with the Ethernet card and runs
   checks of the same kind. `finger`, `rsh`, `rcp`, `tftp` and `ftp` are
   tested against their daemons on the loopback interface, as a normal user
   and as the anonymous user. Other checks test `tcpd`'s rules and a

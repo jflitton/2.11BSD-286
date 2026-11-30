@@ -32,7 +32,7 @@ files and writes the same format directly
 the two made a program.
 
 ELKS loads wlink's output directly. This system does not, because that
-output has no a.out symbol table, and 21 programs in the tree (`ps`,
+output has no a.out symbol table, and programs in the tree (`ps`,
 `pstat`, `netstat`, `dmesg` and others) use `nlist` to find kernel
 variables.
 
@@ -84,9 +84,9 @@ Then one 12-byte entry per segment:
 | 8 | 4 | number of bytes in memory; the bytes beyond those in the file are filled with zeros |
 
 The sizes are 32 bits because a full segment is 65,536 bytes, one more
-than 16 bits can hold. The converter leaves the trailing zeros of a data
-segment out of the file, so a far array that starts out all zeros takes
-no space in the file.
+than 16 bits can hold. A data segment's uninitialized data is left out
+of the file, and the converter leaves out its trailing zeros too, so a
+far array that starts out all zeros takes no space in the file.
 
 Next come the contents of each segment in order, each padded to an even
 length, then the symbol table, then the string table.

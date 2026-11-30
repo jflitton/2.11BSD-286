@@ -46,16 +46,15 @@ changes:
 `named` answers for `pc286` and `localhost` in the domain `home.arpa`,
 the domain set aside for home networks, and for their addresses. It
 passes every other question to SLiRP's name server, 10.0.2.3
-(`forwarders` and `slave` in `/etc/named.boot`). 86Box 5.3's SLiRP did
-not answer there and 6.0's does, so the README asks for 86Box 6.0 or
-later. `named` still needs the root's servers and their addresses,
-`/etc/namedb/root.cache`, although as a slave it never asks them
-anything: it sends no question, even to a forwarder, until it has an
-address for one of them ([named](userland.md#named-identd-and-rdist)).
-`named` is needed because the C library reads `/etc/hosts` only when
-no name server answers. With
-`resolv.conf` naming SLiRP's server alone, `pc286` and `localhost`
-would not be found.
+(`forwarders` and `slave` in `/etc/named.boot`). SLiRP answers there
+from 86Box 6.0 on, so the README asks for 6.0 or later. `named` still
+needs the root's servers and their addresses, `/etc/namedb/root.cache`,
+although as a slave it never asks them anything: it sends no question,
+even to a forwarder, until it has an address for one of them
+([named](userland.md#named-identd-and-rdist)). `named` is needed
+because the C library reads `/etc/hosts` only when no name server
+answers. With `resolv.conf` naming SLiRP's server alone, `pc286` and
+`localhost` would not be found.
 
 Root has no password, as in 2.11BSD, and the pseudo-terminals are
 marked `secure`, as upstream's are, so root can log in over telnet.

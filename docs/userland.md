@@ -128,7 +128,7 @@ system's commands written for that machine (`tools/build`), in a copy of
 in `/usr/lib`, `/usr/lib/m` and `/usr/lib/l`, and `libwrap` for `tcpd`.
 The build also needs a C compiler for the machine it runs on: `cc`,
 unless `HOSTCC` names another. The build uses it to compile the system's
-compiler and the tree's `yacc`, `lex` and `nroff`
+compiler and the tree's `yacc`, `lex`, `nroff`, `eqn` and `zic`
 ([grammars](#grammars-yacc-and-lex)), which it runs on that machine.
 
 These programs are medium-model:
@@ -2019,8 +2019,9 @@ What upstream does that is left as it is:
 
 `tests/programs` plays the games that can be played from a file, and
 makes, plays and suspends `adventure`. At the terminal it plays
-`battlestar`, `hack`, `rogue`, `robots` and `hangman`. `tests/network`
-has `hunt` look for a game on the Ethernet, and find none.
+`battlestar`, `hack`, `backgammon`, `rogue`, `robots` and `hangman`.
+`tests/network` has `hunt` look for a game on the Ethernet, and find
+none.
 
 ## The compiler
 
@@ -2693,8 +2694,8 @@ output must be what the check expects. The checks cover the programs
 that work on text and files, `nroff` and the manual, `zic`, `/usr/adm`'s
 scripts, the disk and backup programs on a second disk, the games, and
 more. At the terminal it runs `tty`, `mesg`, `more`, `man`, `script`,
-`lock`, `tset`, `clear`, five games and `window`, and stops the system
-with `shutdown`.
+`lock`, `tset`, `clear`, six games, `window`, `ve`, `less`, `jove`,
+`tip`, `qterm` and `tk`, and stops the system with `shutdown`.
 
 `tests/network` boots the same system with the Ethernet card and runs
 the checks in `tests/network/checks` the same way. Each uses a program
@@ -2748,7 +2749,7 @@ Not done, or not tested:
   restoring itself (`-S` and `-R`); and `make` with archives, with its
   built-in rules, or with anything but the simplest description file.
 - The games that can be played from a file are given a move or two, and
-  five are started at a terminal and left; none is played to the end.
+  six are started at a terminal and left; none is played to the end.
   `hunt` has not had a player, `sail` has not had two ships, and `monop`
   has not had a game saved and restored.
 - `/usr/adm/daily`, `weekly` and `monthly` have been run by hand, not by

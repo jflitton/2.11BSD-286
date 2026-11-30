@@ -41,9 +41,9 @@ The first commit on `upstream` holds the source trees: files 7 and 8, and
 | `usr/adm` | `daily`, `weekly` and `monthly`, the scripts `cron` runs |
 
 The third holds `usr/share/font` from file 6: the font width tables that
-`troff` uses for the phototypesetter. This import turned out to be
-unnecessary. `usr/src/share/font` already has the same files, and its
-Makefile installs them, so `main` does not keep the copy.
+`troff` uses for the phototypesetter. `usr/src/share/font` has the same
+files, and its Makefile installs them, so `main` does not keep this
+copy.
 
 These parts of the tape are not imported:
 
@@ -60,7 +60,7 @@ These parts of the tape are not imported:
   format, and we don't have one yet.
 
 Git does not keep some things from the tape: file modes other than the
-executable bit, owners, time stamps, and 29 empty directories. The empty
+executable bit, owners, time stamps, and empty directories. The empty
 directories are each library's `profiled/` (where the Makefiles put
 profiled object files), `usr.sbin/sendmail.MX/cf.named`, and INGRES's
 `data/base`. A build has to create the `profiled/` directories.

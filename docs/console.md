@@ -1,8 +1,7 @@
 # The console and the terminals
 
 The system has four terminals on the display and keyboard, chosen with
-Alt-F1 to Alt-F4, and the two serial ports. All of this runs in the
-emulator under `tests/system` and `tests/vt`.
+Alt-F1 to Alt-F4, and the two serial ports.
 
 | device | major, minor | what |
 |--------|--------------|------|
@@ -181,13 +180,9 @@ Every `TIOCSETP` and `TIOCSETN` gives a speed, and `tcsh`'s line editor
 sends one at each prompt. An 8250 whose divisor is written while a
 character is going out can send that character wrongly. While the
 divisor is being written, the port's data register is the divisor's
-low byte, so interrupts are off during the write. The driver at first
-wrote the divisor with interrupts on. When the port's interrupt came in
-at that moment, `comintr` found the port still ready, since nothing had
-been sent, and put the rest of the output queue into the divisor. This
-lost the end of whatever was being sent when `tcsh` printed its prompt:
-about one prompt in fifteen, in a test that typed the next command as
-the previous command's output began.
+low byte, so interrupts are off during the write. Otherwise `comintr`,
+finding the port still ready, would put the output queue into the
+divisor.
 
 ## The parallel port
 
@@ -231,36 +226,30 @@ line feed and leaves the carriage where it is, so a carriage return is
 sent before a line feed or a form feed when the carriage is not at the
 left.
 
-Upstream's driver had three bugs:
+It fixes three bugs in upstream's:
 
-- It sent a NUL as its first character. Before the first character was
-  written, the driver took a character to be waiting to be sent, and
-  that character was a NUL. Now no NUL is sent.
-- The clock stopped checking once the port was closed and its queue was
-  empty, although the character taken from the queue might not have
-  been sent yet. That character then waited for the next open. Now the
-  clock checks until it has been sent.
-- `MAKEDEV` made `lp1` minor 1, which the driver took to be `lp0` in
-  capitals-only mode. Now `MAKEDEV` makes it minor 8.
+- It sent a NUL as its first character.
+- Once the port was closed, the clock stopped checking, so a character
+  taken from the queue but not yet sent waited for the next open.
+- `MAKEDEV` made `lp1` minor 1, which the driver takes to be `lp0` in
+  capitals-only mode. It now makes it minor 8.
 
 ## Tests
 
 - `tests/vt` builds `vt.c` with the C compiler of the machine the
-  system is built on, and runs it there. It makes 302 checks of what a
-  sequence leaves on the screen, where it leaves the cursor and what the
-  terminal answers. Then it sends random bytes, weighted towards escape
+  system is built on, and runs it there. It checks what a sequence
+  leaves on the screen, where it leaves the cursor and what the terminal
+  answers. Then it sends random bytes, weighted towards escape
   sequences. Guard cells before and after the screen show that nothing
-  writes outside it. Breaking the terminal emulator on purpose makes the
-  checks fail.
-- `tests/system` logs in on COM1 as before. It then logs in on the
-  first screen with the keyboard. There it erases a character with
-  Backspace, runs `vi`, opens a line above the first line (which the
-  terminal does by inserting a line), moves with the cursor keys and
-  deletes a line. It switches to the second screen with Alt-F2, logs in
-  there, erases a line with ^U and types every shifted character. Then
-  it goes back with Alt-F1. Finally it checks what the screens showed,
-  including all 25 lines of `vi`'s screen, and that `who` lists the
-  three logins.
+  writes outside it.
+- `tests/system` logs in on COM1. It then logs in on the first screen
+  with the keyboard. There it erases a character with Backspace, runs
+  `vi`, opens a line above the first line (which the terminal does by
+  inserting a line), moves with the cursor keys and deletes a line. It
+  switches to the second screen with Alt-F2, logs in there, erases a
+  line with ^U and types every shifted character. Then it goes back with
+  Alt-F1. Finally it checks what the screens showed, including all 25
+  lines of `vi`'s screen, and that `who` lists the three logins.
 - `tests/lp` boots the system with 86Box's generic text printer on the
   parallel port (`runtest.py --lpt`). That printer saves what it prints
   as text. As root, the test prints straight to `/dev/lp0`: more than a
@@ -285,9 +274,8 @@ out of date once the kernel shows screens of its own.
 - A kernel message printed from an interrupt while a program's output
   to the first screen is being drawn can appear in the middle of that
   output on the screen.
-- None of this has run on a real machine: not the PS/2's own keyboard
-  controller or display, and not the bell, which no test can hear. No
-  printer has been on a real parallel port.
+- The screens and the keyboard have run on a real machine, but no test
+  can hear the bell, and no printer has been on a real parallel port.
 - The driver finds the parallel port's interrupt from the port's
   address alone. A port that uses a different interrupt prints one
   character each time the clock checks.
