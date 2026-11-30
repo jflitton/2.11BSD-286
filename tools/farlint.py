@@ -4,10 +4,10 @@
 usage: farlint.py FILE.c ...
 
 The kernel's own pointers are 16 bits, and an address in a process or in
-memory outside the kernel's data segment is a far pointer, 32.  The
-compiler refuses to narrow one implicitly (the kernel's Makefile makes
-that warning an error), but it says nothing about two things, which this
-finds by pattern:
+memory outside the kernel's data segment is a far pointer, 32.  Both
+compilers warn when one is narrowed implicitly, and with the cross
+compiler the kernel's Makefile makes that warning an error.  Neither
+says anything about two things, which this finds by pattern:
 
   - a cast of something far to a near pointer or an integer;
   - a far argument to a function that has no prototype, which is pushed

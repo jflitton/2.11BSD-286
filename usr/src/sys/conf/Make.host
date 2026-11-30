@@ -91,9 +91,10 @@ NETFLAGS= -DSUPERVISOR -zu -nd=NET
 
 VPATH=	$(M):$(A):$(S):$(N):$(I):$(E):$(C):$(CRT)
 
-# A truncated pointer or a mismatched argument is an error here, though
-# the compiler only warns.  With far pointers in the kernel, either one
-# makes a wild store.
+# With the cross compiler (below), a truncated pointer or a mismatched
+# argument is an error here, though the compiler only warns.  With far
+# pointers in the kernel, either one makes a wild store.  The system's
+# own compiler's warnings are only printed.
 # Every object is rebuilt when any header changes.  That is crude, but
 # never wrong.
 HDRS:=	$(wildcard $(H)/*.h $(M)/*.h $(A)/*.h $(C)/*.h $(N)/*.h $(I)/*.h $(E)/*.h)
