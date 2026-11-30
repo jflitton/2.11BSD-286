@@ -19,7 +19,7 @@ trying the script out.  The steps:
      86Box's own network (SLiRP) expects, 10.0.2.15, with 10.0.2.2 as
      the gateway;
    - /etc/hosts names pc286;
-   - /etc/motd gives the release and says that root has no password;
+   - /etc/motd gives the release;
    - /etc/resolv.conf is added: it names SLiRP's name server, 10.0.2.3.
      The C library asks that server, and reads /etc/hosts for a name
      the server does not find, such as pc286.
@@ -127,10 +127,7 @@ def release_files(version, made):
         "nameserver %s\n" % DNS)
 
     motd = open(os.path.join(dest, "etc", "motd")).read().rstrip("\n")
-    files["/etc/motd"] = (
-        "%s, release %s\n\n"
-        "root has no password and can log in over telnet.  Set one now:\n"
-        "passwd\n\n" % (motd, version))
+    files["/etc/motd"] = "%s, release %s\n\n" % (motd, version)
 
     def write(texts):
         out = {}
@@ -274,8 +271,11 @@ Running it in 86Box
    add it as a machine (or run `86Box -P {dir}`).
 3. Start it. The system comes up multi-user with `login:` on the
    screen. Log in as `root`.
-4. From the host, `telnet localhost {telnet}` gives another login.
-5. Before switching the machine off, type `halt` and wait for
+4. Set root's password: `passwd root`. Until then root has no
+   password and can log in over telnet, and 86Box accepts connections
+   to port {telnet} from other machines too.
+5. From the host, `telnet localhost {telnet}` gives another login.
+6. Before switching the machine off, type `halt` and wait for
    `halting`.
 
 The machine is a GW-286CT GEAR, an AT clone: a 25 MHz 286 with a 287
@@ -285,22 +285,20 @@ system's address is {address} and the host's is {gateway}. The system
 asks 86Box's name server, {dns}, for names, and looks in `/etc/hosts`
 for a name it does not find, such as `{name}`.
 
-Root has no password
---------------------
-
-Root has no password and can log in over telnet, and 86Box accepts
-connections to port {telnet} from other machines too. Set a password now:
-log in as root and run `passwd`.
-
 On a real machine
 -----------------
 
 It needs an AT-compatible 286 with a 287, at least 1 MB of memory (2 MB
 or more for several users), and an Adaptec AHA-1540 or 1542 (model B, C,
-CF or CP). Write `{disk}` to a SCSI disk at id 0, or copy it as
-it is to the card of a ZuluSCSI or BlueSCSI. Then set the machine's name
-and address in `/etc/rc.conf`, its name in `/etc/hosts`, and your
-network's name server in `/etc/resolv.conf`.
+CF or CP).
+
+1. Write `{disk}` to a SCSI disk at id 0, or copy it as it is
+   to the card of a ZuluSCSI or BlueSCSI.
+2. Start the machine and log in as `root`.
+3. Set root's password: `passwd root`.
+4. Set the machine's name and address in `/etc/rc.conf`, its name in
+   `/etc/hosts`, and your network's name server in `/etc/resolv.conf`.
+5. Start the system again with the new settings: `reboot`.
 
 More
 ----

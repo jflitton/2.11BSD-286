@@ -39,7 +39,7 @@ changes:
   that 86Box's SLiRP expects, 10.0.2.15, with 10.0.2.2 as the gateway;
 - `/etc/hosts` names `pc286`, in the domain `home.arpa`, the domain set
   aside for home networks;
-- `/etc/motd` gives the release, and says that root has no password;
+- `/etc/motd` gives the release;
 - `/etc/resolv.conf` is added, naming SLiRP's name server, 10.0.2.3.
 
 The C library asks that server for each name, and looks in `/etc/hosts`
@@ -52,8 +52,8 @@ own name server, through SLiRP. SLiRP answers at 10.0.2.3 from 86Box
 
 Root has no password, and the pseudo-terminals are marked `secure`, so
 root can log in over telnet. 86Box accepts connections on the forwarded
-port from other machines too. The README and `/etc/motd` tell the user
-to set a password at once.
+port from other machines too. In the README, the step after the first
+login is `passwd root`, for 86Box and for a real machine.
 
 ## Making one
 
