@@ -531,9 +531,14 @@ s_refresh(void)
 		for (r = 0; r < tr; r++)
 			dirty[r] = 1;
 	}
-	/* the window has moved over the file */
+	/*
+	 * The window has moved over the file.  Scroll the terminal only
+	 * when that keeps at least half of the rows.  A longer move, such
+	 * as a page, is redrawn: scrolling it a line at a time and then
+	 * drawing nearly every row anyway is slower and looks worse.
+	 */
 	if ((d = topline - scrtop) != 0) {
-		if (d >= tr || d <= -tr || !scroll(0, tr - 1, (int)d))
+		if (d > tr / 2 || d < -(tr / 2) || !scroll(0, tr - 1, (int)d))
 			for (r = 0; r < tr; r++)
 				dirty[r] = 1;
 		scrtop = topline;

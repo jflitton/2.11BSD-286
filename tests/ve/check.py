@@ -18,6 +18,9 @@ import os, re, shutil, subprocess, sys, tempfile
 TERMCAP = (r"vt|the terminal of ve's tests:co#80:li#24:cm=\E[%i%d;%dH:"
            r"ce=\E[K:cl=\E[H\E[2J:so=\E[7m:se=\E[m:cs=\E[%i%d;%dr:"
            r"sf=^J:sr=\EM:")
+# The same terminal with the capabilities that insert and delete several
+# lines at once, AL and DL.  A check gives it to ve as TERMCAP=$TERMCAP_N.
+TERMCAP_N = TERMCAP + r"AL=\E[%dL:DL=\E[%dM:"
 
 PRELUDE = r'''
 k() { keys=$1; shift; printf "$keys" | "$VE" "$@" >/dev/null 2>&1; }
@@ -66,6 +69,13 @@ def screen(path):
                 elif k == "r":
                     top, bot = max(a[0], 1) - 1, (a[1] if len(a) > 1 else rows) - 1
                     r = c = 0
+                elif k in "LM":
+                    # insert or delete lines at the cursor's row, within
+                    # the scrolling region, and go to its first column
+                    if top <= r <= bot:
+                        for _ in range(max(a[0], 1)):
+                            (down if k == "L" else up)(r, bot)
+                    c = 0
                 else:
                     sys.exit("screen: ESC [ %s %s is not known" % (m.group(1), k))
             elif s[i:i + 1] == "M":
@@ -125,6 +135,7 @@ def main():
         else:
             cur.append(line)
     env = dict(os.environ, VE=ve, TERM="vt", TERMCAP=TERMCAP,
+               TERMCAP_N=TERMCAP_N,
                PYTHON=sys.executable, CHECK=os.path.abspath(__file__))
     for v in ("VEROWS", "VECOLS", "SHELL"):
         env.pop(v, None)

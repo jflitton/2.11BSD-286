@@ -1919,9 +1919,11 @@ and reading from a command. It is this port's own program, in
   one for whether it is in standout, in two more segments, so a window can
   have up to 65,000 character positions. Each row is built as it should look
   and compared with the copy, and only what differs is written. A line
-  inserted or deleted, or the window moving over the file, is done with the
-  terminal's scrolling region or its insert line and delete line
-  (`screen.c`). It uses termcap, and knows the usual sequences of the cursor
+  inserted or deleted, or the window moving over the file by up to half its
+  height, is done with the terminal's scrolling region or its insert line
+  and delete line, all the lines in one command where the terminal can
+  (`screen.c`, `term.c`). A longer move, such as a page, is drawn again. It
+  uses termcap, and knows the usual sequences of the cursor
   keys, Home, End, Insert, Delete, Page Up and Page Down, whatever the
   terminal's entry says. A long line is not folded: the window moves
   sideways.

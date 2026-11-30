@@ -26,6 +26,7 @@ extern char	PC;
 
 static char	tbuf[1024], area[512];
 static char	*CM, *CE, *CL, *SO, *SE, *AL, *DL, *CS, *SF, *SR, *TI, *TE;
+static char	*NAL, *NDL;	/* AL and DL: n lines at once */
 static char	obuf[1024];
 static int	olen;
 static int	crow = -1, ccol;	/* where the terminal's cursor is */
@@ -58,6 +59,22 @@ cap(char *s, int lines)
 {
 	if (s)
 		tputs(s, lines, outc);
+}
+
+/*
+ * Insert or delete n lines at the cursor: with many, the capability
+ * that takes the number of lines, if the terminal has it and n is more
+ * than one, or else with one, n times.  lines is the number of rows
+ * affected, for padding.
+ */
+static void
+nlines(char *one, char *many, int n, int lines)
+{
+	if (many && (n > 1 || one == 0))
+		cap(tgoto(many, n, n), lines);
+	else
+		while (n-- > 0)
+			cap(one, lines);
 }
 
 static void
@@ -116,6 +133,8 @@ t_open(void)
 	SE = tgetstr("se", &p);
 	AL = tgetstr("al", &p);
 	DL = tgetstr("dl", &p);
+	NAL = tgetstr("AL", &p);
+	NDL = tgetstr("DL", &p);
 	CS = tgetstr("cs", &p);
 	SF = tgetstr("sf", &p);
 	SR = tgetstr("sr", &p);
@@ -311,7 +330,10 @@ t_bell(void)
  * Scroll rows top to bot up n rows, or down if n is negative, and leave
  * the rows that come free blank.  Use a scrolling region if the
  * terminal has one, or else insert and delete lines.  Return 0, doing
- * nothing, if it has neither.
+ * nothing, if it has neither.  For more than one row, delete or insert
+ * all n lines in one command where the terminal can: that is one move
+ * of the region's rows, where a line at a time is n moves.  One row
+ * goes as a line at a time, which is as fast and shorter.
  */
 int
 t_scroll(int top, int bot, int n)
@@ -321,10 +343,16 @@ t_scroll(int top, int bot, int n)
 	if (n == 0)
 		return (1);
 	t_attr(0);
-	if (CS && (n > 0 || SR)) {
+	if (CS && (n > 0 || SR || NAL)) {
 		cap(tgoto(CS, bot, top), 1);
 		crow = -1;
-		if (n > 0) {
+		if (n > 1 && NDL) {
+			t_move(top, 0);
+			cap(tgoto(NDL, n, n), bot - top + 1);
+		} else if (n < 0 && NAL && (n < -1 || SR == 0)) {
+			t_move(top, 0);
+			cap(tgoto(NAL, -n, -n), bot - top + 1);
+		} else if (n > 0) {
 			t_move(bot, 0);
 			for (i = 0; i < n; i++)
 				cap(SF, 1);
@@ -337,23 +365,19 @@ t_scroll(int top, int bot, int n)
 		crow = -1;
 		return (1);
 	}
-	if (AL == 0 || DL == 0)
+	if ((AL == 0 && NAL == 0) || (DL == 0 && NDL == 0))
 		return (0);
 	if (n > 0) {
 		t_move(top, 0);
-		for (i = 0; i < n; i++)
-			cap(DL, rows - top);
+		nlines(DL, NDL, n, rows - top);
 		t_move(bot - n + 1, 0);
-		for (i = 0; i < n; i++)
-			cap(AL, rows - bot + n);
+		nlines(AL, NAL, n, rows - bot + n);
 	} else {
 		n = -n;
 		t_move(bot - n + 1, 0);
-		for (i = 0; i < n; i++)
-			cap(DL, rows - bot + n);
+		nlines(DL, NDL, n, rows - bot + n);
 		t_move(top, 0);
-		for (i = 0; i < n; i++)
-			cap(AL, rows - top);
+		nlines(AL, NAL, n, rows - top);
 	}
 	crow = -1;
 	return (1);
