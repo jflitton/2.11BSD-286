@@ -28,7 +28,8 @@ in separate programs of the port's own. These sit beside upstream's
 programs rather than replacing them, so both are there. They are kept
 where 2.11BSD keeps a site's own programs. Each has a directory in
 `usr/src/local` with its own Makefile, which installs the program in
-`/usr/local`, and each has a manual page in `/usr/local/man`. `man`
+`/usr/local`, and each but `adduser` and `bench` has a manual page in
+`/usr/local/man`. `man`
 searches that directory after `/usr/man` and `/usr/new/man`. As in
 upstream, the csh's `path` includes `/usr/local`. Root's `.profile`
 includes it too, last, where upstream's leaves it out, so root runs
@@ -90,13 +91,14 @@ make -C usr/src root STRIP=no   # the same, the programs with their symbols
 The root file system needs the kernel and `/boot` to be built first
 (`usr/src/sys/PC`, `usr/src/sys/i286stand`).
 
-`tools/cc` is the cross build's `cc`. It compiles each `.c` file with
-`tools/cc286` and assembles each `.s` file with NASM. It links the
-result with `crt0.o` first and `libc.lib` last, then converts it to the
-system's format with `tools/ne2aout.py`. It takes `-c`, `-o`, `-D`,
-`-I`, `-U`, `-L`, `-l`, `-s` and `-stack N`, and `-E`, which writes the
-preprocessor's output for each file. It ignores the PDP-11's `-i` and
-`-n`.
+`tools/cc` is `cc` for the machine where the system is built. With
+`-ccom` it uses the system's own compiler, assembler and linker, built
+for that machine ([the
+compiler](toolchain.md#where-the-system-is-built)). Without it, it
+compiles each `.c` file with `tools/cc286` and assembles each `.s` file
+with NASM, links the result with `crt0.o` first and `libc.lib` last,
+and converts it to the system's format with `tools/ne2aout.py`. Its
+opening comment lists its options.
 
 `-mm` makes a medium-model program, `-ml` a large-model one, and `-ms`,
 the default, a small-model one ([memory model](memory-model.md)). In the
@@ -105,11 +107,11 @@ PDP-11 would use overlays. Data is as in the small model: near, in one
 segment. In the large model the data is far too
 ([below](#the-large-model)). Each model has its own library. The system
 has them in `/lib`, `/lib/m` and `/lib/l`. The copies in `obj/lib/s`,
-`obj/lib/m` and `obj/lib/l` are used only by `tools/cc`. The linker
-would accept object files of different models together without
-complaint, and the program would then fail as it ran. So `tools/cc`
-reads the model that the compiler records in each object file and
-library, and refuses a mixture. The linker packs the code of a
+`obj/lib/m` and `obj/lib/l` are used only by `tools/cc`. Open
+Watcom's linker would accept object files of different models together
+without complaint, and the program would then fail as it ran. So
+`tools/cc` reads the model that the compiler records in each object
+file and library, and refuses a mixture. The linker packs the code of a
 medium-model program into segments of nearly 64K; `-packcode N` limits
 them to N bytes.
 
@@ -129,21 +131,23 @@ unless `HOSTCC` names another. The build uses it to compile the system's
 compiler and the tree's `yacc`, `lex` and `nroff`
 ([grammars](#grammars-yacc-and-lex)), which it runs on that machine.
 
-So far eleven programs are medium-model, and UUCP's programs are too:
+These programs are medium-model:
 
 - `csh`, `ex` and `tcsh`, described here;
 - `sendmail` ([mail](#mail));
 - `jove` ([below](#less-jove-and-tip));
 - `kermit` and `rn` ([below](#kermit-rn-and-inews));
+- `ve` ([below](#ve));
+- `f77`, `f77pass1` and `efl` ([Fortran](#fortran));
 - the games `hack`, `phantasia`, `rogue` and `warp` ([games](#games));
 - `uucico` and the rest of UUCP ([UUCP](#uucp)).
 
-On the PDP-11, `csh` was linked with two overlays. Here its 67K of code
-is in two segments. Its data segment has 11K of data and 8K of stack,
+On the PDP-11, `csh` was linked with two overlays. Here its code is in
+two segments. Its data segment has 11K of data and 8K of stack,
 which leaves about 45K for its heap.
 
-`ex`, which is also `vi`, had two overlays as well. Its 82K of code is
-in two segments, and its data segment has 35K of data and 8K of stack.
+`ex`, which is also `vi`, had two overlays as well. Its code is in two
+segments, and its data segment has 35K of data and 8K of stack.
 That leaves about 21K for the table of lines, at two bytes a line: room
 for 10,000 lines. Of the data, 16K is `vi`'s copy of the screen, three
 times the PDP-11's 5,600 bytes, because a window that `telnet` logs in
@@ -175,7 +179,7 @@ Without such maps, those keys' escape sequences are read as commands to
 `vi`: Home and End open a line, and Delete and the page keys change the
 case of a character.
 
-`tcsh` had seven overlays. Its 143K of code is in three segments. Its
+`tcsh` had seven overlays. Its code is in three segments. Its
 data segment has 27K of data and 8K of stack, which leaves about 29K for
 its heap. `tcsh`'s own `mkprstr` moves the format of each `xprintf` out
 of the C source into `/etc/tcsh6.00strgs` (5.8K), and turns the call
@@ -218,24 +222,21 @@ The other routines that `lib/libc/pdp/gen` has in assembly (`strcat`,
 `bcopy` and the like, and `frexp`) come from the C in `lib/libc/gen`
 that the assembly replaced. `lib/libc/pdp/gen`'s `atof.c`, `ecvt.c` and
 `setjmperr.c` are used as they are, except that `atof` now takes a
-number to be 0 only below 10 to the -308th, the smallest 287 double. The
-limit was `math.h`'s `LOGHUGE`, the PDP-11's 39, so `1e-300` was read as
-0 (`tests/fortran`'s `DOUBLE IF`).
+number to be 0 only below 10 to the -308th, the smallest 287 double.
 
 Left out:
 
 - `gen/fakcu.c`, an empty `_cleanup` for `exit` to call in a program
   without stdio. It relies on the order of the PDP-11's library, which
-  `ld` reads in one pass. This linker took it in place of stdio's
-  `_cleanup`, so output was not flushed at exit. Every program now has
-  stdio's `_cleanup`, about 650 bytes.
+  `ld` reads in one pass. Every program has stdio's `_cleanup` instead,
+  about 650 bytes.
 - `stdio/fpfcom.c`, the version of printf's floating point for a program
   that uses none. The PDP-11's compiler marks a program that uses
   floating point with a reference to `fltused`, which brings in the real
   `stdio/pfcom.c`. This compiler makes no such mark, so every program
   that formats output has the real one, about 2K.
-- `recvmsg` and `sendmsg`. Their structures need converting, and their
-  kernel side is not written.
+- `recvmsg` and `sendmsg`. Their structures need converting, as
+  `readv`'s do; the kernel's side is written.
 - The PDP-11's `compat-2.9`.
 
 `nlist` is in the library, and reads this system's format ([programs
@@ -244,18 +245,14 @@ that read the kernel](#programs-that-read-the-kernel)).
 `fseek` has 4.4BSD's optimisation back; upstream took it out because it
 was of no use on the PDP-11. A seek within the data a stream has already
 read moves within its buffer, and a seek beyond that data reads the
-block it lands in. Before, each seek threw the buffer away and read it
-again. `nlist` seeks to each symbol's name, and `w`, `vmstat` and `top`
-spent two seconds or more in the kernel finding a few symbols. `w` now
-takes 0.7 seconds, where it took 3. Upstream's `fseek` also left the
-flag of an `ungetc`'d character set, so the first read after the seek
-returned what had been in the buffer before the seek.
+block it lands in. `nlist`, which seeks to each symbol's name, depends
+on this. A seek also clears an `ungetc`'d character, which upstream's
+left in place.
 
-`printf` and the related functions output each character with `fputc`.
-On an unbuffered stream, as `stderr` is, each `fputc` was a `write` of
-its own, so `getpass`'s `Password:` came through `telnet` one character
-per packet. Now, as 4.3BSD's `fprintf` and 4.4BSD's `__sbprintf` did,
-output to such a stream is formatted into a buffer and written at once.
+On an unbuffered stream, as `stderr` is, `printf` and the related
+functions format the output into a buffer and write it at once, as
+4.3BSD's `fprintf` and 4.4BSD's `__sbprintf` did, rather than making a
+`write` of each character.
 
 As on the PDP-11, the system's error messages are in `/etc/syserrlst`,
 not in each program's data. `tools/mkerrlst.py` makes the file from
@@ -265,12 +262,18 @@ Headers changed for the 286:
 
 - `float.h` is new, for the 287 (`sys/i286/float.h`).
 - `setjmp.h` sets the size of a `jmp_buf`.
-- `stdlib.h` makes `alloca` inline. The compiler handles it by restoring
-  the stack pointer from the frame pointer.
+- `stdlib.h` makes `alloca` inline for Open Watcom, which restores the
+  stack pointer from the frame pointer. The system's own compiler calls
+  `gen/alloca.s`.
 - `netinet/ip.h`, `netinet/tcp.h` and `arpa/nameser.h` list the 286
   among the little-endian machines.
 
 ## What this compiler needed
+
+Everything here but **Prototypes** is about Open Watcom, the cross
+compiler. The system's own compiler is upstream's, with common storage
+and PCC's rule for member names ([where the two compilers
+differ](toolchain.md#where-the-two-compilers-differ)).
 
 **Common storage.** Old C declares variables in headers without
 `extern`, so every file that includes the header defines them. It relies
@@ -291,19 +294,13 @@ this, a variable that is still defined twice is an error at link time.
 What is left in the file's `_BSS` is its static variables. They are
 moved down to the start of `_BSS`, and `_BSS` is made only as long as
 they need. Otherwise every file would keep room for every variable its
-headers define. In `csh`, whose `sh.h` defines 1.3K of variables and is
-included by 19 files, that was 28K of the 64K data segment. In the
-shell's data segment it was 6K. The compiler refers to a static variable
-by name too, or, for one declared in a function, by its offset in
-`_BSS`, which is stored in the instruction or data that holds the
-reference. That offset is changed as the variable moves.
+headers define.
 
 The kernel is linked without communals. The headers it shares with
 programs now declare its variables `extern` where upstream's headers
 defined them, and each variable is defined once in the kernel. A program
 that relied on a header for a variable of its own now defines the
-variable itself: `netstat` read the kernel's count of open files into
-the `nfile` that `sys/file.h` gave it.
+variable itself.
 
 **Its own keywords.** Old programs use `inline`, `near`, `far`,
 `interrupt` and others as names. In this compiler `inline` is a keyword,
@@ -311,8 +308,7 @@ and the rest are macros that the compiler predefines; `tools/cc`
 undefines and renames them. Where the system's headers mean the
 keywords, they write them with two leading underscores. `_leave`,
 `_try`, `_except` and `_finally` are predefined too, for the compiler's
-exception handling, and are undefined the same way. `curses.h` has a
-member `_leave`, so no program that included it compiled.
+exception handling, and are undefined the same way.
 
 **Strictness.** The compiler rejects these as errors:
 
@@ -321,20 +317,13 @@ member `_leave`, so no program that included it compiled.
 - a call whose number or types of arguments disagree with an old-style
   definition anywhere in the file, before the call or after it;
 - a function that is used before it is declared `void`, and then defined
-  as `void`. `sa`'s `usage` was one; it is now declared first.
+  as `void`.
 
 The usual case of the second kind is a function such as
-`fatal(status, fmt, a)` called with more or fewer arguments, as in
-`chown`, or `fsck`'s `errexit`, `pfatal` and `pwarn`. Those became
-variadic, using `vfprintf` or `vprintf`, and `csh`'s `error` became
-variadic with a `vprintf` of its own. `ex`'s `error` takes a message and
-sometimes one argument, an `int` or a pointer, so it is variadic too.
-Where the calls only left out trailing arguments that go unused, as in
-`csh`'s `search` and `execute`, `telnet`'s `printoption` and `dosynch`,
-and `find`'s `cpio`, the calls now pass them. `telnet`'s `call`, which
-walks its arguments up to the null that ends them, is variadic. `mkfs`
-passes a block of inodes to routines that take a `char *`, and now casts
-it.
+`fatal(status, fmt, a)` called with more or fewer arguments. Such
+functions became variadic, using `vfprintf` or `vprintf`. Where the
+calls only left out trailing arguments that go unused, the calls now
+pass them.
 
 A few of the disagreements were real bugs on any 16-bit machine,
 including the PDP-11:
@@ -353,21 +342,13 @@ data. It now passes the offset on to `error`, as the other callers do.
 The compiler also treats any macro named `va_start` as its own variadic
 one, and refuses it in a function not declared with `...`. So a
 function written with `varargs.h`, whose `va_alist` is an ordinary
-parameter, is rewritten with `stdarg.h`. `ex`'s `printf` was the first.
-`jove`'s sixteen such functions, for its messages, its prompts and the
-commands it runs, are rewritten too.
+parameter, is rewritten with `stdarg.h`.
 
 **Prototypes.** Code written for both old and standard compilers, as
 `tcsh` is, declares its functions with `__P((...))`. That keeps the
 prototype where `__STDC__` is true and drops it for the PDP-11's
 compiler. This compiler defines `__STDC__`, so the prototypes are kept,
-and the compiler holds code to them, which the PDP-11's never did. Three
-of `tcsh`'s signal handlers were declared to take no arguments, and the
-compiler will not pass a function of that type to `signal`, whose
-prototype takes a `void (*)(int)`. They are now declared with the `int`.
-`tcsh`'s `qsort` of `~user` names now casts its comparison function, as
-its other `qsort`s do, and so does `ps`'s `qsort` of the kernel's wait
-channels.
+and the compiler holds code to them, which the PDP-11's never did.
 
 **PCC's member names.** PCC let a structure member's name be used with a
 pointer to any structure, and the Bourne shell reaches every kind of
@@ -395,12 +376,9 @@ casts.
   through its own `putchar`, with the formats of `doprnt11.s`. On the
   286 that code is in C, in `bin/csh/printf.c`.
 - **That the network calls exist.** In a kernel without networking they
-  end a process with SIGSYS. `syslog` has a fallback for that: it writes
-  to `/usr/adm/messages` and then to the console. The fallback was for
-  the PDP-11 only, and now applies to the 286 too. With the network
-  compiled in, as it is now, `syslog` gets its socket and sends to
-  `syslogd` at `/dev/log`. It writes to the console itself only if
-  `syslogd` is not running.
+  end a process with SIGSYS. `syslog`'s fallback for that, writing to
+  `/usr/adm/messages` and then to the console, was for the PDP-11 only,
+  and now applies to the 286 too.
 - **That the year begins with 19.** `chpass` showed a year as `19`
   followed by the years since 1900, so 2026 appeared as 19126, which it
   could not read back. It now shows the whole year.
@@ -431,9 +409,7 @@ casts.
   address as four `long`s with a `%u` that takes an `int`; the PDP-11's
   branch casts them. `telnetd` passed a 0 where `lmode` takes a `long`,
   a bug on any 16-bit machine. `ping` worked out its average time in
-  microseconds in an `int`, which at 16 bits holds only up to 32 ms. The
-  programs have many more such conditionals, to be read as each program
-  is built.
+  microseconds in an `int`, which at 16 bits holds only up to 32 ms.
 - **That `/etc/autoconfig` exists.** On the PDP-11, `init` runs it to
   find the devices. This kernel finds its own devices, and `init` no
   longer runs it.
@@ -453,22 +429,15 @@ that no build will show. It reports:
 - **What the compiler rejects**, counted by kind, with what each kind
   has usually needed.
 - **Calls that disagree across files.** The compiler checks calls
-  against an old-style definition's arguments only within one file.
-  Between files, and between a program and the library, the PDP-11 had
-  `lint`, which this tree does not include. The script has the compiler
-  do the check. First it appends to each file a call to every function
-  the file defines, with a structure for every argument, and reads the
-  parameter types out of the compiler's complaints, with typedefs
-  resolved. Then it compiles each file again, with an empty definition
-  appended for every function that the file calls and another file
-  defines, taking arguments of those sizes. The compiler then checks the
-  file's own calls against those definitions. The library's functions
-  are worked out the same way from its sources, once, and the system
-  calls' from `sys/syscalls.tab`. A function with a prototype in scope
-  is left alone, since the compiler converts its arguments. The results
-  are sorted by how much they matter: a *wrong size* (an `int` where a
-  `long` is taken, or a function returning a `long` that the caller
-  never declared and whose result it uses) is a bug on the PDP-11 too; a
+  against an old-style definition's arguments only within one file, and
+  this tree has no `lint`. The script has the compiler check each
+  file's calls against the definitions in the program's other files, in
+  the library and in `sys/syscalls.tab`. A function with a prototype in
+  scope is left alone, since the compiler converts its arguments. The
+  results are sorted by how much they matter: a *wrong size* (an `int`
+  where a `long` is taken, or a function returning a `long` that the
+  caller never declared and whose result it uses) is a bug on the PDP-11
+  too; a
   different *count* needs reading; an `int` for a pointer is the same
   size, and is only counted.
 - **Traps**: lines that match something that has gone wrong before: a
@@ -485,41 +454,10 @@ that no build will show. It reports:
 `tests/preflight` runs it on two files that contain one of each thing
 it looks for across files, and calls that are correct.
 
-Its first run was over the 182 programs and directories of `bin`,
-`usr.bin`, `ucb`, `sbin`, `usr.sbin` and `libexec` that were not built
-then. It took ten seconds. It found that 118 compile as they are, and
-103 of those link; 33 more have five errors or fewer. It found 60 calls
-of the wrong size in 15 programs:
+It does not look into subdirectories, so `sendmail`, `named` and the
+like are given to it as their own directories.
 
-- `lseek` given an `unsigned` offset in `trpt` and `trsp`, and its
-  result taken as an `int` in `lpr` and `ftpd`;
-- `inet_addr` undeclared in `tftp`;
-- a `long` for `getpwuid` in `id`;
-- an `int` for `ntohl` in `routed`.
-
-It found `socket`, `bind` and `connect` called with one argument too
-few, in `whois` and others written before those calls took a length. It
-found that `shutdown` defines its own `warn` beside the library's. It
-does not look into subdirectories, so `sendmail`, `named` and the like
-are given to it as their own directories.
-
-It was also run over the 94 programs that were built then, each with the
-sources and flags that the port's own Makefile then gave it. It agreed
-with the build that all of them compile and link, and it found what the
-build could not:
-
-- `dd` called `gettimeofday` with one argument, so the kernel was given
-  whatever lay above it on the stack as the place to put the time zone.
-- `netstat`'s `plural` took an `int` and was given a `long` 135 times.
-  That reads the low half here, and the high half on the PDP-11, where
-  every count was plural.
-- The shell and `w` compared `lseek`'s result as an `int` without
-  declaring it.
-- `test` gave `isatty` a `long`.
-- `bc` left with `exit()`, and so with whatever status the stack held.
-
-Those are fixed. What it still lists for those programs needs reading,
-but is not wrong:
+Some of what it lists needs reading, but is not wrong:
 
 - functions that take their arguments by address, as `tcsh`'s
   `mkprintf` does;
@@ -630,7 +568,7 @@ each time.
 system mode and idle; the system calls, traps, interrupts and context
 switches; forks, swaps, the name cache, and each disk's transfers.
 
-`top`, `tracebuf` and `sysctl` came with the tools for measuring the
+`top`, `tracebuf` and `sysctl` are among the tools for measuring the
 system ([performance](performance.md)). `tracebuf` prints the kernel's
 counts of the disk work its buffers saved, and is as upstream has it.
 `top` reads the table of processes through `/dev/kmem`, and each
@@ -638,36 +576,20 @@ process's user structure for its times and its name. It finds the user
 structure as `ps` and `w` do, with a copy of their lookup (`getu286`).
 It takes the size of the stack from the user structure, since a process
 here has no `p_ssize`. It counts free memory in this machine's clicks,
-where it had the PDP-11's 64 bytes written into the code. Three things
-in it were wrong on any machine, and are fixed:
+where it had the PDP-11's 64 bytes written into the code.
 
-- It kept the addresses of the kernel's tables in an `int` and widened
-  that to seek to them, so a table in the upper half of the kernel's
-  data, as the table of processes is here, was sought at a negative
-  offset.
-- It adjusted `argc` and `argv` inside the loop that reads its options,
-  so only the first option given was taken.
-- It passed the table of processes to its own `readat` as the wrong type
-  of pointer, and passed its comparison function to `qsort` as the wrong
-  type too.
-
-`top` draws with `libcurses`, which keeps two copies of the screen. It
-gave each line of a copy room for as many pointers as the line has
-characters, though a line holds characters, a byte each. In a window of
-200 columns by 80 lines that `telnet` logs in from, those copies were
-bigger than `top`'s data segment. The first allocation to find no room
-failed with a message about something else
-(`/var/run/dev: Cannot allocate memory`). At a byte a character, that
-window fits, with little to spare. `top` cannot be built for the large
-model, as `window` is ([below](#the-large-model)), because it reads the
+`top` draws with `libcurses`, which keeps two copies of the screen, at a
+byte a character; upstream's gave each character room for a pointer. A
+window of 200 columns by 80 lines, as `telnet` logs in from, fits in
+`top`'s data segment, with little to spare. `top` cannot be built for
+the large model, as `window` is ([below](#the-large-model)), because it
+reads the
 kernel's table of processes into its own `struct proc`, whose pointers
 are two bytes in the kernel and would be four in a large-model program.
 
 `sysctl` knows the PDP-11's names under `machdep` for its tape and disk
 controllers; those names are now there only where the machine's `cpu.h`
-defines them. Given several names, it printed the first one once for
-each, because it called `parse(*argv, 1)` in a loop that never moved
-`argv`.
+defines them.
 
 ## The log, and what the clock runs
 
@@ -702,12 +624,10 @@ handler, on top of them. That is more than the 8K stack a program gets
 here unless its Makefile gives another size, and on the 286 the stack
 does not grow as the PDP-11's does.
 
-`/dev/klog` could not be opened, as `syslogd` found when it tried.
-`logopen` refused a log whose `msg_click` was zero. On the PDP-11 that
-field gives where the log's buffer is; on the 286 the buffers are far
-arrays in the kernel and the field is not used. The check is gone. The
-log device has two more logs: `/dev/errlog`, which nothing reads yet,
-and `/dev/acctlog`.
+On the 286 the log device's buffers are far arrays in the kernel, and
+`msg_click`, which gives a buffer's place on the PDP-11, is not used.
+The log device has two more logs: `/dev/errlog`, which nothing reads
+yet, and `/dev/acctlog`.
 
 `dmesg` prints the kernel's messages from the buffer itself. The
 PDP-11's `dmesg` reads the buffer from `/dev/mem`, at the click that
@@ -736,6 +656,7 @@ The times in the table are local ([time zones](#time-zones)).
   keeping four;
 - keeps eight days of the mail log and of `daemonlog` and `debuglog`;
 - has `msgs -c` remove old messages;
+- runs `calendar -` ([the compiler](#the-compiler));
 - lists the mail queue.
 
 `weekly` runs at quarter past midnight on Sunday. It keeps four weeks of
@@ -753,34 +674,26 @@ The scripts are the port's own, based on upstream's, and are in the
 tree's `usr/adm` in place of the tape's. `daily` cleans up after UUCP
 itself; upstream's has `su` run the script as `uucp`, and that never ran
 it. `weekly` leaves out UUCP's report, whose script upstream's tree
-lacks ([UUCP](#uucp)). Upstream's scripts also move each log's older
-copies along with a fixed list of `mv` commands. On a new system those
-mail root an error for each copy not made yet: 27 the first night. The
-port's scripts move only the copies that exist.
+lacks ([UUCP](#uucp)). They move only the older copies of a log that
+exist, so a new system mails root no errors.
 
 `cron` reads the tables again when `/etc/crontab` or the directory of
 tables has a later modification time than it last saw. So it does not
 notice a new table while either is dated in the future. The kernel
-takes the clock chip's time to be universal time. The test harness's
-86Box kept the host's local time in the chip. On a host west of
-Greenwich, that made every file of a root file system built there some
-hours newer than the clock. 86Box now keeps universal time (`time_sync`
-in `tests/harness/86box.cfg`).
+takes the clock chip's time to be universal time, so the test harness's
+86Box keeps universal time there (`time_sync` in
+`tests/harness/86box.cfg`). With local time, a root file system built
+west of Greenwich would be dated in the future.
 
 `at`, `atq` and `atrm` run as `daemon`, which owns the queue,
 `/usr/spool/at`. `cron` runs `atrun` as root, and `atrun` runs each job
-whose time has come as the job's owner. `atrun` could not run any job.
-It reads the four lines at the head of a job with four calls to
-`fscanf`, and each format ends with `%*[^\n]\n`, to skip the rest of
-the line. Where the line has nothing more, that conversion matches
-nothing, and `fscanf` returns there with the newline unread. The next
-call's format began with `#`, which a newline does not match. The tree's
-older `_doscan` carried on after a conversion that matched nothing;
-`vfscanf`, which upstream's library now uses as well, stops, as the C
-standard says. The later formats now begin with a blank, which skips the
-newline. (`atq` and `atrm` open the file again for each line they want.)
-`atrun` mails a job's owner, through `/bin/mail`, if the job wrote to
-its standard error or was queued with `-m`.
+whose time has come as the job's owner. It reads the four lines at the
+head of a job with four calls to `fscanf`. The later formats begin with
+a blank, to skip a newline that the format before left unread:
+`vfscanf` stops at a conversion that matches nothing, as the C standard
+says, where the tree's older `_doscan` carried on. `atrun` mails a
+job's owner, through `/bin/mail`, if the job wrote to its standard
+error or was queued with `-m`.
 
 `/etc/rc` turns on process accounting as upstream's does, with
 `accton /usr/adm/acct`. `accton` writes `/etc/acctd.cf` and starts
@@ -807,224 +720,70 @@ keeps local time, as DOS has it, the chip must be set to universal time
 in the machine's setup. The kernel reads the chip only as it starts and
 never writes it, so `date` sets the time only until the next boot.
 
-`zic` makes the files from upstream's tables in `usr/src/share/zoneinfo`:
-72 zones and 13 other names for them. They cover the United States,
-Canada, Europe, Australia, New Zealand, Japan and Singapore, System V's
-names, and `GMT+N` and `GMT-N` for each whole hour. `zdump -v` shows each
-zone's changes. As on the PDP-11, a file holds a zone's changes from 1901
-to 2038, the range of a 32-bit `time_t`. The build makes the files, as
-upstream's Makefile has the system do, but with upstream's `zic` built
-for the machine the build runs on. That makes the same files, because a
-file's numbers are four bytes, high byte first, on any machine.
-`tests/programs` has the system's own `zic` make them all again and
-compares them. The build's `zic` is built with a 32-bit `time_t`
-(`tools/hostzic.h`), because `zic` works out from the type which years
-to cover. With the 64-bit `time_t` of such a host it would write each
-rule's changes up to the year 292 billion.
+`zic` makes the files from upstream's tables in `usr/src/share/zoneinfo`.
+They cover the United States, Canada, Europe, Australia, New Zealand,
+Japan and Singapore, System V's names, and `GMT+N` and `GMT-N` for each
+whole hour. `zdump -v` shows each zone's changes. As on the PDP-11, a
+file holds a zone's changes from 1901 to 2038, the range of a 32-bit
+`time_t`. The build makes the files with upstream's `zic` built for the
+build machine (`tools/build/host.mk`). `tests/programs` has the system's
+own `zic` make them again and compares them.
 
-Patch level 500 brought the rules of the United States and Canada up to
-those of 2007. But it ended the United States' rule that sets the clocks
-back in October in 1973, so from 1974 to 2006 summer time never ended
-there. And it left Canada's matching rule going on after 2007, so
-Canada's clocks went back in October and again in November. Both rules
-now end in 2006. Compared with the database of the machine the build ran
-on, these zones have every change from 1970 to 2038 right: the four
-zones of the 48 states, Arizona's, Hawaii's, and Canada's Atlantic and
-Eastern zones. Alaska's has those from 1984 right. The rest are as
+The rules of the United States and Canada are those of 2007, with two
+mistakes of upstream's fixed. The four zones of the 48 states, Arizona's,
+Hawaii's, and Canada's Atlantic and Eastern zones have every change from
+1970 to 2038 right, and Alaska's those from 1984. The rest are as
 upstream had them in the 1990s, and many of their places have changed
-their rules since: Indiana, Newfoundland, British Columbia, much of
-Europe, Russia, Australia and New Zealand, among others.
-
-`zdump -v` showed the second and the second-last of its times wrong. It
-added and took off a day as `SECS_PER_HOUR * HOURS_PER_DAY`, 86400 in an
-int, which a 16-bit int does not hold, on the PDP-11 as here. It now
-uses `SECS_PER_DAY`, a long.
+their rules since.
 
 ## Grammars: yacc and lex
 
-`expr`, `awk`, `egrep`, `bc` and `make` each have a grammar for `yacc`,
-and `awk` also has a scanner for `lex`. `lex` is itself built from a
-`yacc` grammar. The C is made from them by the tree's own `yacc` and
-`lex`, not by the programs of those names on the machine the system is
-built on, so that the tables and the parser around them, `yaccpar`, are
-upstream's. The Makefile builds the two with that machine's C compiler,
-in `obj/host`, and runs them there; the C they make is in `obj/gen`.
-
-Both are C from before the standard, and are compiled as such
-(`-std=gnu89`, with the compiler's complaints about missing return
-values and about integers passed for pointers made warnings again). They
-were written for machines where a pointer is the size of an `int`, and
-the machine they are now built on is not one of those. The changes this
-needed:
-
-- `yacc` keeps the grammar's rules in an array of `int`, and then, in
-  the same array, the items of its states, which are two pointers each.
-  That works wherever a pointer may be stored at an `int`'s alignment,
-  but the items take twice the room they did. `files`, which sets the
-  size of `yacc`'s tables, now lets the compiler be given `HUGE` in
-  place of its `MEDIUM`, and the path of `yaccpar` too; the build's
-  `yacc` is given both. The tables written do not depend on the size,
-  as `tests/system` shows in passing: the system's own `yacc` is
-  `MEDIUM`.
-- `lex` keeps either a number or a pointer to characters in the left and
-  right of each node of its parse tree, and in the values of its
-  grammar's symbols, all of them `int`. They are now an `INTPTR`, which
-  is `int` unless the compiler is told otherwise; the build's `lex` is
-  told `long`. When `INTPTR` is not `int`, the functions that take one
-  are declared with prototypes, so that a number passed is widened.
-  `lex` also asked `malloc` once for the tree's memory, to see whether
-  there was enough, by way of an `int`; that now goes by way of a
-  pointer.
-- `lex` gave `errorf` the value `stdout` where `errorf` is defined,
-  which needs `stdout` to be a constant; `main` now sets it. The paths
-  of its drivers, `ncform` and `nrform`, can be given to the compiler.
-  `lex` has its own `index`, with the arguments the other way round from
-  the library's, and calls it undeclared; the compiler is told not to
-  take it for the library's (`-fno-builtin-index`).
-- Each has an `error` that takes a format and sometimes an argument.
-  Both are now variadic, using `vfprintf`, which this system's compiler
-  wanted too ([strictness](#what-this-compiler-needed)).
-
-`lex` chooses its character set with `#ifdef unix`, which the PDP-11's
-compiler defines and this one does not; the Makefile gives it `-Dunix`.
-
-`awk`'s Makefile makes three more files, and so does the build's
-Makefile:
-
-- `awk.h`, the tokens' numbers, which `yacc -d` writes;
-- `token.c`, with its table of the tokens' names, made from `awk.h` by
-  `sed` where upstream has an `ex` script, and at present the same as
-  the file in the tree;
-- `proctab.c`, the function that runs each token, written by `awk`'s
-  own program `proc`, built for the machine the build runs on.
-
-`proc` used `tokname`, which returns a pointer, without declaring it.
+Several programs have a grammar for `yacc`, among them `awk`, `bc`,
+`expr` and `make`, and `awk` also has a scanner for `lex`. The build
+makes their C with the tree's own `yacc` and `lex`, built with the build
+machine's C compiler in `obj/host` (`tools/build/host.mk`), not with the
+programs of those names on that machine, so that the tables and the
+parser around them, `yaccpar`, are upstream's. Both are C from before
+the standard, written for machines where a pointer fits in an `int`;
+`HUGE` in `yacc`'s `files` and `INTPTR` in `lex` let the build's copies
+run on a machine where it does not.
 
 The system also has `yacc` and `lex` themselves, in `/usr/bin`, with
 `yaccpar` in `/usr/share/misc` and `lex`'s drivers in
 `/usr/libdata/lex`. `tests/system` has each one make the C of `awk`'s
 grammar and scanner, which must be byte for byte what the build's made.
-That shows that the programs on the 286 and the ones compiled for the
-build's machine, from the same source, agree. `liby`, the library that
-goes with `yacc`, and `lex`'s library, `libln`, which `atc`'s scanner
-uses too ([games](#games)), are on the system for the programs its
-[compiler](#the-compiler) makes from their output.
+`liby` and `libln`, the libraries that go with them, are on the system
+for the programs its [compiler](#the-compiler) makes from their output.
 
-`awk` uses floating point throughout, and the mathematical library for
-`sqrt`, `exp` and `log`. `libm` is `usr.lib/libom`, the older of
-upstream's two and the one in C, which is what upstream installs under
-that name on the PDP-11. As in the Seventh Edition, this `awk` reads its
-input even when the program is only a `BEGIN`. A statement it could not
-parse, followed by another, made it fault after it had reported the
-error. The grammar's rule for a statement in error left it the value of
-the error token, which `linkum` took for the next statement and
-followed, past the end of the data segment. That rule now makes no
-statement, as the empty statement's rule does.
+`awk` uses floating point throughout, and `libm` for `sqrt`, `exp` and
+`log`. `libm` is `usr.lib/libom`, as upstream installs it. As in the
+Seventh Edition, this `awk` reads its input even when the program is
+only a `BEGIN`.
 
 `bc` compiles its input for `dc`, which it runs, and `bc -l` reads its
-library of functions from `/usr/share/misc/lib.b`. `dc` could not copy a
-number that was zero. Such a number has no digits, so `copy` asked
-`malloc` for no bytes, and this patch level's `malloc` returns a null
-pointer for that, which `dc` took to mean that memory had run out ("out of
-space: copy"). The routine that allocates a new number already asks for
-one byte more for that reason; the routine that copies now does too.
-Any sum that passed through zero failed, among them `bc -l`'s
-arctangent.
-
-What else the compiler needed in these programs, all of the kinds listed
-[above](#what-this-compiler-needed):
-
-- `expr`'s `match` and `yyerror` declare their parameters.
-- `awk`'s `error` is variadic and declared in `awk.def`.
-- `egrep` passes `execute` a null pointer, not a 0.
-- `bc`'s `bundle`, which walked up the stack from its first argument, is
-  variadic, and a string passed to `output` is cast.
-- `dc` casts between its two kinds of block where it passes one for the
-  other.
-- `make`'s signal handler is `void`, and an array of characters is
-  initialized with a string, not a character.
-
-`make`'s `mkqlist` returned no value for an empty list, after it had
-made its buffer the empty string; it now returns the buffer.
+library of functions from `/usr/share/misc/lib.b`.
 
 ## Programs that work on text and files
 
-The next 77 programs were chosen with `tools/preflight.py`: those of
-`usr.bin` and `ucb`, and some of `bin`, `usr.sbin`, `sbin` and `libexec`, that
-need nothing but themselves, together with those that needed a few lines
-changed. 58 are compiled as upstream has them. All are small-model
-programs.
-
-| Where | Programs |
-|---|---|
-| `/bin` | `diff`, `sed`, `strip`, `su`, `tar` |
-| `/usr/bin` | `basename`, `cal`, `cb`, `checkeq`, `col`, `comm`, `crypt`, `deroff`, `fgrep`, `file`, `id`, `install`, `join`, `look`, `m4`, `mesg`, `patch`, `printf`, `ptx`, `renice`, `rev`, `shar`, `sort`, `spline`, `split`, `sum`, `tabs`, `touch`, `tr`, `traverse`, `tsort`, `tty`, `uname`, `uniq`, `units`, `whereis`, `xargs` |
-| `/usr/ucb` | `apply`, `checknr`, `clear`, `colcrt`, `colrm`, `compress`, `ctags`, `expand`, `fold`, `head`, `last`, `leave`, `lock`, `mkstr`, `more`, `printenv`, `script`, `soelim`, `strings`, `tail`, `tset`, `ul`, `unexpand`, `unifdef`, `users`, `wc`, `what`, `xstr`, `yes` |
-| `/usr/libexec` | `diff3`, `diffh`, `makekey` |
-| `/usr/sbin`, `/sbin` | `ac`, `chroot`, `flformat`; `shutdown` |
-
-With them come the files that upstream installs beside them:
-
-- the scripts `true`, `false`, `whoami`, `groups`, `nohup`, `which` and
-  `diff3`, which runs the program of that name in `/usr/libexec`;
-- the other names `e` for `ed`, `u` for `users`, `uncompress` and `zcat`
-  for `compress`, `page` for `more`, and `reset` for `tset`;
-- `units`, `eign` and `more.help` in `/usr/share/misc`.
-
-`install` is `xinstall` in the tree.
-
-What the compiler needed:
-
-- `sed` keeps a command in a union of two structures that differ in one
-  member, and names the members without saying which structure, on 121
-  lines. The union is now an anonymous structure, and that member an
-  anonymous union, which this compiler accepts. No line that uses them
-  is changed.
-- `more`'s `execute` hands `execv` the address of its third argument,
-  as the list of the arguments from there on. `execute` is now variadic,
-  with a prototype before its calls. `join`'s `error` is variadic too.
-- `ul` has its own `puts`, and `apply` its own `system`. Their
-  definitions now take what the headers' prototypes say.
-- `shutdown` has a `warn`, and so does the library, in the file with
-  `err`, which `shutdown` calls. `shutdown`'s own `warn` is now static.
-- Casts: of the comparison function `mkstr` gives `qsort`; of a
-  structure's address in `units`; and of a bare 0 for a pointer in `id`,
-  `more`, `tset` and `diff`.
+Upstream's small programs for text and files, such as `sed`, `sort`,
+`diff`, `tar` and `more`, are built with the files upstream installs
+beside them. `install` is `xinstall` in the tree.
 
 What the machine needed, each in an `#ifdef i286`:
 
 - `file` knows the system's executables, and describes them as, for
   example, `medium model executable not stripped` or
   `small model set-uid executable not stripped`. It still knows the
-  PDP-11's, though `a.out.h` no longer has three of their magic numbers.
-- `strings` looks for strings in an executable's data segments, where
-  the PDP-11's looked in its data.
-- `sort` takes its 32K above the break. It measured from `end`, where
-  the stack is here, and so had 8K less than it meant to.
+  PDP-11's.
+- `strings` looks for strings in an executable's data segments.
+- `sort` takes its 32K above the break, because the stack is between
+  `end` and the break.
 - `patch` keeps the PDP-11's limit of 48K on a file it holds in memory.
-  The size of a larger file does not fit the 16 bits `malloc` takes.
-- `diff` counts a directory's entries before it allocates space for
-  them, as on the PDP-11; on the VAX it grows the list an entry at a
-  time.
+  It works on a larger file from a temporary file.
 - `strip` ends a file after its last segment and sets the sizes of the
-  two tables that followed it to zero: the symbols, and their names.
-  With this, `install -s` works.
+  symbols and their names to zero. With this, `install -s` works.
 
-Bugs, which the PDP-11 has too:
-
-- `touch -t` set a time a day late for any date before March 2000. It
-  passed `isleap` the years since 1900, so 2000 was an ordinary year,
-  and it counted the day of the month as a day gone by. From March 2000
-  the two errors cancel.
-- `chroot` changed to the new root and then passed the `chroot` system
-  call the same name, which, if it is relative, no longer names that
-  directory from there. It now passes ".".
-- `id`, given a number for a user, passed `getpwuid` a `long`.
-- `ctags` left out an argument of `pfnote` for a Fortran function, and
-  `diff -c` left out one of `fetch`.
-
-Upstream behaviour that the test's author did not expect, left as it
-is:
+Upstream behaviour that may surprise, left as it is:
 
 - The Bourne shell does not redirect a built-in command, so `: >file`
   makes nothing. It writes an empty line when a command in a pipeline
@@ -1043,36 +802,18 @@ is:
 - `uname -s` is `BSD` and `uname -r` is `2.11`. Root's group is
   `daemon`.
 
-Left out of this batch:
-
-- `tc` and `tk`, which are for a Tektronix 4014;
-- `from`, `biff` and `msgs`, which came with [mail](#mail), and
-  `calendar`, which runs `/lib/cpp`;
-- `tcopy` and `mt`, which came with the tape driver ([tapes](#tapes)),
-  and `tp`, for DECtape;
-- the scripts `lorder`, `mkdep` and `lint`, which run `nm`, the compiler
-  and the passes of `lint`, and came with [the compiler](#the-compiler),
-  as `calendar` did;
-- `spell` and `indent`, which came [with what documents go
-  through](#what-documents-go-through);
-- the programs that read the kernel: `fstat`, `top` and `gcore`;
-- the programs for object files: `nm`, `ar`, `ranlib`, `size` and `ld`;
-- the network's programs, which came next.
-
 `look` searches `/usr/dict/words` by default. That file is not in
 upstream's source tree but on its `/usr` tape, and was imported from
 there with the games ([games](#games)).
 
-`tests/programs` has the system run one or more checks of each: 75
-short scripts, each with what it must write, to the byte. They are in
-`tests/programs/checks`, with the files they read.
+`tests/programs` has the system run checks of most of these programs:
+short scripts, each with what it must write, to the byte. The scripts
+and the files they read are in `tests/programs/checks`.
 
 ## The network's programs
 
-After `telnet` came the rest of the programs used with the network: 31
-programs, and `ntest`, `ntp`'s check of its own arithmetic. 18 are
-compiled as upstream has them. All are small-model programs; `ftp` is
-the largest, with 54K of code.
+These are the other programs used with the network, with `ntest`,
+`ntp`'s check of its own arithmetic. All are small-model programs.
 
 | Where | Programs |
 |---|---|
@@ -1086,30 +827,14 @@ the largest, with 54K of code.
 open a raw socket, and so does `timedc`; `talk` runs with the group
 `tty`.
 
-Two libraries came with them. `talk` draws its two windows with
-`libcurses`, which is upstream's unchanged except for one declaration.
-Its `printw` hands the address of its last argument to the library's
-`vfprintf`, which the calling convention and this `stdarg.h` allow
-([the ABI](abi.md)). `tcpd` and its four companions share `libwrap`,
-which upstream's Makefile also builds for them. `tcpdmatch` and
-`tcpdchk` define some of its functions themselves, and take only the
-rest from it.
+`talk` draws its two windows with upstream's `libcurses`. `tcpd` and its
+four companions share `libwrap`, which upstream's Makefile also builds
+for them. `tcpdmatch` and `tcpdchk` define some of its functions
+themselves, and take only the rest from it.
 
-What the compiler needed:
-
-- Functions of a program's own that format a message and are called
-  with whatever the message takes: `error` in `rcp`, `rshd` and
-  `rexecd`; `reply`, `lreply` and `setproctitle` in `ftpd`; and `holler`
-  and `bail` in `nc`. Each took a fixed number of `int`s or pointers
-  and passed them all on, and `ftpd` gave its `reply` a `long` among
-  them. They are now variadic.
-- `ftp` has its own `getpass`, whose argument is now `const`, as the
-  header's is. `routed`'s `ifinit` returned a value in one place and
-  none elsewhere, and no caller looked at it. Casts: of a null pointer
-  in `ntpd`, and of an address in `routed`.
-- `libcurses` declared `tgoto` at the end of a list of static
-  variables, and so declared it static. (It also gave each line of a
-  window twice the room it needs: [`top`](#programs-that-read-the-kernel).)
+For the cross compiler, the programs' own functions that format a
+message and pass on whatever arguments it takes, such as `error` in
+`rcp` and `reply` in `ftpd`, are variadic.
 
 What the machine needed:
 
@@ -1126,40 +851,10 @@ What the machine needed:
 - On the stack, `rshd` and `rexecd` hold a 5K command line, `ftp` and
   `ftpd` what a pattern expands to, and `tcpd` and its companions a
   rule's options and a banner. They are linked with a 16K stack.
-- `ftpd` did not declare `lseek`. So it tested only half of the result,
-  the place where a restarted transfer is to begin, to see whether the
-  seek failed. On the PDP-11 that is the upper half, which serves; here
-  it is the lower half, and a transfer restarted at 32768 was refused.
-  `lseek` is now declared.
-- `ftpd` says what kind of system it is only where `unix` is defined,
-  as the PDP-11's compiler defines it. Here the Makefile defines it for
-  `ftpd`, and `ftp` then sends files as they are without being told to.
-
-Bugs, which the PDP-11 has too:
-
-- `ftp` opens a data connection on the descriptor it used for the last
-  one, after closing that descriptor in case it is still open. In
-  passive mode, which is how `ftp` starts, the last connection was
-  closed when its transfer ended, and by then `put` has opened the file
-  to send, which gets the same number. So a `put` after a `get` closed
-  its own file, then read from the new connection, which had nothing to
-  say, and both ends waited. `ftp` now forgets the descriptor when the
-  transfer ends.
-- `ftpd` answered a failed `MDTM` with `%s` and the error, because it
-  gave the routine a format where the routine takes a name. Its answer
-  to `SYST` printed the system's version, a `long`, as an `int`.
-- `rlogind` left out the descriptor in a call to its `fatalperror`, the
-  one for when it cannot tell who has connected. `rlogind` and `rshd`
-  gave `setsockopt` the address of a length where the length goes.
-- `tftp` did not declare `inet_addr`, so an address given in numbers
-  lost its upper half.
-- `ntpd` did not declare `atof`, which it uses for the size of a jump in
-  time that it will make at once. It gave `htonl` an `int` twice, and it
-  shifted an `int` 1 by 18 where it works out how fast to correct the
-  clock.
-- `routed` gave `ntohl` an `int`, a metric already in the machine's
-  order, on its way to a trace record. It printed that record's metric,
-  a `short`, as a `long`.
+- `ftpd` names its system in answer to `SYST`, and `ftp` then sends
+  files as they are without being told to, only where `unix` is
+  defined. It is defined here, as on the PDP-11
+  ([the compiler](#the-compiler)).
 
 Upstream behaviour that the test's author did not expect, left as it
 is:
@@ -1201,41 +896,22 @@ that. `hosts.equiv` names `localhost`. As upstream's does, `/etc/rc`
 starts `rwhod`, `routed`, `timed` and `ntpd` if `/etc/rc.conf` says to;
 none is on as shipped.
 
-Left out of these:
-
-- `comsat`, `biff` and `popper`, which came with [mail](#mail);
-- `rmt`, which came with [the administrator's
-  programs](#backups-and-the-rest-of-the-administrators);
-- `named`, `identd` and `rdist`, which came later
-  ([below](#named-identd-and-rdist)), and `tip`
-  ([below](#less-jove-and-tip));
-- `slattach`, which gives SLIP its serial port, and `testnet`, which
-  says whether the kernel has the network, as upstream's `netstart`
-  asks. Both came with SLIP ([the network](network.md#slip)). The port's
-  kernel always has the network;
-- `mkhosts`, which is built as upstream builds it, and not installed: it
-  needs `gethostent`, which the library's name server routines do not
-  have ([what main leaves out](upstream.md#what-main-leaves-out));
-- `trpt` and `trsp`, which came later ([printers, and the rest of
-  upstream's](#printers-and-the-rest-of-upstreams)), `tn3270`, which
-  came with [troff](#troff-graph-and-plot), and `uucp` ([UUCP](#uucp)).
-
 `tests/network` has the system run these programs on the loopback
 interface, and, for the daemons that talk to the whole network, on the
-Ethernet card. There are 24 checks in `tests/network/checks`, together
-with those of `named`, `identd` and `rdist` below, and `rlogin` and
-`talk` are run at terminals.
+Ethernet card. The checks are in `tests/network/checks`, with those of
+`named`, `identd` and `rdist` below, and `rlogin` and `talk` are run at
+terminals.
 
 ## named, identd and rdist
 
 `named`, the name server, is upstream's BIND 4.8 with one fix, with
 `nslookup`, `nsquery` and `nstest`. Upstream's Makefile links it without
 overlays, which the Makefile says it needs only when compiled with
-`DEBUG` and `STATS`. Here it is a small-model program too: 58K of code
-and 21K of data, which with its 8K of stack leaves about 35K for the
-zones it loads and the answers it keeps. `nslookup`, of 47K, has its
-commands' scanner made by `lex`. As its Makefile says, `nstest` prints
-nothing unless the library's resolver is compiled with `DEBUG`.
+`DEBUG` and `STATS`. Here it is a small-model program too: its 21K of
+data and 8K of stack leave about 35K for the zones it loads and the
+answers it keeps. `nslookup` has its commands' scanner made by `lex`.
+As its Makefile says, `nstest` prints nothing unless the library's
+resolver is compiled with `DEBUG`.
 
 As upstream's does, `/etc/rc` starts `named` before `inetd` when
 `rc.conf` says `named=YES`. `named` reads `/etc/named.boot`; upstream
@@ -1249,13 +925,11 @@ there is no such file, and reads `/etc/hosts` when no server answers.
 by an alias in that zone.
 
 The fix is for `forwarders`. `named` sends no question, not even to a
-forwarder, until it has an address for one of the root's name servers.
-When it starts, it asks its forwarder for the root's name servers.
-Today's servers answer with their names alone, so `named` had no
-address for any of them, and every question it should have passed on
-went unanswered. Now `nslookup()` in `ns_forw.c` takes a name server's
-addresses from the cache file (`root.cache`) when its cache has none,
-as `findns()` already takes the name servers from that file. The
+forwarder, until it has an address for one of the root's name servers,
+and today's servers give the root's servers by name alone. So
+`nslookup()` in `ns_forw.c` takes a name server's addresses from the
+cache file (`root.cache`) when its cache has none, as `findns()`
+already takes the name servers from that file. The
 release's `named` passes its questions to 86Box's name server this way
 ([releases](release.md)).
 
@@ -1277,44 +951,26 @@ of the kernel, `idecrypt`, and the script `identconn`. `libident`, with
 which a client asks an `identd`, is built for the three models as the
 other libraries are.
 
-`identd`'s Makefile has a `GDEFS` line, with which `identd` logs each
-question and its answer (`STRONG_LOG`). That line followed a
-commented-out line that ended in a `\`, and 2.11BSD's `make`, which
-goes on past an empty line after a `\`, read the `GDEFS` line as comment
-too. The commented-out line now ends, and both `make`s read `GDEFS`.
-`tests/network` asks `identd` whose two connections are, one root's and
-one a user's, and asks about a port with no connection, which gets
-`NO-USER`. It also has
-`tcpd`'s `try-from` name the user at the other end of an `rsh`.
+`identd` logs each question and its answer (`STRONG_LOG`, in its
+Makefile's `GDEFS`). `tests/network` asks `identd` whose two
+connections are, one root's and one a user's, and asks about a port
+with no connection, which gets `NO-USER`. It also has `tcpd`'s
+`try-from` name the user at the other end of an `rsh`.
 
 `rdist` brings files on other machines up to date with this machine's.
 It has `rdist -Server` run on each of them through `rsh`'s daemon. It is
-set-user-id root, because `rcmd` must bind a reserved port. Upstream links it with `libstubs`, whose `ctime`
-and the rest asked `ctimed` for what the PDP-11's program had no room
-for. Here the library's own functions are linked. `tests/network` has a
-user install a directory with `rdist` on the same machine, and then
-bring a file there up to date.
-
-What the cross compiler needed in these programs ([what this compiler
-needed](#what-this-compiler-needed)):
-
-- `named`'s signal handlers are defined `void`, as its `main` declares
-  them.
-- `identd`'s `error1`, whose second argument is one word, an `int` or a
-  string, is variadic, and its `getbuf` takes a `void *`.
-- `rdist` casts the null it passes for a `char *`, and casts the 0 it
-  passed `notify` for a `time_t`, which was a bug on any 16-bit machine.
-  Its `makesubcmd` has lost the parameter that no call gave it.
-- `mkhosts`, which compiles though it does not link, declares
-  `fetchhost` before it uses it.
+set-user-id root, because `rcmd` must bind a reserved port. Upstream
+links it with `libstubs`, whose `ctime` and the rest asked `ctimed` for
+what the PDP-11's program had no room for. Here the library's own
+functions are linked. `tests/network` has a user install a directory
+with `rdist` on the same machine, and then bring a file there up to
+date.
 
 ## Mail
 
-Then came mail, which `cron`, `at` and the editor were waiting for:
-`sendmail`, `/bin/mail` and `Mail`, and the programs that were waiting
-for them: `comsat` and `biff`, `from`, `msgs`, `vacation` and `popper`.
-Of the 10, 4 are compiled as upstream has them. `sendmail` is
-medium-model, and the rest are small-model.
+The mail programs are `sendmail`, `/bin/mail` and `Mail`, with
+`comsat` and `biff`, `from`, `msgs`, `vacation` and `popper`.
+`sendmail` is medium-model, and the rest are small-model.
 
 | Where | Programs |
 |---|---|
@@ -1337,11 +993,10 @@ or another machine by SMTP. `sendmail` works out from
 `sendmail.cf` is upstream's: mail for a user here is delivered here, and
 the rest goes to a relay it calls `RELAY.EXAMPLE.COM`, which is to be
 set for the machine's network. `/etc/aliases` is upstream's too.
-`sendmail.cf` had a bug. The rule of its TCP mailer that writes an
-address of this host with this host's name, `R$+<@$=w>`, matched its
-own result again when the name has no dots, and `sendmail` rewrote the
-sender of the first letter for another machine for ever. The rule is now
-applied once (`$:`), as upstream's `cf` files write such rules.
+`sendmail.cf` has one fix: the rule of its TCP mailer that writes an
+address of this host with this host's name, `R$+<@$=w>`, is applied
+once (`$:`), as upstream's `cf` files write such rules. Otherwise it
+matches its own result again when the name has no dots.
 
 `sendmail` looks an alias up in a database, `aliases.dir` and
 `aliases.pag`, which `newaliases` makes. Until the database is there and
@@ -1353,8 +1008,8 @@ system's own `newaliases` makes the same bytes, which `tests/network`
 checks. A user may forward mail with a `.forward` file, which is also
 how `vacation` is set to answer mail.
 
-On the PDP-11, `sendmail` had three overlays. Here its 75K of code is in
-two segments, and its data segment has 15K of data and 16K of stack,
+On the PDP-11, `sendmail` had three overlays. Here its code is in two
+segments, and its data segment has 15K of data and 16K of stack,
 which leaves about 33K for its heap. It takes the PDP-11's sizes for its
 tables (`conf.h`): lines of 256 bytes, and ten jobs to a run of the
 queue. On the PDP-11 it is linked with `libstubs`, which has another
@@ -1363,12 +1018,6 @@ its code. Here it is linked without `libstubs`, and has the library's
 own functions. Its Makefile takes its messages out into
 `/usr/share/misc/sendmail.sr` with `mkstr` and `xstr`, as `ex`'s are,
 and so they are here too.
-
-What the compiler needed: `syserr`, `usrerr`, `message`, `nmessage`,
-`setproctitle` and `smtpmessage`, which took five arguments or three and
-passed them on, are now variadic. `daemon.c` has two `#else`s to one
-`#ifndef DAEMON`, which the PDP-11's preprocessor took as a toggle and
-this one refuses.
 
 `sendmail -bz` freezes its configuration. It writes the memory it read
 `sendmail.cf` into, from `edata` to the break, to `/etc/sendmail.fc`. A
@@ -1386,44 +1035,27 @@ has a letter delivered.
 `sendmail`'s daemon (`sendmail -bd -q1h`) takes mail from other machines
 by SMTP, and every hour tries again to deliver what is in its queue.
 Upstream's `rc.conf` starts it. This port's `rc.conf` leaves it off,
-because while it waits it holds its 70K of code and at least 37K of
-data, a sixth of what a machine of 1 MB has for programs, and mail sent
+because while it waits it holds over 100K of code and data, about a
+sixth of what a machine of 1 MB has for programs, and mail sent
 here is delivered without it. Instead, `/etc/crontab` has `sendmail -q`
 try the queue each hour. `sendmail=YES` in `rc.conf` starts the daemon,
 as upstream's `rc.local` does.
 
 `/bin/mail` passes letters to send to `sendmail`, and delivers what
-`sendmail` gives it with `-d`. Its `panic` is variadic, and its signal
-handler is `void`. It took the size of a mailbox before a letter from
-`ftell` on a stream that `fdopen` had opened to append. The tree's stdio
-leaves such a stream's position where the descriptor is, at the start,
-until it has written. So `/bin/mail` told `comsat` that the new letter
-began at the start of the mailbox, and if the write had failed it would
-have cut the mailbox back to nothing. It now asks the descriptor for the
-end. That stdio behaviour is the tree's own, so this was a bug on the
-PDP-11 too.
+`sendmail` gives it with `-d`. It takes the size of a mailbox before a
+letter from the descriptor. Upstream's used `ftell`, which the tree's
+stdio answers with the start of a stream opened to append until it has
+written: a bug on the PDP-11 too.
 
-`Mail` now passes its `start_command` the nulls that end its arguments
-where one call left them off. It is linked with a 16K stack, because two
-of its commands' functions have 3K of local variables each. `fmt` left
-out the length of a word in one call to `pack`, a bug on any machine.
-`comsat` kept the time `utmp` was last changed in a 16-bit `u_int`,
-which never held one, so it read the file again every 15 seconds; that
-is now a `time_t`. `popper`'s `pop_msg` used `va_start` without being
-declared with `...`, which this compiler refuses. `vacation` keeps whom
+`Mail` is linked with a 16K stack, because two of its commands'
+functions have 3K of local variables each. `vacation` keeps whom
 it has answered in a dbm database, with `libdbm`, which is built for it
 and `sendmail` in each model.
 
 `ex` saves what is being edited when its terminal hangs up, and the
 `preserve` command does the same. The `preserve` command runs
 `expreserve`, which copies the editor's buffer to `/usr/preserve` and
-mails the user that it has done so. `ex` always said "Preserve
-failed!", and on a hangup left its temporary files for `expreserve -a`
-to save, and mail about, again at the next boot. Its `waitfor` waits for
-every child, until `wait` has no more to give, and leaves `rpid` at -1,
-so `preserve`'s test that `rpid` is the child's never held. `waitfor`
-now leaves `rpid` set to the child's, if the child was among them. This
-was a bug on the PDP-11 too.
+mails the user that it has done so.
 
 Upstream behaviour that the test's author did not expect, left as it
 is:
@@ -1470,34 +1102,17 @@ make install
 It is ported as `sendmail` is: it is medium-model with a 16K stack and
 linked without `libstubs`; its functions that pass on a message's
 arguments are variadic; and its frozen configuration is written and read
-in two parts. Its Makefile runs `${WHAT}`, which it never set, to list
-the objects' versions when it writes `Version.c` anew; `WHAT` is now set
-to `what`. Bugs, none of which upstream met, since it never made it:
+in two parts. Upstream never built it, so it needed fixes upstream's
+`sendmail` did not, among them the order in which its Makefile makes
+`xstr`'s table of strings and the arguments `deliver.c` gives
+`getmxrr`.
 
-- Its Makefile made `str.o`, the table of the strings `xstr` takes out
-  of each object, in the middle of the objects, and the objects made
-  after it found their strings past its end. `readcf`'s `fopen` was
-  given no `"r"`, and `sendmail` could not open its configuration.
-  `str.o` is now made last, as `sendmail`'s is.
-- `deliver.c` called `getmxrr` with the arguments of another version's
-  `getmxrr`, the most records to take and this host's name, where
-  `domain.c`'s takes this host's name and where to put the error. So it
-  never found this host among the exchangers, and a relay that was no
-  host was tried for two days (`sendmail.cf`'s `T`) before the letter
-  came back.
-- `clock.c` declared `tick` as `int`, and `main.c` defined `intsig` as
-  `int`, where each is `void`.
-- The check that a list of recipients would not overflow its buffer
-  subtracted from `sizeof`, which is unsigned here, so the difference
-  never came out below 0. `sendmail`'s check takes `sizeof` as an `int`.
+`calendar`, which runs the C preprocessor, `/lib/cpp`, is described
+with [the compiler](#the-compiler), and `rmail`, for mail by UUCP, with
+[printers, and the rest of
+upstream's](#printers-and-the-rest-of-upstreams).
 
-`calendar`, which runs the C preprocessor, `/lib/cpp`, came with
-[the compiler](#the-compiler). `rmail`, for mail by UUCP, came later
-([printers, and the rest of
-upstream's](#printers-and-the-rest-of-upstreams)).
-
-After the other checks, `tests/network` has the system run 14 checks of
-mail:
+After the other checks, `tests/network` checks mail:
 
 - `newaliases`;
 - `/bin/mail` and `Mail` sending to a user, and `Mail` and `from`
@@ -1536,16 +1151,13 @@ no `-T` it writes for a terminal, using a table compiled into the program.
 It makes bold text by printing each character twice with a backspace
 between, and underlines with `_` and a backspace; `more` shows these as well
 as the terminal can. On the PDP-11 it used separate instruction and data
-space. Here it is a small-model program, with 36K of code and 30K of data.
-It takes the paths of its macros and printer tables from `paths.h` only when
-the preprocessor defines `__BSD2_11__`. Upstream's preprocessor defines it;
-this compiler is given it only for `nroff`. Three of its signal handlers
-were declared to take the signal number but defined to take no arguments.
-This compiler allowed that and the host's compiler does not. They now take
-the signal number. Each printer table is a table in C, which `mktab` writes
-out as text. The build compiles `mktab` with each table, for the machine
-that will run it, as upstream's `nroff_term` Makefile does. As in upstream,
-there are 25 tables and 8 links among them.
+space. Here it is a small-model program. It takes the paths of its macros
+and printer tables from `paths.h` only when the preprocessor defines
+`__BSD2_11__`, which it does here as upstream's does
+([the compiler](#the-compiler)). Each printer table is a table in C,
+which `mktab` writes out as text. The build compiles `mktab` with each
+table, for the machine that will run it, as upstream's `nroff_term`
+Makefile does.
 
 `man` shows only pages that are already formatted. It looks for
 `/usr/man/catN/NAME.0` in each section in turn: 1, 8 and 6, then the others.
@@ -1568,11 +1180,10 @@ or `/usr/man/manroff`, `tools/build/nroff.py` gives it each page with the
 files named by the page's `.so` lines put in their place. Such a file is
 either another page beside it (`errno.2` is `intro.2`), or a header from the
 tree's `usr/include`, which `utmp(5)` and other pages show. The system's
-`nroff` produces the same output for a page as the build's, byte for byte.
-`tests/programs` checks this with three pages, and it was also seen to hold
-for `printf(3)` and for `tcsh`'s page. As upstream's pages do, each page's
-footer says `Printed` and the date it was formatted. Here that is the day
-the system was built.
+`nroff` produces the same output for a page as the build's, byte for byte;
+`tests/programs` checks this with three pages. As upstream's pages do,
+each page's footer says `Printed` and the date it was formatted. Here
+that is the day the system was built.
 
 The pages are formatted by `usr/src/man`'s Makefiles, or by the Makefile
 of a program that keeps its pages with its source, as 2.11BSD does when
@@ -1589,29 +1200,20 @@ minus pages for what the system does not have:
   `null`, `fl`, and the network's;
 - section 6: the pages of the games on the system ([games](#games)).
 
-That is 728 pages and 2.7 MB, plus 392 other names that upstream's Makefiles
-give the pages with `ln`, such as `egrep` for `grep` and `fprintf` for
-`printf`. `whatis` is made the way `usr/src/man`'s Makefile makes it: its
-`makewhatis.sed` takes each page's name and the line under its NAME heading,
+Upstream's Makefiles give pages other names with `ln`, such as `egrep`
+for `grep` and `fprintf` for `printf`. `whatis` is made the way
+`usr/src/man`'s Makefile makes it: its `makewhatis.sed` takes each
+page's name and the line under its NAME heading,
 and `sort -u` sorts the results. The system's `makewhatis` is upstream's
 script, which does the same with the system's own `sed` and `sort`. It makes
 the same file; `tests/programs` checks this for sections 4 and 7.
 
-`makewhatis.sed` took a page's section only from a heading that says "UNIX
-Programmer's Manual", and removed only underlining from a name. The 45 mdoc
-pages say "BSD Programmer's Manual" or "BSD Reference Manual", and make the
-name bold, so `whatis lseek` said "l^Hls^Hse^Hee^Hek^Hk (l)". It now takes
-the section from any heading that ends in "Manual", and removes
-overprinting, whether underline or bold.
-
-It also squeezed a run of blanks into one only after a letter, a digit or a
-comma, and `nroff -h` writes a tab in place of spaces where it can.
-`ncheck`'s line has two spaces after its dash, and came out as "8 ncheck -",
-a tab, and the rest, with no section. A run of blanks after a dash is now
-squeezed into one as well. That fixes eight lines from the library's pages,
-which had "(3) -" followed by spaces. These were bugs on the PDP-11 too. The
-heading of `shar`'s page names an institute, and its line in `whatis` has no
-section.
+`makewhatis.sed` takes a page's section from any heading that ends in
+"Manual", where upstream's took it only from "UNIX Programmer's Manual"
+and so missed the mdoc pages. It removes overprinting, bold as well as
+underline, and squeezes a run of blanks after a dash into one. These
+were bugs on the PDP-11 too. The heading of `shar`'s page names an
+institute, and its line in `whatis` has no section.
 
 Upstream behaviour that is left as it is:
 
@@ -1642,10 +1244,9 @@ it.
 
 ## What documents go through
 
-Next come the programs that a document goes through on its way to `nroff`,
-and the programs that read its words: 19 programs, with the scripts and
-files that go with them. 11 are compiled as upstream has them. All are
-small-model programs.
+These are the programs that a document goes through on its way to
+`nroff`, and the programs that read its words, with the scripts and files
+that go with them. All are small-model programs.
 
 | Where | |
 |---|---|
@@ -1680,29 +1281,11 @@ files that are imported ([the upstream branch](upstream.md)). The system's
 keys and `inv` hashes them. The hash is computed in an `int`, which
 overflows, and is shifted by a count that is negative when the sum is
 negative. Each machine handles that in its own way, so each machine makes
-its own index. The PDP-11's index of `/usr/dict/papers`, on upstream's tape,
-was left out of the import with the lists. It differs from the system's: its
-`.ib` file is 2172 bytes, against 1982. The build machine, whose `int` is 32
-bits, would make a different index again. So `tools/runinv.py` makes the
-index the way `mkey` and `inv` do on the 286, identical byte for byte to the
-one the system makes. Upstream's Makefile instead has `runinv` make it when
-it installs `refer`.
-
-What the compiler needed:
-
-- Casts in calls that pass a pointer to a function that takes an `int`, or
-  the other way round, where the call comes before the function's definition
-  in the same file. This compiler checks such a call against the definition.
-  The functions are `tbl`'s `domore` and `point`, `eqn`'s `error` and
-  `define`, and `new` in `refer`'s `glue5.c`. `mkey`'s `chkey` and `refer`'s
-  `corout` take a string that they pass on, and now declare it as `char *`.
-- `tbl`'s `badsig` and `sortbib`'s `onintr` are now defined as `void`, as
-  they are declared. `inv`'s `recopy` now returns 0 after a call to an error
-  function that does not return; before, it returned nothing.
-- `tbl`, `spell`, `spellin` and `spellout` are compiled with `-Dunix`, which
-  upstream's compiler defines and this one does not. `tbl` compiles its
-  `SIGPIPE` handler only when `unix` is defined, and without it `spell.h`
-  uses the Honeywell's table, of `int`s shifted by up to 31 bits.
+its own index, and the PDP-11's index of `/usr/dict/papers`, on upstream's
+tape, was left out of the import with the lists. So `tools/runinv.py`
+makes the index the way `mkey` and `inv` do on the 286, identical byte
+for byte to the one the system makes. Upstream's Makefile instead has
+`runinv` make it when it installs `refer`.
 
 What the machine needed:
 
@@ -1716,29 +1299,19 @@ What the machine needed:
   code that it runs. `sortbib` reads a record into 9K of its stack. Each of
   these two has a 16K stack.
 
-Bugs, which the PDP-11 has too:
-
-- `indxbib` moved `db.ia_` to `db.ia`, but `inv` writes `db_.ia`. So
-  `indxbib` said it could not move the file, and left the index under names
-  that nothing looks for.
-- `inv` writes the offset of each reference in the index's `.ic` file as an
-  `int`, or as a `long` once the file passes 64K. `getw` reads the `int`s as
-  signed, so an offset past 32K became a negative number. `hunt` compares it
-  with the offsets it holds for the first key, so such a reference was found
-  by one key but not by two. The `long`s were written with `putw`, two bytes
-  each, though `inv` counted four, and were read with `getw`. `inv` now
-  writes `long`s from 32K on, four bytes each, and `inv` and `hunt` read
-  them that way.
+`inv` writes the offset of each reference in the index's `.ic` file as a
+four-byte `long` from 32K on, and `inv` and `hunt` read them that way.
+Upstream's wrote them with `putw` and read them with `getw`, as `int`s, a
+bug on the PDP-11 too.
 
 Upstream behaviour that is left as it is:
 
 - `nroff` with no `-T` does not move up the page, so the sides of a box that
   `tbl` draws come out below the table. `nroff -T37 | col` draws them.
-- `eqn`'s page is formatted like the others, without `eqn`, although
-  upstream's Makefile runs `eqn` first. The build machine has no `eqn`,
-  because `eqn` keeps pointers in `int`s, so the equations show as they are
-  written, between dollar signs. `tbl`'s page has its table formatted
-  without `tbl`, as upstream's Makefile has it.
+- `tbl`'s page has its table formatted without `tbl`, as upstream's
+  Makefile has it. (`eqn`'s page goes through `eqn` first, as upstream's
+  Makefile says; the build machine's `eqn` is built for that,
+  `tools/build/host.mk`.)
 
 `tests/programs` has the system:
 
@@ -1757,16 +1330,9 @@ Upstream behaviour that is left as it is:
 
 ## Disks and file systems
 
-Next come the programs that read a disk or a file system directly, and
-`fstat`.
-
-| Where | |
-|---|---|
-| `/bin` | `disklabel` |
-| `/sbin` | `dcheck`, `icheck`, `ncheck`, `clri`, `badsect` |
-| `/usr/sbin` | `quot`, `makewhatis` |
-| `/usr/bin` | `fstat` |
-| `/mdec` | `wduboot` and `sduboot`, the boot blocks that `disklabel -B` writes |
+These are the programs that read a disk or a file system directly:
+`disklabel`, `fsck`, `dcheck`, `icheck`, `ncheck`, `clri`, `badsect` and
+`quot`, and also `fstat`.
 
 `disklabel` prints a disk's label, either the kernel's copy or, with `-r`,
 the copy on the disk. It also writes a label: from a description in the form
@@ -1788,292 +1354,98 @@ one. `-W` is needed because the one partition such a disk has is open by
 `disklabel` itself, and the new label makes that partition smaller ([the
 system makes itself](self-hosting.md#a-disk)).
 
-Its `-w` option, which writes the label for a type of disk that
-`/etc/disktab` describes, has no use here: upstream's `disktab` describes
-DEC's disks, and is not installed. A description has no line for the number
-of sectors on the disk, so a label made from a description computes that
-number from the cylinders, which cover the whole drive. `tools/mkdisk.py`
-instead gives the size of the system's PC partition as that number. So on a
-disk shared with another system, `disklabel` would let a partition reach
-into the other system's part. The kernel now refuses such a label, as it
-refuses to read one ([disks](disks.md#whose-disk-it-is)), and `disklabel`
+`/etc/disktab` describes DEC's disks and the PC's diskettes, but no PC
+hard disk, so `disklabel -w` has no use on one. The kernel refuses a
+label in which a partition runs past the end of the system's PC
+partition ([disks](disks.md#whose-disk-it-is)), and `disklabel` then
 says "No space left on device".
 
 `-B` writes `/mdec/wduboot` (for an IDE disk) or `sduboot` (for a SCSI
 disk), both made from `hdboot.s`, to the first sector of partition `a`,
 which is the first sector of the system's PC partition. So a disk can be
 made bootable from the system itself; `/boot` is a file to copy onto it.
-`disklabel` called its `Warning` function with one to three arguments of
-different sizes, and the function took six `int`s. It now takes a variable
-argument list, as `fsck`'s functions do.
 
-`icheck` reads every inode of a file system, from its raw device or from a
-file, and reports whether each block is in exactly one file or on the free
-list. With `-s` it rebuilds the free list. `dcheck` reports whether each
-file's link count equals the number of directory entries for it. `ncheck`
-names the files with given inode numbers, or every file. `clri` clears an
-inode. `badsect` makes a file that owns the block holding a bad sector, so
-that the block is not given to anything else; `fsck` then keeps that file as
-an ordinary file.
+`dcheck` lists inode 1, as the Seventh Edition's did: `mkfs` makes inode
+1, "a historical hack", an allocated file with no links, and such files
+are what `dcheck` lists.
 
-`badsect` passes the block number to `mknod` as the device number of a file
-of type `IFMT`. The kernel stored it where a device number goes, in the
-inode's first address, and `fsck` takes that address as the block. On the
-PDP-11, whose longs have their high word first, the device number is the
-address's low word; on the 286 it is the high word. So `fsck` read block 750
-as 49152000 and threw the file away. The kernel's `mknod` now sets the whole
-address for that type.
-
-`dcheck` lists inode 1, as the Seventh Edition's did: `mkfs` makes inode 1,
-"a historical hack", an allocated file with no links, and such files are
-what `dcheck` lists. `quot` adds up the blocks and files of each user. These
-programs are the Seventh Edition's, and had bugs on the PDP-11 too:
-
-- `dcheck` read the inodes twice, and treated them as directories both
-  times. So the second pass, which compares each link count with the entries
-  the first pass counted, never ran, and `dcheck` found nothing wrong except
-  entries for inodes out of range. It also read only a directory's first
-  block, and used that block for every block after it.
-- `icheck` counted the double indirect blocks twice in the total it reports
-  as used, and the triple indirect blocks not at all.
-- `ncheck` read the superblock's 1K block into a structure less than half
-  that size, overwriting what follows the structure, and printed the number
-  of a block it could not read as an `int`.
-- `clri` read zero bytes when it checked that an inode could be read:
-  `read(f, buf, DEV_BSIZE != DEV_BSIZE)`.
-- `badsect`, given a sector out of range, said so in an endless loop.
-- `icheck`, `ncheck` and `quot` read the superblock using the size of its
-  structure. A raw device here refuses that, since it transfers whole
-  sectors only ([disks](disks.md#devices)). They now read the block the
-  superblock is in, as `dcheck` does. That also stops `icheck -s` from
-  writing whatever follows the structure in its memory over the rest of the
-  block.
-- `quot` never recorded each user's number, so a user with no name showed as
-  `#0`. It sorted users by name, which a user with no name does not have. It
-  also put the name of user 300 one past the end of its table of 300. Its
-  default file system, used when it is given none, is `/dev/rwd0a` here,
-  where it was the PDP-11's `rxp0a` and `rxp0h`.
-
-`fsck` is 4.3BSD's, adapted for 2.11BSD's file system. It had bugs of its
-own, on the PDP-11 as well as here:
-
-- 4.3BSD numbers its inodes from 0 to one less than their count, and 2.11BSD
-  from 1 to `imax`. `fsck` kept 4.3BSD's bounds, and so left out the last
-  inode: its first pass stopped before it, and its check of a directory
-  entry treated that inode's number as out of range. The kernel fills the
-  superblock's list of free inodes in order and takes from the end. So when
-  no more than 100 are free, the next file made gets the highest-numbered
-  free inode, which on a new file system is the last. `fsck` then called the
-  directory corrupted, and salvaging it threw away the file's entry and
-  every entry after it in the same 512 bytes. Those files went to
-  `lost+found`, and the file itself was lost: its blocks were put on the
-  free list while its inode still had them. `fsck` now uses `imax` for its
-  bounds.
-- It never corrected the superblock's count of free inodes, which the kernel
-  only adds to and takes from, so after a crash or a `clri` the count stayed
-  wrong. With `-d` it compared the count, but was wrong by one. Pass 5 now
-  counts the inodes that the earlier passes left unallocated, and corrects
-  the count as it does the count of free blocks ("FREE INODE COUNT WRONG IN
-  SUPERBLOCK").
-- When the superblock's list of free inodes named an inode in use, as it can
-  after a crash, `fsck` cut the list one entry shorter than it should, and
-  to -1 when the first entry was in use. The next time the kernel freed an
-  inode, it stored the inode's number over the list's count.
+`fsck` is 4.3BSD's, adapted for 2.11BSD's file system. Its pass 5 also
+corrects the superblock's count of free inodes, which upstream's left
+wrong ("FREE INODE COUNT WRONG IN SUPERBLOCK").
 
 The disk devices belong to the group `operator`, as upstream's `MAKEDEV`
 makes them. `disklabel` and `quot` run with that group, as upstream installs
 them, so that an operator may run them. The swap areas' block devices belong
 to the group `kmem`, for `ps`.
 
-`fstat` lists the files each process has open, its working directory and its
-program's text, as upstream's does. It finds a process's user structure the
-way `ps` does, in the kernel's slot or at `p_addr`; the PDP-11's `fstat`
-read it from the swap device for a process that was swapped out. It finds
-the network's sockets in the network's segment, as `netstat` does; the
-PDP-11's read them at the click that `_netdata` gives ([programs that read
-the kernel](#programs-that-read-the-kernel)). It did not skip a zombie,
-which has no user structure: it listed the files of the process before the
-zombie, and took the zombie's exit status, which shares a union with
-`p_textp`, for its text. It now leaves zombies out.
+`fstat` lists the files each process has open, its working directory and
+its program's text, as upstream's does. It finds them as `ps` and
+`netstat` do ([programs that read the
+kernel](#programs-that-read-the-kernel)).
 
-`makewhatis` is upstream's script. It makes `whatis` with `makewhatis.sed`
-from the pages in a directory of manual pages, `/usr/man` unless it is given
-another ([nroff and the manual](#nroff-and-the-manual)).
-
-`tests/programs` has a second disk of 3.4 MB, the second drive on the AT
-disk controller, with room for a file system in partition `a`, and partition
-`e` unused. `disklabel` must print the first disk's label, the same from the
-kernel as from the disk, and must be refused when it writes it. On the
-second disk, `disklabel` must:
-
-- mark `e` as a file system with `-R`, after which `newfs` makes a file
-  system there and `mount` mounts it, which `mount` refused before;
-- be refused a label in which `e` runs 7 sectors past the system's PC
-  partition, which `disklabel`'s own checks let through;
-- give the label a name with `-e`, with a script as the editor;
-- write the boot block again after a sector of the kernel has been written
-  over it.
-
-`badsect` makes a file of a sector in `e`, which `fsck -y` keeps. `icheck`
-must find that sector's block in the file, `ncheck` must name every file,
-`dcheck` must find nothing wrong, and `quot` must add up two users' files
-and name each file's owner from `ncheck`'s list. In a separate file system
-in `a`, `clri` clears the inode of a file; `dcheck` must notice that, and
-`fsck` must repair it, along with the count of free inodes. In another file
-system there, of 16 inodes, the first file made must get the last of them,
-and `fsck` must find nothing wrong once every one is in use. Then the
-superblock is put back as it was before the last twelve files were made, and
-`fsck -y` must cut its list of free inodes and correct its count. `fstat`
-must list the files a `sleep` has open, the processes that have `/etc/motd`
-open, `syslogd`'s socket in the UNIX domain and `inetd`'s on the Internet.
-Afterwards `tools/fsck.py` must find nothing wrong with the file systems in
-`a` and `e`.
+`tests/programs` gives the system a second disk, labels it with
+`disklabel`, and checks `newfs`, `mount`, `badsect`, `icheck`, `ncheck`,
+`dcheck`, `clri`, `quot`, `fsck` and `fstat` on it. `tools/fsck.py` then
+checks its file systems from the build machine.
 
 ## Backups, and the rest of the administrator's
 
-| Where | |
-|---|---|
-| `/sbin` | `dump`, `rdump`, `dumpdir`, `restor` |
-| `/usr/sbin` | `rmt` |
-| `/bin` | `chflags` |
-| `/usr/ucb` | `gcore`, `window` |
-| `/usr/new` | `la` |
-| `/etc` | `dumpdates`, writable by the group `operator`, as upstream installs it |
+`dump` and `restor` are the Seventh Edition's, as 2.11BSD has them, and
+use the format in `protocols/dumprestor.h`. `dump` reads a file system
+through its raw device, which only root and the group `operator` may do;
+that group may also write `/etc/dumpdates`. A dump goes to a tape,
+`/dev/rmt8` unless `f` names another ([tapes](#tapes)); to a file named
+with `f`; or, with `f -`, to the standard output, from which
+`restor rf -` can read it through a pipe. `rdump`, which only root may
+run because it uses a privileged port, writes the dump on another
+machine through `rsh` and that machine's `rmt`. `rmt` opens a file
+without creating it, as 4.3BSD's does, so the file must exist first.
 
-`dump` and `restor` are the Seventh Edition's, as 2.11BSD has them, and use
-the format in `protocols/dumprestor.h`: 1K records in blocks of ten, a
-header before each file, and a map of the inodes in use and of those in the
-dump. `dump` reads a file system through its raw device, which only root and
-the group `operator` may do. It copies all of the file system (level 0), or
-what has changed since the last dump of a lower level; with `u` it records
-the dump in `/etc/dumpdates`. `W` and `w` use that file and `fstab` to say
-which dumps are due. A dump goes to a tape, `/dev/rmt8` unless `f` names
-another ([tapes](#tapes)); to a file named with `f`; or, with `f -`, to the
-standard output, from which `restor rf -` can read it through a pipe, as
-`restor(8)` shows for copying a file system. `rdump`, which only root may
-run because it uses a privileged port, writes the dump on another machine
-through `rsh` and that machine's `rmt`. `rmt` opens a file without creating
-it, as 4.3BSD's does, so the file must exist first.
+`dump` treats a file as a tape of 2300 feet at 1600 bpi, which holds
+about 38000 blocks. At that size `dump` asks at the terminal for the
+next tape and opens the same name again. `B` gives the number of records
+a volume holds instead, and a dump to the standard output has no limit.
 
-`dump` treats a file as a tape of 2300 feet at 1600 bpi, which holds about
-38000 blocks. At that size `dump` asks at the terminal for the next tape and
-opens the same name again. `B` gives the number of records a volume holds
-instead, and a dump to the standard output has no limit. `dump` reads and
-writes with three helper processes, which take turns writing by locking
-files in `/tmp` with `flock`, as upstream's do.
+`restor x` extracts each file it is given into a file named by its inode
+number in the current directory; `dumpdir` lists the files in a dump
+with their inode numbers. Where a hole in a file replaces a whole
+indirect block, `dump` writes a record of no blocks, so that `restor`
+keeps the rest of the file in place. A dump made by upstream's `dump`
+lacks those records, and `restor` puts the rest of such a file nearer
+its start.
 
-`restor r` puts a dump back on a file system, inode by inode: a level 0 dump
-on a file system that `newfs` has just made, and each later level on top of
-it, removing the files that were deleted in between. `x` extracts the files
-it is given from a dump, each into a file named by its inode number in the
-current directory. `t` says when the dump was made and from what date.
-`dumpdir` lists the files in a dump with their inode numbers, so that the
-files can be named for `x`.
-
-These had bugs, on the PDP-11 too:
-
-- `dump` read the superblock using the size of its structure, which a raw
-  device here refuses ([disks and file systems](#disks-and-file-systems)),
-  and carried on with whatever was in memory. It used a made-up inode
-  count, read past the end of the partition, and asked at the terminal
-  whether to go on. It now reads the whole block, as `icheck` does. When it
-  gave up after that, it printed the disk's name with `%d`.
-- A file with a hole where a whole indirect block would be, as `dd seek=300`
-  makes, lost its place. `dump` wrote nothing for the missing indirect
-  block, and `restor`, counting the file's blocks in order, put everything
-  after the hole that much nearer the start: a block written at 300K came
-  back at 44K. `dump` now writes a record of no blocks for each indirect
-  block that a hole replaces, when the file goes on after the hole. A dump
-  made by upstream's `dump` has the fault.
-- `B` never worked: with it, `dump` left the tape's length at zero, and
-  asked for a new tape after the first block. It now counts the records of
-  each volume.
-- `restor` wrote the superblock back as a whole block taken from the
-  structure, with whatever followed the structure in its memory. It now
-  keeps the whole block. `dump`'s message function, `msg`, took five `int`s
-  whatever it was given, and now takes a variable argument list.
-
-`chflags` sets the flags the kernel keeps for a file, which `ls -lo` shows:
-
-- `nodump`, which `dump` honours at level 1 and above unless `h` says
-  otherwise;
-- `uchg` and `uappnd`, which make a file unchangeable or append-only, and
-  which its owner may set;
-- `schg` and `sappnd`, which do the same, but which only root may set, and
-  which nobody can clear in multi-user mode, where the securelevel is 1.
-
-`la` prints the load averages, which it gets with `getloadavg`.
+`chflags` sets the flags the kernel keeps for a file, which `ls -lo`
+shows. `dump` leaves out a file marked `nodump` at level 1 and above,
+unless `h` says otherwise. `schg` and `sappnd`, which only root may set,
+cannot be cleared in multi-user mode, where the securelevel is 1.
 
 `gcore` writes a core file of a running process without stopping it, or,
-with `-s`, stops the process while it writes. Upstream's `gcore` read the
-PDP-11's user structure, data and stack at the clicks in the process's
-`proc` entry. Here it writes what the kernel's own `core` does: the user
-structure and kernel stack, the process's segment table, and each of the
-process's own segments, but not the shared code. It finds the user structure
-as `ps` does, in the kernel's slot or at `p_addr`, and the segment table in
-`pseg` ([programs that read the kernel](#programs-that-read-the-kernel)). It
-runs with the group `kmem`. Like upstream's, it will not write a process
-that is swapped out. It looked one entry past the end of the process table
-before saying a process was not there.
+with `-s`, stops the process while it writes. It writes what the
+kernel's own `core` does: the user structure and kernel stack, the
+process's segment table, and each of the process's own segments, but not
+the shared code. It runs with the group `kmem`. Like upstream's, it will
+not write a process that is swapped out.
 
-`window` divides a terminal into windows, each with a shell on its own pty.
-It is upstream's, which keeps for each window only the lines it shows
-(`local.h`). Its screen and its windows take about 15 bytes for each
-character position on the screen, and the window it draws frames in and the
-one it draws boxes in are each as big as the screen. In 64K of data, that
-left room at 80 by 24 for the two windows it starts with and a few more, and
-no room at 100 by 30, where it said "Out of memory." and stopped. So it is
-the first large-model program ([below](#the-large-model)). Its windows come
-from `malloc`, which gets segments from the system, and it runs on a
-terminal of 160 by 60. One line of a window must still fit in a segment.
-When it would not, `wwalloc` now says there is no memory, where its 16-bit
-sum used to wrap around. It used what `sprintf` returns as the name of
-`~/.windowrc`. That is the buffer in 4.3BSD's library but a count of
-characters in 2.11BSD's, so `window` never read the file. Its `error`
-function took eight `int`s, and its command table ended with an initializer
-that the compiler refused.
+`window` divides a terminal into windows, each with a shell on its own
+pty. It is upstream's, and a large-model program
+([below](#the-large-model)): its screen and its windows take about 15
+bytes for each character position on the screen, which 64K of data held
+at 80 by 24 but not at 100 by 30. It runs on a terminal of 160 by 60.
+One line of a window must still fit in a segment.
 
-`tests/programs` first checks that a raw disk keeps its device number after
-`dd` with `seek` and an open with `O_TRUNC` ([disks](disks.md#devices)).
-Then it makes a file system on the second disk's partition `a` holding: a
-file of 145K, which needs an indirect block; a file with a hole before its
-one block, which needs two; a hard link and a symbolic link; a device; and a
-file owned by another user. Then:
-
-- `dump` must copy it to a file, with `u`, and `dump W` must then name it.
-- `restor t` and `dumpdir` must list the dump.
-- `restor r` must put it on a new file system in `e`, which `fsck` must find
-  intact and which must list as the first does, inode for inode, with the
-  same files. `dump` and `restor` in a pipe must do the same.
-- After a file is changed, a file made and a link removed, a level 1 dump in
-  volumes of 1000 records must hold those changes, and restoring it on the
-  copy must make the copy the same again.
-- A level 2 dump must leave out a file marked `nodump` with `chflags`, which
-  a level 0 dump keeps unless `h 0` says otherwise.
-- `restor x` must take two files out of the dump.
-- `rdump` must write a dump through `rmt` on the same machine, which
-  `restor r` puts back intact.
-- `gcore` must write a core of a `sleep` that, after the user structure, is
-  the same as the core the kernel writes when the `sleep` is then killed
-  with signal 6.
-- `chflags uchg` must keep a file from being removed or written to until
-  `nouchg`.
-- `la` must print three averages.
-
-At the terminal, it starts `window`, runs a command in a window on a pty,
-and leaves it with ^P `q`.
+`tests/programs` makes a file system with an indirect block, a hole,
+links, a device and another user's file. It checks that `dump`, `rdump`,
+`restor` and `dumpdir` copy it, in full and level by level, inode for
+inode. It also checks `nodump`, `chflags uchg`, `gcore` against the
+kernel's own core, and `la`. At the terminal it runs a command in
+`window`.
 
 ## Tapes
 
-| Where | |
-|---|---|
-| `/bin` | `mt` |
-| `/usr/ucb` | `tcopy` |
-| `/usr/new` | `ansitape`, `vmsprep`, `vmsbackup` |
-
-These programs came with the tape driver, for any SCSI tape drive on the
-Adaptec controller ([tapes](disks.md#scsi-tapes-sysi286atstc), `st(4)`). The
-programs use drive 0's devices, under upstream's names: `tar` and `dump`
+`mt`, `tcopy`, `ansitape`, `vmsprep` and `vmsbackup` work with any SCSI
+tape drive on the Adaptec controller
+([tapes](disks.md#scsi-tapes-sysi286atstc), `st(4)`). The programs use
+drive 0's devices, under upstream's names: `tar` and `dump`
 write `/dev/rmt8`, which rewinds when it is closed, and `mt` and `ansitape`
 use `/dev/nrmt8` and `/dev/rmt12`, which do not. `mt` moves a tape over
 files and records, rewinds it or ejects it, and reports what the driver
@@ -2086,22 +1458,8 @@ for it to write. Their records have variable lengths, which a fixed-block
 drive such as QIC cannot read. `vmsbackup` extracts files from a tape made
 by VMS's `BACKUP`.
 
-These had bugs, on the PDP-11 too:
-
-- `tcopy`, given one tape, wrote each record it read to a descriptor it
-  never opened. It also read 32K at a time, which `read` returns as -32768
-  in a 16-bit `int`, so a fixed-block tape, which fills each read, ended
-  after the first read. It now writes only when it copies, and reads 32K
-  less a block.
-- `ansitape` wrote the second label after each file with the block size
-  missing from the call, so whatever was on the stack was used in its place.
-- `ansitape c` faulted: its volume label's format asked for a field of 47510
-  spaces, in a buffer of 81 bytes, where 4.3BSD's has the owner's `D%C`. It
-  has 4.3BSD's format again.
-- `ansitape`'s file labels wrote the year as `tm_year` in two digits, but
-  `tm_year` has had three digits since 2000, so the year overran the label.
-  The year is now two digits, after the character ANSI uses for the century:
-  `0` for 20xx, and a space for 19xx.
+`ansitape` writes a label's year as two digits after the character ANSI
+uses for the century: `0` for 20xx, and a space for 19xx.
 
 `tests/tape` has the system read a tape the harness wrote, write tapes with
 `tar`, `dump` and `ansitape` on a QIC drive and a DAT drive in 86Box, and
@@ -2138,11 +1496,9 @@ pointer where an `int` is expected; and a function that returns a pointer
 and is called with no declaration, so that half of its result is lost.
 `tools/lmlint.py FILE...` reports each such call. It compiles each file for
 the large model with the compiler's warnings on, and compares the calls
-that the warnings name with the definitions in those files, in files named with `-k`, and in
-the C library. The library had such calls in `execvp`, `rcmd`, `getmntinfo`,
-`daemon`, `ndbm`, `popen`, `scandir` and `strtoimax`; `strtoimax`'s result
-was cut to 16 bits in every model. `window` had them where it walks its
-variables and aliases. `NULL` is `0L` in this model for the same reason.
+that the warnings name with the definitions in those files, in files
+named with `-k`, and in the C library. `NULL` is `0L` in this model for
+the same reason.
 
 `tests/libc` also runs its checks as a large-model program, with more checks
 for the model: 400K from `malloc` in blocks, a block of nearly a segment and
@@ -2150,37 +1506,26 @@ one too big, `realloc` in place, and 150,000 bytes reached through a
 `__huge` pointer or, with the system's own compiler, which has no `__huge`,
 through `SEGADDR`. `tests/ccom` runs, on the system, a large-model program
 built by the system's compiler that takes 200K from `malloc`. It also runs
-its 1781 checks of the code the compiler generates as a second large-model
+its checks of the code the compiler generates as a second large-model
 program there. By default the system's own compiler builds every program in
-the root, so it also builds `window` in the large model.
+the root, so it also builds the large-model programs: `window`, `make`
+and `c2l`.
 
 ## less, jove and tip
 
-These are three more of upstream's programs that are used at a terminal.
 `less` is from upstream's `local`, so it is installed in `/usr/local`, as
 the port's own programs are ([upstream's programs, and newer
 ones](#upstreams-programs-and-newer-ones)). Its help file is
 `/usr/local/lib/less.help`. Its `h` command shows the file by running
-another `less` by name, and `less` is not on the path that root's `.profile`
-sets. It is version 61, from 1986, configured by its Makefile as upstream's
-is, for BSD's terminal interface and regular expressions. It is a
-small-model program with 24K of code. Its notice (`version.c`) lets it be
-used and changed freely, but not sold for profit without its author's
-written consent.
+another `less` by name, so it needs `/usr/local` on the path, as root's
+`.profile` and `/usr/skel`'s have it. It is version 61, from 1986. Its
+notice (`version.c`) lets it be used and changed freely, but not sold
+for profit without its author's written consent.
 
-`jove`, from upstream's `new`, is in `/usr/new`, with `teachjove` beside it.
-Its help, the system's `.joverc`, `recover`, which finds what `jove` was
-editing when the system went down, and `portsrv` are in `/usr/new/lib/jove`.
-It is a medium-model program, where the PDP-11 used six overlays: 88K of
-code in two segments, and 27K of data. With its 8K stack, that leaves about
-29K for what it allocates. During the build, its Makefile compiles and runs
-`setmaps`, which makes its key table from `keymaps.txt`. On the machine the
-system is built on, `setmaps` is compiled for that machine
-(`tools/build/sh.py`), with `getline` hidden from that machine's `stdio.h`,
-which declares a `getline`, while `jove` has its own. Its Makefile set
-`SHELL`, the shell that `jove` runs, to `/bin/csh`. The `make` on the
-machine the system is built on runs commands with `SHELL`, which the build
-sets, so the Makefile now calls `jove`'s shell `JSHELL`.
+`jove`, from upstream's `new`, is in `/usr/new`, with `teachjove` beside
+it. Its help, the system's `.joverc`, `recover`, which finds what `jove`
+was editing when the system went down, and `portsrv` are in
+`/usr/new/lib/jove`.
 
 `tip` and `cu`, one program with two names, are from `usr.bin`. As upstream
 installs them, they are set-user-id `uucp`, which owns their lock files in
@@ -2190,16 +1535,6 @@ baud; `com1` is the first; and `tip -9600 number` dials with a Hayes modem
 on the second ([the console](console.md)). `/etc/phones` is upstream's, and
 dialling is logged in `/usr/adm/aculog`. `/etc/rc` removes the lock files
 left behind when the system went down.
-
-For the cross compiler ([what this compiler
-needed](#what-this-compiler-needed)):
-
-- `less`'s `signal.c` undefines the `off_t` that the Makefile defines as
-  `long`, before it includes `signal.h`, whose `sys/types.h` declares the
-  type.
-- `jove`'s `TermError`, called with an argument or without, is variadic, as
-  its functions written with `varargs.h` are.
-- `tip` casts the null pointer it passes as a `char *`.
 
 `tests/programs` has `less` copy files through, as it does when it is not at
 a terminal, and, at the terminal, find a line and show its help. It gives
@@ -2224,22 +1559,14 @@ terminal, a file or a pipe.
 It is installed as `/usr/new/kermit`, set-user-id `uucp`, like `tip`.
 It locks a serial line the way `tip` and UUCP do: with a file such as
 `LCK..tty01` in `/usr/spool/uucp` (`uucp.h`'s `LOCKDIR`), which
-`/etc/rc` removes after a crash. Upstream locked in a subdirectory,
-`LCK`, which neither `tip` nor UUCP checks.
+`/etc/rc` removes after a crash.
 
-It is a medium-model program with 107K of code in two segments; the
-PDP-11 used four overlays. Its data is limited to 64K, as on the
-PDP-11, so it keeps the PDP-11's space savings:
-
-- Its messages are in a separate file, `/usr/new/lib/kermit5.sr`
-  (11K). `mkstr` and `xstr` take them out of the C source during the
-  build (`ckustr.sed`).
-- Buffers that are smaller on the PDP-11 (`#ifdef pdp11`) are smaller
-  here too (`#if defined(pdp11) || defined(i286)`): the wildcard match
-  table (50 files, not 1000), the `connect` input buffer (1.5K, not
-  4K), and the file name buffers. At full size, data and the 8K stack
-  left only 2.7K for `malloc`, and sending a second file failed. Data
-  is now 46K, which leaves about 9K.
+Its data is limited to 64K, as on the PDP-11, so it keeps the PDP-11's
+space savings (`#if defined(pdp11) || defined(i286)`). Its messages are
+in a separate file, `/usr/new/lib/kermit5.sr`, which `mkstr` and `xstr`
+take out of the C source during the build (`ckustr.sed`). A wildcard
+matches at most 50 files, not 1000, and the `connect` input buffer is
+1.5K, not 4K.
 
 Its licence allows using, changing and giving it away, but not selling
 it or including it in a product sold for profit without Columbia
@@ -2251,74 +1578,24 @@ University's permission.
 `rrn`: it reads news over NNTP from a news server on another machine,
 since this system has no news spool of its own. The server's name is in
 `/usr/new/lib/rn/server`, or in the `NNTPSERVER` environment variable.
-
-What is installed:
-
-- In `/usr/new`: `rn`, `rrn` (a link to `rn`), `newsetup`,
-  `newsgroups`, `Pnews` and `Rnmail`.
-- In `/usr/new/lib/rn`: the help files, `getactive` and the rest, and
-  `inews`, the NNTP client from `new/nntp`, which `Pnews` posts with.
-
-NNTP's server programs are in [the NNTP server](#the-nntp-server).
+`Pnews` posts with `inews`, the NNTP client from `new/nntp`, in
+`/usr/new/lib/rn`. NNTP's server programs are in [the NNTP
+server](#the-nntp-server).
 
 Upstream ships `rn` as `Configure` leaves it, but without `Configure`'s
 answers (`config.sh`) or `config.h`. The port adds `config.sh` with this
 system's answers, and `config.h`, the `Makefile` and the scripts as
-`Configure` generates them from those answers:
+`Configure` makes them from those answers. The scripts find programs
+through `PATH` and the machine's name with `hostname` when they run, so
+one root works on any machine. A host name with no domain gets `uucp`.
+The organization is read from `/usr/new/lib/rn/organization`, which the
+site writes, or from `ORGANIZATION`. `nntp/common/conf.h` names the same
+server file and domain.
 
-- rrn, the NNTP client.
-- Portable: the scripts find programs through `PATH` and get the
-  machine's name from `hostname` when they run, so one root works on
-  any machine.
-- The domain `uucp` for a host name that has none, as `Configure`
-  suggests.
-- The organization from `/usr/new/lib/rn/organization`, which the site
-  writes, or from `ORGANIZATION`.
-
-`nntp/common/conf.h` has the same server file and domain; it had
-another site's.
-
-Two build details:
-
-- `config.h`'s `#undef` lines have no value after the name. This `cpp`,
-  like 2.11BSD's, rejects one.
-- `make` does not regenerate the scripts. The `.SH` files that generate
-  them read `/etc/passwd`, and a build on another machine
-  (`tools/build/sh.py`) would rewrite that to a path on the build
-  machine.
-
-`rn` is a medium-model program: 86K of code in two segments (two
-overlays on the PDP-11) and 26K of data, which leaves 30K for `malloc`.
-It keeps the PDP-11's space savings (`#if defined(pdp11) ||
-defined(i286)`), including dropping its subject cache, with one
-exception: a group's count of unread articles stays a `long`, not a
-`short`, because groups on today's servers have more than 32767
-articles.
-
-Upstream's two Makefiles both built `clientlib.o` in `nntp/common`.
-`inews` still does, in the small model. `rn` now builds its own
-medium-model copy.
-
-### Changes for the compilers
-
-See [what this compiler needed](#what-this-compiler-needed).
-
-- `kermit`: the three functions that format messages from the message
-  file use `stdarg.h`. Its own `perror` is declared the way `stdio.h`
-  declares it.
-- `kermit`: the makefile put `CFLAGS=` in front of the flags for
-  `ckudia.c`. `ckustr.sed` took that word as the source file's name, and
-  `-DBSD43` was lost. The rule now passes the flags alone.
-- `rn`: signal handlers return `void`. `common.h` no longer declares
-  `sprintf` as `char *` or `fseek` as `long`. Two files had a semicolon
-  after `#ifdef`, which this `cpp` rejects.
-
-### File dates after 1999
-
-C-Kermit 5A sends each file's date with it, and got the year wrong
-after 1999: it added 1900 to `tm_year` only when `tm_year` was under
-100, so 2026 went out as 0126 and the receiving Kermit dated the file
-2032. It now always adds 1900.
+`rn` keeps the PDP-11's space savings (`#if defined(pdp11) ||
+defined(i286)`), among them leaving out its subject cache, with one
+exception: a group's count of unread articles stays a `long`, because
+groups on today's servers have more than 32767 articles.
 
 ### Tests
 
@@ -2335,10 +1612,7 @@ after 1999: it added 1900 to `tm_year` only when `tm_year` was under
   posts to it, `newsetup` makes a `.newsrc`, `rn -c` finds the unread
   articles, and root reads them with `rn` at a terminal.
 - On the system, `tests/self/progs.sh new` builds and installs all
-  three with `new`'s Makefiles and checks that they match the root. For
-  that, `tools/srcmk.py` puts `nntp/inews`, which `new`'s Makefile
-  names, and `nntp/common`, which `inews` and `rn` compile from through
-  `../`, into the system's `/usr/src`.
+  three with `new`'s Makefiles and checks that they match the root.
 
 ## The NNTP server
 
@@ -2379,97 +1653,29 @@ What `nntpd` reads and runs, all of it B news's (`nntp/common/conf.h`):
   file, no one may. `nntp/support/access_file` is an example.
 - `/usr/lib/news/inews` for `POST`, and `/usr/bin/rnews` for `IHAVE`.
   It runs them as the user `news`, and will not post if there is no
-  such user. Upstream's `conf.h` named another site's user.
+  such user.
 
-`nntpd` is a small-model program: 48K of code and 22K of data. With the
-8K stack, that leaves about 34K for `malloc`. `nntpxfer` is built as
-upstream left it, saying what it does as it goes (`DEBUG`).
-
-The manual pages are made from the `.dst` files by `doc/config.sh`,
-which upstream's `Makefile` ran. It now has this system's paths, and the
-pages it made are kept in `doc`. `make` does not make them again: a
-build on another machine (`tools/build/sh.py`) would change the paths in
-the script to ones on that machine. `make pages` makes them.
+`nntpxfer` is built as upstream left it, saying what it does as it goes
+(`DEBUG`). The manual pages are made from the `.dst` files by
+`doc/config.sh`, which has this system's paths, and are kept in `doc`;
+`make pages` there makes them again.
 
 ### Dates after 1999
 
 NNTP's dates have two digits for the year: `NEWNEWS` and `NEWGROUPS`
-take `YYMMDD`.
-
-- `nntpd` takes a year under 70 to be in the 2000s. It took every year
-  to be in the 1900s.
-- When it turns a time back into a date, it writes the year's last two
-  digits. It wrote 126 for 2026.
-- `nntpxfer` sends `NEWNEWS` two digits for the year.
-
-B news's history file has two digits for the year too, and `NEWNEWS`
-compares its dates as text. So it cannot order dates from both sides of
-2000. That is the file's format, and is left.
-
-### Changes for the compilers
-
-See [what this compiler needed](#what-this-compiler-needed).
-
-- Signal handlers return `void`, in `nntpd` and `nntpxmit`.
-- `nntpxmit` set stdio's error flag by its old name. It uses 4.4BSD's,
-  `_flags` and `__SERR`.
-- `strerror` is declared where `nntpxmit` and `shlock` use it.
-- `nntpxfer` had no rule to build it. Its `Makefile` links it with the
-  dbm library, and defines `BSD43`, for `fd_set` and `h_addr_list`.
-
-### Bugs fixed
-
-With 16-bit `int`s:
-
-- `NEWGROUPS` compared the dates, ten digits, with `atoi`. It uses
-  `atol`.
-- `nntpd` took a netmask as an `int`, and lost its high 16 bits: a mask
-  of 255.255.0.0 gave a shift of 0.
-- `mkgrdates` read and wrote the size of the active file with `%d`.
-  `nntpxfer` worked out its dates in `int`s and printed them with
-  `%d`.
-
-The others:
-
-- `mkgrdates` put no `/` between the spool directory and the group. So
-  every group seemed to have no articles, and none was new. When it
-  had no record of its last run, the size it compared was not set.
-- `nntpd`'s access check did not set the variable that says a subnet
-  matched. If the stack held that value, the `default` line was
-  skipped.
-- `XHDR` over a range that went past the group's last article read on
-  past the group's articles.
-- The reply to a bad distribution list in `NEWGROUPS` had no code.
-- `nntpxmit` took any header that begins with `M`, such as
-  `Mime-Version:`, for the message-id. It compared one character.
-- `nntpxfer` never fetched the first article on its list, and its list
-  could run one past its end at 4096.
-- `nntpxfer` read the host's address list after a failed connect, when
-  it had none because the address was given as numbers.
-- `support/Makefile`'s install did not say which file to install.
+take `YYMMDD`. `nntpd` takes a year under 70 to be in the 2000s, and
+writes a date's year as its last two digits. B news's history file has
+two digits for the year too, and `NEWNEWS` compares its dates as text,
+so it cannot order dates from both sides of 2000. That is the file's
+format, and is left.
 
 ### Tests
 
-`tests/network` gives `nntpd` news as B news would keep it: the files
-are written by hand, and a small program, `mkhist`, makes the history
-database as B news does. B news's `inews` and `rnews` are stand-ins
-that keep what they are given.
-
-- A reader's session: `LIST`, `GROUP`, the article commands with
-  numbers and message-ids, `XHDR`, `NEXT` and `LAST`, `NEWNEWS` and
-  `NEWGROUPS` with dates after 1999, `IHAVE` for an article it has and
-  one it does not, and `POST`, which reaches `inews` as the user
-  `news`.
-- `nntpxmit` offers it two articles from a queue file. `nntpd` has the
-  first and takes the second. Then the queue is removed.
-- `nntpxfer` fetches from the news server on the host
-  (`tests/network/nntpd.py`). The history database has one of its two
-  articles already, so it fetches the other.
-
-That test found a bug in the kernel. `nntpxfer` waits for the server
-with `select`, for up to 30 minutes. A `select` of more than 546 seconds
-returned at once: `hzto()` kept its count of clock ticks to 16 bits only
-on the PDP-11, and on the 286 the count became negative.
+`tests/network` gives `nntpd` news as B news would keep it, with
+stand-ins for B news's `inews` and `rnews`. It runs a reader's session
+over most of the commands, with dates after 1999. `nntpxmit` offers the
+server two articles from a queue file, and `nntpxfer` fetches from the
+news server on the host (`tests/network/nntpd.py`).
 
 ## rcs
 
@@ -2480,13 +1686,10 @@ installs `ci`, `co`, `rcs`, `rlog`, `rcsdiff`, `rcsmerge`, `ident`,
 pages in `/usr/new/man`. As upstream has it, `rcsclean`, `rcsfreeze`
 and `snoop` are not installed.
 
-Each program is small-model. On the PDP-11 they used separate
-instruction and data space, with no overlays. `ci`, the largest, has
-42K of code and 37K of data. With the 8K stack, that leaves about 19K
-for `malloc`. The PDP-11's settings are kept: log messages of up to 1K
-(`SMALLOG`), and file names of 64 characters and paths of 256
-(`#if defined(pdp11) || defined(i286)`). Those are this system's own
-limits.
+Each program is small-model. The PDP-11's settings are kept: log
+messages of up to 1K (`SMALLOG`), and file names of 64 characters and
+paths of 256 (`#if defined(pdp11) || defined(i286)`). Those are this
+system's own limits.
 
 Its author's notice, in each source file, forbids selling or
 distributing it without his written permission
@@ -2494,35 +1697,13 @@ distributing it without his written permission
 
 ### Dates after 1999
 
-RCS 4 wrote a revision's year as `tm_year`, the years since 1900, with
-`%02d`, so 2026 went out as 126. `rlog` and the `$Date$` keyword cut
-the date at fixed places, and printed it wrongly. Now:
-
-- A year from 2000 on is written in full: `2026.11.28.12.00.00` in the
-  RCS file, and `2026/11/28 12:00:00` from `rlog` and in keywords.
-  Years before 2000 keep two digits, so old RCS files read as before.
-  RCS 5 writes dates the same way.
-- `ci -k` reads a four-digit year back from a file's keywords.
-- A `-d` option takes a date as `2026/11/28`, the form `rlog` prints.
-  The date parser took four digits before a `/` as a time, HHMM, unless
-  the last two digits were over 59. That held only for 1960 to 1999.
-
-RCS compares dates field by field as numbers, so a revision of 2026
-comes after one of 1999.
-
-### Changes for the compilers
-
-See [what this compiler needed](#what-this-compiler-needed).
-
-- The message functions use `stdarg.h`: `error`, `faterror` and the
-  rest in `rcslex.c`, `rcsdiff`'s `fterror` and `sccstorcs`'s `quit`.
-  Callers passed from none to five arguments after the format.
-  `rcsbase.h` has their prototypes.
-- RCS has its own `fputs` and `fprintf`, which stop the program on a
-  write error. They are declared the way `stdio.h` declares them.
-
-One bug fix: `ci -k` read the file name after `$Log:` into a 64-byte
-buffer with a limit of 256.
+A year from 2000 on is written in full: `2026.11.28.12.00.00` in the
+RCS file, and `2026/11/28 12:00:00` from `rlog` and in keywords. Years
+before 2000 keep two digits, so old RCS files read as before. RCS 5
+writes dates the same way. `ci -k` reads a four-digit year back from a
+file's keywords, and a `-d` option takes a date as `2026/11/28`, the
+form `rlog` prints. RCS compares dates field by field as numbers, so a
+revision of 2026 comes after one of 1999.
 
 ### Tests
 
@@ -2535,10 +1716,9 @@ buffer with a limit of 256.
 
 ## Printers, and the rest of upstream's
 
-Next come the rest of upstream's programs that need nothing the 286 lacks:
-the line printer spooler, `rmail`, `error`, `sendbug`, `trpt` and `trsp`,
-and, from `local`, in `/usr/local`, `afio`, `cxref`, `ddd`, `mtools`,
-`qterm`, `welcome`, and `sz`, `rz` and `crc`. All are small-model programs.
+These are the line printer spooler, `rmail`, `error`, `sendbug`, `trpt`
+and `trsp`, and, from `local`, in `/usr/local`, `afio`, `cxref`, `ddd`,
+`mtools`, `qterm`, `welcome`, and `sz`, `rz` and `crc`.
 
 `lpr`, `lpq` and `lprm` queue, list and remove jobs, and `lpd` prints them.
 As upstream installs them, they are set-user-id root and set-group-id
@@ -2556,48 +1736,39 @@ out. A printer on another machine is one whose entry names that machine with
 upstream's does. First it removes `/dev/printer`, the socket through which
 `lpr` tells `lpd` about a job, which an `lpd` that died leaves behind.
 
-`lpd` logs through `syslogd` to `/usr/adm/lpd-errs`, which the distribution
-creates. Each printer's daemon writes its filters' error messages to the
-file that the printer's `lf` names, which `lpd` opens for each printer as it
-starts. Upstream's `lp` entry named `/usr/spool/lpd/errs`, which nothing
-creates, and `lpd` complained about it on the console in the middle of
-`rc`'s line. It now names `lpd-errs`, as upstream's other entries do.
+`lpd` logs through `syslogd` to `/usr/adm/lpd-errs`, which the
+distribution creates. Each printer's daemon writes its filters' error
+messages to the file that the printer's `lf` names; the `lp` entry
+names `lpd-errs` too.
 
-`lpr` will not print a program or an object file, which it recognised by the
-VAX's magic numbers; `lp.local.h` now gives it the 286's (`A_MAGIC` and
-`A_OBJECT`). When `lpd` takes a job from another machine, it opens the block
-device of the spool's file system to see how much room it has. As in
-upstream, the kernel refuses that while the file system is mounted and the
-security level is 1. `lpd` says so in `lpd-errs` and takes the job without
-checking. The first time a printer printed, its daemon set the mode of the
-lock file it had just made from a `stat` that had failed, that is, from
-whatever was on the stack (`printjob.c`). So printing could turn off a
-printer, or its queue. The daemon now reads the lock's mode from the lock.
-Accounting (`af`) goes to a file that must be created first, owned by
-`daemon`, the user the filters run as.
+`lpr` will not print a program or an object file, which it knows by the
+286's magic numbers (`lp.local.h`). When `lpd` takes a job from another
+machine, it opens the block device of the spool's file system to see how
+much room it has. As in upstream, the kernel refuses that while the file
+system is mounted and the security level is 1. `lpd` says so in
+`lpd-errs` and takes the job without checking. Accounting (`af`) goes to
+a file that must be created first, owned by `daemon`, the user the
+filters run as.
 
-`rmail` hands `sendmail` a mail message that came by UUCP, with the address
-it came by ([UUCP](#uucp)). `error` reads a compiler's messages and inserts
-each into the source file it refers to, as a comment, or says which ones it
-could not place. `sendbug` mails a bug report, which the user fills in from
-a form in the editor, to the maintainer of the 286 port, `jeff@flitton.dev`;
-upstream's mailed `bugs@2BSD.COM`. `bugfiler`, which files the reports where
-they are received, and its `unixtomh` are installed with it, as upstream
-installs them, with upstream's address.
+`rmail` hands `sendmail` a mail message that came by UUCP, with the
+address it came by ([UUCP](#uucp)). `error` reads a compiler's messages
+and inserts each into the source file it refers to, as a comment.
+`sendbug` mails a bug report, which the user fills in from a form in the
+editor, to the maintainer of the 286 port (`sendbug.sh`). `bugfiler`,
+which files the reports where they are received, and its `unixtomh` are
+installed in `/usr/libexec` as upstream installs them, with upstream's
+address.
 
-`trpt` prints what the kernel kept of the latest events on TCP connections
-that have `SO_DEBUG` set, as `rsh -d` sets it. On the 286 the kernel keeps
-the last two (`TCP_NDEBUG`). Each is a segment sent or received, or a
-request from the connection's user, with the state it left the connection
-in. The kernel keeps them whether or not it is compiled with `TCPDEBUG`;
-that option only makes it print them on the console as well. The trace
-belongs to the network code, in the network's own segment ([programs that
-read the kernel](#programs-that-read-the-kernel)). `trpt` reads it through
-`/dev/kmem` with that segment's number in the high 16 bits of the address,
-where upstream's read at the symbol's value alone. `trsp` does the same for
-connections of SPP, from the Xerox protocols, which this kernel does not
-have: `trsp` says that `/unix` has no names for it. It is installed as
-upstream installs it.
+`trpt` prints what the kernel kept of the latest events on TCP
+connections that have `SO_DEBUG` set, as `rsh -d` sets it. The kernel
+keeps the last two (`TCP_NDEBUG`), whether or not it is compiled with
+`TCPDEBUG`, which only makes it print them on the console as well. The
+trace is in the network's own segment, and `trpt` reads it through
+`/dev/kmem` with that segment's number in the high 16 bits of the
+address ([programs that read the
+kernel](#programs-that-read-the-kernel)). `trsp` does the same for SPP,
+from the Xerox protocols, which this kernel does not have, so `trsp`
+says that `/unix` has no names for it.
 
 From `local`:
 
@@ -2625,60 +1796,18 @@ Their licence notices ([COPYRIGHT](../COPYRIGHT)): `afio`, `cxref` and
 are free for non-commercial and educational use, and ask a fee for each
 serial port used for commercial or administrative work.
 
-What the 16-bit `int` broke ([what the PDP-11 let programs
-assume](#what-the-pdp-11-let-programs-assume)):
+`mtools` keeps a cluster of up to 8K on the stack while it writes one,
+and `afio` keeps 8K there while it copies a file into a directory
+(`-p`), so both are linked with a 16K stack (`-stack`, [executable
+format](executable-format.md)).
 
-- `afio` built a time and a size from the two 16-bit halves in an old binary
-  header by shifting an `int`, which lost the high half. To print a size in
-  megabytes it divided by 1024 * 1024, which is 0.
-- `mtools`' `mdir` printed the year minus 1900, 126 for 2026, which is one
-  digit more than its buffer has room for. It now prints the last two
-  digits.
-- `mtools` keeps a cluster of up to 8K on the stack while it writes one, and
-  `afio` keeps 8K there while it copies a file into a directory (`-p`). With
-  the 8K stack that a program has unless it asks for more (`-stack`,
-  [executable format](executable-format.md)), the stack ran over the data
-  below it, and `mtools` wrote at the wrong offsets on the diskette. Both
-  are now linked with a 16K stack, as `ftpd` and `Mail` are.
-
-Two of `ddd`'s bugs would show on any machine. It opened the file it writes
-with `O_CREAT` and no mode, so the file got whatever mode was on the stack.
-And it said it had failed after a finished copy when the process that read
-the end of the input was not the one the shell waits for; which of the two
-processes reads the end is a matter of chance.
-
-`qterm`'s Makefile links it by running `ld` itself, with `crt0.o` and the C
-library. On the machine the system is built on, `tools/build/ld.py` stands
-in for that `ld`, as the stand-ins for `as` and `cpp` do. That script runs
-the system's own `ld` with the root's libraries or, for the cross compiler,
-the cross compiler's `cc`, which brings its own libraries.
-
-For the cross compiler ([what this compiler
-needed](#what-this-compiler-needed)):
-
-- The functions that pass their arguments on to `printf`, each called with
-  different numbers of arguments, are now variadic: `lpr`'s `fatal`, `lpd`'s
-  `status` and `frecverr`, `lpq`'s `standout`, `error`'s `error` and
-  `inquire`, and `sz` and `rz`'s `vfile` and `zperr`.
-- The plotters' filters declare `clear`'s parameter.
-- `trpt` and `trsp` cast the address of the control block they pass.
-- `trpt` prints the sequence numbers, which are `long`, with `%lx`. It names
-  each of a segment's flags with a string of its own, where its macro put
-  the flag's name inside a string, as a preprocessor of the time did and the
-  system's does not.
-
-`tests/programs` has `lptest` write its ripple, `crc` sum two files, `cxref`
-list a program's names, `error` put a compiler's error message into the
-source, `afio` write an archive and read it back, `ddd` copy 160,000 bytes,
-and `welcome` greet. It has `mtools` format a diskette in the second drive,
-copy files to it and from it, and make and remove a directory; the test then
-reads the file that `mtools` left there from the diskette's image, as MS-DOS
-would. At the terminal, `qterm` asks the terminal what it is.
-`tests/network` sets up a printer that is a file, and the same printer
-reached through the network (`rm=localhost`, which `/etc/hosts.lpd` lets
-in). `lpr` queues jobs to both, `lpq` lists them, `lprm` removes one, `lpc`
-stops and starts the printing, and `pac` adds up the pages. `rmail` and
-`sendbug` mail a user, and `trpt` shows the trace of an `rsh -d`.
+`tests/programs` runs `lptest`, `crc`, `cxref`, `error`, `afio`, `ddd`
+and `welcome`, and has `mtools` write a diskette that the test then
+reads from the diskette's image, as MS-DOS would. At the terminal,
+`qterm` asks the terminal what it is. `tests/network` prints to a file
+through a local printer and through the same printer reached over the
+network (`rm=localhost`, which the test lets in with `/etc/hosts.lpd`),
+and runs `lpq`, `lprm`, `lpc`, `pac`, `rmail`, `sendbug` and `trpt`.
 
 ## troff, graph and plot
 
@@ -2728,28 +1857,8 @@ assume](#what-the-pdp-11-let-programs-assume)):
   a `long`. The 286 stores the low word first, and `mp.h` now gives that
   order for the 286.
 
-Bugs that would show on any machine, and showed on the 286:
-
-- `hpplot`'s macro that scales a point cast only the difference to `int`,
-  and passed a `double` to a function that takes an `int` and two pointers,
-  which the function then wrote through.
-- `dumbplot`, `bgplot`, `gigiplot` and `hp7221plot` declared `closepl` as a
-  variable (`sig_t closepl;`), and handed whatever was on the stack to
-  `signal` as the interrupt handler.
-- `libvmf` called `calloc` with no declaration, which in the large model
-  lost the segment of the pointer it returned.
-
 `t300`, `t300s` and `t450`, the filters for DASI's terminals, fall off the
 end of `main`, so their exit status is whatever was left, as upstream's is.
-
-For the cross compiler ([what this compiler
-needed](#what-this-compiler-needed)):
-
-- `tn3270`'s `call` and `printoption` are changed as `telnet`'s are, its own
-  `KS` and `KE` are renamed so that they do not clash with `curses.h`'s, and
-  `count - = n` is now `count -= n`.
-- `tk`'s `ex` is `void`, as `tc`'s is.
-- `plottoa` casts the pattern it passes to `dot`.
 
 `tests/programs` has `libmp` compute 2 to the 100th and other results in
 each model, `libvmf` keep 40 segments in 4 buffers in each model, and a
@@ -2775,14 +1884,12 @@ and reading from a command. It is this port's own program, in
   its neighbours. To look at or change a line, `ve` copies it to a buffer in
   the program's own data (`text.c`). The blocks in memory, and the table,
   are in segments that `ve` asks the system for (`segalloc(2)`). `ve` is a
-  medium-model program with far pointers in one file and five assembly
-  routines (`fmem.s`): two that copy through far pointers, one that looks
-  for a byte, and `read` and `write` with a far address. `ve` keeps as many
-  blocks in memory as the cache holds: 128K unless `:set cache` says
-  otherwise, from 32K to 960K. When there are more blocks, those not
-  used recently go to a file in `/tmp`, which is unlinked once it is open,
-  and are read again when they are needed. So `ve` is no larger with a file
-  of several megabytes than with one of 128K. That matters where the kernel
+  medium-model program; `fmem.s` has its routines for far memory. `ve` keeps
+  as many blocks in memory as the cache holds: 128K unless `:set cache` says
+  otherwise, from 32K to 960K. When there are more blocks, those not used
+  recently go to a file in `/tmp`, which is unlinked once it is open, and
+  are read again when they are needed. So `ve` is no larger with a file of
+  several megabytes than with one of 128K. That matters where the kernel
   swaps whole processes and several people are editing. For a file that fits
   in the cache, as most do, the file in `/tmp` is never made. The text can
   be up to 16 MB in total: the file, the registers and what undo keeps.
@@ -2840,22 +1947,15 @@ was in memory; that tenth is what finding a block in the cache costs.
 
 `tests/ve` tests `ve` on the machine the system is built on. There `ve` is
 built from the same sources, with `tests/ve/host` in place of the 286's
-segments and terminal. It runs 115 checks, each of which types keys at `ve`
-and compares the file it wrote, or the screen it drew as a terminal would
-show it. `tests/programs` runs `ve` on the system.
+segments and terminal. Each of its checks types keys at `ve` and compares
+the file it wrote, or the screen it drew as a terminal would show it.
+`tests/programs` runs `ve` on the system.
 
 ## Games
 
-The system also has the games of `usr/src/games`: all 38 of upstream's,
-which make 41 programs when the programs that go with them are counted.
-`games/pdp` is written in PDP-11 assembly.
-
-| Where | |
-|---|---|
-| `/usr/games` | `adventure`, `arithmetic`, `atc`, `backgammon`, `banner`, `battlestar`, `bcd`, `boggle`, `btlgammon`, `canfield`, `cfscores`, `cribbage`, `factor`, `fish`, `fortune`, `hack`, `hangman`, `hunt`, `mille`, `monop`, `morse`, `number`, `phantasia`, `ppt`, `primes`, `quiz`, `rain`, `robots`, `rogue`, `sail`, `snake`, `snscore`, `teachgammon`, `trek`, `warp`, `worm`, `worms`, `wump`, and the scripts `wargames` and `words` |
-| `/usr/games/lib` | `hunt.driver`, which `hunt` starts; `busy`, which `snake` runs to ask how busy the system is; `words1`, which writes the `sed` script that `words` runs; and the games' data, score files and logs |
-| `/usr/man/cat6` | the games' manual pages: those of `usr/src/man/man6`, and those of `atc`, `battlestar`, `hack`, `phantasia` and `sail`, which keep their pages with their sources |
-| `/usr/dict` | `words`, the word list that `hangman` and `words` use, that `boggle`'s dictionary is made from, and that `look` searches; `connectives`; and the `README` |
+The system has all of upstream's games in `usr/src/games`, except
+`pdp`, which is written in PDP-11 assembly ([what main leaves
+out](upstream.md#what-main-leaves-out)).
 
 `/usr/dict` is not in upstream's source tree. It is on upstream's `/usr`
 tape, and was imported from there unchanged as `usr/dict`
@@ -2863,257 +1963,52 @@ tape, and was imported from there unchanged as `usr/dict`
 `connectives` and the `README`, with the modes and owners they have on
 the tape. It does not have `web2` and `web2a`, Webster's Second and its
 phrases, 3.4 MB together: no program reads them unless asked to, and the
-root file system on the tests' disks has no room for them. `refer`'s
-papers and `spell`'s lists in `/usr/dict` came with their programs
-([what documents go through](#what-documents-go-through)).
+root file system on the tests' disks has no room for them.
 
-Each game is installed as its Makefile installs it:
-
-- `fortune`, `hack`, `phantasia`, `robots` and `rogue` run as `daemon`,
-  mode 4711;
-- `sail` and `snake` run as `daemon`, mode 4755;
-- `warp` runs as `bin`;
-- `mille` and `rogue` belong to the group `staff`.
-
-The score files and logs of the games that run as another user belong
-to that user. All of them are created as their Makefiles create them:
-empty where the Makefile copies `/dev/null`, as for `cfscores`, mode
-777, and `battlestar.log`, mode 666. `/usr/games/lib` belongs to the
-group `staff`, as on upstream's tape, and so do the files put in it,
-because a new file takes its directory's group.
+Each game, and each of its score files and logs, is installed as its
+Makefile installs it. `/usr/games/lib` belongs to the group `staff`, as
+on upstream's tape, and so do the files put in it, because a new file
+takes its directory's group.
 
 `atc`'s Makefile is 4.3BSD's, and 2.11BSD's games Makefile leaves `atc`
-out. `atc`'s Makefile installs `atc` as `/usr/games/hide/atc`, mode
-4700, for `dm`, the program that decides when games may be played, and
-makes `/usr/games/atc` a link to `dm`. 2.11BSD has no `dm`. Here `atc`
-is `/usr/games/atc` itself, set-user-id `games` with mode 4711, and its
-games and scores are in `/usr/games/lib/atc`, mode 700, as the Makefile
-has them. `atc`'s scanner needs `yywrap` from lex's library, `libln`,
-which the Makefile now builds.
+out. `atc`'s Makefile installs `atc` as `/usr/games/hide/atc` for `dm`,
+the program that decides when games may be played, which 2.11BSD does
+not have. Here `atc` is `/usr/games/atc` itself, set-user-id `games`
+with mode 4711, and its games and scores are in `/usr/games/lib/atc`,
+mode 700, as the Makefile has them.
 
-Four games are medium-model programs, where the PDP-11 had them in
-overlays: `hack`, with 141K of code in three segments and 43K of data;
-`rogue`, 71K and 25K; `phantasia`, 74K and 24K; and `warp`, 74K and 28K.
-The rest are small-model programs; the largest is `sail`, with 51K of
-code.
-
-Files that the Makefiles make during the build are made here on the
-machine the system is built on. Where a game has its own program that
-writes text or C, that program is built for that machine, as `yacc` and
-`lex` are. Files that are not text are written by tools of this port's
-own, laid out as the 286 has them:
-
-- `fortune`'s `fortunes.dat` is made from `scene` and `obscene` by
-  `strfile -r`, and `tools/strfile.py` does that job here. The file
-  holds the number of fortunes and the offset of each, as longs, then
-  the text. The `-r` puts each section's fortunes in a random order,
-  which `fortune` follows, taking the next fortune each time it is run.
-  `strfile` seeds its random number generator with the time;
-  `tools/strfile.py` shuffles the way `strfile` does, but with the C
-  library's `rand()` from its first number, so that each build makes the
-  same file. The file is upstream's except for that order.
-- `monop`'s cards, `cards.pck`, are packed by `tools/initdeck.py` as
-  `initdeck` packs them. The bytes are the same as upstream's file
-  except for the order of the words in a long, and a pointer. `monop`
-  sets the pointer when it reads the file, and upstream's file has
-  whatever `initdeck`'s memory held there; `initdeck` now writes it as
-  0.
-- `phantasia`'s files are made by its `setfiles` when it is installed;
-  here `tools/setfiles.py` makes them. They are its file of characters,
-  with the one `<null>` character, the file that records where the grail
-  is (both hold structures with doubles), and the empty files.
-  `setfiles` never seeds `rand()`, so the places it picks come from the
-  library's sequence from its start, which is the same here. Parts of a
-  structure that `setfiles` did not set were written with whatever its
-  stack held; it now writes them as 0.
-  Its help, `phant.help`, is formatted with `tbl` and `nroff -Ttn300`.
-  `tbl` kept the pointers that three of its functions return in `int`s,
-  so it could not run on the machine the system is built on, whose
-  pointers are longer. The functions are declared now, and the help's
-  two tables are laid out there as they are on the 286.
-- `battlestar` keeps the descriptions of its places and things in
-  `/usr/games/lib/battle_strings`. Its own `mkstr` makes that file from
-  three of its source files, taking the strings out of them and leaving
-  each string's offset in the file. Here the file is the same, byte for
-  byte, as upstream's.
-- `warp`'s star maps are made by its `sm` from pictures of them,
-  `cribbage`'s instructions by `nroff`, and `atc`'s grammar and scanner
-  by `yacc` and `lex`. The maps and the instructions are the same as
-  upstream's.
-- `boggle`'s dictionary, `bogdict`, holds the words of `/usr/dict/words`
-  that `boggle` can use, with `qu` written as `q`; `sed`, with
-  `boggle`'s `sfile`, picks them. `boggle`'s `comp` writes each word as
-  the number of letters it shares with the word before, followed by the
-  rest. The dictionary is the same, byte for byte, as upstream's.
-- `hack`'s Makefile runs each file through the preprocessor and then
-  through `hack`'s own `crypt`, which shortens words in its messages,
-  "experienced" to "xprncd", to save room on the PDP-11. The build does
-  the same. When the system's own compiler builds the programs, `cc -E`
-  is the system's own preprocessor, `/lib/cpp`. The system's headers
-  give the cross compiler its conventions in `#pragma` lines with
-  instructions in strings, and `crypt` took the "and" in `alloca`'s
-  `#pragma` for a word. With `-Di286` it leaves preprocessor lines
-  alone. `hack.onames.h`, which `makedefs` writes, is in the tree as
-  `makedefs` writes it.
-- `hack` and `monop` also run their C through `xstr`, as their Makefiles
-  do. `xstr` gathers the strings into one array so that only one copy of
-  each is kept. `backgammon`'s Makefile has `ex` put the day it is built
-  in `message.c`. Here `message.c` is compiled as the tree has it, with
-  the day of upstream's own build.
+The files that the games' Makefiles make with programs of their own are
+made on the build machine. Where such a file is not text, a tool of the
+port's own writes it as the 286 lays it out: `tools/strfile.py` for
+`fortune`'s `fortunes.dat`, `tools/initdeck.py` for `monop`'s
+`cards.pck`, and `tools/setfiles.py` for `phantasia`'s files.
+`fortunes.dat` keeps each section's fortunes in a random order, which
+`fortune` follows; `tools/strfile.py` shuffles as `strfile -r` does, but
+from the start of the C library's `rand()` sequence, so that each build
+makes the same file.
 
 `adventure` is made on the system, by its users, as it was on the
-PDP-11. Its Makefile builds a program that is run once. That run reads
-the game's text, `glorkz`, into its tables, saves itself with them as a
-new program, `advent`, and puts the messages after the program; the
-game reads them from its own file as it plays. The Makefile then
-installs `advent` as `/usr/games/adventure`. A player suspends a game
-with the same `save`, which writes the game as a program that takes it
-up again. The build makes the first program, and the root file system
-has it as `/usr/games/lib/adventure/a.out`, with `glorkz` and a Makefile
-of this port's own (`tools/build/adventure.mk`). That Makefile does the
-rest as upstream's does, with `echo y | ./a.out` and `install -s`. So
-the game is there once root has typed
+PDP-11. Its first run reads the game's text, `glorkz`, into its tables
+and saves itself with them as a new program, `advent`, with the messages
+after the program. The root file system has that first program as
+`/usr/games/lib/adventure/a.out`, with `glorkz` and a Makefile of this
+port's own (`tools/build/adventure.mk`). So the game is there once root
+has typed
 
     cd /usr/games/lib/adventure; make install
 
 and answered nothing: the Makefile answers "y" to "got the data.  save
-as "advent"?". `strip` leaves `advent` as it is, because it has no
-symbols, and so leaves its messages too.
-
-`save` writes an `a.out` for the PDP-11, the VAX or the Z8000, and
-`adventure` has an `#ifdef i286` of its own for the 286's. It writes the
-header and the code from the program file it was run as, and the data
-segment as it is in memory, all of it initialized. On the PDP-11 the
-heap follows the BSS, and was saved with it. Here the stack and the
-arguments lie between the BSS and the heap, and the heap starts higher
-the more room the arguments and the environment take. So:
-
-- the first run moves its break up by the most they can take, 3 times
-  `NCARGS` and a click, before it reads `glorkz`;
-- `save` writes the heap after the segments;
-- when the saved program starts, it reads its heap back to where it
-  was. Every run's break starts below that address.
-
-`advent`, and a suspended game, is 99K with the messages, as upstream's
-is on the PDP-11.
-
-What the compiler needed:
-
-- `arithmetic`'s `delete` was declared `void` and defined as an `int`.
-  `number`'s `cprint` and `atc`'s `yyerror` now declare that they take a
-  string.
-- `battlestar` used `switch` on a pointer to a function, a signal
-  handler; it is an `if` now. `trek` used `switch` on a pointer to a
-  function used as a number, which is now cast. 11 of `trek`'s commands
-  returned what `printf` or `out` returns in some places and nothing in
-  others; they now return nothing.
-- `cribbage`'s `msg` and `addmsg`, and `hack`'s `panic`, found their
-  arguments by stepping from the address of the first one. They are
-  variadic now, with `stdarg.h`.
-- `hunt` declares its signal handlers `void` before they are used, and
-  casts a null pointer that it passes as a string. `robots`, `atc` and
-  `monop` cast handlers that take a `char` or return an `int`.
-  `terminal.c` gives `hunt`'s `sendcom` the arguments it used to leave
-  off.
-- `monop` reached the members of a square's description through a
-  `char *`; the pointer now has the structure's type. `teachgammon`
-  declared, without a size, an array it never used.
-- `libln`'s `reject.c` declared `lex`'s variables inside its first
-  function, and PCC let the next function use them. It now declares
-  them outside the function, for the 286 as for the PDP-11.
-
-What the 286 needed, each in an `#ifdef i286` where the PDP-11 has code
-of its own:
-
-- `battlestar` takes the PDP-11's branch, which reads its descriptions
-  from `battle_strings`; they would not fit in its data segment.
-- `rain`, `worms`, `wump` and the `hunt` driver take the PDP-11's branch
-  for their random numbers. The other branch divided `rand()` by 2^31,
-  or shifted a 16-bit `int` right by 16, which gives 0.
-- `hangman` chooses a word at a random offset in `/usr/dict/words`. It
-  takes the PDP-11's branch, which makes the offset a `long` from two
-  `rand()`s. The other branch uses one, which here is at most 32767, a
-  sixth of the file, so every word would have come before "ceramic".
-- `monop` saves a game by writing all of its data from address 0 to the
-  break, and restores a game by reading it back over the same memory.
-  On the 286 the stack lies between the BSS and the heap, so reading it
-  back would write over the stack `monop` is running on. Now the data
-  and BSS, and the heap, are written separately, each with where it
-  begins, and only the same `monop` can read them back. `sendmail`
-  freezes its configuration the same way ([mail](#mail)).
-- `atc` kept 100 scores of 528 bytes each on the stack, 52K. They are
-  allocated now, only as many as it keeps, 18.
-- `canfield` declares `random()` as a `long`. Undeclared, its result was
-  taken from the low word, so it was negative half the time, and it was
-  used as an index into the deck.
-- `quiz` takes the time as a `long`, and its low word for the step
-  between questions. It used to read the second of two `int`s, which is
-  the PDP-11's low word and the 286's high word. `adventure` seeds
-  `rand()` the same way: with the high word, every game played within
-  the same 18 hours went the same way.
-- `adventure`'s `ran` declared `rand()` as a `long`. The PDP-11 returns
-  a `long`'s high word where an `int` is returned, so there `ran` took
-  the number as the high word and something else as the low word, and
-  the result was still positive. Here the number is the low word and the
-  high word is whatever DX held, so the result was negative half the
-  time, and every chance the game takes with `pct` would pass. `rand()`
-  is an `int` now.
-- `robots` flushed typed-ahead input with `TIOCFLUSH` and a null
-  pointer, through which the kernel reads which of the terminal's
-  queues to flush. Here the kernel reads 0, which means both queues, so
-  the screen `robots` had just drawn was thrown away before it had all
-  been sent: there was half a field and no help beside it. It now
-  flushes the input queue, `FREAD`, as its comment says and as `mille`
-  does.
-
-Bugs, which the PDP-11 has too:
-
-- `arithmetic` took a NUL for the end of its input, as `getchar`
-  returned in the Sixth Edition, so once its input had ended it asked
-  questions for ever. `arithmetic`, `wump` and `battlestar` left with
-  `exit()`, and so with whatever status was on the stack.
-- `canfield` and `cfscores` gave `lseek` a user's offset in the score
-  file as an `unsigned`, where `lseek` takes a `long`, and printed the
-  scores, which are `long`s, with `%d`.
-- `backgammon` and `teachgammon` set the terminal's speed for termcap
-  from `old.sg_ospeed`, where `old` is an `int` holding the terminal's
-  flags. PCC used the member's offset anyway, and so got the flags' high
-  byte. They take the speed from the terminal's modes now.
-- `btlgammon` read up to five moves into an array of five and ended the
-  list with a sixth.
-- When a player resigned to the bank, `monop` decided whether to take
-  the houses off by looking at a square's type in an element of the
-  player's list of property beyond its end. It looks at the square now.
-  `monop` also had `stat` write into an array smaller than
-  `struct stat`, gave `ctime` a time where `ctime` takes the time's
-  address, and gave `wait` nothing where `wait` takes a pointer.
-- `hunt` gave `htonl` a user ID as an `int`. It looks for a game by
-  broadcasting and waiting a second for an answer, in `recvfrom` with an
-  alarm, and takes an interrupted call to mean there is no game. But
-  `signal` makes an interrupted call restart, so with no game running
-  `hunt` waited for ever and never started one. The alarm now interrupts
-  the call (`siginterrupt`).
-- `battlestar` buffers its input with `setbuf`. The C library, 4.4BSD's
-  since patch 499, writes out pending output before a read only when
-  the input is unbuffered or line-buffered, so the prompt did not appear
-  until a line had been typed. `battlestar` now writes out its output
-  before it reads.
-- `adventure`'s first run reads its "y" from a pipe, so the library does
-  not write out its question before it reads. The question was still
-  waiting when `save` saved the program, and every game began with "got
-  the data.  save as "advent"?". Upstream's own `advent`, on its tape,
-  has this. A game suspended while its output went to a file or a pipe
-  saved its pending output too. `save` now writes out pending output
-  before it saves.
-- `hack`'s Makefile made its directory and put nothing in it. Without
-  `perm`, its lock file, `hack` will not start, and without `data`,
-  `help`, `hh` and `rumors` it can tell the player nothing. They are
-  installed now, with an empty `record` and the directory `save`, as
-  hack's `READ_ME` says.
+as "advent"?". A player suspends a game with the same `save`, which
+writes the game as a program that takes it up again. On the 286 the
+stack lies between the BSS and the heap, so `save` writes the heap after
+the segments, and the saved program reads it back to where it was
+(`#ifdef i286`). `monop` saves a game the same way, and only the same
+`monop` can read a saved game back.
 
 What upstream does that is left as it is:
 
-- `hack` says "xprncd".
+- `hack` says "xprncd": its Makefile shortens words in its messages, to
+  save room on the PDP-11.
 - In its turn, `fortune` reaches the empty string after the last fortune
   of `scene`, and after the last of `obscene`, and prints nothing.
 - `rogue` locks its scores by creating `/usr/games/lib/rogue.lock`.
@@ -3122,44 +2017,10 @@ What upstream does that is left as it is:
   file" each time, waits for a space after the first, and then goes on
   without the lock.
 
-`tests/programs` has 24 checks that play the games that can be played
-from a file:
-
-- `banner`, `bcd`, `ppt` and `morse` must write a message as their
-  pictures and sounds; `number` must name a number; `factor` and
-  `primes` must give factors and primes; and `arithmetic` must refuse a
-  range that is too large.
-- `fortune` must give the first two fortunes, in the build's order.
-- `quiz` must list its subjects from its index, `wump` must take a "y"
-  for its instructions, and `wargames` must answer.
-- `cfscores`, `snscore`, `robots`, `hack` and `sail` must read their
-  empty score files and logs, and `busy` must find the system idle.
-- `atc` must list its games and the scores it comes with.
-- `phantasia` must list its monsters from their file, and its
-  characters from the file `tools/setfiles.py` made.
-- `words` must find the words that can be made from the letters of
-  another.
-- `boggle` must find every word of its dictionary, all 113, on a board
-  it is given.
-
-`adventure` must be made and installed by `make install` in
-`/usr/games/lib/adventure`, take a few moves and say its score, and
-suspend a game, which must start again as a program and tell the player
-to wait. `look` must find words in `/usr/dict/words`, which it searches
-when it is given no file.
-
-At the terminal:
-
-- `battlestar` must describe where it starts, from `battle_strings`,
-  and leave when told to quit;
-- `hack` must ask whether the player is experienced, and leave at the
-  end of its input;
-- `rogue` must show its scores, after it has failed to lock them;
-- `robots` must draw its field with its help beside it, and `hangman`
-  its board, and each must leave when it is interrupted.
-
-`tests/network` has `hunt` look for a game on the Ethernet, and find
-none.
+`tests/programs` plays the games that can be played from a file, and
+makes, plays and suspends `adventure`. At the terminal it plays
+`battlestar`, `hack`, `rogue`, `robots` and `hangman`. `tests/network`
+has `hunt` look for a game on the Ethernet, and find none.
 
 ## The compiler
 
@@ -3175,43 +2036,29 @@ describes each one and where it comes from. `cc`, `/lib/cpp`, `ar`,
   the assembler without the PDP-11's `-V` and `-u`. In the large model
   it defines `__LARGE__` for the preprocessor, and `NULL` as `0L`; in
   the medium model, `__MEDIUM__`.
-- `/lib/cpp` defines `i286` and no other name of its own, which is what
-  the system's programs were compiled with. It keeps its macros in
-  memory, not in a file through `libvmf` as on the PDP-11. `#if`
-  arithmetic is done in a `long`, as it is when the PDP-11's compiler
-  compiles `cpp`; the cross compiler would make it 64 bits and call
-  routines the library does not have. A macro's kind, a number up to 9,
-  is kept in a four-bit field that is now declared unsigned. The
-  PDP-11's compiler and the system's own treat a bit field as unsigned,
-  whatever its declared type. To the cross compiler a four-bit `char` or
-  `int` field is signed, so 8 was -8, and a macro without arguments was
-  never found again. No other bit field in the tree holds more than a
-  signed one can. An `#if` whose value was not 0 but whose low 16 bits
-  were all zero, such as `#if 0x10000`, was false, because the `long`
-  was converted to an `int`. A file's name with its directory was
-  copied into 256 bytes, whatever its length. And `cpp` now reads the
-  lines it writes to say where it is, such as `# 12 "file"`, as
-  `#line`. hack's Makefile needs this, because it compiles the output
+- `/lib/cpp` defines `i286`, `unix`, `BSD2_11`, `__BSD2_11__` and
+  `__STDC__`, where the PDP-11's defined `pdp11` and `__pdp11__` in
+  place of `i286`.
+  For the cross compiler, the build defines the same names
+  (`tools/build/cc.py`). It keeps its macros in memory, not in a file
+  through `libvmf` as on the PDP-11. `#if` arithmetic is done in a
+  `long`, as it is when the PDP-11's compiler compiles `cpp`; the cross
+  compiler would make it 64 bits and call routines the library does not
+  have. A macro's kind,
+  a number up to 9, is kept in a four-bit field declared unsigned,
+  because to the cross compiler a plain bit field is signed. `cpp`
+  reads the lines it writes to say where it is, such as `# 12 "file"`,
+  as `#line`. hack's Makefile needs this, because it compiles the output
   of `cc -E`.
 - `/lib/cpp` is a small-model program. It keeps the text and names of
   its macros in two segments it gets from the system (`segalloc`). Each
   segment grows 4K at a time up to 64K; going past that is an error.
-  Its own data segment holds the table of names, its buffers, and its
-  list of macros that must not be expanded again. Upstream's `cpp` kept
-  all of this in its data segment, with the table as a patricia tree,
-  and ran out of memory on eight of tcsh's files, the kernel's
-  `machdep.c`, and files of `top`, `ntpd` and `rwhod`. tcsh's headers
-  and the system's give it 1,221 macros, whose names, text and tree
-  nodes took 57K where the small model leaves about 52K. The table is a
-  hash table now, at 14 bytes per name in the program's data; the worst
-  of those files uses about 30K of the 47K there is. `cpp` reads a file
-  1K at a time and writes 2K at a time, where it read 246 bytes and
-  wrote 256. It skips over comments, text that `#if` leaves out, and
-  identifiers a stretch of the buffer at a time, where it fetched each
-  character through a function. A `\r` in the text is kept wherever it
-  falls; one at the start of a read used to be dropped. Given on the
-  286 the same files and flags as on the machine the system is built
-  on, it writes the same output, byte for byte.
+  Its own data segment holds a hash table of the names, its buffers,
+  and its list of macros that must not be expanded again. Upstream's
+  `cpp` kept all of this in its data segment, and ran out of memory on
+  tcsh's files. `cpp` reads a file 1K at a time and writes 2K at a
+  time. Given on the 286 the same files and flags as on the machine the
+  system is built on, it writes the same output, byte for byte.
 - `size` adds up the segments. The text is the sum of the code
   segments, the data is the part of the last segment that is in the
   file, and the bss is the rest of that segment. For a medium-model
@@ -3219,10 +2066,9 @@ describes each one and where it comes from. `cc`, `/lib/cpp`, `ar`,
   overlays.
 - `ranlib` reads the segment table as well as the header to find an
   object file's symbols.
-- `ar` copied a member through an 8K buffer on its stack, which is all
-  the stack the 286 gives a small-model program. What it read ran over
-  the end of its data, and `libI77` was not built ("temporary file: Bad
-  file descriptor"). It now uses the PDP-11's 2K.
+- `ar` copies a member through the PDP-11's 2K buffer on its stack.
+  Upstream's other value, 8K, is the whole of a small-model program's
+  default stack here.
 - `nm` needed nothing more than the headers
   ([programs that read the kernel](#programs-that-read-the-kernel)), and
   is given `ar`'s headers for a library. In a program it shows a
@@ -3238,8 +2084,8 @@ compiler](toolchain.md#the-system-makes-its-own-compiler)).
 
 These came with the compiler, because they needed it:
 
-- `liby`, for a parser with no `main` or `yyerror` of its own, in both
-  models, with the other libraries; and `libl.a`, a link to `lex`'s
+- `liby`, for a parser with no `main` or `yyerror` of its own, in each
+  model, with the other libraries; and `libl.a`, a link to `lex`'s
   `libln.a` as upstream installs it, so that `-ll` finds it.
 - `mkdep`, a script that has `cc -M` write a Makefile's dependencies,
   and `lint`, upstream's script that says why there is no `lint`.
@@ -3252,14 +2098,11 @@ These came with the compiler, because they needed it:
   and C. A C lesson has `cc` compile what the user types, and runs it.
   Two of the C lessons link it with `getline.o` or `getnum.o`. Upstream
   compiles those when the lessons are installed; here the build has the
-  system's compiler make them (`tools/ncc`). For the cross compiler,
-  `learn` needed three declarations fixed: a `FILE *` that was given as
-  `NULL`, a signal handler that returned nothing and was not `void`, and
-  its own `system`, whose argument is `const` in `stdlib.h`.
+  system's compiler make them (`tools/ncc`).
 
 The manual has the pages for `cc`, `cpp`, `ar`, `ranlib`, `nm`, `size`,
-`lorder`, `mkdep`, `calendar` and `learn` as upstream wrote them, with a
-paragraph in `cc`'s page for `-ms` and `-mm`. `as(1)`, `ld(1)` and
+`lorder`, `mkdep`, `calendar` and `learn` as upstream wrote them, with
+`-ms`, `-mm` and `-ml` added to `cc`'s page. `as(1)`, `ld(1)` and
 `a.out(5)` are written for the 286 (`bin/as/i286`, `bin/ld/i286`);
 upstream's describe the PDP-11's assembler, its overlays and its
 format. The Makefiles of `bin/as` and `bin/ld` install them, with
@@ -3309,10 +2152,7 @@ where the PDP-11 had overlays. `ratfor`, and `struct`'s two passes,
   the PDP-11, where its Makefile has `mkstr` put them. `efl` uses the
   PDP-11's code in `error.c` and `dcl.c`, where each message is a string
   that `mkstr` can find. The Makefile does not run `catastrophe`, which
-  said how close `efl`'s overlays were to being too big. A message about
-  a declaration put the name after the fault, and the message about
-  attributes that disagree named no attribute, but whatever was past the
-  end of `"x"`.
+  said how close `efl`'s overlays were to being too big.
 
 `tests/fortran` has the system compile and run five programs, and
 checks what each prints. They cover:
@@ -3370,16 +2210,6 @@ in `ucb/pascal`, and are small-model programs. What they needed:
   the code that its `ctime` brings in with `sprintf`. `pxp`'s `printf`,
   `tree1` to `tree5` and `OYcopy` are written in C in `pxp/i286`, in
   place of the PDP-11's assembly.
-- Bugs fixed along the way:
-  - `write(i:n hex)` of a short integer gave `pwrite` 0267 for
-    `O_WRHEX2`, and 0267 is not one of `pwrite`'s operations.
-  - `remove` pushed `unlink`'s argument over the last two characters of
-    a name that filled its string, before `unlink` read it.
-  - Reading a number at the end of a file that does not end in a
-    newline read its last digit again, and then read past the end.
-  - `pwrite`'s octal and hexadecimal output took a long's words in the
-    PDP-11's order.
-  - `pi(1)` gave the wrong name for its file of messages.
 - `pxp -c` takes the counts from a core dump of `px`, but finds none
   there: `px`'s data does not have the structure `pxp` looks for, and
   the PDP-11's did not either. When `px` ends with an error, it writes
@@ -3431,13 +2261,9 @@ It is upstream's, with what the 286 needed:
   segment. `cc -p` with `-mm` or `-ml` says so and does nothing, and the
   second pass refuses it too.
 - A function compiled with `-p` calls `mcount` once it has set up its
-  frame, passing the address of its counter. The counter is two words of
-  data: where the function's count is, which `mcount` finds for it on
-  the first call, and the function's address (`lib/ccom/i286/c15.c`,
-  `lib/libc/i286/csu/mcount.s`). The counter's address is pushed, as an
-  argument is, where the PDP-11 passed it in r0, because `c2` takes a
-  register loaded before a call to be dead. `prof` finds a count's
-  function at its exact address, as the PDP-11's `prof` did.
+  frame, passing the address of its counter on the stack, where the
+  PDP-11 passed it in r0 (`lib/ccom/i286/c15.c`,
+  `lib/libc/i286/csu/mcount.s`).
 - The C code in `libc_p.a` is compiled with `-p`, and its system call
   stubs count their calls (`mkstubs -p`). Its other assembly code is the
   small model's. The time a system call takes in the kernel is counted
@@ -3449,9 +2275,6 @@ It is upstream's, with what the 286 needed:
   `ld -r`, which the 286's `ld` does not have. `crt0.o` has an `mcount`
   that does nothing, for a program that has a file compiled with `-p`
   but is not linked for profiling.
-- `f77 -p` gave the second pass a procedure's name without the `_` that
-  its label has, so the counter named nothing, as upstream's `pdp11.c`
-  does. `usr.bin/f77/i286.c` gives it the label's name.
 
 `tests/prof` has the system compile a program with `cc -p` and run it.
 It checks:
@@ -3562,56 +2385,9 @@ so is a `hosts` file that names only `localhost`. `services`,
 `protocols`, `hosts.deny`, `ftpusers` and `ntp.conf` are upstream's
 ([the network](network.md)).
 
-The programs are:
-
-- `init`, `getty`, `login`, `sh`, `csh`, `ls`, `cat`, `cp`, `mv`, `rm`,
-  `ln`, `mkdir`, `rmdir`, `chmod`, `chgrp`, `cmp`, `dd`, `df`, `du`,
-  `echo`, `ed`, `grep`, `kill`, `nice`, `od`, `pr`, `pwd`, `stty`,
-  `sync`, `tee`, `test` (and `[`), `time`, `who`, `wall`, `write`,
-  `date`, `hostname`, `hostid`, `pagesize`, `passwd`, `chpass` (and
-  `chfn` and `chsh`), `ps`, `sysctl`, `tcsh`, `expr`, `awk` and `make`;
-- in `/usr/bin`: `sleep`, `iostat`, `find`, `crontab`, `at`, `atq`,
-  `atrm`, `egrep`, `bc`, `dc`, `yacc` and `lex`;
-- in `/sbin`: `mount`, `umount`, `mknod`, `fsck`, `mkfs`, `newfs`,
-  `mkpasswd`, `dmesg`, `reboot` and `halt`;
-- in `/usr/ucb`: `ex`, `vi` and `view`, one file under three names, as
-  upstream has them; `w` and `uptime`, one file under two names;
-  `vmstat`, `top`, `logger` and `lastcomm`;
-- in `/usr/sbin`: `update`, `vipw`, `chown`, `dev_mkdb`, `pstat`,
-  `tracebuf`, `syslogd`, `cron`, `accton`, `sa`, `zic`, `zdump`,
-  `exrecover` and `expreserve`;
-- in `/usr/libexec`: `atrun` and `acctd`, and in its `find` directory
-  `updatedb` and the `bigram` and `code` that `updatedb` runs;
-- in `/usr/adm`: `daily`, `weekly` and `monthly`
-  ([the log, and what the clock runs](#the-log-and-what-the-clock-runs));
-- in `/usr/local`: the port's own `adduser`, `bench` and `ve`.
-
-For the network there are `ifconfig`, `ping`, `route`, `slattach` and
-`testnet` in `/sbin`, `inetd` and `arp` in `/usr/sbin`, `telnetd` in
-`/usr/libexec`, and `telnet` and `netstat` in `/usr/ucb`. The Makefiles
-make the extra names above as links, and also `[` and `halt`. They
-install everything as root's unless they say otherwise, as they do for
-`at`, `atq`, `atrm` and their queue, which belong to `daemon`, and for
-the programs that run with the group `kmem`.
-
-Other sections list the rest:
-
-- the programs that work on text and files
-  [above](#programs-that-work-on-text-and-files);
-- the other network programs [after them](#the-networks-programs);
-- mail's programs [after those](#mail), with mail's files:
-  `/etc/sendmail.cf`, `/etc/aliases` and its database, an empty
-  `/etc/sendmail.fc` and `/var/log/sendmail.st`, `/etc/Mail.rc`, the
-  help files of `sendmail` and `Mail` in `/usr/share/misc`, and the
-  directories `/usr/spool/mail` and `/usr/msgs`;
-- `nroff`'s macros, its printer tables and the manual
-  [after those](#nroff-and-the-manual), and the zone files in
-  `/usr/share/zoneinfo` ([time zones](#time-zones));
-- the programs for disks and file systems
-  [after the manual](#disks-and-file-systems);
-- those for backups and the rest of the administrator's programs
-  [after those](#backups-and-the-rest-of-the-administrators);
-- the games [after those](#games).
+The Makefiles install each program as root's unless they say otherwise,
+as they do for `at`, `atq`, `atrm` and their queue, which belong to
+`daemon`, and for the programs that run with the group `kmem`.
 
 The programs are installed without their symbol tables, as upstream's
 `install -s` leaves them. `obj/nbuild/syms`, or `obj/build/syms` for
@@ -3622,40 +2398,24 @@ on, `install -s` keeps that copy before it strips the copy on the root
 file system (`tools/build/install.py`). The kernel loads neither the
 symbols nor their names (`kern_exec.c` reads the header, the segment
 table and the segments), so a stripped program takes the same memory
-and starts the same way. Stripping saves an eighth of the file.
-`make root STRIP=no` installs the programs unstripped, for when the
-symbols are wanted on the system itself. `/unix` always keeps its
+and starts the same way. `make root STRIP=no` installs the programs
+unstripped, for when the symbols are wanted on the system itself.
+`/unix` always keeps its
 symbols, because `ps` and the rest look them up there
 ([programs that read the kernel](#programs-that-read-the-kernel)). The
 system's own `strip` makes the same file from a program as
 `tools/strip.py` does, which `tests/programs` checks on the kernel.
 
-The file system is 24000 blocks of 1K, of which the system uses 16334:
-
-- the programs take 6.3 MB, or 7.4 MB with their symbols;
-- the manual pages take 2.5 MB, in about 2750 blocks;
-- the games and their files take about 3300 blocks, 1600 of them for
-  `fortune`;
-- `/usr/include` and the libraries take about 1080;
-- `learn`'s lessons take 830;
-- `/usr/dict/words` takes 206.
-
-The file system was 8000 blocks until the manual was added, 12000 until
-the games were, and 15000 until the compiler was. It was 16400, all that
-the tests' 20 MB disks had room for, until `learn`'s lessons were added.
-The free space left was then less than the system writes in a night:
-the accounting files that `/usr/adm/daily` keeps take 832 blocks by
-themselves (`tests/programs`). The tests' disks are 40 MB now. A
-machine's own disk is given as many blocks as it has room for
-(`make root ROOTSIZE=...`, or `tools/mkfs.py -s`).
+The file system is 24000 blocks of 1K unless it is given another size
+(`make root ROOTSIZE=...`, or `tools/mkfs.py -s`). A machine's own disk
+is given as many blocks as it has room for.
 
 ## adb
 
 `adb` is upstream's, with its PDP-11 parts rewritten for the 286:
 
 - the disassembler (`opset.c`). It prints the 286's and the 287's
-  instructions in `as`'s syntax, which is NASM's, and was compared with
-  `ndisasm` over every opcode with each form of operand.
+  instructions in `as`'s syntax, which is NASM's.
 - the registers, from the trap frame at the top of the process's user
   structure (`machine/frame.h`), and the 287's registers, which `$f`
   prints.
@@ -3708,11 +2468,9 @@ them out:
 `*(_uslot+118)$c` is the swapper's stack, from the BP in its `u_rsave`;
 the first slot of user structures belongs to the swapper alone
 (`machine/machdep.c`). `adb -k` reads a crash dump as well, and there
-`$c` starts where the dump was taken ([crash dumps](#crash-dumps)). The
-`callout.next` script ends its list with `#`, logical negation, as
-4.3BSD's `adb` has it. 2.11BSD's `adb` did not have that operator, so
-the script printed only the first callout. `#` before anything but a
-hexadecimal digit is now negation.
+`$c` starts where the dump was taken ([crash dumps](#crash-dumps)). `#`
+before anything but a hexadecimal digit is logical negation, as in
+4.3BSD's `adb`; the `callout.next` script ends its list with it.
 
 In the kernel, `ptrace` takes the address in the traced process as a
 far pointer, whatever the caller's model (`syscalls.tab`). Before it
@@ -3741,13 +2499,10 @@ hole from 640K to 1M: 4.4 MB on a machine with 4 MB. If there is a
 number in `minfree`, `savecore` saves nothing when the file system has
 fewer kilobytes free than that.
 
-Upstream's `savecore` found what it reads in the dump (the time, the
-panic message and the kernel version) at the addresses of their
-symbols, because the PDP-11 kernel's data is at the start of memory.
-This one finds them through the kernel's segments, whose locations are
-in the global descriptor table saved in the dump. It takes the dump's
-length from the dump's header (`machine/seg.h`), where upstream's took
-the size of memory.
+`savecore` finds what it reads in the dump (the time, the panic message
+and the kernel version) through the kernel's segments, whose locations
+are in the global descriptor table saved in the dump. It takes the
+dump's length from the dump's header (`machine/seg.h`).
 
 ```
 adb -k /usr/crash/unix.0 /usr/crash/core.0
@@ -3760,12 +2515,11 @@ $c		the stack, from where the dump was taken: _dumpsys, _boot,
 `ps` and `pstat` read a dump with `-k`, as upstream's do:
 `ps -alx -k /usr/crash/core.0:/usr/crash/unix.0` lists the processes in
 the dump, and `pstat -p -k /usr/crash/unix.0:/usr/crash/core.0` prints
-the process table. On the PDP-11 a dump has the kernel's data at its
-start, where `/dev/kmem` has it. Here `adb`, `ps` and `pstat` recognise
-a dump by its header, and read each of the kernel's segments from where
-the descriptors saved in the dump say it is. `crash(8)` is upstream's,
-with the PDP-11's traps, registers and console switches rewritten for
-the 286.
+the process table. `adb`, `ps` and `pstat` recognise a dump by its
+header, and read each of the kernel's segments from where the
+descriptors saved in the dump say it is. `crash(8)` is upstream's, with
+the PDP-11's traps, registers and console switches rewritten for the
+286.
 
 ## Quotas
 
@@ -3801,57 +2555,11 @@ limit until the user is under it again. Root is never stopped. What is
 counted is a file's size, as 2.11BSD's kernel counts it, not the blocks
 it holds. `quota` and `repquota` show it in kilobytes.
 
-The PDP-11 kernel keeps the quota tables in 8K of their own, which it
-maps in at SEG5 to use them (`QUOTAMAP`). This kernel keeps them in far
-data, 9K in `param.c`, linked by far pointers. Elsewhere it does as the
-PDP-11 kernel does: sizes are in bytes, and each inode's quota is in
-`ix_dquot` beside the inode table rather than in it. The kernel's own
-data segment holds only the quotas' few pointers and messages. Room for
-those was made by leaving out `syscallnames`, which nothing reads and
-which the PDP-11 kernel leaves out too. `QUOTA` in `conf/PC` is on as
-shipped. A kernel without it fails the quota calls with EINVAL, as
-upstream's does, and `login` checks for that.
-
-Upstream's quotas had bugs on the PDP-11 too, which only someone who
-used quotas would have met:
-
-- Removing a file gave none of its bytes back. `irele` released the
-  inode's quota before `itrunc` freed the blocks, so `itrunc` found no
-  quota to give them back to. 4.3BSD frees the blocks first, and so does
-  this kernel.
-- Freeing more than had been counted, as when quotas were turned on
-  without `quotacheck`, wrapped the count around to 4G and put the user
-  far over the limit. The count is unsigned, and the test that it would
-  not go below 0 was always true.
-- The `UNDER DISC QUOTA` message passed a `long` to `%d`, which on the
-  PDP-11 prints its high word, 0.
-- `qsync` required root, for the sake of the `quota` call, but the
-  kernel also calls `qsync` itself when it syncs a file system, so
-  `sync` failed with EPERM for anyone else. The `quota` call checks for
-  root now.
-- Turning quotas off released the quota file's dquots held by every
-  user's quota except the quotas that count nothing, root's among them.
-  `edquota root` gives root a quota as it does anyone, and then the
-  kernel found root's dquot still held and panicked: "closedq: stray
-  dquot".
-- `edquota` is 4.4BSD's, adapted for these quotas, which have warnings
-  where 4.4BSD's have grace times. It never set the warnings, so a user
-  given limits had none, and the soft limit on files was a hard limit
-  from the start. Now a user under a soft limit is given all of its
-  warnings, as a login gives them. `edquota -p` gave each user the
-  prototype user's counts along with its limits, because the `quota`
-  call sets both. It now gives the limits only.
-- `quotacheck` never looked at the last inode, and printed "creating
-  quota file" with the error from the open before it. `edquota` and
-  `quota` read a user's entry at the uid times the entry's size,
-  computed in 16 bits, and so at the wrong place past uid 3276.
-  `edquota -p` took an unknown user for uid 65535 and wrote its limits
-  there. `quota`'s exit status was whatever `main` left. `quota` passed
-  its `printf`'s arguments as `int`s, which the compiler rejects for
-  pointers; it uses `stdarg` now.
-- `dd` counted a record it could not write as written, and added the -1
-  the write returned to the byte count. After "Disc quota exceeded" it
-  reported one record too many, and 64K too many bytes.
+The kernel keeps the quota tables in far data (`param.c`), linked by
+far pointers. As on the PDP-11, sizes are in bytes, and each inode's
+quota is in `ix_dquot` beside the inode table rather than in it. `QUOTA`
+in `conf/PC` is on as shipped. A kernel without it fails the quota calls
+with EINVAL, as upstream's does, and `login` checks for that.
 
 The `quota` call passes kilobytes both ways, but the kernel and the
 quota file count bytes. So when `edquota` sets the usage back, whatever
@@ -3866,25 +2574,10 @@ system.
 ## UUCP
 
 UUCP is upstream's: 4.3BSD's with 2.11BSD's changes (`usr.bin/uucp`).
-It is installed as upstream installs it, set-user-id `uucp` and group
-`daemon`:
-
-- `uucp`, `uux`, `uulog`, `uuname`, `uusnap`, `uupoll`, `uuq`, `uusend`
-  and `ruusend` in `/usr/bin`;
-- `uucico` and `uuclean` in `/usr/sbin`;
-- `uuxqt` and `uucpd` in `/usr/libexec`;
-- `uuencode` and `uudecode`, whose sources are part of UUCP's, in
-  `/usr/bin`.
-
-`acucntrl` is not included. It switches a DZ11 or DH11 serial line
-between dial-in and dial-out through `/dev/kmem`, and `uucico` runs it
-only when `uucp.h` sets `DIALINOUT`, which it does not
-([what main leaves out](upstream.md#what-main-leaves-out)). All the
-UUCP programs are medium-model programs, where the PDP-11 had `uucico`
-in overlays. `uucico`'s code is 63K in the small model with the cross
-compiler, and a tenth more with the system's own compiler. The other
-programs are linked with the same library of its object files,
-`uulib.a`.
+It is installed as upstream installs it, most of its programs
+set-user-id `uucp` and set-group-id `daemon`. `acucntrl`, which switches
+a DZ11 or DH11 line between dial-in and dial-out, is left out ([what
+main leaves out](upstream.md#what-main-leaves-out)).
 
 Which systems UUCP calls, and how, is set in `/etc/uucp`. The files
 there are upstream's, and their examples are meant to be replaced:
@@ -3918,34 +2611,21 @@ Without `-r`, `uucp` and `uux` start a `uucico` to call at once. The
 spool, `/usr/spool/uucp`, keeps what this system sends in two
 directories, `D.name` and `D.nameX`, named from the first seven
 characters of the system's name as `uuname -l` gives it. uucp's Makefile
-makes them when it installs. On the machine the system is built on, that
-name is not known: the build's `uuname` prints uucp's own default,
-`example`, which is the system's name until `/etc/rc.conf` gives it one.
-`/etc/rc` makes the two directories for whatever name the system has
-when it starts. `rc` also removes the locks on lines and systems, and
-`uucico`'s notes of each call, as upstream's does. `sendmail.cf` is
+makes them when it installs, for uucp's default name, `example`, which
+is the system's name until `/etc/rc.conf` gives it one. `/etc/rc` makes
+the two directories for whatever name the system has when it starts.
+`sendmail.cf` is
 upstream's, which has no mailer for UUCP. `rmail` accepts a letter that
 arrives by UUCP, and a site that sends mail by UUCP makes a `.cf` with
 the mailer from upstream's `cf.hosttable/uucpm.m4`.
 
 `/usr/adm/daily` cleans the spool with `/etc/uucp/clean.daily` and
-shows the queue with `uusnap`, as upstream's does, but it runs the
-script directly. Upstream's uses `su` to run it as `uucp`, and `su` runs
-`uucp`'s shell, `uucico`, so the script never ran. The uucp programs
-switch to the user `uucp` when root runs them. `weekly` does not have
+shows the queue with `uusnap`, as upstream's does. It runs the script
+itself, not through `su uucp`, which would run `uucp`'s shell,
+`uucico`; the uucp programs switch to the user `uucp` when root runs
+them. `weekly` does not have
 upstream's report of the week's calls, because upstream's tree does not
 have its awk script, `/etc/uucp/sys_awk`.
-
-Fixed:
-
-- `clean.daily` made its archive of the logs in the directory it was run
-  from, and then moved the logs into an archive in the spool that was
-  never made. It rotated copies that a new system does not have yet,
-  with an error for each. It named this system's spool directories by
-  the whole of its name. All of these now match the rest of uucp.
-- Three of `uucico`'s signal handlers, and one of `uuname`'s, were
-  declared `void` and defined `int`, and `uucp` gave a string the
-  initial value 0. The cross compiler treats these as errors.
 
 Not fixed: a `uucico` that answers a call by TCP is meant to look up the
 caller's address and refuse a system that is not where `L.sys` says it
@@ -3985,249 +2665,61 @@ among the last exceptions the harness lists when a test fails.
 ## Tested, and not
 
 `tests/libc` boots the kernel with a test program as `/etc/init` on a
-RAM disk. The program is built for each model. The small-model build is
-`init`. When it is done it runs the medium-model build, whose code is
-packed into 8K segments so that it has four of them, and then the
-large-model build, which has ten more checks
-([the large model](#the-large-model)). Each build makes 74 checks, of:
+RAM disk. The program is built for each model, and each build checks
+`printf` and `scanf`, stdio with seeks, the string and number routines,
+`malloc` and the break, `setjmp` and `longjmp`, signals, `alarm` and
+`select`, `fork`, `vfork` and `execl`, `readv` and `writev`, and the
+password and group files, time, directory and environment routines. The
+medium- and large-model builds have their code packed into 8K segments,
+so that they have several, and the large-model build has more checks
+([the large model](#the-large-model)).
 
-- printf and scanf with integers, strings and floating point;
-- files through stdio, with seeks;
-- the string routines;
-- `atoi`, `strtol`, `atof`, `modf`, `ldexp`, `frexp`, `qsort`;
-- `malloc`, `realloc`, `calloc` and the break;
-- `setjmp` and `longjmp`, out of a deep call and out of a signal
-  handler;
-- `sigaction`, blocked signals, `alarm` and `pause`, `select` and
-  `sleep`;
-- `fork`, `wait`, `execl` of a second program of the same model through
-  a pipe, and `vfork`;
-- `readv` and `writev`;
-- the password and group files, `gmtime` and `ctime`, directories,
-  `errno` and `strerror`, `setenv`, `getopt`, `isatty` and `ttyname`,
-  and `rand`.
+`tests/system` builds everything as for a real machine and boots it
+from an IDE disk with a partition table and no diskette. The root is
+left unclean, as a power cut leaves it, so `/etc/rc` must have `fsck`
+check it and restart the system. Then the test logs in on the serial
+port, on two of the console's screens and over `telnet`, and uses `sh`,
+`csh`, `tcsh`, `ex` and `vi`. It adds a user with `adduser`; makes,
+checks and mounts a file system; reads the log and the accounting; uses
+`expr`, `awk`, `egrep`, `bc`, `dc` and `make`; has `yacc` and `lex` make
+what the build made; runs the user's jobs with `cron` and `at`; sets up
+the Ethernet card; and halts. Afterwards `tools/fsck.py` must find
+nothing wrong with the file systems it wrote on.
 
-`tests/system` builds everything as for a real machine. It puts the root
-file system, a swap area and room for another file system on an IDE
-disk divided by a partition table, and boots from it with no diskette.
-The root's superblock is not marked clean, as a power cut leaves it, so
-`/etc/rc` has `fsck` check it. `fsck` must mark it clean, and `rc`
-restarts the system. The second time the root must be clean, and `rc`
-must start `syslogd`, clear `/tmp`, and start `update`, `cron`,
-accounting, `inetd` and `lpd`, as the console's screen shows.
+`tests/programs` boots the same system from a disk with the root, a
+swap area and a small file system of checks. It runs each check in
+`tests/programs/checks` with the shell in an empty directory, and the
+output must be what the check expects. The checks cover the programs
+that work on text and files, `nroff` and the manual, `zic`, `/usr/adm`'s
+scripts, the disk and backup programs on a second disk, the games, and
+more. At the terminal it runs `tty`, `mesg`, `more`, `man`, `script`,
+`lock`, `tset`, `clear`, five games and `window`, and stops the system
+with `shutdown`.
 
-The system goes multi-user and runs `getty`. The test logs in as root on
-the first serial port. In the shell it makes a directory, copies and
-compares a file, runs a loop, a second shell and a pipeline, expands a
-pattern, and lists `/etc`. Then in `csh` it sets variables and a list
-and does arithmetic, runs a `foreach` typed a line at a time, repeats a
-command from the history, defines and uses an alias, tests files, reads
-`$status`, makes an error, uses `pushd`, puts a job in the background
-and kills it by its number, and times a command. Back in the shell it
-edits a new file with `ex`: it appends two lines, makes a substitution
-in one, gives a bad regular expression, which must produce the message
-from `exstrings`, and writes the file. It has `ex -r` (`exrecover`) list
-the saved files, of which there must be none. In `vi`, on the serial
-port as a VT100, it opens a line at the end and types into it, deletes
-the first line, and writes the file, whose words the shell then prints.
-In `tcsh` it prints `$HOSTTYPE`, edits a line with the line editor,
-completes a file name, repeats the last command from the history with
-^P, lists `/usr/ucb` with `ls-F`, and puts a job in the background,
-lists it and kills it. Then it logs in on two of the console's screens
-with the keyboard and uses `vi` there ([the console](console.md)).
+`tests/network` boots the same system with the Ethernet card and runs
+the checks in `tests/network/checks` the same way. Each uses a program
+against its daemon on the machine itself: `finger`, `tcpd`'s tools,
+`rsh`, `rcp`, `rexecd`, `tftp`, `ftp`, `nc`, `whois`, `traceroute`,
+`rwhod`, `timed`, `ntpd`, `routed`, `hunt`, `named`, `identd`, `rdist`
+and mail. Then it uses `rlogin`, `telnet` through `tcpd`, `biff` with
+`comsat`, and `talk`.
 
-Back on the serial port it makes the password database from
-`master.passwd` with `mkpasswd`, and the result must be the same as the
-database on the disk. It adds a user with `adduser`, accepting its
-defaults except for the group, and gives the user a password. It lists
-the user's home directory, where the files from `/usr/skel` must belong
-to the user. It makes a file system in the spare partition with `newfs`,
-checks it with `fsck`, mounts it, copies files to it, unmounts it, and
-checks it twice more: `fsck -p` must leave it alone because it is clean,
-and `fsck -f` must find the files. `ps axl` must show `inetd` waiting in
-`select`, and `vmstat -s`, `iostat` and `pstat -T` must print their
-counts. `dmesg` must show the kernel's three lines about memory.
-`/usr/adm/messages` must have them too, from when `syslogd` started,
-and also the line that `logger` sends, which must be in `debuglog` as
-well. It makes a file system in a 100K partition and copies the kernel
-into it, which does not fit. The kernel's error message must reach
-`/usr/adm/messages` once another message has woken `syslogd`. `find`
-must list the directories of `/usr/spool` and run a command on a file it
-finds by name, `lastcomm` must list the `stty` of root's login, and
-`sa -m` must have a line for root. `expr` must add, match a pattern and
-take part of a string. `egrep` must count the lines that begin with
-either of two names. `bc -l` must give 2 to the 64th power and pi to ten
-places, which `dc` computes for it, and `dc` must write 255 in base 16.
-`awk` must format numbers, call the mathematical functions, pick a line
-of `fstab` by one of its fields, count words in an array and split a
-string. `make` must make a file from another by a rule that uses `$@`
-and `$?`, and the second time find it up to date. The system's `yacc`
-and `lex`, given `awk`'s grammar and scanner on a file system the test
-puts them on, must produce the same C as the build's own did
-([grammars](#grammars-yacc-and-lex)).
-
-It shows the loopback interface with `ifconfig`, pings it, and logs in
-over it with `telnet` as the new user, first with a wrong password,
-which must be refused. The user's shell is `csh`, which runs the
-`.cshrc` and `.login` from `/usr/skel`. `who` must show the login on
-`ttyp0` from `localhost`. The user must be able to see who owns
-`/etc/passwd`, and must not be able to read `master.passwd`. The user
-puts `sleep` in the background, and `ps axu` must show it as the user's,
-on `ttyp0`, with its arguments. `w` must show the user there, and
-`netstat` must show the connection twice, once from each end. The user
-has no `cron` table, and makes one with `crontab` that writes the date
-to a file every minute. The user queues a job with `at`, which `atq`
-must list as the user's. The user changes the full name with `chfn`,
-editing with `ed`, and `/etc/passwd` must then show it. The user changes
-the password, which `passwd` must first ask for, and logs out with ^D;
-`telnet` must report the connection closed. Then the user logs in again
-with the new password, and out with ^D. Root's telnet session over the
-loopback interface also logs out with ^D, because `exit` in an
-interactive Bourne shell goes back to its prompt, as in upstream's shell
-(`exitsh` in `bin/sh/error.c`).
-
-It sets up the Ethernet interface, an NE2000 in the emulator on a
-network of its own, by reading `/etc/rc.conf` and running
-`/etc/netstart` with an address and a gateway given. It pings the
-gateway, and adds the default route again, which `route` must refuse
-because `netstart` has already added it. It has `arp` show the gateway's
-address, and `route -f` flush the default route. Root then renames the
-user's job in `at`'s queue so that its name says its time has come, and
-runs `atrun`, as `cron` does every quarter of an hour. The file the job
-writes must belong to the user, and so must the file that `cron` has
-written for the user by then; the test waits up to a minute for it.
-Meanwhile the host logs in over telnet through that network, and `who`
-must show the login as coming from the gateway. The host sends
-`/etc/services` three times into `cat`, which must produce a file the
-same as the system's copies. Then the system sends the first 20K of
-`/etc/termcap` back, which must arrive unchanged
-([the network](network.md)). That telnet client says its terminal is an
-`xterm-ghostty` in a window 200 columns by 80 lines. `TERM` must be
-`xterm`, and root's `.profile` must leave DEL as the erase character,
-which the shell and then `vi`'s insert mode must obey. `vi` must draw
-its last line on the window's last line, and in `vi` Home, End and
-Delete must go to the top line, go to the bottom line and delete a
-character. Last it runs `who`, and halts the machine with `reboot -h`.
-Afterwards `tools/fsck.py` must find nothing wrong with the root or with
-either of the file systems the test mounted and wrote on, and must find
-the copied files.
-
-`tests/programs` boots the same system from a disk with the root, a swap
-area and a small file system of checks. It logs in as root on the first
-serial port, mounts that file system and runs its `check.sh`. For each
-of the 189 checks in `tests/programs/checks`, it runs the check's lines
-with the shell in an empty directory, compares their output with the
-output the check expects, and prints `ok` or shows the output. A check
-covers either one program, and has its name, or one use of a program.
-For example:
-
-- `sort` has one check for its options, and one that sorts 6000 lines,
-  more than it holds in memory, so that it merges files;
-- `diff` has four, among them one of directories and one against an
-  empty file;
-- `nroff` formats three of the manual's pages and must produce for each
-  what the build produced ([nroff and the manual](#nroff-and-the-manual));
-- `zic` must make the zone files the build made
-  ([time zones](#time-zones));
-- `daily`, `weekly` and `monthly` are run, and must rotate the logs and
-  make `whatis` and `find`'s list;
-- `disklabel` and the programs that read a file system directly work on
-  a second disk ([disks and file systems](#disks-and-file-systems)), and
-  `dump` and `restor` copy a file system there to a file and back to
-  another file system
-  ([backups](#backups-and-the-rest-of-the-administrators));
-- the games that can be played from a file are played ([games](#games)).
-
-The test fails unless all 189 say `ok`. Then, at the terminal, it:
-
-- runs `tty` and `mesg`;
-- pages through a file and through a pipe with `more`, and through
-  `ls`'s page with `man`;
-- records a shell with `script`, leaves it with ^D, and finds the
-  command it typed in the file;
-- locks the terminal with `lock`, and gives it a wrong key and then the
-  right one;
-- has `tset` name the terminal, and `clear` write the sequence that
-  clears a VT100;
-- starts five games and leaves each ([games](#games));
-- runs a command in a window of `window`'s and leaves it;
-- stops the system with `shutdown -h now` and a message, which must be
-  shown before the system halts.
-
-Afterwards `tools/fsck.py` must find nothing wrong with the root.
-
-`tests/network` boots the same system with the Ethernet card, logs in as
-root on the serial port, adds the users `guest` and `ftp`, and runs the
-37 checks in `tests/network/checks` the same way. The first check names
-the machine, brings its interface up at the address the emulator's
-network expects, and has `inetd` reread its table with `rexecd`,
-`tftpd`, `ntalkd` and `identd` turned on. The rest use each program
-against its daemon on the machine itself:
-
-- `finger` through `fingerd`;
-- `tcpdmatch` and `tcpdchk` on the rules; `try-from`, run by `rsh`, to
-  show what `tcpd` knows about a client, including its user, which
-  `identd` reports; and an `ftp` that `tcpd` refuses and logs once the
-  rules leave `ftpd` out;
-- `rsh` with a command's output, its errors and its input, and with a
-  user who has no `.rhosts`;
-- `rcp` each way, and of a directory;
-- `rexecd`;
-- `tftp` with a file each way, the 146K termcap, and a file it may not
-  read;
-- `ftp` as a user, with files each way in both modes, a directory made
-  and removed, and a file renamed, appended to and deleted; then as root
-  and with a wrong password, which are refused; and as `anonymous`, who
-  may read and list but not write;
-- `nc` both ways over TCP, to `inetd`'s own `tcpmux` and `echo`, and
-  scanning two ports;
-- `whois` against an `nc` that listens;
-- `traceroute` to the machine and to the gateway;
-- `rwhod` with `rwho` and `ruptime`;
-- `timed`, which makes itself the network's master, with `timedc`;
-- `ntpd` with `ntpdc` and `ntp`, and `ntest`, in which `ntp` checks its
-  arithmetic;
-- `routed` with its trace;
-- `hunt -q`, which must broadcast for a game on the Ethernet, wait, and
-  find none ([games](#games));
-- `named`, `identd` and `rdist` ([above](#named-identd-and-rdist));
-- the 14 checks of mail ([mail](#mail)).
-
-Then root uses `rlogin` to log in as the user, with `.rhosts` and then
-with a password. From there it uses `rsh` and a second `rlogin`, which
-`hosts.equiv` lets through, and leaves with `~.`. The host logs the user
-in with `telnet`, which now goes through `tcpd`. The user gives
-`biff y`, and `comsat` must show the letter that root then sends. Root
-asks for the user with `talk`, and the user answers with what the
-daemon wrote on the terminal. Each sees what the other types, and an
-interrupt ends the conversation for both.
-
-`tests/bench` boots the system and runs `bench`, and is run for the
-numbers it measures ([performance](performance.md)). As a test, it
-checks the tools for measuring:
-
-- each of `bench`'s 18 tests gives a result, with the same time by the
-  emulator's clock as by the system's;
-- the profile taken during the run puts the sieve's time in `bench`'s
-  `sieve`, and the smallest system call's time in the kernel's
-  `syscall`;
-- `bench` takes tests by name, and does twice the work when asked;
-- `tracebuf` prints its counts, `sysctl` prints four values by name and
-  the whole list, and `top` shows a screen with its own process on it,
-  which `q` ends.
+`tests/bench` boots the system and runs `bench`, for the numbers it
+measures ([performance](performance.md)). As a test, it checks that
+each of `bench`'s tests gives a result, with the same time by the
+emulator's clock as by the system's; that the profile puts the time
+where it belongs; and that `tracebuf`, `sysctl` and `top` work.
 
 Not done, or not tested:
 
-- `window` is the only large-model program. A program moved to the
-  large model needs checking first (`tools/lmlint.py`), and so does each
-  library it uses except the C library, which has been checked. A
-  program that reads kernel structures with pointers in them, as `top`,
-  `ps` and `w` do, cannot be moved, because the kernel's pointers are
-  two bytes.
-- The medium-model programs so far are `csh`, `ex`, `tcsh`, `sendmail`,
-  `jove`, `kermit`, `rn`, `hack`, `phantasia`, `rogue`, `warp` and
-  UUCP's programs, with Fortran's ([Fortran](#fortran)). `csh`'s file
-  name completion, and `tcsh` as a login shell, have not been tried.
+- The only large-model programs are `window`, `make` and `c2l`, the
+  large-model build of `c2`. A program moved to the large model needs
+  checking first (`tools/lmlint.py`), and so does each library it uses
+  except the C library, which has been checked. A program that reads
+  kernel structures with pointers in them, as `top`, `ps` and `w` do,
+  cannot be moved, because the kernel's pointers are two bytes.
+- `csh`'s file name completion, and `tcsh` as a login shell, have not
+  been tried.
 - `kermit` has sent and received files across a pty, but not yet across
   a serial line. `rn` and `inews` have had no news server except
   `tests/network`'s.
@@ -4251,8 +2743,7 @@ Not done, or not tested:
   check or a few, not one for every option. `su` is tried only from
   root, which is not asked for a password; `lock` only with a key typed
   for it, not with the user's password; and `shutdown` only to halt at
-  once. `more` is not asked to search or to start `vi`. `tar` is tried
-  with files and a diskette (`tests/floppy`), not with a tape.
+  once. `more` is not asked to search or to start `vi`.
 - These have not been tried: `lex -r`, for Ratfor; `awk` saving and
   restoring itself (`-S` and `-R`); and `make` with archives, with its
   built-in rules, or with anything but the simplest description file.

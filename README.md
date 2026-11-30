@@ -46,11 +46,11 @@ These similarities make 2.11BSD much easier to port to the 286 than its
 
 ## Status
 
-- Programs are small or medium model, except `window`, the first
-  large-model program. A large-model program can have as much data as
-  the system gives a process. A program of any model can ask for more
-  data segments (`segalloc(2)`). The editor `ve` keeps the text it is
-  editing in them ([memory model](docs/memory-model.md)).
+- Programs are small or medium model, except `window`, `make` and the
+  large-model build of `c2`. A large-model program can have as much
+  data as the system gives a process. A program of any model can ask
+  for more data segments (`segalloc(2)`). The editor `ve` keeps the
+  text it is editing in them ([memory model](docs/memory-model.md)).
 - `cc` is on the system, with its own assembler and linker
   ([the compiler](docs/toolchain.md)). On the 286 they can build every
   program and library, themselves included, and the kernel

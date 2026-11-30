@@ -13,7 +13,7 @@
 # function does more than make the call.
 #
 # Not here: recvmsg and sendmsg, whose structure needs the same
-# conversion and whose kernel side is not yet written.  Also not here:
+# conversion, which is not yet written.  Also not here:
 # 2.11BSD's PDP-11 calls (phys, lock, fetchi, ucall, fperr, nostk).
 
 __sysctl	pipppi

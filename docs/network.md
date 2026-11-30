@@ -131,9 +131,9 @@ name is also the name of a kernel routine. The network calls `suser`,
 
 The network never refers to a kernel variable by name, because the
 compiler would take the variable's address in the network's own
-segment. It reads `time`, `lbolt` and `selwait` through `ktime`,
-`klbolt` and `kselwait`, which hold their addresses in the kernel's
-segment (`mch_net.s`). The kernel reads and writes a socket's process
+segment. It reads `time`, `lbolt`, `selwait` and `cfreecount` through
+`ktime`, `klbolt`, `kselwait` and `kcfreecount`, which hold their
+addresses in the kernel's segment (`mch_net.s`). The kernel reads and writes a socket's process
 group with `mfsd` and `mtsd`, which reach into the network's segment.
 
 The network calls a few kernel routines directly, the ones that do not
