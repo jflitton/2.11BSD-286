@@ -445,6 +445,40 @@ registers (CX and DX, and BX when it is not addressing memory) for
 variables and loop-invariant values, which would mean writing the code
 generator again.
 
+### On the real machine
+
+The real machine's figures of 19 November ([above](#on-a-real-machine))
+are of the cross compiler's kernel and programs. Those of 27 November
+are of the system's own, kernel and programs. Beside them are the same
+two builds in the emulator on 2 December, from a SCSI disk, with 4 MB:
+
+```
+              real machine               emulator
+test        cross     own   ratio     cross     own   ratio
+sieve      127075  139175   1.10     124600  132500   1.06
+long           96      85   0.89        100      83   0.83
+getpid        200     213   1.07        175     187   1.07
+write         433     471   1.09        391     420   1.07
+stat         1417    1591   1.12       1342    1417   1.06
+pipe         3834    4200   1.10       3868    3800   0.98
+fork        17166   17886   1.04      13166   13886   1.05
+exec        34500   37000   1.07      33000   33830   1.03
+tcprr        7766    8366   1.08       7232    7634   1.06
+```
+
+The card image of 19 November, booted in the same emulator, gives the
+cross build's figures of 2 December, within 1% or better, in each test
+above except `pipe`. `pipe` varies by 5% from one run to the next: in
+one boot, the cross kernel gave 3868 µs with one build of `bench` and
+3666 µs with the other, and `pipe` spends almost no time in the program.
+So nothing but the compiler made the real machine slower that week. `long` is quicker with the system's
+compiler, which multiplies two words with one instruction.
+
+The real machine is slowed more than the emulator. `sieve` takes 1.02
+times as long there as in the emulator with the cross compiler's code,
+and 1.05 times as long with the system's own, which keeps more of its
+variables in memory.
+
 ## What is left
 
 In the order the profile ranks them:
@@ -465,8 +499,8 @@ In the order the profile ranks them:
   about 130 clocks for the 10-bit shift of `lblkno`, which `rwip`,
   `bmap`, `namei` and the disk drivers use. The system's own compiler
   moves whole bytes first.
-- **A slowdown on the real machine.** Between 19 and 27 November the real
-  machine became about a tenth slower in most tests, `sieve` among them,
-  with the same `bench`. Something in that week's kernels slowed it
-  evenly, as memory placed differently or with longer waits would. Nobody
-  has looked for which change it was.
+- **The system's own compiler** makes most tests 3 to 7% slower than
+  the cross compiler does in the emulator, and 4 to 12% slower on the
+  real machine ([on the real machine](#on-the-real-machine)). The system
+  is built with it. A code generator that kept variables in registers
+  would win most of that back.
