@@ -430,20 +430,11 @@ in `setldt`. These brought it to the figures above:
 - A static function whose address is never taken returns near ([the
   compiler](toolchain.md#models)), saving 14 clocks per call.
 
-What is left is a few percent in each test, not in any one place. The
-code generator has one register, BX, to address memory through, and two,
-SI and DI, for variables, where the cross compiler keeps a function's
-values in any free register. So a third variable, or a loop's bound,
-lives in the stack frame, and the same pointer is loaded into BX again
-after BX was needed for another. A far pointer is kept in the frame and
-loaded again with LES after anything is stored through it. Programs are
-slowed more than the kernel, for the same reasons: the sieve's inner loop
-adds a variable from the stack frame, and `ls` spends 70% longer in
-`qsort` and a quarter longer in `printf`, which makes `shell` slower.
-Most of that would come back with a code generator that allocated
-registers (CX and DX, and BX when it is not addressing memory) for
-variables and loop-invariant values, which would mean writing the code
-generator again.
+What is left is a few percent in each test, not in any one place. Two
+fixes were tried on 2 December and not kept: giving undeclared variables
+SI, DI and CX won back 4% of `sieve` and 1% or less elsewhere, and having
+`c2` keep stack-frame values across stores through pointers removed under
+1% of instructions.
 
 ### On the real machine
 
@@ -476,8 +467,7 @@ compiler, which multiplies two words with one instruction.
 
 The real machine is slowed more than the emulator. `sieve` takes 1.02
 times as long there as in the emulator with the cross compiler's code,
-and 1.05 times as long with the system's own, which keeps more of its
-variables in memory.
+and 1.05 times as long with the system's own.
 
 ## What is left
 
@@ -499,8 +489,3 @@ In the order the profile ranks them:
   about 130 clocks for the 10-bit shift of `lblkno`, which `rwip`,
   `bmap`, `namei` and the disk drivers use. The system's own compiler
   moves whole bytes first.
-- **The system's own compiler** makes most tests 3 to 7% slower than
-  the cross compiler does in the emulator, and 4 to 12% slower on the
-  real machine ([on the real machine](#on-the-real-machine)). The system
-  is built with it. A code generator that kept variables in registers
-  would win most of that back.
