@@ -5,7 +5,10 @@
 #
 #	@(#)Makefile	5.1.5 (2.11BSD) 2025/11/25
 #
-LDFLAGS= -i
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  rdist's deepest calls are about 6.5K, and each level
+# of braces nested in a name it expands takes 2K more.
+LDFLAGS= -i -stack 12288
 XSTR=	xstr
 YACC=	yacc
 SRCS =	docmd.c expand.c gram.y lookup.c main.c server.c

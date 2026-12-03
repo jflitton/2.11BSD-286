@@ -4,7 +4,10 @@
 #	@(#)Makefile	1.3 (2.11BSD) 2025/11/29
 #
 CFLAGS=	 -O
-LDFLAGS= -i
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  sysctl -a goes through listall and parse once for
+# each part of a name, 3K each time, and a name has up to four parts.
+LDFLAGS= -i -stack 12288
 SRCS=	sysctl.c
 OBJS=	sysctl.o
 MAN=	sysctl.0

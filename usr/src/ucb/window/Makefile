@@ -6,9 +6,11 @@
 #	@(#)Makefile	3.3 (2.11BSD) 2025/11/26
 
 # 80286: window uses the large model.  Its copies of the screen and of
-# each window's contents need more than one 64K data segment.
+# each window's contents need more than one 64K data segment.  Its stack
+# is 12K, not the default 8K: a nested expression in a command takes its
+# deepest calls past 8K.
 MODEL         = -ml
-LDFLAGS       = -i ${MODEL}
+LDFLAGS       = -i ${MODEL} -stack 12288
 CFLAGS        = -O ${MODEL}
 
 EXTHDRS	      = /usr/include/fcntl.h \
