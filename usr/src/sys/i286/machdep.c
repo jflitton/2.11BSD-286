@@ -46,6 +46,14 @@ int	ucomm = (int)((struct user *)0)->u_comm;
 extern char uslot[][UBYTES];	/* param.c */
 extern struct proc *slotproc[];	/* the process in each slot */
 extern int nslot;
+extern short intguard;		/* below the interrupt stack (mch_trap.s) */
+
+/*
+ * What the word just below each kernel stack holds: u_stack[0] at the
+ * end of the user structure, and the word below the interrupt stack.
+ * A stack that grows too far overwrites it (uswitch).
+ */
+#define	STKGUARD	0x5ac3
 
 size_t	physmem;		/* clicks of memory in the machine */
 extern memaddr bpaddr;		/* where the buffers' data is */
@@ -70,6 +78,9 @@ startup()
 	memaddr first, last, rdinit();
 	long end, e;
 
+	/* every other user structure is copied from process 0's */
+	u.u_stack[0] = STKGUARD;
+	intguard = STKGUARD;
 	cninit();
 	printf("\n%s\n", version);
 	/*
@@ -315,6 +326,15 @@ sureg()
  * the port holds only one.  So the terminal and clock interrupts are let
  * in meanwhile.  Their handlers run on a stack of their own, and touch
  * neither the slot nor the memory at p_addr.
+ *
+ * Every switch from one process to another comes here, so this is also
+ * where the kernel stacks are checked.  Each stack has the word just
+ * below it set to STKGUARD: the last word of the user structure, and the
+ * word below the interrupt stack.  If the running process's stack or the
+ * interrupt stack has grown too far, the word has changed, and the
+ * system panics.  This finds an overflow only after it has happened, and
+ * only if something was written to that word.  A function whose local
+ * variables lie across it may write past it without touching it.
  */
 uswitch(p, off)
 	register struct proc *p;
@@ -324,6 +344,10 @@ uswitch(p, off)
 	int s, x;
 	long base;
 
+	if (u.u_stack[0] != STKGUARD)
+		panic("kernel stack overflow");
+	if (intguard != STKGUARD)
+		panic("interrupt stack overflow");
 	if (p == u.u_procp)
 		return;
 	s = p->p_slot;

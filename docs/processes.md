@@ -269,6 +269,15 @@ another process changes `uptr` and the kernel stack pointer in the task
 state segment. If the process is not the last one to have run, it also
 changes the local descriptor table.
 
+Each kernel stack has a guard word just below it: the last word of the
+user structure, `u_stack[0]`, and a word below the interrupt stack. Both
+are set to `STKGUARD` (`sys/i286/machdep.c`). A stack that grows too
+far overwrites its word. Each switch from one process to another checks
+the running process's word and the interrupt stack's, and the system
+panics with `kernel stack overflow` or `interrupt stack overflow` if
+either has changed. This finds an overflow after it has happened, and
+only one that writes to that word.
+
 ### A new process
 
 On the PDP-11, every process's kernel stack is at the same address, and
@@ -406,5 +415,6 @@ switch.
   of a whole process.
 - 287 errors, which reach an AT-compatible machine as interrupt request
   13 and not as exception 16.
-- Nothing checks whether a process's kernel stack is big enough.
-  Nothing notices one that overflows into the user structure.
+- Nothing measures how much of the kernel stacks is used. The guard
+  words ([slots](#slots-the-user-structure-and-kernel-stack)) find only
+  a stack that has already overflowed.

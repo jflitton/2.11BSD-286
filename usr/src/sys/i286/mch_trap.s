@@ -35,6 +35,9 @@
         global  vec0, allsys, alltraps, allintr, raise, lower, runpend
 
         BSS
+        global  _intguard
+_intguard:
+        resw    1               ; STKGUARD: the stack must not reach it
         resb    INTSTACK        ; the stack interrupts are handled on
 intstack:
 _intnest:

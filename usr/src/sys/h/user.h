@@ -161,6 +161,7 @@ struct user {
 					 * extends from u + USIZE*64
 					 * backward not to reach here
 					 */
+	/* 80286: u_stack[0] holds STKGUARD, which uswitch checks. */
 };
 
 #include <sys/errno.h>
