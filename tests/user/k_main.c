@@ -8,6 +8,8 @@
  * empty.
  */
 #define	KERNEL
+/* seg.h's struct dumphdr holds one (sys/types.h) */
+typedef	struct	label_t	{ int val[6]; } label_t;
 #include "seg.h"
 #include "boot.h"
 #include "frame.h"
@@ -20,7 +22,7 @@
 /* The executable's header and segment table: docs/executable-format.md. */
 struct xhdr {
 	unsigned short	x_magic, x_model, x_nseg, x_eseg, x_eoff, x_dseg;
-	unsigned short	x_stack, x_resv;
+	unsigned short	x_stack, x_flags;
 	unsigned long	x_syms, x_strs;
 };
 struct xseg {
@@ -94,12 +96,27 @@ setdesc(sd, addr, limit, access)
 	sd->sd_zero = 0;
 }
 
+/* Fill offsets from up to to of segment sel with zeros. */
+clearseg(sel, from, to)
+	unsigned sel, from, to;
+{
+	unsigned n;
+	int error = 0;
+
+	for (; from < to; from += n) {
+		n = to - from < sizeof zeros ? to - from : sizeof zeros;
+		error |= copyout(zeros, UADDR(sel, from), n);
+	}
+	return (error);
+}
+
 /*
  * Make the process.  Give each segment of the program a descriptor in
  * the process's table, place the segments one after another in memory
- * from 1M, and copy the program's contents in.  The stack goes after
- * the data, in the same segment.  Returns the process's initial stack
- * pointer.
+ * from 1M, and copy the program's contents in.  The stack is the bottom
+ * of the data segment, below the data.  Above the data are 16 bytes
+ * that the program does not use, as the system leaves room there for
+ * the arguments.  Returns the process's initial stack pointer.
  */
 load()
 {
@@ -107,27 +124,28 @@ load()
 	register struct xseg *xs = (struct xseg *)(xh + 1);
 	unsigned char *p = (unsigned char *)(xs + xh->x_nseg);
 	long mem = 0x100000L;
-	unsigned size, off, n, sel, usp = 0;
+	unsigned size, at, sel, usp = 0;
 	int i, error = 0;
 
-	check(xh->x_magic == 0x0286 && xh->x_nseg < NLDT, "the program's header");
+	check(xh->x_magic == 0x0286 && xh->x_nseg < NLDT &&
+	    (xh->x_flags & 1), "the program's header");
 	setdesc(&gdt[GDT_LDT], physaddr((unsigned)uldt), sizeof uldt - 1, SD_LDT);
 	lldt(SEL(GDT_LDT));
 	for (i = 1; i <= xh->x_nseg; i++, xs++) {
 		size = xs->xs_memsz;
+		at = 0;
 		if (i == xh->x_dseg) {
-			size = (size + xh->x_stack + 1) & ~1;
-			usp = size;
+			at = xh->x_stack;
+			size = at + ((size + 1) & ~1) + 16;
+			usp = at;
 			ulimit = size - 1;
 		}
 		sel = LSEL(i);
 		/* Map as data to fill it: code cannot be written. */
 		setdesc(&uldt[i], mem, size - 1, SD_UDATA);
-		error |= copyout(p, UADDR(sel, 0), (unsigned)xs->xs_filesz);
-		for (off = xs->xs_filesz; off < size; off += n) {
-			n = size - off < sizeof zeros ? size - off : sizeof zeros;
-			error |= copyout(zeros, UADDR(sel, off), n);
-		}
+		error |= clearseg(sel, 0, at);
+		error |= copyout(p, UADDR(sel, at), (unsigned)xs->xs_filesz);
+		error |= clearseg(sel, at + (unsigned)xs->xs_filesz, size);
 		if (xs->xs_type == 1)
 			uldt[i].sd_access = SD_UCODE;
 		p += (xs->xs_filesz + 1) & ~1;

@@ -19,8 +19,14 @@ time:
                                      harness, which loads segment N there
 
 --map names wlink's map file; its symbols become the symbol table.
---stack sets the stack size recorded in the header (default: what wlink
-recorded).
+
+A program's stack is the bottom of its data segment, below the data
+(docs/executable-format.md).  wlink cannot leave room there itself, so
+the program is linked with tools/stack.asm just after its start-up code,
+which declares that segment, _STACK, first.  --stack gives the stack's
+size (default: what wlink recorded).  Those bytes must be zero, and are
+left out of the file.  The kernel (--gdt) and a --real program have no
+such stack: --stack only sets the size recorded in the header.
 """
 import argparse
 import re
@@ -28,6 +34,7 @@ import struct
 import sys
 
 MAGIC = 0x0286
+A_LOWSTACK = 1                 # a_flags: the stack is below the data
 MODELS = {"s": 1, "m": 2, "l": 3}
 MODEL_NAMES = {1: "small", 2: "medium", 3: "large"}
 HDR = "<HHHHHHHHLL"            # 24 bytes
@@ -128,7 +135,32 @@ def read_map(path, segs):
     return syms
 
 
-def write_out(path, model, info, segs, syms, stack):
+def low_stack(info, segs, stack, mapf):
+    """Take the stack, the first STACK bytes of the data segment, out of
+    what goes in the file."""
+    if stack <= 0 or stack & 1:
+        sys.exit("a stack of %d bytes: it must be even, and more than 0"
+                 % stack)
+    s = segs[info["auto_data"] - 1]
+    if s["alloc"] < stack or any(s["data"][:stack]):
+        sys.exit("the data segment does not start with a stack of %d "
+                 "bytes: link tools/stack.asm after the start-up code"
+                 % stack)
+    if mapf:
+        pat = re.compile(r"^_STACK\s+\S+\s+DGROUP\s+[0-9a-fA-F]{4}:"
+                         r"([0-9a-fA-F]{4,8})\s+([0-9a-fA-F]{8})\s*$")
+        for line in open(mapf, errors="replace"):
+            m = pat.match(line)
+            if m and (int(m.group(1), 16), int(m.group(2), 16)) == (0, stack):
+                break
+        else:
+            sys.exit("%s: no _STACK of %d bytes at the start of DGROUP"
+                     % (mapf, stack))
+    s["data"] = s["data"][stack:]
+    s["alloc"] -= stack
+
+
+def write_out(path, model, info, segs, syms, stack, flags):
     # Zeros at the end of a data segment need not be in the file: whatever
     # loads the program clears what the file does not cover.  The linker
     # leaves out a program's own uninitialized data already; this does
@@ -147,7 +179,7 @@ def write_out(path, model, info, segs, syms, stack):
     with open(path, "wb") as f:
         f.write(struct.pack(HDR, MAGIC, model, len(segs),
                             info["entry_seg"], info["entry_off"],
-                            info["auto_data"], stack, 0,
+                            info["auto_data"], stack, flags,
                             len(symtab), len(strtab)))
         for s in segs:
             f.write(struct.pack(SEG, SF_DATA if s["is_data"] else SF_CODE, 0,
@@ -162,12 +194,13 @@ def write_out(path, model, info, segs, syms, stack):
 
 def dump(path):
     b = open(path, "rb").read()
-    (magic, model, nseg, eseg, eoff, dseg, stack, _r,
+    (magic, model, nseg, eseg, eoff, dseg, stack, flags,
      nsym, nstr) = struct.unpack_from(HDR, b, 0)
     if magic != MAGIC:
         sys.exit("%s: bad magic %#06x" % (path, magic))
-    print("model %s, %d segments, entry %d:%04x, data segment %d, stack %d"
-          % (MODEL_NAMES.get(model, model), nseg, eseg, eoff, dseg, stack))
+    print("model %s, %d segments, entry %d:%04x, data segment %d, stack %d%s"
+          % (MODEL_NAMES.get(model, model), nseg, eseg, eoff, dseg, stack,
+             " below the data" if flags & A_LOWSTACK else ""))
     off = struct.calcsize(HDR) + nseg * struct.calcsize(SEG)
     for i in range(nseg):
         flags, _r, filesz, memsz = struct.unpack_from(
@@ -214,7 +247,11 @@ def main():
     n = apply_relocs(segs, selector)
     syms = read_map(a.map, segs) if a.map else []
     stack = a.stack if a.stack is not None else info["stack"]
-    write_out(a.files[1], MODELS[a.model], info, segs, syms, stack)
+    flags = 0
+    if a.gdt is None and a.real is None:
+        low_stack(info, segs, stack, a.map)
+        flags = A_LOWSTACK
+    write_out(a.files[1], MODELS[a.model], info, segs, syms, stack, flags)
     print("%s: %d segments, %d segment references filled in, %d symbols"
           % (a.files[1], len(segs), n, len(syms)))
 

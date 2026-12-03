@@ -878,6 +878,14 @@ sendsig(p, sig, mask)
 	    (u.u_sigonstack & sigmask(sig))) {
 		n = u.u_sigstk.ss_base + u.u_sigstk.ss_size - sizeof (sf);
 		u.u_sigstk.ss_flags |= SA_ONSTACK;
+	} else if (tf->tf_sp < sizeof (sf)) {
+		/*
+		 * The frame would wrap past offset 0 to the top of the
+		 * segment, which is the program's heap when the stack is at
+		 * the bottom of its data segment (sys/kern_exec.c).
+		 */
+		fatalsig(SIGILL);
+		return;
 	} else
 		n = UADDR(tf->tf_ss, tf->tf_sp - sizeof (sf));
 	/*

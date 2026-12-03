@@ -1,23 +1,21 @@
 ; Start of a small-model test program (NASM), and the few things its C
-; cannot do for itself.  The kernel starts a program with the stack
-; pointer at the argument count.  After it come the pointers to the
-; arguments, a null, the pointers to the environment, and a null.
+; cannot do for itself.  The kernel starts a program with its stack at
+; the bottom of its data segment, below the data, and the stack pointer
+; at main's arguments: the argument count, and the addresses of the
+; lists of pointers to the arguments and to the environment.
 
         bits    16
         cpu     286
 
 ; This file is linked first, so the order of segments here is their order
-; in the program.  _NULL comes first in the data segment, so that nothing
-; a program can point at is at offset 0, where its address would be a
-; null pointer.
+; in the program.  _STACK comes first in the data segment.  The cross
+; build links tools/stack.asm next, which reserves the stack there; the
+; system's own ld puts the stack below the data without it.
         segment _TEXT public align=2 class=CODE
-        segment _NULL public align=2 class=BEGDATA
+        segment _STACK public align=2 class=BEGDATA
         segment _DATA public align=2 class=DATA
         segment _BSS public align=2 class=BSS
-        group   DGROUP _NULL _DATA _BSS
-
-        segment _NULL
-        dw      0, 0
+        group   DGROUP _STACK _DATA _BSS
 
         extern  _main, __exit
         global  _environ, _sigtramp, _getsp, _getcs, _getds, _startbrk
@@ -32,11 +30,8 @@ brk0:   resw    1
         mov     [brk0], bx      ; the kernel says where the break is
         mov     bx, sp
         mov     ax, [bx]        ; argc
-        lea     cx, [bx+2]      ; argv
-        mov     dx, ax
-        inc     dx
-        shl     dx, 1
-        add     dx, cx          ; envp, after argv and its null
+        mov     cx, [bx+2]      ; argv
+        mov     dx, [bx+4]      ; envp
         mov     [_environ], dx
         push    dx
         push    cx

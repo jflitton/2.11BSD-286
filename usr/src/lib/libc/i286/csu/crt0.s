@@ -7,31 +7,34 @@
 ; mon.out, for prof(1).
 ;
 ; The kernel starts a program (docs/processes.md) with DS, ES and SS all
-; set to its data segment, and SP pointing at the argument count.  After
-; the count come the pointers to the arguments, a null, the pointers to
-; the environment and a null.  BX holds the break.  The program's stack
-; lies between its data and the break, so the program has no other way
-; to know where its memory ends.
+; set to its data segment.  The stack is the bottom of that segment,
+; below the data, and SP points at main's arguments: the argument count,
+; the address of the list of pointers to the arguments, and the address
+; of the list of pointers to the environment.  Each list ends with a
+; null.  The lists and the strings lie above the data, and BX holds the
+; break, which is above them.  The program has no other way to know
+; where its memory ends.
 
 %include "DEFS.inc"
 
 ; The segments are declared here in the order they take in the program.
-; _NULL comes first in the data segment, so that nothing a program can
-; point at is at offset 0, whose address would be a null pointer.  The
-; compiler's constants (CONST, CONST2) are of class DATA and go with
-; _DATA.  _TEXT, which DEFS.inc declares, is the first code segment.  In
-; the medium model each C file's code is a segment of its own,
-; NAME_TEXT, and the library's assembly shares _TEXT.
-        segment _NULL public align=2 class=BEGDATA
+; _STACK comes first in the data segment.  This file leaves it empty.
+; The system's own ld puts the stack below the data without it; the
+; cross compiler's linker gets the stack from tools/stack.asm, linked
+; just after this file.  So nothing a program can point at is at offset
+; 0, whose address would be a null pointer.  The stack's last word is
+; there, zero until the stack is nearly full, so a null string pointer
+; reads as "".  The compiler's constants (CONST, CONST2) are of class
+; DATA and go with _DATA.  _TEXT, which DEFS.inc declares, is the first
+; code segment.  In the medium model each C file's code is a segment of
+; its own, NAME_TEXT, and the library's assembly shares _TEXT.
+        segment _STACK public align=2 class=BEGDATA
         segment _DATA public align=2 class=DATA
         segment _BSS public align=2 class=BSS
-        group   DGROUP _NULL _DATA _BSS
-
-        segment _NULL
-        dw      0, 0            ; a null string pointer reads as ""
+        group   DGROUP _STACK _DATA _BSS
 
         extern  _main, _strrchr
-        global  _environ, ___progname, __curbrk, __minbrk
+        global  _environ, ___progname, __curbrk, __minbrk, __sdata
 %ifdef MCRT0
         extern  _monstartup, _monitor, __cleanup, __exit, _etext
         global  _exit
@@ -41,6 +44,8 @@
 
 %ifndef FARDATA
         segment _DATA
+__sdata:                        ; the first byte of the data, above the
+                                ;   stack: _sdata, to C
 ___progname:
         dw      empty           ; the last part of the program's name
 empty:  db      0
@@ -51,7 +56,7 @@ _environ:
 __curbrk:                       ; the break, as brk() and sbrk() keep it
         resw    1
 __minbrk:                       ; and where it started, below which it
-        resw    1               ;   would cut into the stack
+        resw    1               ;   would cut into the arguments
 
         segment _TEXT
 ..start:
@@ -67,11 +72,8 @@ __minbrk:                       ; and where it started, below which it
 %endif
         mov     bx, sp
         mov     ax, [bx]        ; argc
-        lea     cx, [bx+2]      ; argv
-        mov     dx, ax
-        inc     dx
-        shl     dx, 1
-        add     dx, cx          ; envp, after argv and its null
+        mov     cx, [bx+2]      ; argv
+        mov     dx, [bx+4]      ; envp
         mov     [_environ], dx
         push    dx
         push    cx
@@ -124,9 +126,10 @@ _moncontrol:
 ; The large model.  Every pointer here is far, including those that the
 ; kernel left on the stack.  The arguments and the environment are in
 ; this segment, the program's own data, and their pointers carry its
-; selector.  A null pointer has selector 0, through which nothing can be
-; read.
+; selector, which is SS.  A null pointer has selector 0, through which
+; nothing can be read.
         segment _DATA
+__sdata:
 ___progname:
         dw      empty, DGROUP
 empty:  db      0
@@ -147,11 +150,8 @@ __minbrk:
         mov     [__minbrk+2], ds
         mov     bp, sp
         mov     ax, [bp]        ; argc
-        lea     cx, [bp+2]      ; argv
-        mov     dx, ax
-        inc     dx
-        shl     dx, 2
-        add     dx, cx          ; envp, after argv and its null
+        mov     cx, [bp+2]      ; argv
+        mov     dx, [bp+6]      ; envp
         mov     [_environ], dx
         mov     [_environ+2], ss
         push    ss
@@ -161,7 +161,8 @@ __minbrk:
         push    ax
         or      ax, ax
         jz      .call
-        les     bx, [bp+2]      ; argv[0]
+        mov     bx, cx
+        les     bx, [bx]        ; argv[0]
         mov     [___progname], bx
         mov     [___progname+2], es
         mov     ax, '/'

@@ -53,8 +53,9 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
         "$host/ld" -ms -stack 2048 -o $p $lib $p.o
     done
 else
-    lib=crt0.o
+    lib=crt0.o,stack.o
     nasm -f obj -o crt0.o "$here/crt0.s"
+    nasm -f obj -DSIZE=2048 -o stack.o "$top/tools/stack.asm"
     for f in stubs.s "$crt/i4m.s" "$crt/i4d.s"; do
         o=$(basename "$f" .s).o
         nasm -f obj -I "$crt/" -o "$o" "$f"
@@ -67,9 +68,9 @@ else
     done
     for p in init child; do
         "$top/tools/cc286" -ms -wcd=131 -wcd=107 -I"$here" -o $p.o "$here/$p.c"
-        wlink op q format os2 name $p.ne disable 1014 \
-            op nodefaultlibs,stack=2048 file "$lib,$p.o"
-        python3 -I "$top/tools/ne2aout.py" --model s $p.ne $p
+        wlink op q format os2 name $p.ne disable 1014,1172 \
+            op nodefaultlibs,stack=0 file "$lib,$p.o"
+        python3 -I "$top/tools/ne2aout.py" --model s --stack 2048 $p.ne $p
     done
 fi
 

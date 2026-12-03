@@ -350,8 +350,11 @@ selectors are the kernel's, in the global descriptor table from slot
 are real-mode segment addresses: the first at `n` and each one 64K
 after the one before, as the tests' own programs are loaded. `-packcode
 n` puts no more than `n` bytes of text in a segment; a file with more
-than that gets a segment of its own. `-stack n` sets the stack size the
-header asks for (8192 without it). The entry point is the symbol
+than that gets a segment of its own. `-stack n` sets the size of the
+stack (8192 without it), which is the bottom of the data segment, below
+the data ([executable format](executable-format.md)); the kernel and a
+`-real` program have none there. `tools/stackuse.py` estimates how much
+of it a program's calls use. The entry point is the symbol
 `..start`, which the start-up code defines, or the symbol given with
 `-e`. `_etext`, `_edata` and `_end` are defined if something refers to
 them.

@@ -19,10 +19,11 @@ char *sbrk();
  * On the 286 a program file is a header, a table of its segments, and
  * the contents of each segment (docs/executable-format.md).  save()
  * copies the code from the command's file.  It writes the data segment as it
- * is in memory, from 0 to the end of the BSS, so all of it becomes
- * initialized data.  Here the heap does not follow the BSS as it does
- * on the PDP-11.  The stack and the arguments lie between them, and a
- * run with more arguments and environment starts its heap higher.  So
+ * is in memory, from the top of the stack, which is below the data, to
+ * the end of the BSS, so all of it becomes initialized data.  Here the
+ * heap does not follow the BSS as it does on the PDP-11.  The arguments
+ * and environment lie between them, and a run with more of them starts
+ * its heap higher.  So
  * the first run moves the break up by the most room they can take
  * (heapfrom), before it reads its data.  save() writes the heap after
  * the segments, and heapback() reads it back into place when the saved
@@ -43,8 +44,8 @@ heapfrom()
 	 * The most room the arguments and environment can take: NCARGS
 	 * bytes of strings, a pointer to each string (at most one per
 	 * byte), two null pointers and two more words.  Add one click
-	 * (512 bytes), because the kernel rounds the stack and the
-	 * arguments together up to a click.
+	 * (512 bytes), because the kernel rounds their room up to a
+	 * click.
 	 */
 	sbrk(3 * NCARGS + 8 + 512);
 	heaplo = (unsigned) sbrk(0);
@@ -66,7 +67,7 @@ char *cmdfile,*outfile;
 	int fdaout;
 	struct xexec x;
 	long at[NXSEG], off;
-	unsigned heaphi, p, n;
+	unsigned heaphi, n;
 	char buff[512];
 
 	fflush(stdout);                 /* else pending output is saved */
@@ -97,7 +98,8 @@ char *cmdfile,*outfile;
 	off = sizeof x.e + x.e.a_nseg*sizeof x.x[0];
 	for (i=0; i<x.e.a_nseg; i++)    /* the data is all initialized  */
 	{       if (x.x[i].xs_type==XS_DATA)
-			x.x[i].xs_filesz = x.x[i].xs_memsz = (unsigned)&end;
+			x.x[i].xs_filesz = x.x[i].xs_memsz =
+			    (unsigned)&end - x.e.a_stack;
 		off += (x.x[i].xs_filesz+1) & ~1L;
 	}
 	heapat = off;
@@ -115,17 +117,9 @@ char *cmdfile,*outfile;
 		goto bad;
 	for (i=0; i<x.e.a_nseg; i++)
 	{       if (x.x[i].xs_type==XS_DATA)
-		/*
-		 * Copy through buff.  A system call takes a pointer of 0
-		 * to mean none, so write cannot be given the data at
-		 * address 0 directly.
-		 */
-			for (p=0; p<(unsigned)&end; p+=n)
-			{       n = (unsigned)&end-p<sizeof buff?
-				    (unsigned)&end-p:sizeof buff;
-				bcopy((char *)p,buff,n);
-				if (write(fd,buff,n)!=n) goto bad;
-			}
+		{       n = (unsigned)&end - x.e.a_stack;
+			if (write(fd,(char *)x.e.a_stack,n)!=n) goto bad;
+		}
 		else
 		{       lseek(fdaout,at[i],0);
 			for (off=x.x[i].xs_filesz; off>0; off-=n)

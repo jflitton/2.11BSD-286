@@ -375,7 +375,8 @@ savcom(puid)
 #ifdef i286
 	if (getu286())
 		return(0);
-	saddr = datmap.f1 + up->u_stack0;
+	/* 80286: the arguments end at the break the program started with */
+	saddr = datmap.f1 + (up->u_brk0 ? (long)up->u_brk0 : 0x10000L);
 #else
 	if (procp->p_flag & SLOAD) {
 		addr = ctob((off_t) procp->p_addr);
@@ -968,7 +969,7 @@ register struct psout	*a;
 
 	a->o_args[0] = 0;	/* in case of early return */
 #ifdef i286
-	addr += ctob((off_t) u.u_ssize) - ARGLIST*sizeof(int);
+	addr -= ARGLIST*sizeof(int);
 #else
 	addr += ctob((off_t) mproc->p_ssize) - ARGLIST*sizeof(int);
 #endif

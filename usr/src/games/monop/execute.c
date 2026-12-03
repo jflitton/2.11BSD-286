@@ -18,14 +18,15 @@ static bool	new_play;	/* set if move on to new player		*/
 
 #ifdef i286
 /*
- * On the 286 the stack lies between the BSS and the heap.  The heap
- * begins at the initial break (_minbrk), which is higher when the
+ * On the 286 the stack lies below the data, from 0 up to _sdata, and
+ * the arguments and environment lie between the BSS and the heap.  The
+ * heap begins at the initial break (_minbrk), which is higher when the
  * arguments and environment take more room.  A saved game holds three
  * words (where the BSS ends, where the heap begins, and the break),
  * then the data and the BSS, then the heap.  Only this same monop can
  * restore it, and only when its own heap begins no higher.
  */
-extern char	end, *_minbrk;
+extern char	_sdata, end, *_minbrk;
 static unsgn	bssend = (unsgn) &end;
 #endif
 
@@ -175,11 +176,12 @@ save() {
 	start = 0;
 # endif
 #ifdef i286
+	start = (unsgn) &_sdata;
 	hdr[0] = bssend;
 	hdr[1] = (unsgn) _minbrk;
 	hdr[2] = (unsgn) sbrk(0);
 	write(outf, (char *) hdr, sizeof hdr);
-	write(outf, (char *) start, hdr[0]);
+	write(outf, (char *) start, hdr[0] - start);
 	write(outf, (char *) hdr[1], hdr[2] - hdr[1]);
 #else
 	end = sbrk(0);
@@ -238,15 +240,16 @@ reg char	*file; {
 	start = 0;
 # endif
 #ifdef i286
+	start = (unsgn) &_sdata;
 	if (read(inf, (char *) hdr, sizeof hdr) != sizeof hdr ||
 	    hdr[0] != bssend || hdr[1] < (unsgn) _minbrk ||
-	    hdr[2] < hdr[1] || sbuf.st_size != sizeof hdr + hdr[0] +
+	    hdr[2] < hdr[1] || sbuf.st_size != sizeof hdr + hdr[0] - start +
 	    (long) (hdr[2] - hdr[1]) || brk((char *) hdr[2]) == (char *) -1) {
 		printf("not a game this monop can restore\n");
 		close(inf);
 		return FALSE;
 	}
-	read(inf, (char *) start, hdr[0]);
+	read(inf, (char *) start, hdr[0] - start);
 	read(inf, (char *) hdr[1], hdr[2] - hdr[1]);
 #else
 	brk(end = start + sbuf.st_size);

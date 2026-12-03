@@ -51,6 +51,10 @@ MODEL = -mm
 MEMFLAGS = ${MODEL}
 LDFLAGS = -i ${MODEL}
 CFLAGS = -O ${MODEL}
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  tools/stackuse.py puts jove's deepest calls at close
+# to 8K.
+STACK = -stack 12288
 
 BASESEG = keymaps.o ask.o buf.o ctype.o \
 	  disp.o insert.o io.o jove.o misc.o re.o \
@@ -87,7 +91,7 @@ SUPPORT = teachjove.c recover.c setmaps.c portsrv.c keymaps.txt \
 all:	xjove recover teachjove portsrv macvert
 
 xjove:	$(OBJECTS)
-	$(CC) $(LDFLAGS) -X \
+	$(CC) $(LDFLAGS) $(STACK) -X \
 			$(OVLAY1) \
 			$(OVLAY2) \
 			$(OVLAY3) \

@@ -69,8 +69,8 @@ Header, 24 bytes:
 | 6 | 2 | entry point: segment |
 | 8 | 2 | entry point: offset |
 | 10 | 2 | the data segment that DS and SS hold when the program starts |
-| 12 | 2 | stack size: the kernel extends that segment by this many bytes after its data, plus room for the arguments and environment |
-| 14 | 2 | reserved, zero |
+| 12 | 2 | stack size: in a program, the first this many bytes of that segment are the stack, and the segment's contents go above it |
+| 14 | 2 | flags: 1, `A_LOWSTACK`, in a program; 0 in the kernel and in a real-mode test program |
 | 16 | 4 | size of the symbol table in bytes |
 | 20 | 4 | size of the string table in bytes |
 
@@ -87,6 +87,20 @@ The sizes are 32 bits because a full segment is 65,536 bytes, one more
 than 16 bits can hold. A data segment's uninitialized data is left out
 of the file, and the converter leaves out its trailing zeros too, so a
 far array that starts out all zeros takes no space in the file.
+
+In a program, the data segment that the header names starts with the
+stack. That segment's sizes in the table leave the stack out, and its
+contents go above it, so a symbol's offset there counts from the bottom
+of the stack. The PDP-11 puts the stack at the top of the address
+space, with free space below it, but a 286 segment cannot have holes.
+At the bottom, a stack that grows too far wraps past offset 0 to the top
+of the segment, beyond its end, and the processor faults instead of the
+stack overwriting the data ([processes](processes.md)). The system's
+own `ld` leaves room for the stack below the data. The cross compiler's
+linker, `wlink`, cannot, so `tools/cc` links `tools/stack.asm` after the
+start-up code to reserve it, and `ne2aout.py` leaves it out of the file.
+The kernel does not run a program without `A_LOWSTACK`, which was made
+before the stack moved there.
 
 Next come the contents of each segment in order, each padded to an even
 length, then the symbol table, then the string table.
@@ -110,13 +124,6 @@ kernel](userland.md#programs-that-read-the-kernel)).
 
 ## Not settled
 
-- Where the stack goes in a small-model data segment. A 286 segment
-  cannot have holes, so the PDP-11 layout, with the stack at the top of
-  the address space and free space below it, is not possible. The kernel
-  puts a fixed-size stack after the data, with the break above it.
-  Putting the stack at the bottom of the segment instead would turn a
-  stack overflow into a fault, instead of silently damaging the data
-  below the stack.
 - How the code of a medium- or large-model program is split into
   segments. The linker packs the code into segments of nearly 64K, in
   the order the files are linked, and `tools/cc -packcode N` makes the

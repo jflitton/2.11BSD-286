@@ -458,7 +458,8 @@ register struct smproc *smp;
 			continue;
 		if (up.u_ttyp == NULL)
 			continue;
-		saddr = datmap.f1 + up.u_stack0;
+		/* 80286: the arguments end at the break it started with */
+		saddr = datmap.f1 + (up.u_brk0 ? (long)up.u_brk0 : 0x10000L);
 #else
 		if (p->p_flag & SLOAD) {
 			addr = ctob((long)p->p_addr);
@@ -492,7 +493,7 @@ register struct smproc *smp;
 
 		/* save the interesting parts */
 #ifdef i286
-		smp->w_addr = saddr + ctob((long)up.u_ssize) - ARGLIST;
+		smp->w_addr = saddr - ARGLIST;
 #else
 		smp->w_addr = saddr + ctob((long)p->p_ssize) - ARGLIST;
 #endif

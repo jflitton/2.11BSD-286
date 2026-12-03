@@ -34,8 +34,10 @@ FILES=Makefile nntpxmit.1 ${SRC} ${HFILES} shlock.c nntpsend.csh nntpsend.sh nnt
 
 all: nntpxmit shlock
 
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  nntpxmit needs close to 8K.
 nntpxmit: ${OBJ}
-	cc -o $@ ${OBJ} ${LIBS}
+	cc -stack 12288 -o $@ ${OBJ} ${LIBS}
 	@ls -las $@ ; size $@
 
 nntpxmit.o: nntpxmit.c nntpxmit.h llist.h

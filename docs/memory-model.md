@@ -30,7 +30,7 @@ same program.
 
 | model | code | data | pointer sizes | replaces |
 |-------|------|------|---------------|----------|
-| small | one segment | one segment, holding data, heap and stack | both 16 bits | PDP-11 separate I and D |
+| small | one segment | one segment, holding stack, data and heap | both 16 bits | PDP-11 separate I and D |
 | medium | many segments | one segment | function 32, data 16 | PDP-11 overlays |
 | large | many segments | many segments; one object at most 64K | both 32 bits | nothing: this is the new capability |
 

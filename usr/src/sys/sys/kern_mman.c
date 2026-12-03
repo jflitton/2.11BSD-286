@@ -16,10 +16,11 @@
 #include "systm.h"
 
 /*
- * Set the break: the end of the segment that holds the program's data
- * and stack.  The argument is an address in that segment.  The segment
+ * Set the break: the end of the segment that holds the program's stack
+ * and data.  The argument is an address in that segment.  The segment
  * is made to end exactly there, so a stray reference past the break
- * faults.  Memory gained is filled with zeros.
+ * faults.  The break cannot go below where it was when the program
+ * started, above its arguments.  Memory gained is filled with zeros.
  */
 sbrk()
 {
@@ -35,7 +36,7 @@ sbrk()
 	if (new == 0)
 		new = 0x10000L;		/* the end of a full segment */
 	old = (long)u.u_break ? (long)u.u_break : 0x10000L;
-	if (u.u_dseg == 0 || new < u.u_stack0 + ctob((long)u.u_ssize)) {
+	if (u.u_dseg == 0 || new < (u.u_brk0 ? (long)u.u_brk0 : 0x10000L)) {
 		u.u_error = ENOMEM;
 		return;
 	}

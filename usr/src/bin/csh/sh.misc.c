@@ -36,8 +36,9 @@ onlyread(cp)
 /*
  * Free memory that malloc gave, but not a string in the program's data
  * or on its stack.  On the PDP-11 the heap lies between the end of the
- * data and the stack.  On the 286 the stack follows the data, and the
- * heap is the memory above the initial break (docs/processes.md).
+ * data and the stack.  On the 286 the stack is below the data, the
+ * arguments are above it, and the heap is the memory above the initial
+ * break (docs/processes.md).
  */
 xfree(cp)
 	char *cp;

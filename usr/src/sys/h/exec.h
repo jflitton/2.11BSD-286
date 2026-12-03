@@ -31,9 +31,9 @@ unsigned short	a_nseg;		/* number of segments */
 unsigned short	a_eseg;		/* entry point: segment, */
 unsigned short	a_entry;	/*	and offset */
 unsigned short	a_dseg;		/* the segment DS and SS hold at start */
-unsigned short	a_stack;	/* size of the stack, which goes after
+unsigned short	a_stack;	/* size of the stack, which goes below
 				   that segment's data */
-unsigned short	a_unused;	/* not used */
+unsigned short	a_flags;	/* A_LOWSTACK in a program */
 unsigned long	a_syms;		/* size of symbol table */
 unsigned long	a_strs;		/* size of string table */
 };
@@ -60,6 +60,13 @@ struct	xexec {
 
 #define	A_MAGIC		0x0286	/* a program */
 #define	A_OBJECT	0x0186	/* an object file */
+
+/*
+ * a_flags.  A program's stack is the first a_stack bytes of its data
+ * segment, and the segment's contents in the file go above it.  A
+ * program made before that layout lacks the flag, and is not run.
+ */
+#define	A_LOWSTACK	01
 
 #define	A_SMALL		1	/* one code segment, near data */
 #define	A_MEDIUM	2	/* many code segments, near data */

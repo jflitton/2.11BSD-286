@@ -3,7 +3,11 @@
 # check the Configure file for some examples of device-specific setups
 
 CFLAGS	= -O
-LDFLAGS	= -i -stack 16384
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  mread and mtype keep a 16K cluster on the stack, and
+# need about 17K in all.  The heap needs more than 30K for a diskette's
+# root directory, its FAT and a track.
+LDFLAGS	= -i -stack 20480
 LD	= cc
 LINT	= lint
 BINDIR	= /usr/local

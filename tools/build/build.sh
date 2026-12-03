@@ -71,7 +71,9 @@
 #     anything.  A command that fails fails the build, and the build
 #     says where (OUT/log).  Programs that upstream has but does not
 #     build, and that were ported, are built too but not installed
-#     (EXTRA).  The tests install them where they test them.
+#     (EXTRA).  The tests install them where they test them.  Last,
+#     warn of each program whose deepest calls may need more stack than
+#     it has (tools/stackuse.py), which is not an error.
 #  6. Install the kernel and the boot programs, as their Makefiles
 #     install them.  With root, make the root file system from OUT/dest
 #     (proto.py) and /usr/include (tools/ccproto.py).
@@ -397,6 +399,12 @@ if [ -n "$remake" ]; then
         for d in $EXTRA; do mk "$d" ""; done
     } > "$log/build" 2>&1
     failed "$log/lib" "$log/build"
+    python3 -I "$top/tools/stackuse.py" "$out/syms" > "$log/stack"
+    if [ -s "$log/stack" ]; then
+        echo "build: these programs' deepest calls may need more stack" \
+            "than they have (tools/stackuse.py):" >&2
+        sed 's/^/    /' "$log/stack" >&2
+    fi
     cp "$out/meta" "$out/meta.5"
     echo "$given" > "$out/built-with"
 fi

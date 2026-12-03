@@ -9,7 +9,7 @@
 +$<<label
 <u+#114/"rsave"n
 +$<<label
-<u+#120/"dseg"8t"stack0"8t"break"8t"model"nduudn"signal"n32Xn
+<u+#120/"dseg"8t"brk0"8t"break"8t"model"nduudn"signal"n32Xn
 +/"sigmask"n32Xn"sigonstack"16t"sigintr"16t"oldmask"n3Xn"code"8t"psflags"nd+bn
 +/"sigstk base"16t"size"8t"flags"nXdxn"ofile"n30xn"pofile"n30bn"lastfile"ndn"cdir"8t"rdir"8t"ttyp"8t"minor"8t"major"8t"cmask"n3xbbon"ru"n
 +$<<rusage

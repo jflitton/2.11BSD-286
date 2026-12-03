@@ -49,15 +49,13 @@ free(cptr)
 stklim()
 {
 #ifdef i286
-	extern char end[];
-
 	/*
 	 * On the 286 the stack is below the allocated memory, not above
-	 * it as on the PDP-11.  It runs down from the break the program
-	 * was loaded with to end.  1024 bytes of it are kept for the C
-	 * functions that px calls.
+	 * it as on the PDP-11.  It is the bottom of the data segment,
+	 * below the data, and runs down to 0.  1024 bytes of it are kept
+	 * for the C functions that px calls.
 	 */
-	maxstk = end + 1024;
+	maxstk = (char *)1024;
 #else
 	maxstk = (char *)((((unsigned)memptr + 07777) &~ 07777) + 512);
 #endif

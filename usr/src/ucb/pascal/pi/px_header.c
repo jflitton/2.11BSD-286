@@ -25,16 +25,18 @@ struct header
  * makes the data run on to the end of the file (yymain.c), so whatever
  * follows these 1024 bytes is in the data segment.  In the file the data
  * start after the header, the segment table and the code (etext bytes,
- * rounded up to even).  That offset is DATA_AT: what is at offset N in
- * the file is at N - DATA_AT in the data segment.
+ * rounded up to even).  That offset is DATA_AT.  In the data segment
+ * they start at _sdata, above the stack.  So what is at offset N in the
+ * file is at _sdata + N - DATA_AT.
  */
 #include <sys/exec.h>
 
-extern	char etext[];
+extern	char etext[], _sdata[];
 
 #define	DATA_AT		(sizeof (struct exec) + 2 * sizeof (struct exseg) + \
 			    (((unsigned) etext + 1) & ~1))
-#define	ADDR_LC		(HEADER_BYTES - sizeof (short) - DATA_AT)
+#define	ADDR_LC		((unsigned) _sdata + HEADER_BYTES - sizeof (short) - \
+			    DATA_AT)
 #else
 #define	ADDR_LC		(HEADER_BYTES-sizeof (struct header))  - sizeof (short)
 #endif

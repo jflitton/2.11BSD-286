@@ -62,11 +62,14 @@ acucntrl.0: acucntrl.8
 uucp:	uucp.o assert.o uulib.a
 	${CC} -o uucp ${LDFLAGS} uucp.o assert.o uulib.a ${LIBS}
 
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  uux keeps 10K on its stack in main, and needs about
+# 14K in all; uuxqt needs about 10K, and uucico close to 8K.
 uux:	uux.o assert.o uulib.a
-	${CC} -o uux ${LDFLAGS} uux.o assert.o uulib.a ${LIBS}
+	${CC} -o uux ${LDFLAGS} -stack 20480 uux.o assert.o uulib.a ${LIBS}
 
 uuxqt:	uuxqt.o assert.o uulib.a
-	${CC} -o uuxqt ${LDFLAGS} uuxqt.o assert.o uulib.a ${LIBS}
+	${CC} -o uuxqt ${LDFLAGS} -stack 16384 uuxqt.o assert.o uulib.a ${LIBS}
 
 # Previously "egrep -s" was used to search uucp.h but the exit status of the 
 # "if" had to be ignored so make would not think an error had happened.  This
@@ -77,7 +80,7 @@ uuxqt:	uuxqt.o assert.o uulib.a
 # and uncomment the block below
 uucico: cico.o cntrl.o conn.o condevs.o gnsys.o pk0.o chksum.o pk1.o tio.o \
 	fio.o gio.o imsg.o assert.o uulib.a aculib/aculib.a
-	${CC} -o uucico ${LDFLAGS} cico.o cntrl.o condevs.o \
+	${CC} -o uucico ${LDFLAGS} -stack 12288 cico.o cntrl.o condevs.o \
 		gnsys.o pk0.o chksum.o tio.o fio.o imsg.o gio.o assert.o \
 		pk1.o conn.o uulib.a aculib/aculib.a ${LIBS}
 

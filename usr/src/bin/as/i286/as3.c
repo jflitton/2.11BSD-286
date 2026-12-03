@@ -390,7 +390,7 @@ outfinish()
 	hdr.a_entry = 0;
 	hdr.a_dseg = 0;
 	hdr.a_stack = 0;
-	hdr.a_unused = 0;
+	hdr.a_flags = 0;
 	hdr.a_syms = (long)nsym * sizeof(struct nlist);
 	hdr.a_strs = strx;
 	fwrite((char *)&hdr, sizeof hdr, 1, f);

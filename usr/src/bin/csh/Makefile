@@ -16,6 +16,10 @@ DEFS=	-DTELL -DVFORK -DFILEC
 MODEL=	-mm
 CFLAGS=	$(DEFS) -O ${MODEL}
 LDFLAGS=-i ${MODEL}
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  csh needs more than 8K: a command substitution in a
+# file it reads with source goes about 11K deep.
+STACK=	-stack 16384
 XSTR=	/usr/ucb/xstr
 CTAGS=	/usr/ucb/ctags
 LIBES=  -lc
@@ -39,7 +43,7 @@ OBJS=	${BASE} ${OV1} ${OV2}
 # strings.o must be last since it can change when previous files compile
 csh: ${OBJS} strings.o
 	rm -f csh
-	${CC} ${LDFLAGS} ${BASE} ${OV1} ${OV2} strings.o -o csh
+	${CC} ${LDFLAGS} ${STACK} ${BASE} ${OV1} ${OV2} strings.o -o csh
 
 strings.o: strings
 	${XSTR}

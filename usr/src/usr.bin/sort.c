@@ -244,7 +244,7 @@ char **argv;
 	safeoutfil();
 
 #ifdef i286
-	/* The stack is between end and the break.  The memory is above it. */
+	/* The arguments are between end and the break.  The memory is above it. */
 	ep = sbrk(0) + MEM;
 #else
 	ep = end + MEM;

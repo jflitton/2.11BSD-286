@@ -647,7 +647,7 @@ dousr()
 	printf("\n");
 #ifdef i286
 	printf("dseg\t%d\n", U.u_dseg);
-	printf("stack0\t%u\n", U.u_stack0);
+	printf("brk0\t%u\n", U.u_brk0);
 	printf("break\t%u\n", U.u_break);
 	printf("model\t%d\n", U.u_model);
 #else

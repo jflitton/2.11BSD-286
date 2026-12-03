@@ -90,9 +90,13 @@ setsym()
 			xp = &xhdr.x[n];
 			sp->sel = segsel(n + 1);
 			sp->type = xp->xs_type;
+			/* 80286: the stack is below the data */
 			sp->b = 0;
-			sp->e = xp->xs_filesz;
-			sp->z = xp->xs_memsz;
+			IF n + 1 == xhdr.e.a_dseg ANDF xhdr.e.a_flags & A_LOWSTACK
+			THEN	sp->b = xhdr.e.a_stack;
+			FI
+			sp->e = sp->b + xp->xs_filesz;
+			sp->z = sp->b + xp->xs_memsz;
 			sp->f = off;
 			off += (xp->xs_filesz + 1) & ~1L;
 			IF sp->type == XS_CODE

@@ -6,10 +6,14 @@
         bits    16
         cpu     286
 
+; _STACK is the stack, the bottom of the data segment.  The cross build
+; links tools/stack.asm next, which reserves it; the system's own ld puts
+; the stack below the data without it.
         segment _TEXT public align=2 class=CODE
+        segment _STACK public align=2 class=BEGDATA
         segment _DATA public align=2 class=DATA
         segment _BSS public align=2 class=BSS
-        group   DGROUP _DATA _BSS
+        group   DGROUP _STACK _DATA _BSS
 
         extern  _main
         global  _errno, _lasterr

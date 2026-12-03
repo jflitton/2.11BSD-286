@@ -20,17 +20,21 @@ SCRIPT=	false true
 # C programs that live in the current directory and do not need
 # explicit make lines.
 #
-STD=	cat cc chgrp chmod cmp cp date dd du echo ed hostid \
+STD=	cat cc chgrp chmod cmp date dd du echo ed hostid \
 	grep kill ln mt mv nice od pagesize pr \
-	pwd rm rmail rmdir size sync tar tee time who
+	pwd rm rmail rmdir size sync tee time who
 
 # C programs that live in the current directory and need explicit make lines.
 #
-NSTD=	expr
+NSTD=	expr cp tar
 
 # Programs that must run setuid to root
 #
-SETUID=	mail rcp su
+SETUID=	mail su
+
+# Programs that must run setuid to root, and need explicit make lines.
+#
+NSETUID= rcp
 
 # Programs that run set-group-id operator
 #
@@ -43,7 +47,7 @@ TTY=	wall write
 # 'strip' is handled specially because 'install -s' now uses 'strip' and
 # thus we can't do a 'install -s strip /bin/strip' without an error.
 #
-BINS=	${STD} ${NSTD} ${SETUID} ${OPERATOR} ${TTY} strip
+BINS=	${STD} ${NSTD} ${SETUID} ${NSETUID} ${OPERATOR} ${TTY} strip
 
 all:	${SUBDIR} ${BINS}
 
@@ -61,7 +65,7 @@ install: ${BINS}
 	-for i in ${SUBDIR}; do \
 		(cd $$i; make ${MFLAGS} install); done
 	-for i in ${SCRIPT}; do (install -c -m 755 $$i.sh /bin/$$i); done
-	-for i in ${SETUID}; do \
+	-for i in ${SETUID} ${NSETUID}; do \
 		(install -c -o root -m 4755 -s $$i /bin/$$i); done
 	-for i in ${OPERATOR}; do \
 		(install -c -o root -g operator -m 2755 -s $$i /bin/$$i); done
@@ -97,6 +101,18 @@ depend: expr.c
 
 expr: expr.o
 	${CC} ${LDFLAGS} -o expr expr.o
+
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  cp -r, tar and rcp -r use 700 to 1400 bytes of stack
+# for each level of directory they go down.
+cp: cp.c
+	${CC} ${CFLAGS} ${LDFLAGS} -stack 24576 -o cp cp.c
+
+tar: tar.c
+	${CC} ${CFLAGS} ${LDFLAGS} -stack 16384 -o tar tar.c
+
+rcp: rcp.c
+	${CC} ${CFLAGS} ${LDFLAGS} -stack 24576 -o rcp rcp.c
 
 # DO NOT DELETE THIS LINE -- make depend uses it
 

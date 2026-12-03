@@ -257,6 +257,7 @@ describes the hardware that the driver talks to.
 | `tools/srcmk.py` | writes the system's own `/usr/src`, for building it on the system ([the system makes itself](self-hosting.md)) |
 | `tools/build/` | builds the system on this machine with the system's own Makefiles. It holds `build.sh`, which `make -C usr/src` runs, and versions of the system's commands that run on this machine (the C compiler and the rest). Each of these commands puts what `make install` installs into a separate root, and records the mode, owner and group the file would have on the system (`proto.py` lists that root for `mkfs.py`) |
 | `tools/ne2aout.py` | converts wlink's output to the system's executable format; `--dump` prints the contents of an executable |
+| `tools/stack.asm` | a program's stack, for the cross compiler's linker: `tools/cc` links it after the start-up code, so the stack is the bottom of the data segment, below the data, as the system's own `ld` puts it ([executable format](executable-format.md)) |
 | `tools/mkfd.py` | makes a bootable diskette image from an executable, optionally with a file system image for the kernel's RAM disk |
 | `tools/mkfs.py` | makes a file system image from a list of files, with their modes, owners and groups |
 | `tools/mkdisk.py` | makes a hard disk image: with or without a partition table, a label, partitions, and the boot sectors |
@@ -268,6 +269,7 @@ describes the hardware that the driver talks to.
 | `tools/dsfree.py` | says how many bytes of an executable's data segment are free; the kernel's build prints this for the kernel, whose near data must fit in one 64K segment |
 | `tools/kprof.py` | shows where the system spent its time: the functions, in the kernel and in programs, that the samples of the emulated processor taken by `runtest.py --profile` fell in |
 | `tools/kstack.py` | says how much of each kernel stack the running kernel has used; `runtest.py` writes this to `stacks.txt` at the end of a run when `STACKS` in the environment names the kernel: `STACKS=obj/nPC/unix sh tests/run.sh system` ([slots](processes.md#slots-the-user-structure-and-kernel-stack)) |
+| `tools/stackuse.py` | estimates how deep each program's calls go into its stack, from its code, and names the programs whose deepest calls may need more stack than they have (`ld -stack`); the build runs it on the programs it keeps with their symbols, `obj/nbuild/syms` or `obj/build/syms`, and prints what it finds. `-a` lists every program, with its deepest chain of calls |
 | `tools/strip.py` | copies an executable file without its symbol table, as `strip` would; the programs in the root file system are such copies, unless the root is made with `STRIP=no` |
 | `tools/farlint.py` | looks for far pointers that kernel code truncates without the compiler noticing |
 | `tools/lmlint.py` | checks a program before it is converted to the large model: a `0` used as a pointer, or a pointer used as an `int`, where no prototype gives the type; a call to an undeclared function that returns a pointer; and calls whose number of arguments differs from the definition |

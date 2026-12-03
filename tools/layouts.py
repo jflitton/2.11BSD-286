@@ -571,7 +571,7 @@ TOOLS = [
      "dsfree.py: the header", ["a.out.h"], "s", "struct exec", 24,
      [("a_magic", "H"), ("a_model", "H"), ("a_nseg", "H"), ("a_eseg", "H"),
       ("a_entry", "H"), ("a_dseg", "H"), ("a_stack", "H"),
-      ("a_unused", "H"), ("a_syms", "L"), ("a_strs", "L")]),
+      ("a_flags", "H"), ("a_syms", "L"), ("a_strs", "L")]),
     ("the same: a segment", ["a.out.h"], "s", "struct exseg", 12,
      [("xs_type", "H"), ("xs_nrel", "H"), ("xs_filesz", "L"),
       ("xs_memsz", "L")]),

@@ -21,6 +21,13 @@
  * large model's pointers are far, but any data they point at outside
  * that segment is memory the program obtains as it runs.
  *
+ * The program's stack, -stack n bytes, is the bottom of that segment,
+ * and the data starts above it.  So a stack that grows too far wraps
+ * past offset 0 to the top of the segment, beyond its end, and the
+ * processor faults instead of the stack overwriting the data.  The
+ * stack's bytes are not in the file.  The kernel and a -real program
+ * have no stack there: their data starts at offset 0.
+ *
  * After those come the files' named segments (a.out.h).  The parts
  * that every file has of one named segment are joined, in the order
  * the files are linked.  The named segments of one group make one
@@ -104,7 +111,8 @@ long	loclen;
  */
 int	model = A_SMALL;
 int	bflag;			/* an image */
-long	dorg;			/*	and its data's offset in it */
+long	dorg;			/* the data's offset in its segment: after
+				   the stack, or an image's text */
 int	sflag;			/* no symbol table */
 int	xflag;			/* no local symbols */
 int	Mflag;			/* print where everything is */
@@ -818,8 +826,18 @@ middle()
 			    "");
 		if (dorg + memsize > 65536L)
 			error(0, "the image is more than 64K", "");
-	} else if (memsize + stack > 65536L)
-		error(0, "the data and the stack are more than 64K", "");
+	} else if (gdt == 0 && real == 0) {
+		/* the stack goes below the data */
+		stack = even(stack);
+		dorg = stack;
+		if (dorg + memsize > 65536L)
+			error(0, "the stack and the data are more than 64K",
+			    "");
+	} else {
+		stack = 0;
+		if (memsize > 65536L)
+			error(0, "the data is more than 64K", "");
+	}
 	if (errlev)
 		exit(1);
 }
@@ -975,7 +993,8 @@ setupout()
 }
 
 /*
- * Write a symbol to the program's symbol table.
+ * Write a symbol to the program's symbol table.  A symbol in the data
+ * segment gets its offset there, above the stack.
  */
 putsym(name, type, seg, value)
 char *name;
@@ -983,6 +1002,8 @@ unsigned value;
 {
 	struct nlist n;
 
+	if (seg == dseg)
+		value += (unsigned)dorg;
 	n.n_un.n_strx = strx;
 	n.n_type = type;
 	n.n_ovly = seg;
@@ -1168,7 +1189,7 @@ unsigned w;
 	switch (r->r_type & R_TYPE) {
 
 	case R_OFF:
-		if (bflag && seg == dseg)
+		if (seg == dseg)
 			v += (unsigned)dorg;
 		return(w + v);
 
@@ -1213,7 +1234,7 @@ finishout()
 	hdr.a_entry = 0;
 	hdr.a_dseg = dseg;
 	hdr.a_stack = stack;
-	hdr.a_unused = 0;
+	hdr.a_flags = dorg && !bflag ? A_LOWSTACK : 0;
 	hdr.a_syms = 0;
 	hdr.a_strs = 0;
 	for (sp = sym0; sp; sp = sp->s_link) {
@@ -1227,11 +1248,10 @@ finishout()
 		}
 		if (sp->s_name[0] == '.' && sp->s_name[1] == '.')
 			continue;
-		if (Mflag && bflag)
-			printf("%2d:%04x %s\n", i ? 1 : 0, sp->s_value +
-			    (i == dseg ? (unsigned)dorg : 0), sp->s_name);
-		else if (Mflag)
-			printf("%2d:%04x %s\n", i, sp->s_value, sp->s_name);
+		if (Mflag)
+			printf("%2d:%04x %s\n", bflag && i ? 1 : i,
+			    sp->s_value + (i == dseg ? (unsigned)dorg : 0),
+			    sp->s_name);
 		if (!sflag)
 			putsym(sp->s_name, sp->s_type | N_EXT, i,
 			    sp->s_value);

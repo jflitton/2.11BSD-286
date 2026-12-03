@@ -214,6 +214,20 @@ main(argc, argv, envp)
 	}
 	wait4(pid, &status, 0, (char *)0);
 	check(status == (3 << 8), "a fault that is caught goes to its handler, which can step past it");
+	pid = fork();
+	if (pid == 0)
+		exit(deep(0));
+	wait4(pid, &status, 0, (char *)0);
+	check((status & 0x7F) == SIGSEGV,
+	    "a stack that runs out is a segmentation violation");
+	pid = fork();
+	if (pid == 0) {
+		signal(SIGSEGV, skip);
+		exit(deep(0));
+	}
+	wait4(pid, &status, 0, (char *)0);
+	check((status & 0x7F) == SIGILL,
+	    "and with no room on the stack for its handler, it dies");
 
 	/* Many processes at once, more than there are slots. */
 	for (i = 0; i < 12; i++) {
@@ -268,6 +282,20 @@ work(i)
 	for (k = 0; k < 3000; k++)
 		sum += k ^ i;
 	return (sum);
+}
+
+/*
+ * Recurse until the stack runs out.  The stack is the bottom of the data
+ * segment, so it wraps past offset 0 to the top of the segment, beyond
+ * its end, and the processor faults.
+ */
+deep(n)
+	int n;
+{
+	char buf[100];
+
+	buf[0] = n;
+	return (deep(n + 1) + buf[0]);
 }
 
 /*

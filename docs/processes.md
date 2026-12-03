@@ -31,12 +31,23 @@ uses. Both are far arrays outside the kernel's data segment.
 - A descriptor's limit is the segment's exact size in bytes.
 
 The segment that the executable names as its data segment holds the
-program's data, then its stack, and above that the break. The stack has
-the fixed size that the executable gives. `sbrk` moves the end of that
-one segment, to the byte. The segment grows in place if the memory after
-it is free, and is moved if not. Nothing a program can address lies past
-the break, so a stray reference there causes a fault. Where the stack
-sits is not settled (below).
+program's stack at its bottom, then its data, then its arguments and
+environment, and above those the break. The stack has the fixed size
+that the executable gives. `sbrk` moves the end of that one segment, to
+the byte. The segment grows in place if the memory after it is free,
+and is moved if not. Nothing a program can address lies past the
+break, so a stray reference there causes a fault.
+
+A stack that grows too far passes offset 0 and wraps to the top of the
+segment, beyond the break, so the processor faults (exception 12 or 13)
+and the program gets `SIGSEGV`, instead of the stack overwriting the
+data. A handler for `SIGSEGV` cannot run then, since there is no room
+on the stack for it, and the program dies of `SIGILL`, unless the
+handler has a stack of its own (`sigaltstack`). The exception is a
+segment that reaches nearly to 64K: there the wrapped stack lands in the
+heap, and the overflow goes on without a fault. The build warns of a
+program whose deepest calls may need more stack than it has
+(`tools/stackuse.py`).
 
 A process can ask for more segments than its program started with
 (`segalloc(2)`, `<segment.h>`):
@@ -181,24 +192,30 @@ return address in a register across the call.
 
 `execve` reads the executable's header and segment table, attaches or
 loads the code, creates each data segment and reads its contents, and
-copies the arguments and environment to the top of the stack. The stack
-size is the size the executable gives, plus room for the arguments and
-environment, rounded up to a click. So the stack size a program is
-linked with only has to cover the program's own needs. The program
-starts with:
+copies the arguments and environment above the data. They are laid out
+as at the top of a PDP-11 program's stack: the argument count, the
+pointers to the arguments, a null pointer, the pointers to the
+environment strings, a null pointer, the strings, and a word of zero.
+Each pointer is the size of a data pointer in the program's model. So
+the stack size a program is linked with only has to cover the program's
+own needs. The program starts with:
 
 | | |
 |---|---|
 | CS:IP | the entry point |
 | DS, ES, SS | the data segment |
-| SP | pointing at the argument count. After it come the pointers to the arguments, a null pointer, the pointers to the environment strings and a null pointer. Each pointer is the size of a data pointer in the program's model |
-| BX | the break |
+| SP | pointing at `main`'s arguments: the argument count, the address of the pointers to the arguments, and the address of the pointers to the environment strings |
+| BX | the break, above the arguments and environment |
 | the rest | 0 |
 
-A program's start-up code must leave the first bytes of its data
-segment unused. An object at offset 0 would have the same address as a
-null pointer, and if its address were passed to the kernel, it would
-arrive as a null pointer.
+`execve` refuses a program without `A_LOWSTACK` in its header, which was
+made before the stack moved below the data
+([executable format](executable-format.md)).
+
+The stack is at offset 0, so no object a program can point at is there,
+where its address would be the same as a null pointer's. The stack's
+last word is there, zero until the stack is nearly full, so a null
+string pointer reads as `""`.
 
 ## The process's memory, from the kernel
 
@@ -423,19 +440,6 @@ switch.
 
 ## Not settled
 
-- Where the stack sits in the data segment. At present it follows the
-  data, so a stack that overflows runs into the data without a fault.
-  With the stack at the bottom of the segment, an overflow would fault,
-  and the break would be the end of the program's data, which the
-  program knows. The kernel passes the break in BX only because, as
-  things are, the program does not know it. A program that assumes its
-  heap starts at `end`, as PDP-11 programs did, finds its stack there
-  instead. The shell did, and now starts its heap at the break. `csh`
-  frees memory from there and `sendmail` freezes memory from there;
-  both are changed to skip over the stack ([userland](userland.md)). Upstream's
-  `c2` does the same, and the 286's `c2` gets its space from `malloc`
-  instead. The arguments would have to go elsewhere, since a stack at
-  the bottom cannot be made larger for them.
 - Segments that are not in memory. The fault that such a segment
   causes, 11, is where the kernel could bring back one segment instead
   of a whole process.

@@ -2607,7 +2607,7 @@ E
 --
 adb> _deep(fff0,7) from _mid+b
 _mid(7) from _main+1d
-_main() from f003f
+_main() from f003b
 adb> _count:		7
 adb> _msg:		hello
 adb> _deep:		push	bp
@@ -2618,7 +2618,7 @@ HIllo 7
 adb> adb> fault: running
 breakpoint	_sub:		push	bp
 adb> _sub(3,4)	from _main+a
-_main() from f003f
+_main() from f003b
 adb> fault: running
 stopped	at	_sub+1:		mov	bp,sp
 adb> killed
@@ -2626,11 +2626,11 @@ adb> killed
 lo
 adb> _deep(fff0,0,7) from _mid+e
 _mid(7) from _main+21
-_main() from f005f
+_main() from f005b
 adb> adb> faultl:	running
 breakpoint	_printf:	enter	6,0
-adb> _printf(12,17,c,17,7) from _main+3e
-_main() from f005f
+adb> _printf(200e,17,2008,17,7) from _main+3e
+_main() from f005b
 adb> killed
 adb> _swtch() from _tsleep
 _tsleep() from _sleep

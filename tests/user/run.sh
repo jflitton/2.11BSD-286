@@ -40,6 +40,8 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
     "$host/as" -ms -o u_start.o "$here/u_start.s"
 else
     nasm -f obj -o u_start.o "$here/u_start.s"
+    nasm -f obj -DSIZE=1024 -o stack.o "$top/tools/stack.asm"
+    objs="$objs,stack.o"
 fi
 for f in "$crt/i4m.s" "$crt/i4d.s" "$crt/chp.s"; do
     o=$(basename "$f" .s).o
@@ -62,8 +64,8 @@ done
 if [ "$TOOLS_PROGRAMS" = native ]; then
     "$host/ld" -ms -stack 1024 -o "$out/k/user" $(echo "$objs" | tr , ' ')
 else
-    wlink op q format os2 name user.ne disable 1014 op nodefaultlibs,stack=1024 file "$objs"
-    python3 -I "$top/tools/ne2aout.py" --model s user.ne "$out/k/user"
+    wlink op q format os2 name user.ne disable 1014,1172 op nodefaultlibs,stack=0 file "$objs"
+    python3 -I "$top/tools/ne2aout.py" --model s --stack 1024 user.ne "$out/k/user"
 fi
 
 # The kernel.

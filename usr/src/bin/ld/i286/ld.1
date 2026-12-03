@@ -35,8 +35,8 @@ possible, so the order of the members is not important.
 .PP
 A program is segments (see
 .IR a.out (5)).
-Its data is one: what the files initialize, then their bss, then the
-common storage, which may be 64K bytes together with the stack.
+Its data is one: the stack, then what the files initialize, then their
+bss, then the common storage, which may be 64K bytes together.
 In the small model its text is one segment as well, of 64K bytes at
 most.
 In the medium model, where every function is called far, the text is
@@ -172,6 +172,9 @@ This information can also be removed by
 The program is to have a stack of
 .I n
 bytes, where 8192 is the default.
+The stack is the bottom of the data segment, and the data starts above
+it, so a stack that grows too far makes the program fault instead of
+overwriting its data.
 .TP
 .B \-t
 ("trace")  Print the name of each file as it is processed.

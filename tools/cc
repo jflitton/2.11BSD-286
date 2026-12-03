@@ -31,8 +31,9 @@ names again.  A variable defined twice with a value is an error.
     -s          leave out the symbol table
     -lname      the library obj/lib/M/libname.lib, M being the model's
                 letter, or libname.lib in a directory given by -L
-    -stack N    the program's stack, in bytes (default 8192); execve
-                adds room for the arguments and environment above it
+    -stack N    the program's stack, in bytes (default 8192), at the
+                bottom of its data segment; execve puts the arguments
+                and environment above the data
     -ms         the small model, the default: 64K of code and 64K of
                 data, stack and heap
     -mm         the medium model: far code, in as many segments as it
@@ -320,7 +321,7 @@ def main():
         elif a == "-stack":
             if i >= len(args):
                 fail("-stack needs an argument")
-            stack = int(args[i], 0)
+            stack = (int(args[i], 0) + 1) & ~1
             i += 1
         elif a == "-packcode":
             if i >= len(args):
@@ -443,12 +444,19 @@ def main():
         check_model(objs + libpaths, model)
         ne = os.path.join(tmp, "a.ne")
         mapf = os.path.join(tmp, "a.map")
+        # The stack is the bottom of the data segment (tools/stack.asm).
+        # wlink is told of no stack of its own, which it would count
+        # again against the segment's 64K: W1172 says that is small.
+        stk = os.path.join(tmp, "stack.o")
+        run(["nasm", "-f", "obj", "-DSIZE=%d" % stack, "-o", stk,
+             os.path.join(TOOLS, "stack.asm")])
         cmd = ["wlink", "op", "q", "format", "os2", "name", ne,
-               "disable", "1014", "op",
-               "nodefaultlibs,stack=%d,map=%s" % (stack, mapf)]
+               "disable", "1014,1172", "op",
+               "nodefaultlibs,stack=0,map=%s" % mapf]
         if packcode is not None:
             cmd += ["op", "packcode=%d" % packcode]
-        cmd += ["file", ",".join([os.path.join(lib, "crt0.o")] + objs)]
+        cmd += ["file", ",".join([os.path.join(lib, "crt0.o"), stk] +
+                                 objs)]
         for p in libpaths:
             cmd += ["library", p]
         r = subprocess.run(cmd, capture_output=True, text=True)

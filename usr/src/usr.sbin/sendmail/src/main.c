@@ -854,9 +854,9 @@ initmacros()
 **	Side Effects:
 **		Writes BSS and malloc'ed memory to freezefile
 **
-**	On the 286 a program's stack lies between end and the break it
-**	started with, and its arguments and environment lie above the
-**	stack.  So the BSS and the heap are written separately.  The heap
+**	On the 286 a program's arguments and environment lie between end
+**	and the break it started with, and its stack is below its data.
+**	So the BSS and the heap are written separately.  The heap
 **	begins where the break began (_minbrk).  That is higher the more
 **	room the arguments and environment take.  A later sendmail can
 **	thaw only if its own heap begins no higher, so that the heap read

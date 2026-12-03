@@ -25,8 +25,11 @@ CFLAGS	= -O
 
 all:	nntpd
 
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  nntpd needs about 10K: its access check keeps a
+# host name table on the stack and then looks the host up.
 nntpd: ${SRVROBJ} ${SRVRINC}
-	${CC} ${CFLAGS} -o nntpd ${SRVROBJ} ${LIBS}
+	${CC} ${CFLAGS} -stack 16384 -o nntpd ${SRVROBJ} ${LIBS}
 
 ${SRVROBJ}: ${SRVRINC}
 

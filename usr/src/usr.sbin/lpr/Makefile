@@ -28,9 +28,11 @@ ALL=	lpd lpr lpq lprm lpc lptest pac
 
 all:	${ALL} FILTERS
 
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  lpd needs close to 8K.
 lpd:	lpd.o printjob.o recvjob.o displayq.o rmjob.o
 lpd:	startdaemon.o lpdchar.o common.o printcap.o
-	${CC} ${LDFLAGS} -o lpd lpd.o printjob.o recvjob.o displayq.o rmjob.o \
+	${CC} ${LDFLAGS} -stack 12288 -o lpd lpd.o printjob.o recvjob.o displayq.o rmjob.o \
 		startdaemon.o lpdchar.o common.o printcap.o
 
 lpr:	lpr.o startdaemon.o printcap.o

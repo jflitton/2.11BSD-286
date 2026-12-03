@@ -142,8 +142,10 @@ was changed in the Makefiles for the 286:
 - A program that needs a stack larger than the default 8K has
   `-stack N`: `make`, `ftp`, `ftpd`, `rshd`, `rexecd`, `tcpd` and the
   other programs in its directory, `Mail`, `sendmail`, `syslogd`, `px`,
-  `refer`, `sortbib`, `afio` and `mtools`. `spell` and `dprog` have a
-  smaller one, to leave room for their data.
+  `refer`, `sortbib`, `afio`, `mtools`, `csh`, `tcsh`, `cp`, `tar`,
+  `rcp`, `exrecover`, `inetd`, `named`, `lpd`, `uux`, `uuxqt`, `uucico`,
+  `nntpd`, `nntpxmit` and `jove`. `spell` and `dprog` have a smaller one, to
+  leave room for their data.
 - `bin/as` and `bin/ld` build the 286 assembler and linker, whose
   sources are in `i286` in those directories. `timed`'s checksum is
   `i286/cksum.c`, with the compiler's output used unchanged.

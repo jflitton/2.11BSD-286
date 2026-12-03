@@ -1,10 +1,11 @@
 /*
  * brk and sbrk.  The break is the end of the program's data segment, as
  * the kernel keeps it (sys/sys/kern_mman.c): the segment's size.  The
- * stack lies after the data, and the break starts above it.  The
- * start-up code (../csu/crt0.s) is told where.  A lower break would cut
- * into the stack, so a break below the start is raised to it, as on
- * the PDP-11.
+ * stack lies below the data, and the arguments and environment above
+ * it.  The break starts above those, and the start-up code
+ * (../csu/crt0.s) is told where.  A lower break would cut into the
+ * arguments, so a break below the start is raised to it, as on the
+ * PDP-11.
  *
  * The break cannot be moved to the very end of a 64K segment this way,
  * because that address is 0 in 16 bits.

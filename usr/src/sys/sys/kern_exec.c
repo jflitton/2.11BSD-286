@@ -326,15 +326,21 @@ badarg:
 	ip = NULL;
 
 	/*
-	 * Copy back arglist.  At the top of the stack goes a word of zero,
-	 * and below it the strings.  Below the strings, from the lowest
+	 * Copy back arglist, to the room that getxfile left for it at the
+	 * end of the data segment.  At the top goes a word of zero, and
+	 * below it the strings.  Below the strings, from the lowest
 	 * address up, go the count of arguments, the pointers to them, a
-	 * null, the pointers to the environment and a null.  getxfile left
-	 * the stack pointer at the top of the stack.
+	 * null, the pointers to the environment and a null.  On the stack,
+	 * which getxfile left empty, go the count and the addresses of the
+	 * two lists: main's arguments.
 	 */
-	ucp = UADDR(u.u_ar0[SS], u.u_ar0[SP] - nc - NBPW);
+	ucp = UADDR(u.u_ar0[SS], u.u_break - nc - NBPW);
 	ap = ucp - na*psz - 2*psz - NBPW;
-	u.u_ar0[SP] = UOFF(ap);
+	u.u_ar0[SP] -= NBPW + 2*psz;
+	(void) suword(UADDR(u.u_ar0[SS], u.u_ar0[SP]), na-ne);
+	suptr(UADDR(u.u_ar0[SS], u.u_ar0[SP] + NBPW), ap + NBPW, psz);
+	suptr(UADDR(u.u_ar0[SS], u.u_ar0[SP] + NBPW + psz),
+	    ap + NBPW + (na-ne+1)*psz, psz);
 	(void) suword(ap, na-ne);
 	ap += NBPW;
 	nc = 0;
@@ -471,19 +477,20 @@ getxseg(ip, n, xs)
 
 /*
  * Read size bytes of an executable file, from offset, into segment n of
- * the running process.  A whole 64K segment is one byte more than a
- * 16-bit count can hold, so it is read in two pieces.
+ * the running process, at offset at.  A whole 64K segment is one byte
+ * more than a 16-bit count can hold, so it is read in two pieces.
  */
 static
-getxdata(ip, n, size, offset)
+getxdata(ip, n, size, offset, at)
 	struct inode *ip;
 	int n;
 	long size;
 	off_t offset;
+	u_int at;
 {
 	register u_int count;
 	register int error;
-	u_int done = 0;
+	u_int done = at;
 
 	while (size) {
 		count = size > 0x8000 ? 0x8000 : size;
@@ -505,10 +512,16 @@ getxdata(ip, n, size, offset)
  * memory of the file's text structure, unless they are there already.
  * The process's segment table says where each one is in that memory.
  * Each data segment is a segment of the process's own.  The data
- * segment the header names also holds the stack, after the data.  The
- * break starts above the stack.  The stack's size is the size the
- * header gives, plus nargc bytes for the arguments and environment,
- * rounded up to a click.  execve copies those to the top of the stack.
+ * segment the header names also holds the stack, at its bottom: the
+ * first a_stack bytes.  Its data goes above the stack, and above that
+ * room for the arguments and environment: nargc bytes, rounded up to a
+ * click.  execve copies them to the top of that room, and the break
+ * starts above them.  So a program's heap starts no higher when its
+ * arguments take no more clicks, which a program that saves its heap
+ * to read it back later relies on.  A stack that grows past offset 0
+ * wraps to the top of the segment, beyond its end, and the processor
+ * faults: SIGSEGV.  Not when the segment reaches nearly to 64K: then
+ * the wrapped stack lands in the heap.
  */
 getxfile(ip, ep, nargc, uid, gid)
 	register struct inode *ip;
@@ -520,14 +533,16 @@ getxfile(ip, ep, nargc, uid, gid)
 	register struct trapframe *tf;
 	struct exseg xs;
 	register int n;
-	u_int ts, startc;
-	long size, total, stack;
+	u_int ts, startc, at;
+	long size, total, args;
 	off_t offset;
 
 	if (ep->a_nseg == 0 || ep->a_nseg >= NSEG ||
 	    ep->a_eseg == 0 || ep->a_eseg > ep->a_nseg ||
 	    ep->a_dseg == 0 || ep->a_dseg > ep->a_nseg ||
-	    ep->a_model < A_SMALL || ep->a_model > A_LARGE) {
+	    ep->a_model < A_SMALL || ep->a_model > A_LARGE ||
+	    !(ep->a_flags & A_LOWSTACK) || (ep->a_stack & 1) ||
+	    ep->a_stack < NBPW + 2 * PTRSIZE(ep->a_model)) {
 		u.u_error = ENOEXEC;
 		return;
 	}
@@ -553,7 +568,7 @@ getxfile(ip, ep, nargc, uid, gid)
 	 * find text and data sizes try; them out for possible
 	 * overflow of max sizes
 	 */
-	stack = ctob(btoc((long)ep->a_stack + nargc));
+	args = ctob(btoc((long)nargc));
 	ts = 0;
 	total = 0;
 	for (n = 1; n <= ep->a_nseg; n++) {
@@ -563,12 +578,14 @@ getxfile(ip, ep, nargc, uid, gid)
 		if (n == ep->a_dseg) {
 			if (xs.xs_type != XS_DATA)
 				size = 0;
-			else if (size + ep->a_stack <= 0x10000L &&
-			    size + stack > 0x10000L) {
-				u.u_error = E2BIG;
-				return;
+			else {
+				size = ep->a_stack + ((size + 1) & ~1L);
+				if (size <= 0x10000L && size + args > 0x10000L) {
+					u.u_error = E2BIG;
+					return;
+				}
+				size += args;
 			}
-			size += stack;
 		}
 		if (size == 0 || size > 0x10000L || xs.xs_filesz > xs.xs_memsz ||
 		    (xs.xs_type != XS_CODE && xs.xs_type != XS_DATA) ||
@@ -612,16 +629,22 @@ getxfile(ip, ep, nargc, uid, gid)
 			sp->ps_flag = PS_USED | PS_TEXT;
 			ts += sp->ps_size;
 		} else {
-			if (n == ep->a_dseg)
-				size += stack;
+			at = 0;
+			if (n == ep->a_dseg) {
+				at = ep->a_stack;
+				size = at + ((size + 1) & ~1L) + args;
+			}
 			expand((int)btoc(size), n);
 			sp->ps_limit = size - 1;
 			sp->ps_flag = PS_USED;
 			setldt(p, n);
 			/* clear what the file does not have */
-			startc = xs.xs_filesz >> PGSHIFT;
+			if (at)
+				clear(sp->ps_addr, btoc(at));
+			startc = (at + xs.xs_filesz) >> PGSHIFT;
 			clear(sp->ps_addr + startc, sp->ps_size - startc);
-			if (u.u_error = getxdata(ip, n, xs.xs_filesz, offset))
+			u.u_error = getxdata(ip, n, xs.xs_filesz, offset, at);
+			if (u.u_error)
 				goto dead;
 		}
 		offset += (xs.xs_filesz + 1) & ~1L;
@@ -648,17 +671,18 @@ getxfile(ip, ep, nargc, uid, gid)
 
 	u.u_tsize = ts;
 	u.u_dsize = p->p_dsize;
-	u.u_ssize = btoc(stack);
+	u.u_ssize = btoc(ep->a_stack);
 	u.u_model = ep->a_model;
 	u.u_dseg = ep->a_dseg;
 	sp = &PSEG(p)[ep->a_dseg];
 	u.u_break = sp->ps_limit + 1;
-	u.u_stack0 = u.u_break - stack;
+	u.u_brk0 = u.u_break;
 
 	/*
-	 * The registers the program starts with.  BX holds the break.  The
-	 * program has no other way to learn it, since its stack lies
-	 * between its data and the break.
+	 * The registers the program starts with.  SP is at the top of the
+	 * stack, where execve puts main's arguments.  BX holds the break.
+	 * The program has no other way to learn it, since its arguments
+	 * lie between its data and the break.
 	 */
 	tf = (struct trapframe *)u.u_ar0;
 	bzero((caddr_t)tf, sizeof (*tf));
@@ -666,7 +690,7 @@ getxfile(ip, ep, nargc, uid, gid)
 	tf->tf_cs = LSEL(ep->a_eseg);
 	tf->tf_ip = ep->a_entry;
 	tf->tf_ds = tf->tf_es = tf->tf_ss = LSEL(ep->a_dseg);
-	tf->tf_sp = u.u_break;
+	tf->tf_sp = ep->a_stack;
 	tf->tf_flags = PSL_USERSET;
 	return;
 
@@ -703,7 +727,7 @@ xread(ip, ep)
 			sp = &PSEG(p)[n];
 			sp->ps_flag |= PS_WTEXT;
 			setldt(p, n);
-			error = getxdata(ip, n, xs.xs_filesz, offset);
+			error = getxdata(ip, n, xs.xs_filesz, offset, 0);
 			sp->ps_flag &= ~PS_WTEXT;
 			setldt(p, n);
 			if (error)

@@ -361,17 +361,38 @@ casts.
 
 - **That address 0 can be read.** `getty` passed 0 as the buffer of an
   `ioctl` that reads an `int`. It now passes a pointer to a zero.
-- **That the heap begins at `end`.** On the 286 a program's stack lies
-  between its data and the break ([processes](processes.md)). The shell
-  started its arena at `end`, and so on top of its stack; it now starts
-  at the break. `csh` frees only memory between `end` and its stack, to
-  pass over strings in its data and on its stack, and here that would
-  free nothing. On the 286 it frees memory above where the break started
+- **That the heap begins at `end`.** On the 286 a program's arguments
+  and environment lie between its data and the break, and its stack is
+  below its data ([processes](processes.md)). The shell started its
+  arena at `end`, and so on top of its arguments; it now starts at the
+  break. `csh` frees only memory between `end` and its stack, to pass
+  over strings in its data and on its stack, and here that would free
+  nothing. On the 286 it frees memory above where the break started
   (`_minbrk`). Upstream's `c2` also takes the heap to start at `end`;
   the 286's `c2` (`usr/src/lib/c2/i286`) gets its space from `malloc`.
   `sendmail` freezes the memory from `end` to the break. Here that is
-  the BSS and the heap with the stack between them, so it writes the two
-  separately ([mail](#mail)).
+  the BSS and the heap with the arguments between them, so it writes the
+  two separately ([mail](#mail)).
+- **That the data starts at address 0.** `monop` saves a game by
+  writing its memory from 0. Here the stack is there, so it writes from
+  `_sdata`, the first byte above the stack, which the start-up code
+  marks.
+- **That the stack grows as it needs to.** On the PDP-11 the kernel
+  grows a program's stack down into free memory. On the 286 the stack
+  has the size the program was linked with, 8K unless `ld` is given
+  `-stack`, and one that grows past it makes the program fault
+  ([processes](processes.md)). Before the stack moved below the data,
+  it ran into the data without a fault instead. Moving it showed which
+  programs had been doing that: `exrecover` keeps 10K of file names on
+  its stack, `inetd`'s echo service an 8K buffer, `uux` 10K in `main`,
+  `mtools` a 16K cluster, and `csh` goes about 11K deep in a command
+  substitution in a sourced file. They, and the programs whose deepest
+  calls come close to their stack, now have larger stacks
+  ([self-hosting](self-hosting.md)). The build warns of a program
+  whose deepest calls may need more stack than it has, as
+  `tools/stackuse.py` estimates them from its code. `px` limited the Pascal program's
+  stack by where its own stack used to be, and now limits it by offset
+  0.
 - **That `printf` can be written in PDP-11 assembly.** `csh` prints
   through its own `putchar`, with the formats of `doprnt11.s`. On the
   286 that code is in C, in `bin/csh/printf.c`.
@@ -414,9 +435,9 @@ casts.
   find the devices. This kernel finds its own devices, and `init` no
   longer runs it.
 
-The kernel changed for one of these: `execve` makes room for the
-arguments and environment above the program's stack, so the stack size
-a program is linked with is all its own (8K by default).
+The kernel changed for one of these: `execve` puts the arguments and
+environment above the program's data, not on its stack, so the stack
+size a program is linked with is all its own (8K by default).
 
 ## Before a program is built
 
@@ -507,16 +528,17 @@ tables instead ([processes](processes.md)):
 - While the process occupies one of the kernel's slots, as `slotproc`
   says, the user structure is in that slot. Otherwise it is at
   `p_addr`. It stays in memory when the process is swapped out.
-- The arguments are at the top of the stack, in the segment that
-  `u_dseg` names, between the data and the break.
+- The arguments are above the data, in the segment that `u_dseg`
+  names. They end at the break the program started with (`u_brk0`).
 - `pseg` says where that segment is, in memory or on the swap device.
 
 That lookup is a separate function in `ps`, `getu286`, and `w` has a
 copy of it. So `w` also needs `nlist` and `/dev/kmem`, which upstream's
 `w` does not.
 
-The top of the stack is laid out as on the PDP-11, with a zero word and
-the strings below it, so `ps` finds the arguments the same way. `ps`
+The arguments are laid out as at the top of a PDP-11 program's stack,
+with a zero word and the strings below it, so `ps` finds them the same
+way. `ps`
 shows what a program has written over its own arguments: an interactive
 `csh` writes `-` over the first letter of its name, as upstream's does,
 and `init` blanks its second argument. `ps` takes the names of wait
@@ -1024,8 +1046,8 @@ and so they are here too.
 `sendmail -bz` freezes its configuration. It writes the memory it read
 `sendmail.cf` into, from `edata` to the break, to `/etc/sendmail.fc`. A
 later `sendmail` reads that back in place of `sendmail.cf`, which is
-quicker. On the 286 the stack lies between `end` and the heap, with the
-arguments and environment above the stack. So the BSS and the heap are
+quicker. On the 286 the arguments and environment lie between `end` and
+the heap. So the BSS and the heap are
 written separately, and the heap is read back to where it was. That
 place is above the later `sendmail`'s own arguments only if they and its
 environment take no more clicks than those of the `sendmail` that froze
@@ -1798,10 +1820,11 @@ Their licence notices ([COPYRIGHT](../COPYRIGHT)): `afio`, `cxref` and
 are free for non-commercial and educational use, and ask a fee for each
 serial port used for commercial or administrative work.
 
-`mtools` keeps a cluster of up to 8K on the stack while it writes one,
-and `afio` keeps 8K there while it copies a file into a directory
-(`-p`), so both are linked with a 16K stack (`-stack`, [executable
-format](executable-format.md)).
+`mtools` keeps a cluster of up to 16K on the stack while it reads one,
+and is linked with a 20K stack, which leaves more than 30K for a
+diskette's root directory, its FAT and a track. `afio` keeps 8K there
+while it copies a file into a directory (`-p`), and is linked with a
+16K stack (`-stack`, [executable format](executable-format.md)).
 
 `tests/programs` runs `lptest`, `crc`, `cxref`, `error`, `afio`, `ddd`
 and `welcome`, and has `mtools` write a diskette that the test then
@@ -2004,9 +2027,11 @@ has typed
 and answered nothing: the Makefile answers "y" to "got the data.  save
 as "advent"?". A player suspends a game with the same `save`, which
 writes the game as a program that takes it up again. On the 286 the
-stack lies between the BSS and the heap, so `save` writes the heap after
-the segments, and the saved program reads it back to where it was
-(`#ifdef i286`). `monop` saves a game the same way, and only the same
+arguments and environment lie between the BSS and the heap, so `save`
+writes the heap after the segments, and the saved program reads it back
+to where it was (`#ifdef i286`). The stack is below the data, so `save`
+writes the data from the top of the stack, as the program file has it.
+`monop` saves a game the same way, from `_sdata`, and only the same
 `monop` can read a saved game back.
 
 What upstream does that is left as it is:
@@ -2776,8 +2801,10 @@ Not done, or not tested:
   inodes but not with 6848. A bigger file system needs a scratch file,
   `fsck -t`, which `/etc/rc` puts on the root, so the root file system
   cannot be that big.
-- A program that overflows its stack runs into its data without a fault
-  ([processes](processes.md)).
+- A program whose data segment reaches nearly to 64K overflows its
+  stack into its heap without a fault ([processes](processes.md)).
+  `tools/stackuse.py` estimates each program's deepest calls from its
+  code, but not how deep its recursion goes, which its input decides.
 - With every call printed (`sctrace=2`), the kernel's printing can stall
   the serial port's interrupt-driven output, and the terminal stops.
 - Most of this has run only in the emulator. The system has also booted

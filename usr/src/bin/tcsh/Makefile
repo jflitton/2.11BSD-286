@@ -18,6 +18,11 @@ MODEL=	-mm
 CFLAGS= -I. -O ${MODEL} -D${SYSDEFINE}
 
 LDFLAGS=-i -X
+# 80286: a program's stack size is fixed when it is linked: 8K unless ld
+# is given -stack.  tcsh needs more with command substitution and here
+# documents, as csh does: tools/stackuse.py puts its deepest calls at
+# about 13K.
+STACK=	-stack 16384
 
 LIBES= -ltermcap		## BSD style things
 
@@ -145,7 +150,7 @@ OV7=
 
 tcsh: $(OBJS)
 	rm -f $@
-	${CC} ${MODEL} ${LDFLAGS} -o tcsh \
+	${CC} ${MODEL} ${LDFLAGS} ${STACK} -o tcsh \
 	$(BASE) \
 	$(OV1) $(OV2) $(OV3) $(OV4) \
 	$(OV5) $(OV6) $(OV7) \

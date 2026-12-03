@@ -29,7 +29,7 @@ struct	exec {
 	unsigned short	a_entry;	/*	and offset */
 	unsigned short	a_dseg;	/* the segment DS and SS start as */
 	unsigned short	a_stack;	/* size of the stack */
-	unsigned short	a_unused;	/* not used */
+	unsigned short	a_flags;	/* A_LOWSTACK in a program */
 	unsigned long	a_syms;	/* size of symbol table */
 	unsigned long	a_strs;	/* size of string table */
 };
@@ -49,6 +49,7 @@ struct	xexec {
 
 #define	A_MAGIC	0x0286	/* a program */
 #define	A_OBJECT	0x0186	/* an object file */
+#define	A_LOWSTACK	01	/* a_flags: the stack is below the data */
 
 #define	A_SMALL	1	/* one code segment, near data */
 #define	A_MEDIUM	2	/* many code segments, near data */
@@ -121,11 +122,25 @@ If the magic number in the header is A_MAGIC,
 the file is a program.
 Its data is segment
 .IR a_dseg :
-initialized data, then
-uninitialized data, and when it is executed a stack of
+a stack of
 .I a_stack
-bytes above that, and above the stack what the program asks for with
+bytes, then initialized data, then uninitialized data, and when it is
+executed its arguments and environment above that, and above them what
+the program asks for with
 .IR brk (2).
+The stack is at the bottom of the segment, so a stack that grows too far
+wraps to the segment's top, beyond its end, and the program gets
+SIGSEGV.
+The stack is not in the file:
+that segment's
+.I xs_filesz
+and
+.I xs_memsz
+count from the end of the stack.
+A program has A_LOWSTACK set in
+.IR a_flags ;
+the system does not execute a file without it, made before the stack
+moved below the data.
 The segments before it are text, one in the small model and one or
 more in the medium, which are not writable by the program;
 if other processes are executing the same file,
