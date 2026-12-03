@@ -241,6 +241,34 @@ gdtalloc(paddr, limit)
 }
 
 /*
+ * Move count bytes between the place uio describes and the memory at
+ * click addr, from off bytes into it.  A pipe keeps its data there
+ * (sys_pipe.c).  The memory is reached through one descriptor, pointed
+ * at it each time.  Only system calls use it, and the move cannot sleep,
+ * so no other move can come between.
+ */
+pipemove(addr, off, count, uio)
+	memaddr addr;
+	u_int off, count;
+	struct uio *uio;
+{
+	static u_int sel;
+	register struct segdesc *dp;
+	long base;
+
+	if (count == 0)
+		return (0);
+	if (sel == 0)
+		sel = gdtalloc(0L, 0);
+	base = ctob((long)addr) + off;
+	dp = &gdt[sel >> 3];
+	dp->sd_limit = count - 1;
+	dp->sd_base = base;
+	dp->sd_basehi = base >> 16;
+	return (uiomove((void __far *)UADDR(sel, 0), count, uio));
+}
+
+/*
  * Copy count clicks of memory from one place to another, and clear
  * count clicks.  The places are click numbers, and must not overlap.
  */

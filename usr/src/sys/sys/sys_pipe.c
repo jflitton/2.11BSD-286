@@ -15,11 +15,58 @@
 #include "fs.h"
 #include "mount.h"
 #include "uio.h"
+#include "map.h"
+#include "kernel.h"
 
 extern	int	ino_ioctl();
 	int	pipe_rw(), pipe_select(), pipe_close();
 	struct	fileops	pipeops =
 		{ pipe_rw, ino_ioctl, pipe_select, pipe_close };
+
+/*
+ * 80286: what is written to a pipe is kept in memory of the pipe's own,
+ * not in the file system's blocks: the blocks cost a call to rwip, bmap
+ * and the buffer routines for each piece of each read and write.  The
+ * memory, PIPEMEM, is got at a write to the empty pipe and freed when
+ * the pipe is closed.  It holds as much as the blocks did: a pipe holding
+ * less than MAXPIPSIZ takes a write of up to MAXPIPSIZ.  When no memory
+ * is free, the pipe goes through the file system as before, and tries
+ * again the next time it is empty.  IPMEM says that the pipe has its
+ * memory, and i_pipemem is where.  IRENAME's bit can mean that because
+ * a pipe has no name to be renamed by, and i_lastr's place is free
+ * because a pipe that has its memory no longer reads its blocks.
+ */
+#define	PIPEMEM		btoc(2 * MAXPIPSIZ)
+#define	IPMEM		IRENAME
+#define	i_pipemem	i_lastr
+
+/*
+ * Read or write the pipe at uio's offset.
+ */
+static
+pipeio(ip, uio, flag)
+	register struct inode *ip;
+	register struct uio *uio;
+	int flag;
+{
+	register u_int n;
+	int error;
+
+	if ((ip->i_flag & IPMEM) == 0)
+		return (rwip(ip, uio, flag));
+	n = uio->uio_resid;
+	if (uio->uio_rw == UIO_READ) {
+		if ((off_t)n > ip->i_size - uio->uio_offset)
+			n = ip->i_size - uio->uio_offset;
+		if (!(ip->i_fs->fs_flags & MNT_NOATIME))
+			ip->i_flag |= IACC;
+	} else
+		ip->i_flag |= IUPD|ICHG;
+	error = pipemove((memaddr)ip->i_pipemem, (u_int)uio->uio_offset, n, uio);
+	if (uio->uio_rw == UIO_WRITE)
+		ip->i_size = uio->uio_offset;
+	return (error);
+}
 
 /*
  * The sys-pipe entry.
@@ -127,7 +174,7 @@ loop:
 	}
 
 	uio->uio_offset = fp->f_offset;
-	error = rwip(ip, uio, flag);
+	error = pipeio(ip, uio, flag);
 	fp->f_offset = uio->uio_offset;
 
 	/*
@@ -203,10 +250,13 @@ done:		IUNLOCK(ip);
 	 * One can therefore get a file > MAXPIPSIZ if write
 	 * sizes do not divide MAXPIPSIZ.
 	 */
+	if (ip->i_size == 0 && (ip->i_flag & IPMEM) == 0 &&
+	    (ip->i_pipemem = malloc(coremap, PIPEMEM)) != 0)
+		ip->i_flag |= IPMEM;
 	uio->uio_offset = ip->i_size;
 	uio->uio_resid = MIN((u_int)c, (u_int)MAXPIPSIZ);
 	c -= uio->uio_resid;
-	error = rwip(ip, uio, flag);
+	error = pipeio(ip, uio, flag);
 	if (ip->i_mode&IREAD) {
 		ip->i_mode &= ~IREAD;
 		wakeup((caddr_t)ip+4);
@@ -295,6 +345,11 @@ pipe_close(fp)
 	ip->i_mode &= ~(IREAD|IWRITE);
 	wakeup((caddr_t)ip+2);
 	wakeup((caddr_t)ip+4);
+	if (ip->i_count == 1 && (ip->i_flag & IPMEM)) {
+		mfree(coremap, PIPEMEM, (memaddr)ip->i_pipemem);
+		ip->i_flag &= ~IPMEM;
+		ip->i_pipemem = 0;
+	}
 
 /*
  * And finally decrement the reference count and (likely) release the inode.

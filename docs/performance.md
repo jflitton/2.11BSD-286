@@ -257,7 +257,8 @@ including `inetd`: a dozen processes, 470K. The largest program is
 `tcsh`, with 150K of code and data, and a process may have 2 MB. A
 process is swapped out whole, so a machine short of memory waits for its
 disk but does not fail, unless a single program is larger than the
-memory the kernel leaves. On a machine with memory to spare, more memory
+memory the kernel leaves. A pipe that has been written to takes 8K
+until it is closed. On a machine with memory to spare, more memory
 shows as used than this, because the code of programs that have run is
 kept until something else needs the memory.
 
@@ -361,8 +362,15 @@ System calls:
 
 Files and the disk:
 
-- A write to a pipe at the start of a block gets a buffer without
-  reading the block from the disk first (`rwip`).
+- A pipe keeps what is written to it in 8K of memory of its own
+  (`sys_pipe.c`), not in the file system's blocks, which cost `rwip`,
+  `bmap` and the buffer routines for each piece of each read and write.
+  `pipe` went from 3800 to 2700 µs, and `pipeio` from 574 to 1058 K/s.
+  The pipe gets the memory at a write to it while it is empty, and frees
+  it when it is closed. When no memory is free, the pipe goes through the
+  file system, as upstream's does, until it is next empty.
+- A write to a pipe in the file system at the start of a block gets a
+  buffer without reading the block from the disk first (`rwip`).
 - A block written whole is not cleared first when it is reached through
   an indirect block (`bmap`). The clearing was 12% of writing a file.
 - A sixteenth of memory is buffers, from 64 with 1 MB to 256 with 4 MB or
@@ -488,14 +496,12 @@ In the order the profile ranks them:
   of TCP shows no single hot spot: the time is spread over every function
   along the path. Short routines called from everywhere are the ones to
   make inline, as the spl routines were.
-- **A pipe is a file.** A byte through a pipe goes through `rwip`, `bmap`
-  and a buffer each way, and that is most of `pipe`'s time.
 - **`fork` and `exec`** are still mostly the copying and clearing of
   memory: `copy` is half of `fork`, and it already uses `rep movsw`.
 - **`ls`** is still most of `shell`: `printf` and `qsort` in the C
   library, which nobody here has looked into.
 - **A context switch** goes through the swapper, as upstream's does.
-  Switching is 14% of `pipe` but 4 to 5% of `telkey` and `telcmd`, of
+  Switching is a fifth of `pipe` but 4 to 5% of `telkey` and `telcmd`, of
   which going straight to the next process would save perhaps half.
   Copying the user structures of processes that share a slot is under
   2% of either telnet test (`kprof.py -c copy`).
