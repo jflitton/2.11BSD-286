@@ -303,6 +303,14 @@ one record, a file ends at a tape mark, and `ioctl` moves the tape.
 - `lseek` does not move the tape. Upstream's raw tape drivers use the
   offset only as the point the next block is counted from.
 
+On a real machine the driver has run an HP C1533A, a DDS-2 DAT drive, on
+a 1542CF. `tar` wrote two archives on one tape, `mt fsf 1` moved over the
+first, and `tar` listed the second. `tcopy` found each record still the
+10K that `tar` wrote, though it reads 31.5K at a time, so the drive took
+variable-length records, as a DAT drive does. `dump` wrote the 34 MB
+file system of `/usr/src` to the tape, and `restor x` took two files back
+from it, which `cmp` found the same as the originals.
+
 ## The diskette controller (`sys/i286at/fl.c`)
 
 The PC/AT's diskette controller is an NEC 765 at 0x3F0, with interrupt
