@@ -278,6 +278,32 @@ panics with `kernel stack overflow` or `interrupt stack overflow` if
 either has changed. This finds an overflow after it has happened, and
 only one that writes to that word.
 
+When the kernel starts, it fills the stacks with `STKGUARD` too. The
+deepest word that holds something else shows how far a stack has
+reached. `tools/kstack.py` reads this from the emulator at the end of a
+test's run ([development](development.md)). On 2 December the suites
+`kernel`, `system`, `network`, `slip`, `uucp`, `tape`, `programs` and
+`self` used at most:
+
+| Stack | Used | Of | Where |
+|---|---|---|---|
+| a process's kernel stack | 1,662 bytes | 2,706 | `tests/kernel`'s system calls |
+| | 1,618 | | `tests/programs` |
+| | 1,556 | | `tests/self`, the system making its kernel; `tests/network` |
+| the interrupt stack | 740 | 2,048 | `tests/slip`: the serial line and the network |
+| | 616 | | `tests/system` |
+| | 536 | | `tests/network` |
+
+A slot's figure is the most that any of the processes given it used.
+The figures change a little from one run to the next, with when the
+interrupts come.
+
+The interrupt stack is larger than the tests need because interrupts
+nest on it. The network's software interrupt can be interrupted by a
+disk, which a network card can interrupt, then a serial line, then the
+clock. The tests do not reach that depth, but a busy machine could.
+`INTSTACK` (`sys/i286/mch_defs.inc`) sets its size.
+
 ### A new process
 
 On the PDP-11, every process's kernel stack is at the same address, and
@@ -415,6 +441,7 @@ switch.
   of a whole process.
 - 287 errors, which reach an AT-compatible machine as interrupt request
   13 and not as exception 16.
-- Nothing measures how much of the kernel stacks is used. The guard
-  words ([slots](#slots-the-user-structure-and-kernel-stack)) find only
-  a stack that has already overflowed.
+- How large the kernel stacks need to be. The tests use at most 61% of
+  a process's kernel stack and 36% of the interrupt stack
+  ([slots](#slots-the-user-structure-and-kernel-stack)), but a path that
+  no test takes may use more.

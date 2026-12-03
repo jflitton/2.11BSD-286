@@ -38,20 +38,27 @@
 
 struct user *uptr;		/* the running process's user structure */
 /*
- * The offset of the program name in a user structure.  Nothing in the
- * kernel uses it.  A profiler outside the machine does: it reads the
- * running program's name from memory at each sample (tools/kprof.py).
+ * The offset of the program name in a user structure, the structure's
+ * size, and the size of a slot.  Nothing in the kernel uses them.  Tools
+ * outside the machine do: a profiler reads the running program's name
+ * from memory at each sample (tools/kprof.py), and tools/kstack.py reads
+ * how much of each kernel stack has been used.
  */
 int	ucomm = (int)((struct user *)0)->u_comm;
+int	usize = sizeof (struct user);
+int	ubytes = UBYTES;
 extern char uslot[][UBYTES];	/* param.c */
 extern struct proc *slotproc[];	/* the process in each slot */
 extern int nslot;
 extern short intguard;		/* below the interrupt stack (mch_trap.s) */
+extern short intstack[];	/* and its top */
 
 /*
  * What the word just below each kernel stack holds: u_stack[0] at the
  * end of the user structure, and the word below the interrupt stack.
- * A stack that grows too far overwrites it (uswitch).
+ * A stack that grows too far overwrites it (uswitch).  The stacks start
+ * out filled with it too, so the deepest word that holds something else
+ * shows how much of a stack has been used.
  */
 #define	STKGUARD	0x5ac3
 
@@ -77,10 +84,25 @@ startup()
 	register struct bootseg *bs;
 	memaddr first, last, rdinit();
 	long end, e;
+	register short *w;
+	short *top;
 
-	/* every other user structure is copied from process 0's */
-	u.u_stack[0] = STKGUARD;
-	intguard = STKGUARD;
+	/*
+	 * Fill each slot's kernel stack, and the word below it, with
+	 * STKGUARD, and the same for the interrupt stack.  The first slot's
+	 * stack is the one this runs on, so only the part well below this
+	 * function's variables is filled.  Every other user structure is
+	 * copied from process 0's, which is in the first slot, and so gets
+	 * its u_stack[0] from it.  Interrupts are off.
+	 */
+	for (i = 0; i < nslot; i++) {
+		w = ((struct user *)uslot[i])->u_stack;
+		top = i ? (short *)(uslot[i] + UBYTES) : (short *)&end - 128;
+		while (w < top)
+			*w++ = STKGUARD;
+	}
+	for (w = &intguard; w < intstack; )
+		*w++ = STKGUARD;
 	cninit();
 	printf("\n%s\n", version);
 	/*

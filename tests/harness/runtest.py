@@ -160,6 +160,11 @@ The emulator is chosen by the environment variable EMU:
 
 TIMEOUT in the environment changes the limit on a run from 120 seconds.
 
+STACKS in the environment names the kernel that runs, with its symbol
+table, such as obj/nPC/unix.  At the end of the run, how much of each of
+its stacks the kernel has used goes to stacks.txt (tools/kstack.py).
+86Box with the automation socket only.
+
 Needs `. tools/env.sh` and nasm.
 """
 import json
@@ -181,6 +186,8 @@ TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 HARNESS = os.path.join(TOP, "tests", "harness")
 # Seconds: emulated ones where the emulator counts them.
 TIMEOUT = int(os.environ.get("TIMEOUT", "120"))
+# The kernel whose stacks to report on (tools/kstack.py).
+STACKS = os.environ.get("STACKS") and os.path.join(TOP, os.environ["STACKS"])
 MAC_86BOX = "86Box.app/Contents/MacOS/86Box"
 
 
@@ -1006,6 +1013,15 @@ def run_86box_socket(box, img, out):
                 for ms, at in marks:
                     line = raw[raw.rfind(b"\n", 0, at) + 1:at].decode("latin-1")
                     f.write("%d %d %s\n" % (ms, at, line.replace("\r", "")))
+        if STACKS:
+            sys.path.insert(0, os.path.join(TOP, "tools"))
+            import kstack
+            try:
+                said = kstack.report(auto.ask, STACKS)
+            except (OSError, KeyError, ValueError) as e:
+                said = "%s: %s\n" % (STACKS, e)
+            with open(os.path.join(out, "stacks.txt"), "w") as f:
+                f.write(said)
         auto.ask("quit")
         auto.close()
     except (EOFError, OSError):

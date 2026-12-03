@@ -35,11 +35,11 @@
         global  vec0, allsys, alltraps, allintr, raise, lower, runpend
 
         BSS
-        global  _intguard
+        global  _intguard, _intstack
 _intguard:
         resw    1               ; STKGUARD: the stack must not reach it
         resb    INTSTACK        ; the stack interrupts are handled on
-intstack:
+_intstack:
 _intnest:
         resw    1               ; not zero: that stack is in use
 
@@ -133,7 +133,7 @@ allintr:
         inc     word [_intnest]
         cmp     word [_intnest], 1
         jne     .on
-        mov     sp, intstack
+        mov     sp, _intstack
 .on:    push    bx              ; frame address: saved, and the argument
         call    far _intr
         pop     sp
@@ -238,7 +238,7 @@ runpend:
         inc     word [_intnest]
         cmp     word [_intnest], 1
         jne     .on
-        mov     sp, intstack
+        mov     sp, _intstack
 .on:    push    bx
         call    far _spllower
         pop     sp

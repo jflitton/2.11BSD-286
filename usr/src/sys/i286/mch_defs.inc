@@ -36,7 +36,7 @@ TF_CS           equ     24
 TF_SIZE         equ     32
 
 UBYTES          equ     7 * 512 ; machparam.h
-INTSTACK        equ     3072    ; size of the stack interrupts run on
+INTSTACK        equ     2048    ; size of the stack interrupts run on
 
 ; Interrupt priority levels (machparam.h)
 IPL_SOFTCLOCK   equ     1

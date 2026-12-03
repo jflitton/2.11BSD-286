@@ -267,6 +267,7 @@ describes the hardware that the driver talks to.
 | `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |
 | `tools/dsfree.py` | says how many bytes of an executable's data segment are free; the kernel's build prints this for the kernel, whose near data must fit in one 64K segment |
 | `tools/kprof.py` | shows where the system spent its time: the functions, in the kernel and in programs, that the samples of the emulated processor taken by `runtest.py --profile` fell in |
+| `tools/kstack.py` | says how much of each kernel stack the running kernel has used; `runtest.py` writes this to `stacks.txt` at the end of a run when `STACKS` in the environment names the kernel: `STACKS=obj/nPC/unix sh tests/run.sh system` ([slots](processes.md#slots-the-user-structure-and-kernel-stack)) |
 | `tools/strip.py` | copies an executable file without its symbol table, as `strip` would; the programs in the root file system are such copies, unless the root is made with `STRIP=no` |
 | `tools/farlint.py` | looks for far pointers that kernel code truncates without the compiler noticing |
 | `tools/lmlint.py` | checks a program before it is converted to the large model: a `0` used as a pointer, or a pointer used as an `int`, where no prototype gives the type; a call to an undeclared function that returns a pointer; and calls whose number of arguments differs from the definition |
