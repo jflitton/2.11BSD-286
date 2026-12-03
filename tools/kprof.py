@@ -2,7 +2,8 @@
 """Say where the system spent its time: a profile by sampling, taken from
 outside the machine.
 
-usage: kprof.py [-n LINES] [-b DIRECTORY] [-m MARKS] KERNEL PROFILE
+usage: kprof.py [-n LINES] [-b DIRECTORY] [-m MARKS] [-c FUNCTION]...
+                KERNEL PROFILE
 
 PROFILE is what tests/harness/runtest.py --profile wrote: where the
 emulated processor was every few milliseconds of emulated time, and the
@@ -19,6 +20,16 @@ With -m the report is in parts.  MARKS is the marks.txt of the same
 run (runtest.py --mark).  Each pair of marks (the first and second,
 the third and fourth, and so on) bounds a part.  The part is named by
 what the machine had written on the line before its first mark.
+
+With -c the report also says which functions called the kernel
+function FUNCTION, such as copy, and how much of the time was spent
+in it for each.  A sample in the kernel records where the function it
+fell in returns to: the far address above the frame that BP points
+at.  Each C function sets BP to its own frame as it starts.  Assembly
+that jumps to shared code keeps its frame: copy, which pcopy and
+copyin jump to, is called from the function that called them.  A
+sample taken before a function has set BP is counted for its
+caller's caller.
 
 The machine is stopped while a sample is taken, so sampling costs the
 system nothing and changes nothing it does.  A sample can fall
@@ -125,7 +136,7 @@ class Sampler:
         self.dlimit = exe.segs[dseg - 1][3] - 1
         self.gdt = None         # where the kernel's descriptor table is,
         self.base = None        # and its data segment
-        self.out.write("# kprof 1: ms, mode, cs, ip, program\n")
+        self.out.write("# kprof 2: ms, mode, cs, ip, program, caller\n")
 
     def kernel(self, r):
         """Whether the machine, with registers R, is running the kernel or
@@ -152,8 +163,27 @@ class Sampler:
         name = m[at:at + 16].split(b"\0")[0].decode("latin-1") if 0 <= at < len(m) else ""
         if not name or not all(33 <= ord(c) < 127 for c in name):
             name = "-"
-        self.out.write("%d %s %04x %04x %s\n" % (
-            ms, "u" if r["cpl"] == 3 else "k", r["cs"], r["eip"] & 0xffff, name))
+        user = r["cpl"] == 3
+        self.out.write("%d %s %04x %04x %s %s\n" % (
+            ms, "u" if user else "k", r["cs"], r["eip"] & 0xffff, name,
+            "-" if user else self.caller(r, m)))
+
+    def caller(self, r, m):
+        """Where the kernel function the machine is in returns to, as
+        CS:IP: the far address above the frame that BP points at.  M is
+        the kernel's memory from uptr on, which holds the slots and so
+        the processes' kernel stacks."""
+        if r["ss"] != self.dslot << 3:
+            return "-"
+        at = (r["ebp"] & 0xffff) + 2
+        if at + 4 > self.dlimit + 1:
+            return "-"
+        if self.uptr <= at and at + 4 <= self.uptr + len(m):
+            d = m[at - self.uptr:at - self.uptr + 4]
+        else:
+            d = bytes.fromhex(self.ask("memr %d 4" % (self.base + at))["data"])
+        ip, cs = struct.unpack("<HH", d)
+        return "%04x:%04x" % (cs, ip)
 
     def close(self):
         self.out.close()
@@ -176,12 +206,13 @@ def parts(marks, samples):
     return out
 
 
-def report(name, seconds, samples, kernel, programs, lines):
-    """Print where SAMPLES fell."""
+def report(name, seconds, samples, kernel, programs, lines, focus):
+    """Print where SAMPLES fell, and who called each function in FOCUS."""
     where = collections.Counter()       # (who, function): samples
     who = collections.Counter()         # (program, "user" or "system")
     kinds = collections.Counter()
-    for _ms, mode, cs, ip, comm in samples:
+    callers = {f: collections.Counter() for f in focus}
+    for _ms, mode, cs, ip, comm, caller in samples:
         if mode in "rp":
             kinds["other"] += 1
             where[("before the kernel", "%s mode" % ("real" if mode == "r" else "protected"))] += 1
@@ -193,7 +224,10 @@ def report(name, seconds, samples, kernel, programs, lines):
                 continue
             kinds["system"] += 1
             who[(comm, "system")] += 1
-            where[("kernel", f.lstrip("_") if f else "%04x:%04x" % (cs, ip))] += 1
+            f = f.lstrip("_") if f else "%04x:%04x" % (cs, ip)
+            where[("kernel", f)] += 1
+            if f in callers:
+                callers[f][called_from(kernel, caller)] += 1
             continue
         kinds["user"] += 1
         who[(comm, "user")] += 1
@@ -215,16 +249,32 @@ def report(name, seconds, samples, kernel, programs, lines):
             "(no process)" if c == "-" else c, pc(who[(c, "user")]), pc(who[(c, "system")])))
     for (prog, f), k in where.most_common(lines):
         print("  %5.1f%% %6d  %s: %s" % (pc(k), k, prog, f))
+    for f in focus:
+        print("  %s, by caller:" % f)
+        for c, k in callers[f].most_common(lines):
+            print("  %5.1f%% %6d  %s" % (pc(k), k, c))
+
+
+def called_from(kernel, caller):
+    """The kernel function that the return address CALLER, CS:IP, is in.
+    It is the address after the call, so it is looked up a byte back."""
+    if caller == "-":
+        return "?"
+    cs, ip = (int(x, 16) for x in caller.split(":"))
+    f = kernel.function((cs >> 3) - GDT_KERNEL + 1, ip - 1)
+    return f.lstrip("_") if f else "?"
 
 
 def main():
     args = sys.argv[1:]
-    lines, bindir, marks = 20, None, None
-    while len(args) > 1 and args[0] in ("-n", "-b", "-m"):
+    lines, bindir, marks, focus = 20, None, None, []
+    while len(args) > 1 and args[0] in ("-n", "-b", "-m", "-c"):
         if args[0] == "-n":
             lines = int(args[1])
         elif args[0] == "-b":
             bindir = args[1]
+        elif args[0] == "-c":
+            focus.append(args[1])
         else:
             marks = args[1]
         del args[:2]
@@ -250,14 +300,16 @@ def main():
     for line in open(args[1]):
         if line.startswith("#"):
             continue
-        ms, mode, cs, ip, comm = line.split()
-        samples.append((int(ms), mode, int(cs, 16), int(ip, 16), comm))
+        # A profile from before callers were recorded has no sixth field.
+        ms, mode, cs, ip, comm, *caller = line.split()
+        samples.append((int(ms), mode, int(cs, 16), int(ip, 16), comm,
+                        caller[0] if caller else "-"))
     first = True
     for name, seconds, some in parts(marks, samples):
         if not first:
             print()
         first = False
-        report(name, seconds, some, kernel, programs, lines)
+        report(name, seconds, some, kernel, programs, lines, focus)
 
 
 if __name__ == "__main__":

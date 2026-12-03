@@ -185,6 +185,16 @@ tcp: 435 samples in 2.128 s
     4.1%     18  kernel: tcp_output
 ```
 
+A sample in the kernel also records where the function it fell in
+returns to: the far address above the frame that BP points at.
+`kprof.py -c FUNCTION` lists the functions that called FUNCTION, with
+each one's share of the time. `pcopy`, `copyin` and `copyout` jump to
+`copy` and keep their own frame, so `-c copy` names the function that
+asked for each copy: `usave` and `uload` for a user structure going out
+of its slot or into it, `uiomove` for a read or a write, and `copy` for
+the C function of that name (`i286/machdep.c`), which copies a process's
+memory for `fork`.
+
 The machine is stopped while it is sampled, so sampling costs the system
 no time and does not change what it does. A sample can fall anywhere,
 including in an interrupt handler or where interrupts are disabled.
@@ -485,6 +495,10 @@ In the order the profile ranks them:
 - **`ls`** is still most of `shell`: `printf` and `qsort` in the C
   library, which nobody here has looked into.
 - **A context switch** goes through the swapper, as upstream's does.
+  Switching is 14% of `pipe` but 4 to 5% of `telkey` and `telcmd`, of
+  which going straight to the next process would save perhaps half.
+  Copying the user structures of processes that share a slot is under
+  2% of either telnet test (`kprof.py -c copy`).
 - **The cross compiler shifts a long** by a constant one bit at a time:
   about 130 clocks for the 10-bit shift of `lblkno`, which `rwip`,
   `bmap`, `namei` and the disk drivers use. The system's own compiler

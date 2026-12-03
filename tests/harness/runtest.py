@@ -123,7 +123,8 @@ split by quotes.
 
 With --profile the machine is stopped every MS milliseconds of emulated
 time on average, 5 if not given.  Where its processor is goes to
-profile.txt, with the name of the running program.  That name is read
+profile.txt, with the name of the running program and, in the kernel,
+where the function it is in returns to.  That name is read
 from the memory of KERNEL, the running kernel, using its symbol table.
 tools/kprof.py reads the samples and reports on them.  Each sample costs
 a few milliseconds of the host's time and none of the machine's.  The
