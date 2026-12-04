@@ -178,6 +178,10 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --key "# " "echo wr${CTRLU}echo ri\"\"ght" \
     --key "# " "echo 'AZ!@#\$%^&*()_+{}|:<>?~'" \
     --key "# " '{Alt-F1}' \
+    --type "# " 'sysctl -w machdep.screen_off=2' \
+    --display "screen_off: 600 -> 2" 'off {Shift}' \
+    --display "" 'on' \
+    --type "# " 'sysctl -w machdep.screen_off=0' \
     --type "# " 'cp /etc/master.passwd /tmp/mp; mkpasswd -p /tmp/mp; cmp /tmp/mp.dir /etc/passwd.dir && cmp /tmp/mp.pag /etc/passwd.pag && cmp /tmp/mp.orig /etc/passwd && echo "db-s""ame"' \
     --type "# " '/usr/local/adduser' \
     --type "Login name: " 'guest' \
@@ -253,7 +257,7 @@ for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "said xy" "isdir" "st=4" "nosuch: Undefined variable" "/etc /tmp" \
     "Terminated *sleep 30" "[0-9.]*u [0-9.]*s 0:0[12] " \
     "alpha delta" "More \\\\('s than \\\\)'s in regular expression" \
-    "No files saved." \
+    "No files saved." "screen_off: 600 -> 2" "screen_off: 2 -> 0" \
     'e" 2 lines, 14 characters' "gamma epsilon" \
     "host-i286" "tcsh-edit" "view\\*" "Running *sleep 30" \
     "lo0: flags=9<UP,LOOPBACK>" "inet 127.0.0.1 netmask 0xff000000" \
@@ -384,4 +388,4 @@ python3 -I "$top/tools/fsck.py" -p d system.img
 python3 -I "$top/tools/fsck.py" -p d -x /termcap system.img |
     cmp -s - "$made/share/termcap/termcap"
 python3 -I "$top/tools/fsck.py" -p f system.img
-echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, used sh, csh, vi and tcsh, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"
+echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, used sh, csh, vi and tcsh, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"

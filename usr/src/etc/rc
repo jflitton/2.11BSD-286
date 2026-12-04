@@ -88,6 +88,12 @@ then
 fi
 . /etc/netstart
 
+# The display goes off after screen_off seconds without a key.
+if [ -n "$screen_off" ]
+then
+	sysctl -w machdep.screen_off=$screen_off >/dev/null
+fi
+
 # uucp keeps the files this system sends in two spool directories
 # named after the system (subdir.c).  uucp's Makefile makes them with
 # the system's name at install time.  But the root is made before

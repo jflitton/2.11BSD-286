@@ -402,6 +402,7 @@ kbdbyte(c)
 		skip = 2;
 		return;
 	}
+	cnwake();		/* any key turns the display on */
 	if (skip) {
 		skip--;
 		return;

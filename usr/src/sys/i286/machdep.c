@@ -1327,6 +1327,10 @@ cpu_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 		return (ahasysctl(name[0] - CPU_AHABUSON, oldp, oldlenp,
 		    newp, newlen));
 #endif
+	case CPU_SCROFF:
+		if (namelen != 1)
+			return (ENOTDIR);
+		return (cnsysctl(oldp, oldlenp, newp, newlen));
 	default:
 		return (EOPNOTSUPP);
 	}

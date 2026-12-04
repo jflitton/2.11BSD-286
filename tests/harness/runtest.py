@@ -9,7 +9,8 @@ usage: runtest.py NAME SOURCE...
                   [--resets N] [--net CARD[:PORT:IRQ]] [--term TYPE:COLSxROWS]
                   [--slip] [--lpt]
                   [--mark TEXT] [--profile KERNEL[:MS]]
-                  [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT]...
+                  [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
+                   --display AFTER STATE]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -76,8 +77,11 @@ TEXT that is only a key's name in braces, such as {Alt-F2}, is that key
 alone.  TEXT can name keys this way anywhere (keyname() says which), and
 its control characters are typed with Ctrl.  Each screen a --key waited
 for is saved in screen.txt, and so is the last one when the run ends.
-The steps are taken in the order given, whatever their kind.  86Box with
-the automation socket only.
+--display waits until AFTER has been written to the serial port since
+the last --type, and the display is in STATE: "on", or "off" when the
+VGA's picture and sync are both off.  STATE may be followed by a space
+and keys to type then, as for --key.  The steps are taken in the order
+given, whatever their kind.  86Box with the automation socket only.
 
 With --net the machine has one of 86Box's NE1000 or NE2000 cards.  CARD
 is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k or ne2k8), at
@@ -319,7 +323,7 @@ class Typist:
 
     def kind(self):
         """What the next step types on: "serial", "key", "telnet", or
-        None."""
+        None.  Or "display", for a --display."""
         return self.todo[0][0] if self.todo else None
 
     def nextnet(self, text):
@@ -359,6 +363,19 @@ class Typist:
         self.before = (rows, cursor)
         return self.todo.pop(0)[2]
 
+    def nextdisplay(self, text, state):
+        """The keys to press now that TEXT has been written and the
+        display is in STATE: "" for none, or None if the next --display
+        waits on.  Its AFTER counts in what was written since the last
+        --type, which a --display leaves where it was."""
+        if self.kind() != "display" or self.todo[0][1] not in text[self.since:]:
+            return None
+        want, _, keys = self.todo[0][2].partition(" ")
+        if state != want:
+            return None
+        self.todo.pop(0)
+        return keys
+
 
 def screen(box):
     """The text screen as the display shows it: its rows, and the
@@ -378,6 +395,23 @@ def screen(box):
     return rows, divmod((regs[2] << 8 | regs[3]) - start, 80)
 
 
+def display(box):
+    """"off" if the VGA's picture and sync are both off, "on" if both
+    are on, or "half".  The sequencer's clocking mode register has the
+    picture's bit, and the CRT controller's mode control register the
+    sync's.  Each index register is restored, as in screen()."""
+    bits = []
+    for port, reg, bit in ((0x3C4, 0x01, 0x20), (0x3D4, 0x17, 0x80)):
+        index = box.ask("ior %d 1" % port)["values"][0]
+        box.ask("iow %d 1 %d" % (port, reg))
+        bits.append(bool(box.ask("ior %d 1" % (port + 1))["values"][0] & bit))
+        box.ask("iow %d 1 %d" % (port, index))
+    picture_off, sync_on = bits
+    if picture_off and not sync_on:
+        return "off"
+    return "on" if sync_on and not picture_off else "half"
+
+
 # Set-1 scan codes: the keys of the US layout, and the named ones.
 KEYROWS = [("1234567890-=", "!@#$%^&*()_+", 0x02),
            ("qwertyuiop[]", "QWERTYUIOP{}", 0x10),
@@ -393,9 +427,11 @@ MODIFIERS = {"Shift": 0x2A, "Ctrl": 0x1D, "Alt": 0x38}
 
 def keyname(name):
     """The scan codes to hold down for a key named as in {Alt-F2}: any of
-    Shift-, Ctrl- and Alt-, then a name in NAMEDKEYS.  None if NAME is
-    not such a name."""
+    Shift-, Ctrl- and Alt-, then a name in NAMEDKEYS.  Or Shift, Ctrl or
+    Alt alone.  None if NAME is not such a name."""
     *mods, key = name.split("-")
+    if not mods and key in MODIFIERS:
+        return [MODIFIERS[key]]
     if key not in NAMEDKEYS or any(m not in MODIFIERS for m in mods):
         return None
     return [MODIFIERS[m] for m in mods] + [NAMEDKEYS[key]]
@@ -978,6 +1014,10 @@ def run_86box_socket(box, img, out):
                 if text is not None:
                     keep(rows)
                     typekeys(auto, text)
+            if typist.kind() == "display":
+                keys = typist.nextdisplay(raw.decode("latin-1"), display(auto))
+                if keys:
+                    typekeys(auto, keys)
             if typist.kind() == "telnet" and tel is None:
                 try:
                     tel = Telnet(NET[3], TERM)
@@ -1045,8 +1085,8 @@ def run_86box_socket(box, img, out):
 
 
 def run_86box_pty(box, img, out):
-    if any(t[0] in ("key", "telnet") for t in TYPE):
-        sys.exit("--key and --telnet need an 86Box with the automation socket")
+    if any(t[0] in ("key", "telnet", "display") for t in TYPE):
+        sys.exit("--key, --telnet and --display need an 86Box with the automation socket")
     if MARK or PROFILE:
         sys.exit("--mark and --profile need an 86Box with the automation socket")
     p, vm = start_86box(box, img, out,
@@ -1238,7 +1278,8 @@ def main():
         del sys.argv[1:3]
     if (MARK or PROFILE) and emu != "86box":
         sys.exit("--mark and --profile: need 86Box")
-    kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet"}
+    kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
+             "--display": "display"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")

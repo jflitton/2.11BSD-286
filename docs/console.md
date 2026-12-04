@@ -57,6 +57,19 @@ The hardware cursor follows the cursor of the screen being shown. The
 bell is the speaker, driven by channel 2 of the timer, for an eighth of
 a second.
 
+The display goes off after `machdep.screen_off` seconds with no key
+pressed or released; 0 keeps it on. `/etc/rc` sets it from `screen_off`
+in `/etc/rc.conf`, 600 as shipped. Off is the picture and the sync
+together. A monitor that knows VESA power saving sleeps without sync;
+an older one shows black. Any key turns the display on again, and is
+typed as usual: Shift wakes it without typing anything. A kernel message
+also turns it on, and so does a panic. A program's output does not. The
+time is counted by the kernel once a second, apart from the time of day,
+so setting the clock does not turn the display off. 4.3BSD and 4.4BSD
+had nothing like this; the timer is in the kernel, as in FreeBSD's
+syscons and OpenBSD's wscons, because a daemon could not see Shift alone
+and would poll from a process of its own.
+
 ## The terminal
 
 `usr/src/sys/i286at/vt.c` draws on a screen what a DEC VT102 would. It
@@ -249,7 +262,10 @@ It fixes three bugs in upstream's:
   switches to the second screen with Alt-F2, logs in there, erases a
   line with ^U and types every shifted character. Then it goes back with
   Alt-F1. Finally it checks what the screens showed, including all 25
-  lines of `vi`'s screen, and that `who` lists the three logins.
+  lines of `vi`'s screen, and that `who` lists the three logins. It also
+  checks that `/etc/rc` set `machdep.screen_off` to 600. It sets it to 2
+  and checks, in the VGA's registers, that the display goes off, and
+  that Shift turns it on.
 - `tests/lp` boots the system with 86Box's generic text printer on the
   parallel port (`runtest.py --lpt`). That printer saves what it prints
   as text. As root, the test prints straight to `/dev/lp0`: more than a
@@ -269,13 +285,14 @@ out of date once the kernel shows screens of its own.
 
 - Other keyboard layouts, loadable key maps, and Ctrl-Alt-Del, which
   does nothing.
-- Scrollback, screen blanking, fonts, more than 25 lines, a mouse.
+- Scrollback, fonts, more than 25 lines, a mouse.
 - Modem control on the serial ports, and a 16550's FIFO.
 - A kernel message printed from an interrupt while a program's output
   to the first screen is being drawn can appear in the middle of that
   output on the screen.
-- The screens and the keyboard have run on a real machine, but no test
-  can hear the bell, and no printer has been on a real parallel port.
+- The screens, the keyboard and the display going off have run on a
+  real machine, but no test can hear the bell, and no printer has been
+  on a real parallel port.
 - The driver finds the parallel port's interrupt from the port's
   address alone. A port that uses a different interrupt prints one
   character each time the clock checks.

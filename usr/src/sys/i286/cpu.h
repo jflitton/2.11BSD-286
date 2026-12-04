@@ -8,7 +8,9 @@
 					   off the bus */
 #define	CPU_AHASPEED		4	/* int: its speed on that bus, in
 					   tenths of a megabyte a second */
-#define	CPU_MAXID		5	/* number of valid machdep ids */
+#define	CPU_SCROFF		5	/* int: seconds without a key before the
+					   display goes off, 0 for never */
+#define	CPU_MAXID		6	/* number of valid machdep ids */
 
 #ifndef	KERNEL
 #define CTL_MACHDEP_NAMES { \
@@ -17,5 +19,6 @@
 	{ "aha_buson", CTLTYPE_INT }, \
 	{ "aha_busoff", CTLTYPE_INT }, \
 	{ "aha_speed", CTLTYPE_INT }, \
+	{ "screen_off", CTLTYPE_INT }, \
 }
 #endif

@@ -42,6 +42,13 @@
 #define	CURSOR_OFF	0x20	/*   and the bit that hides it */
 #define	CRTC_START	0x0C	/* the first cell shown, high byte first */
 #define	CRTC_CURSOR	0x0E	/* the cursor's cell, high byte first */
+#define	CRTC_MODE	0x17	/* the mode control register ... */
+#define	SYNC_ON		0x80	/*   and the bit that sends the sync */
+
+/* The sequencer, and its clocking mode register. */
+#define	SEQ		0x3C4
+#define	SEQ_CLOCK	0x01
+#define	PICTURE_OFF	0x20
 
 /* The bell: channel 2 of the timer drives the speaker. */
 #define	TIMER2		0x42
@@ -60,6 +67,11 @@ static	int crtc;		/* the CRT controller's index register */
 static	int curstart;		/* CRTC_CURSTART as the BIOS left it */
 static	int curoff;		/* the cursor is hidden now */
 static	char ringing;
+static	int offafter;		/* seconds without a key before the display
+				   goes off, 0 for never: machdep.screen_off */
+static	int idle;		/* seconds since the last key */
+static	char isoff;		/* the display is off */
+static	char ticking;		/* cnidle is due to run */
 int	cnstart(), ttrstrt();
 extern	char *panicstr;
 
@@ -260,12 +272,14 @@ out:
 
 /*
  * Print a kernel message character on the first screen and on COM1.
- * During a panic, the first screen is switched onto the display.
+ * A message turns the display on.  During a panic, the first screen is
+ * switched onto the display.
  */
 cnputc(c)
 	char c;
 {
 	if (ncons) {
+		cnwake();
 		if (panicstr && shown != 0)
 			cnswitch(0);
 		vtkputc(&vt[0], c & 0377);
@@ -374,4 +388,102 @@ vtbell(vp)
 	outb(SPEAKER, inb(SPEAKER) | 3);
 	intson(s);
 	timeout(bellstop, (caddr_t)0, hz / 8);
+}
+
+/*
+ * Turn the display off: the picture, and the sync.  A monitor that
+ * knows the VESA power saving signals sleeps without sync.  An older
+ * one shows black.
+ */
+static
+cnoff()
+{
+	int s;
+
+	s = intsoff();
+	outb(SEQ, SEQ_CLOCK);
+	outb(SEQ + 1, inb(SEQ + 1) | PICTURE_OFF);
+	crtcset(CRTC_MODE, crtcget(CRTC_MODE) & ~SYNC_ON);
+	intson(s);
+	isoff = 1;
+}
+
+/* Turn the display on again. */
+static
+cnon()
+{
+	int s;
+
+	s = intsoff();
+	crtcset(CRTC_MODE, crtcget(CRTC_MODE) | SYNC_ON);
+	outb(SEQ, SEQ_CLOCK);
+	outb(SEQ + 1, inb(SEQ + 1) & ~PICTURE_OFF);
+	intson(s);
+	isoff = 0;
+}
+
+/*
+ * A key was pressed or released, or the kernel printed.  Turn the
+ * display on, and count the idle time again from now.
+ */
+cnwake()
+{
+	idle = 0;
+	if (isoff)
+		cnon();
+}
+
+/*
+ * Once a second while machdep.screen_off is set: turn the display off
+ * when no key has been pressed for that many seconds.  This counts
+ * seconds, not the time of day, so setting the clock does not turn it
+ * off.
+ */
+static
+cnidle()
+{
+	int s;
+
+	s = spltty();
+	if (offafter == 0)
+		ticking = 0;
+	else {
+		if (!isoff && ++idle >= offafter)
+			cnoff();
+		timeout(cnidle, (caddr_t)0, hz);
+	}
+	splx(s);
+}
+
+/*
+ * machdep.screen_off: the seconds without a key before the display goes
+ * off, 0 for never.  Setting it turns the display on and counts again
+ * from now.  It can be set with no display, and does nothing then.
+ */
+cnsysctl(oldp, oldlenp, newp, newlen)
+	void __far *oldp;
+	size_t *oldlenp;
+	void __far *newp;
+	size_t newlen;
+{
+	int v, e, s;
+
+	v = offafter;
+	if (e = sysctl_int(oldp, oldlenp, newp, newlen, &v))
+		return (e);
+	if (!newp)
+		return (0);
+	if (v < 0)
+		return (EINVAL);
+	s = spltty();
+	offafter = v;
+	if (ncons) {
+		cnwake();
+		if (offafter && !ticking) {
+			ticking = 1;
+			timeout(cnidle, (caddr_t)0, hz);
+		}
+	}
+	splx(s);
+	return (0);
 }
