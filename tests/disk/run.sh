@@ -121,10 +121,11 @@ if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; th
 fi
 # The root as the system had it when it dumped it.  That is the root
 # built here, except for what a running system writes: its logs, the
-# daemons' files and syslogd's socket, who is logged in and the
-# terminals' modes, cron's directory, acctd's configuration, and /tmp.
+# daemons' files and syslogd's and lpd's sockets, who is logged in and
+# the terminals' modes, cron's directory, when atrun last ran, lpd's
+# locks, acctd's configuration, and /tmp.
 # newfs gives a file system a lost+found, which the sources lack.
-running='^/dev/log \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/var/cron\|^/var/run/'
+running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/run/'
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$running" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$running" > root.got
 python3 -I "$top/tools/fsck.py" -l src.fs > src.want

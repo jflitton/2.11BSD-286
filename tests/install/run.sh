@@ -117,7 +117,7 @@ done
 python3 -I "$top/tools/fsck.py" new.img
 # Compare the root as tests/disk compares a root that was dumped and
 # restored.
-running='^/dev/log \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/var/cron\|^/var/run/'
+running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/run/'
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$running" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$running" > root.got
 if ! diff root.want root.got > root.diff; then
