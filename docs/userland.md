@@ -1399,6 +1399,15 @@ are what `dcheck` lists.
 corrects the superblock's count of free inodes, which upstream's left
 wrong ("FREE INODE COUNT WRONG IN SUPERBLOCK").
 
+`fsck`'s tables are an eighth of a byte for each block and two and a
+half bytes for each inode: 48K for a 64 MB file system with `newfs`'s
+default of an inode for each 4K. On the PDP-11 they had what was left of
+56K of data, and a file system of more than about 24 MB needed a scratch
+file (`-t`). Here they are in segments of their own (`segalloc(2)`), so a
+file system of up to about 7 GB is checked in memory, within what a
+process may have. A bigger one, or any file system when the system has
+no memory to give, needs the scratch file.
+
 The disk devices belong to the group `operator`, as upstream's `MAKEDEV`
 makes them. `disklabel` and `quot` run with that group, as upstream installs
 them, so that an operator may run them. The swap areas' block devices belong
@@ -2797,13 +2806,6 @@ Not done, or not tested:
   because 65536 does not fit in a 16-bit `unsigned int`. `mkfs` prints
   its usage message and makes nothing. This bug is upstream's, and has
   not been fixed.
-- `fsck` keeps its tables in what is left of 56K of data, as on the
-  PDP-11: an eighth of a byte for each block and two and a quarter
-  bytes for each inode. That is room for a 24 MB file system with an
-  inode for each 4K, `newfs`'s default, or for a 48 MB one with 6000
-  inodes but not with 6848. A bigger file system needs a scratch file,
-  `fsck -t`, which `/etc/rc` puts on the root, so the root file system
-  cannot be that big.
 - A program whose data segment reaches nearly to 64K overflows its
   stack into its heap without a fault ([processes](processes.md)).
   `tools/stackuse.py` estimates each program's deepest calls from its

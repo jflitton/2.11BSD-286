@@ -101,7 +101,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "disklabel wd0 | sed '/^[0-9]* partitions:/,\$d' > /tmp/l; echo '3 partitions:' >> /tmp/l" \
     --type "# " "echo ' a: 64000 0 2.11BSD 1024 1024' >> /tmp/l; echo ' b: 8000 64000 swap' >> /tmp/l; echo ' c: $sectors 0 unused 0 0' >> /tmp/l" \
-    --type "# " 'disklabel -W wd0 && disklabel -R -r wd0 /tmp/l && disklabel -N wd0 && newfs -i 8192 wd0a; echo "install: la""bel $?"' \
+    --type "# " 'disklabel -W wd0 && disklabel -R -r wd0 /tmp/l && disklabel -N wd0 && newfs wd0a; echo "install: la""bel $?"' \
     --type "install: label" 'echo | restor rf /dev/rwd1a /dev/rwd0a; echo "install: res""tor $?"' \
     --type "install: restor" 'fsck -y /dev/rwd0a; disklabel -B wd0; echo "install: bo""ot $?"' \
     --type "install: boot" 'echo "@ex""it 00"; sync; reboot -h' \

@@ -183,6 +183,7 @@ checkfilesys(filesys)
 	}
 	if (i<0) {
 		pwarn("%sile system is clean; not checking\n", preen ? "f" : "** F");
+		mapfree();	/* 80286: before fsck -p makes a child */
 		return;
 	}
 

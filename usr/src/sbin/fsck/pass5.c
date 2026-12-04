@@ -29,7 +29,9 @@ struct	inodesc idesc;
 		fixfree = 1;
 	else {
 		ifreechk();
-		if(freemap)
+		if(maps != NULL)	/* 80286: maps in segments */
+			mapcopy(bmapoff, fmapoff, bmapsz);
+		else if(freemap)
 			bcopy(blockmap, freemap, (int)bmapsz);
 		else {
 			for(blkno = 0; blkno < fmapblk-bmapblk; blkno++) {

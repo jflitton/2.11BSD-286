@@ -15,6 +15,7 @@ static char sccsid[] = "@(#)setup.c	5.4 (2.11BSD) 2019/11/18";
 #include <sys/fs.h>
 #include <sys/stat.h>
 #include <sys/mount.h>
+#include <segment.h>
 #include "fsck.h"
 
 setup(dev)
@@ -105,7 +106,23 @@ setup(dev)
 	muldup = enddup = duplist;
 	zlnp = zlnlist;
 
-	if((off_t)msize < totsz) {
+	/*
+	 * 80286: maps too big for msize go in segments of their own, so
+	 * that a big file system is checked in memory.  The scratch file
+	 * is used only if the system has no memory for them.
+	 */
+	mapfree();
+	if((off_t)msize < totsz &&
+	    (maps = (char __far *)segalloc((long)totsz)) != NULL) {
+		poolhead = NULL;
+		blockmap = freemap = statemap = (char *) NULL;
+		lncntp = (short *) NULL;
+		bmapoff = 0;
+		smapoff = bmapsz;
+		fmapoff = smapoff;
+		lncntoff = smapoff + smapsz;
+	}
+	else if((off_t)msize < totsz) {
 		bmapsz = roundup(bmapsz,DEV_BSIZE);
 		smapsz = roundup(smapsz,DEV_BSIZE);
 		lncntsz = roundup(lncntsz,DEV_BSIZE);

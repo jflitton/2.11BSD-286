@@ -166,6 +166,27 @@ char	*freemap;		/* ptr to secondary blk allocation map */
 char	*statemap;		/* ptr to inode state table */
 short	*lncntp;		/* ptr to link count table */
 
+/*
+ * 80286: maps too big for membase go in segments of their own
+ * (segalloc(2)), at maps, which is NULL otherwise.  Together they
+ * may be more than 64K, so each is found by its offset from maps.
+ * MAPADDR is the address of byte n of them: segalloc gives an offset
+ * of 0, and each 64K is at a selector 8 more than the one before.  It
+ * is SEGADDR (<segment.h>) made shorter by that offset of 0.  The far
+ * versions of dolncnt, domap and dostate reach them.
+ */
+char	__far *maps;		/* the maps, or NULL */
+off_t	bmapoff;		/* offset of primary blk allocation map */
+off_t	fmapoff;		/* offset of secondary blk allocation map */
+off_t	smapoff;		/* offset of inode state table */
+off_t	lncntoff;		/* offset of link count table */
+
+#define	MAPADDR(n)	((char __far *)((unsigned long)maps + \
+	((unsigned long)((unsigned)((n) >> 16) << 3) << 16) + (unsigned)(n)))
+#define	LNCNT(x,f,n)	(maps != NULL ? fdolncnt(x,f,n) : dolncnt(x,f,n))
+#define	MAP(x,f)	(maps != NULL ? fdomap(x,f) : domap(x,f))
+#define	STATE(x,y,f)	(maps != NULL ? fdostate(x,y,f) : dostate(x,y,f))
+
 char	pathname[MAXPATHLEN];	/* current pathname */
 char	scrfile[80];		/* scratchfile name */
 int	cylsize;		/* num blocks per cylinder */
@@ -195,21 +216,21 @@ int	badblk, dupblk;
 #define	zapino(x)	(*(x) = zino)
 struct	dinode	zino;
 
-#define setlncnt(x,n)	dolncnt(x,0,n)
-#define getlncnt(x)	dolncnt(x,1,0)
-#define declncnt(x)	dolncnt(x,2,0)
-#define	inclncnt(x)	dolncnt(x,3,0)
+#define setlncnt(x,n)	LNCNT(x,0,n)
+#define getlncnt(x)	LNCNT(x,1,0)
+#define declncnt(x)	LNCNT(x,2,0)
+#define	inclncnt(x)	LNCNT(x,3,0)
 
-#define setbmap(x)	domap(x,0)
-#define getbmap(x)	domap(x,1)
-#define clrbmap(x)	domap(x,2)
+#define setbmap(x)	MAP(x,0)
+#define getbmap(x)	MAP(x,1)
+#define clrbmap(x)	MAP(x,2)
 
-#define setfmap(x)	domap(x,0+4)
-#define getfmap(x)	domap(x,1+4)
-#define clrfmap(x)	domap(x,2+4)
+#define setfmap(x)	MAP(x,0+4)
+#define getfmap(x)	MAP(x,1+4)
+#define clrfmap(x)	MAP(x,2+4)
 
-#define setstate(x,y)	dostate(x,y,0)
-#define getstate(x)	dostate(x,0,1)
+#define setstate(x,y)	STATE(x,y,0)
+#define getstate(x)	STATE(x,0,1)
 
 #define	ALTERED	010
 #define	KEEPON	04

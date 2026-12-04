@@ -283,7 +283,7 @@ disklabel wd1 > label           # the label it has, or the kernel's for it
 ed label                        # its partitions, as below
 disklabel -W wd1; disklabel -R -r wd1 label; disklabel -N wd1
 
-newfs -i 8192 wd1a              # the root
+newfs wd1a                      # the root
 dump 0f - /dev/rwd0a | restor rf - /dev/rwd1a
 fsck -y /dev/rwd1a
 disklabel -B wd1                # the boot block, /mdec/wduboot
@@ -292,7 +292,7 @@ newfs wd1d                      # the sources
 mount /dev/wd1d /mnt
 cd /usr/src; tar cf - . | (cd /mnt; tar xpf -)
 cd /; umount /mnt
-fsck -y -t /tmp/scratch /dev/rwd1d
+fsck -y /dev/rwd1d
 ```
 
 The label gives the disk a root, a swap area, a partition for the whole
@@ -312,11 +312,7 @@ disk as is the custom, and space for the sources, in sectors:
   makes the kernel allow the label to be changed, and `-N` turns that
   off again. `-r` writes the label sector directly, because the kernel
   writes a label only over an existing one.
-- The root must have no more inodes than `fsck` can check at startup,
-  when it has no scratch file: 6000 on a file system of 48000 blocks,
-  which is what `newfs -i 8192` gives
-  ([userland](userland.md#tested-and-not)). It can be no smaller than
-  the root being dumped.
+- The root can be no smaller than the root being dumped.
 - `restor` writes the file system through its raw device and leaves
   the free block list to `fsck`, and upstream's document likewise says
   to check the file system. `fsck` also marks it clean, so the system
@@ -388,7 +384,7 @@ ed label
 disklabel -W wd0
 disklabel -R -r wd0 label
 disklabel -N wd0
-newfs -i 8192 wd0a
+newfs wd0a
 restor rf /dev/rfl0 /dev/rwd0a
 fsck /dev/rwd0a
 disklabel -B wd0

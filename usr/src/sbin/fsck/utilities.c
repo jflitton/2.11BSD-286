@@ -15,6 +15,7 @@ static char sccsid[] = "@(#)utilities.c	5.3 (2.11BSD) 2019/11/18";
 #include <sys/inode.h>
 #include <sys/fs.h>
 #include <sys/dir.h>
+#include <segment.h>
 #include "fsck.h"
 
 long	lseek();
@@ -155,6 +156,43 @@ ckfini()
 		(void)close(sfile.rfdes);
 	if (sfile.wfdes)
 		(void)close(sfile.wfdes);
+	mapfree();
+}
+
+/*
+ * 80286: give back the maps' segments.
+ */
+mapfree()
+{
+
+	if (maps != NULL) {
+		(void)segfree(maps);
+		maps = NULL;
+	}
+}
+
+/*
+ * 80286: copy n bytes of the maps, from one offset to another.  An
+ * address is made again where an offset passes a multiple of 64K.
+ */
+mapcopy(from, to, n)
+	off_t from, to, n;
+{
+	char __far *s, __far *d;
+
+	s = MAPADDR(from);
+	d = MAPADDR(to);
+	while (n-- > 0) {
+		*d = *s;
+		if ((unsigned)++from == 0)
+			s = MAPADDR(from);
+		else
+			s++;
+		if ((unsigned)++to == 0)
+			d = MAPADDR(to);
+		else
+			d++;
+	}
 }
 
 bread(fcp, buf, blk, size)
@@ -561,6 +599,82 @@ short val, flg;
 	}
 	if(bp != NULL)
 		dirty(bp);
+	return(*sp);
+}
+
+/*
+ * 80286: dostate, domap and dolncnt for maps in segments of their own.
+ */
+fdostate(ino, s, flg)
+	ino_t ino;
+	int s, flg;
+{
+	char __far *p;
+	register unsigned shift;
+	off_t off;
+
+	off = smapoff + ino / STATEPB;
+	p = MAPADDR(off);
+	shift = LSTATE * (ino % STATEPB);
+	switch(flg) {
+		case 0:
+			*p &= ~(SMASK<<(shift));
+			*p |= s << shift;
+			return(s);
+		case 1:
+			return((*p >> shift) & SMASK);
+	}
+	return(USTATE);
+}
+
+fdomap(blk, flg)
+	daddr_t blk;
+	int flg;
+{
+	char __far *p;
+	register unsigned n;
+	off_t off;
+
+	n = 1<<((unsigned)(blk & BITMASK));
+	off = (flg & 04 ? fmapoff : bmapoff) + (blk >> BITSHIFT);
+	p = MAPADDR(off);
+	switch(flg&03) {
+		case 0:
+			*p |= n;
+			break;
+		case 1:
+			n &= *p;
+			break;
+		case 2:
+			*p &= ~n;
+	}
+	return(n);
+}
+
+fdolncnt(ino, flg, val)
+	ino_t ino;
+	short val, flg;
+{
+	short __far *sp;
+	off_t off;
+
+	off = lncntoff + (long)ino * sizeof(short);
+	sp = (short __far *)MAPADDR(off);
+	switch(flg) {
+		case 0:
+			*sp = val;
+			break;
+		case 1:
+			break;
+		case 2:
+			(*sp)--;
+			break;
+		case 3:
+			(*sp)++;
+			break;
+		default:
+			abort();
+	}
 	return(*sp);
 }
 

@@ -54,10 +54,7 @@ python3 -I "$top/tools/mkfs.py" -s 64000 -t $(($(date +%s) - 172800)) \
 # with no label has one partition, covering all of it.  disklabel has it
 # open to write the label through, and the label makes it smaller.  -W
 # makes the kernel allow that.  -r writes the label sector directly,
-# because the kernel writes a label only over an existing one.  The root
-# is given 6000 inodes.  With more, on a file system of 48000 blocks,
-# fsck could not check it as the system starts, when it has no scratch
-# file.
+# because the kernel writes a label only over an existing one.
 cat > fs/disk.sh <<'EOF'
 PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin
 export PATH
@@ -72,7 +69,7 @@ END
 disklabel -W wd1 && disklabel -R -r wd1 /tmp/label && disklabel -N wd1 ||
     exit 1
 
-newfs -i 8192 wd1a || exit 1
+newfs wd1a || exit 1
 sync
 dump 0f - /dev/rwd0a | restor rf - /dev/rwd1a || exit 1
 fsck -y /dev/rwd1a
@@ -84,7 +81,7 @@ mount /dev/wd1d /tmp/s || exit 1
 cd /usr/src && tar cf - . | (cd /tmp/s && tar xpf -) || exit 1
 cd /
 umount /tmp/s || exit 1
-fsck -y -t /tmp/scratch /dev/rwd1d
+fsck -y /dev/rwd1d
 disklabel wd1
 EOF
 {
