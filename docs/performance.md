@@ -517,15 +517,11 @@ In the order the profile ranks them:
   make inline, as the spl routines were.
 - **`fork` and `exec`** are still mostly the copying and clearing of
   memory: `copy` is half of `fork`, and it already uses `rep movsw`.
-- **`shell`** is now mostly the kernel: 69% of it, most of that the
-  shell's `fork` and `exec`. `ls`'s own code is 17%, spread over reading
-  the directory, `malloc` and the string routines.
+  They are most of `shell`, which is now 69% the kernel. `ls`'s own code
+  is 17%, spread over reading the directory, `malloc` and the string
+  routines.
 - **A context switch** goes through the swapper, as upstream's does.
   Switching is a fifth of `pipe` but 4 to 5% of `telkey` and `telcmd`, of
   which going straight to the next process would save perhaps half.
   Copying the user structures of processes that share a slot is under
   2% of either telnet test (`kprof.py -c copy`).
-- **The cross compiler shifts a long** by a constant one bit at a time:
-  about 130 clocks for the 10-bit shift of `lblkno`, which `rwip`,
-  `bmap`, `namei` and the disk drivers use. The system's own compiler
-  moves whole bytes first.

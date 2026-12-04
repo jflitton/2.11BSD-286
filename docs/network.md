@@ -435,17 +435,7 @@ Unix-domain sockets carry datagrams to `syslogd`, at `/dev/log`
 ([the log](userland.md#the-log-and-what-the-clock-runs)), and `lpr`'s
 requests to `lpd` over a stream socket (`tests/lp`).
 
-## Not done
+## Not tried
 
-- In the Ethernet driver:
-  - two transmit buffers, so that one frame is copied to the card while
-    the other goes out, which the card's 16K would allow;
-  - the multicast filter;
-  - the workaround for early DP8390s that need a remote read before each
-    remote write.
-- `syslogd` receiving messages from other machines on its UDP port has
-  not been tried, nor has sending messages to another machine.
-- `recvmsg` and `sendmsg` in the C library. The kernel's `struct
-  msghdr` holds far pointers now, as `struct iovec` does.
-- Mbuf copies in assembly, as the checksum is ([memory
-  model](memory-model.md#assembly)).
+`syslogd` receiving messages from other machines on its UDP port has not
+been tried, nor has sending messages to another machine.
