@@ -687,6 +687,45 @@ nears()
 	CK(pl.x * pl.y, 12);
 }
 
+/*
+ * A pointer to a structure that is never defined, which has no size.
+ * 0 is made such a pointer by assigning it, returning it, as either
+ * value of ?: and as an initial value.
+ */
+struct hid;
+struct hold {
+	struct hid *h;
+};
+static struct hid *hnull = 0;
+
+static struct hid *
+hpick(c, p)
+struct hold *p;
+{
+	return(c? p->h: 0);
+}
+
+static struct hid *
+hnone()
+{
+	return(0);
+}
+
+static
+hidden()
+{
+	struct hold hd;
+
+	hd.h = (struct hid *)&hd;
+	CK(hpick(1, &hd) == (struct hid *)&hd, 1);
+	CK(hpick(0, &hd) == 0, 1);
+	hd.h = 0;
+	CK(hd.h == 0, 1);
+	CK(hpick(1, &hd) == 0, 1);
+	CK(hnone() == 0, 1);
+	CK(hnull == 0, 1);
+}
+
 t_ptr()
 {
 	casts();
@@ -696,4 +735,5 @@ t_ptr()
 	fields();
 	calls();
 	nears();
+	hidden();
 }

@@ -426,8 +426,20 @@ build(op)
 			else
 				cvn = 0;
 		}
+#ifdef	i286
+		/*
+		 * Where cvn is now 0, for a 0 made a pointer, nothing is
+		 * converted and no size is needed.  The pointer may point
+		 * to a structure not yet defined, which has none.
+		 */
+		if (cvn) {
+			t1 = plength(p1);
+			t2 = plength(p2);
+		}
+#else
 		t1 = plength(p1);
 		t2 = plength(p2);
+#endif
 		if (cvn==XX || (cvn==PTI&&t1!=t2))
 			error("Illegal conversion");
 		else if (leftc)
