@@ -438,13 +438,24 @@ of the process that last used the 287 and loads those of the process
 now running. A process that never uses the 287 costs nothing at a
 switch.
 
+A process starts with every 287 exception masked, as `fninit` leaves
+them, so dividing by zero gives an infinity and no signal. A process
+that unmasks an exception in the control word gets `SIGFPE` when it
+happens, with code 16, the 287's exception. On an AT-compatible machine,
+the PS/2 included, the error does not reach the processor as exception
+16. It is interrupt request 13, and the machine holds the 287 busy until
+port 0xF0 is written, so the next 287 instruction of any process waits
+until the kernel has seen the error. The kernel writes the port, clears
+the 287's exception flags, so that the process can go on using the 287,
+and sends the signal (`fpintr`, `i286/machdep.c`). The error belongs to
+the process whose registers are in the 287. If they were saved before
+the interrupt came, loading them again raises the error again.
+
 ## Not settled
 
 - Segments that are not in memory. The fault that such a segment
   causes, 11, is where the kernel could bring back one segment instead
   of a whole process.
-- 287 errors, which reach an AT-compatible machine as interrupt request
-  13 and not as exception 16.
 - How large the kernel stacks need to be. The tests use at most 61% of
   a process's kernel stack and 36% of the interrupt stack
   ([slots](#slots-the-user-structure-and-kernel-stack)), but a path that

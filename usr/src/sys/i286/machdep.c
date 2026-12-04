@@ -74,6 +74,9 @@ long	kdbase;			/* physical address of the kernel's data */
 long	ldtbase;		/* and of every process's descriptor tables */
 struct proc *ldtproc;		/* whose table the processor has loaded */
 struct proc *fpproc;		/* whose state is in the 287 */
+#define	FP_IRQ		13	/* the 287's errors (fpintr) */
+#define	FP_BUSY		0xF0	/* a write ends the busy state they cause */
+static int fpintr();
 
 /*
  * Machine dependent startup code
@@ -203,6 +206,8 @@ startup()
 	callfree = callout;
 	for (i = 1; i < ncallout; i++)
 		callout[i-1].c_next = &callout[i];
+
+	setirq(FP_IRQ, IPL_CLOCK, fpintr, 0);
 }
 
 /*
@@ -623,6 +628,11 @@ ufree(p)
  * to trap on the next 287 instruction.  So the registers are saved and
  * loaded only when a different process really uses the 287.
  *
+ * An error belongs to fpproc too (fpintr).  fpproc changes before the
+ * registers are saved or loaded, so that an error still pending in them
+ * goes with them: saving them clears it from the 287, and loading them
+ * raises it again, for their owner.
+ *
  * fpstore saves them in the user structure of fpproc, which must be in
  * its slot.
  */
@@ -632,10 +642,10 @@ fpstore(p)
 	register struct user *su;
 
 	su = (struct user *)uslot[p->p_slot];
+	fpproc = NULL;
 	fpclts();
 	fpsave((caddr_t)&su->u_fps);
 	su->u_fpsaved = 1;
-	fpproc = NULL;
 	fpts();
 }
 
@@ -654,11 +664,11 @@ fpdna()
 		fpstore(fpproc);
 		fpclts();
 	}
+	fpproc = p;
 	if (u.u_fpsaved)
 		fprestore((caddr_t)&u.u_fps);
 	else
 		fpinit();
-	fpproc = p;
 }
 
 /*
@@ -682,6 +692,37 @@ fpdrop()
 		fpts();
 	}
 	u.u_fpsaved = 0;
+}
+
+/*
+ * A 287 error: an exception that the control word leaves unmasked.  On
+ * an AT-compatible machine, the PS/2 included, the 287's error output is
+ * wired to interrupt request 13, not to the processor, so exception 16
+ * never comes.  The machine also holds the 287 busy until port 0xF0 is
+ * written, and until then the next 287 instruction, whoever runs it,
+ * waits.  So that write comes first: fpclex is a 287 instruction too.
+ *
+ * The error is fpproc's, which need not be the running process.  With
+ * no fpproc, the registers holding the error have been saved, and
+ * loading them raises it again, or their process has gone.  The
+ * exception flags are cleared, so that the process can go on using the
+ * 287 and its next error interrupts again.  It gets SIGFPE, with the
+ * code that exception 16 gives.  If it is the running process, runrun
+ * makes the return to it deliver the signal at once (allintr).
+ */
+static
+fpintr()
+{
+	register struct proc *p = fpproc;
+
+	outb(FP_BUSY, 0);
+	if (p == NULL)
+		return;
+	fpclex();
+	((struct user *)uslot[p->p_slot])->u_code = T_FPUERR;
+	psignal(p, SIGFPE);
+	if (p == u.u_procp)
+		runrun++;
 }
 
 /*

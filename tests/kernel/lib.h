@@ -36,12 +36,15 @@ int	segfree(char __far *);
 #define	SIGHUP	1
 #define	SIGINT	2
 #define	SIGILL	4
+#define	SIGFPE	8
 #define	SIGKILL	9
 #define	SIGSEGV	11
 #define	SIGPIPE	13
 #define	SIGTERM	15
 #define	SIGCHLD	20
 #define	SIGUSR1	30
+
+#define	WNOHANG	1
 
 #define	O_RDONLY	0
 #define	O_WRONLY	1

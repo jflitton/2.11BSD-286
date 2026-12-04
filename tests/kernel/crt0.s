@@ -73,3 +73,23 @@ _getds: mov     ax, ds
         global  _outb
 _outb:  out     0x80, al
         ret
+
+; fpdiv(a, b, cw): a / b by the 287, with control word cw, as an
+; integer.  With the zero divide exception unmasked, 1 / 0 is an error.
+; On an AT-compatible machine the error is interrupt request 13, and the
+; machine holds the 287 busy until the kernel has seen it, so the fistp
+; waits until then.
+        global  _fpdiv
+_fpdiv:
+        push    bp
+        mov     bp, sp
+        fninit
+        fldcw   [bp+8]
+        fild    word [bp+4]
+        fild    word [bp+6]
+        fdivp   st1
+        fistp   word [bp+4]
+        fwait
+        mov     ax, [bp+4]
+        pop     bp
+        ret

@@ -518,7 +518,8 @@ say. Their directories are named the same way (`tests/crt` in
 - `tests/kernel` builds the kernel and boots it with a root file system
   made by `tools/mkfs.py`, which the kernel loads as its RAM disk. Its
   `/etc/init` is a test program. It tests files, the break, `fork`,
-  `execve`, `vfork`, `wait`, pipes, signals and faults. It runs twelve
+  `execve`, `vfork`, `wait`, pipes, signals, faults and a 287 error. It
+  runs twelve
   processes at once in five slots, and 24 processes that together need more
   memory than the kernel has available, so that some are swapped out and
   back in. The test then boots five more times with the root file system and

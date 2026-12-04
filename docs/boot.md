@@ -303,8 +303,6 @@ what the interrupted code resumes with.
 
 ## Not done yet
 
-- 287 errors, which reach an AT-compatible machine as interrupt request
-  13 and not as exception 16.
 - On a real machine, the system has started from a SCSI disk through a
   1542CF's BIOS, and from a 1.44 MB diskette that the system made.
   `/boot` has also started DOS on a second SCSI disk (`sd(1)`) on a

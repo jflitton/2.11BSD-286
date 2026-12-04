@@ -29,6 +29,38 @@ skip(sig, code, scp)
 	scp->sc_ip += 2;
 }
 
+/*
+ * For a 287 error: count it, and keep its code.
+ */
+fpcatch(sig, code, scp)
+	int sig, code;
+	struct sigcontext *scp;
+{
+	caught++;
+	caughtcode = code;
+}
+
+/*
+ * Wait up to secs seconds for process pid to finish, and kill it if it
+ * has not.  Returns pid if it finished by itself.
+ */
+waitsec(pid, status, secs)
+	int pid, *status, secs;
+{
+	long tv[2];
+
+	while (secs-- > 0) {
+		if (wait4(pid, status, WNOHANG, (char *)0) == pid)
+			return (pid);
+		tv[0] = 1;
+		tv[1] = 0;
+		_select(0, (char *)0, (char *)0, (char *)0, (char *)tv);
+	}
+	kill(pid, SIGKILL);
+	wait4(pid, status, 0, (char *)0);
+	return (0);
+}
+
 main(argc, argv, envp)
 	int argc;
 	char **argv, **envp;
@@ -214,6 +246,29 @@ main(argc, argv, envp)
 	}
 	wait4(pid, &status, 0, (char *)0);
 	check(status == (3 << 8), "a fault that is caught goes to its handler, which can step past it");
+
+	/*
+	 * A 287 error, which comes as interrupt request 13.  0x37B is the
+	 * usual control word with the zero divide exception unmasked.
+	 */
+	pid = fork();
+	if (pid == 0) {
+		signal(SIGFPE, fpcatch);
+		caught = 0;
+		fpdiv(1, 0, 0x37B);
+		n = caught == 1 && caughtcode == 16;
+		i = fpdiv(6, 3, 0x37B) == 2 && caught == 1;
+		fpdiv(1, 0, 0x37B);
+		exit(n | i << 1 | (caught == 2) << 2);
+	}
+	n = waitsec(pid, &status, 10);
+	check(n == pid, "a 287 error does not leave the 287 busy");
+	check((status & 0xFF) == 0 && (status & 1 << 8),
+	    "it is SIGFPE, with code 16");
+	check((status & 0xFF) == 0 && (status & 2 << 8),
+	    "and the 287 works after it");
+	check((status & 0xFF) == 0 && (status & 4 << 8),
+	    "and the next error is caught too");
 	pid = fork();
 	if (pid == 0)
 		exit(deep(0));

@@ -141,7 +141,9 @@ ENTRY lgdtldt
 
 ; The 287.  fpsave(area) stores the 287's state in 94 bytes and leaves
 ; the 287 initialized.  fprestore(area) loads a saved state.  fpinit()
-; starts a fresh state.  fpts() makes the next 287 instruction trap
+; starts a fresh state.  fpclex() clears the 287's exception flags, and
+; with them its error output, and leaves TS as it found it, since it is
+; called from an interrupt.  fpts() makes the next 287 instruction trap
 ; (exception 7).  This is how the kernel finds out that the running
 ; process uses the 287.  fpclts() undoes that.
 ENTRY fpsave
@@ -159,6 +161,13 @@ ENTRY fprestore
 
 ENTRY fpinit
         fninit
+        retf
+
+ENTRY fpclex
+        smsw    ax
+        clts
+        fnclex
+        lmsw    ax
         retf
 
 ENTRY fpts
