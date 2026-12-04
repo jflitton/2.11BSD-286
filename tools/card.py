@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a new system image for a SCSI card and write it to the card.
 
-usage: card.py [--no-write] CARD-IMAGE
+usage: card.py [--no-write] [--from IMAGE] CARD-IMAGE
 
 CARD-IMAGE is the system's disk image on a card that a SCSI disk
 emulator (ZuluSCSI, BlueSCSI) gives the machine, such as
@@ -24,20 +24,28 @@ emulator (ZuluSCSI, BlueSCSI) gives the machine, such as
 4. Check the new image (tools/fsck.py).
 5. Write it to the card: delete the old image first, copy the new one
    under a temporary name, compare checksums, rename it, compare again.
-   Keep a copy as obj/card/base.hda and eject the card.
+   Keep the new build's own root, before anything was carried into it,
+   as obj/card/base.fs, and eject the card.
 
-Which files the machine changed: obj/card/base.hda is the image this
-script last wrote to the card.  A file the card has that differs from
-base.hda, or that base.hda lacks, was changed on the machine, and is
-copied.  If the new build changed the same file too, the card's copy is
-kept and the new build's is put beside it as FILE.new.  For the three
-merged files, only what the machine changed is carried.
+Which files the machine changed: obj/card/base.fs is the root of the
+build this script last wrote to the card, as the build made it.  A file
+the card has that differs from base.fs, or that base.fs lacks, was
+changed on the machine, and is copied.  If the new build changed the
+same file too, the card's copy is kept and the new build's is put beside
+it as FILE.new.  For the three merged files, only what the machine
+changed is carried.  (base.fs must not hold what was carried: a file
+carried last time would then look unchanged, and be lost.)
 
-Without base.hda, the first time, a file counts as the machine's if the
+Without base.fs, the first time, a file counts as the machine's if the
 new root lacks it, or it is under /home, /root or /usr/spool/mail and
-differs.  Another file in /etc that differs keeps the new build's
-version, and if it is not a program the card's is put beside it as
-FILE.card.
+differs, or the new build's is empty (a log).  Another file in /etc that
+differs and is not a program is the card's too, with the new build's
+beside it as FILE.new.  For the three merged files, all the card's
+settings and lines are carried.
+
+With --from, the machine's files are taken from IMAGE, such as an
+earlier backup, in place of the card's image.  The card is still backed
+up and written.
 
 Never carried: /dev, /tmp, /usr/tmp, /var/run, lost+found, /unix and
 /unix.old, /etc/fstab, the passwd database, the spool queues and locks,
@@ -61,7 +69,7 @@ import time
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OBJ = os.path.join(TOP, "obj", "card")
 WORK = os.path.join(OBJ, "work")
-BASE = os.path.join(OBJ, "base.hda")
+BASE = os.path.join(OBJ, "base.fs")
 NEW = os.path.join(OBJ, "new.hda")
 PROTO = os.path.join(TOP, "obj", "nbuild", "root.proto")
 STAND = os.path.join(TOP, "obj", "nstand")
@@ -303,7 +311,7 @@ def make_image(card):
     old = listing(card)
     base = listing(BASE) if os.path.exists(BASE) else None
     say("comparing the card's files with the new root's, %s"
-        % ("and with base.hda" if base else "without base.hda (first time)"))
+        % ("and with base.fs" if base else "without base.fs (first time)"))
 
     carry, beside = [], []          # beside: (path, suffix, file, entry)
     for p in sorted(old):
@@ -326,10 +334,13 @@ def make_image(card):
                 beside.append((p, ".new", source[p], new[p]))
         elif p not in new or under(p, OWN_TREES):
             carry.append(p)
+        elif e[0] == "f" and new[p][3] == "0":
+            carry.append(p)             # the machine fills it: a log
         elif (p.startswith("/etc/") and e[0] == "f"
               and int(e[1], 8) & 0o111 == 0):
-            f = extract(card, p, os.path.join(WORK, "card" + p))
-            beside.append((p, ".card", f, e))
+            carry.append(p)
+            if p in source:
+                beside.append((p, ".new", source[p], new[p]))
 
     # The lines for what is carried, and for each directory above it
     # that the new root lacks.
@@ -443,18 +454,30 @@ def write(card):
     os.sync()
     if sha256(card) != sha256(NEW):
         fail("the image on the card differs from obj/card/new.hda")
-    shutil.copyfile(NEW, BASE)
+    shutil.copyfile(os.path.join(WORK, "plain.fs"), BASE)
     vol = mount_point(card)
-    run(["diskutil", "eject", vol], stdout=subprocess.DEVNULL)
+    if subprocess.run(["diskutil", "eject", vol],
+                      stdout=subprocess.DEVNULL).returncode != 0:
+        say("written and checked, but %s would not eject: eject it in "
+            "the Finder" % vol)
+        return
     say("written, checked, and %s ejected" % vol)
 
 
 def main():
     args = sys.argv[1:]
-    write_it = True
-    if args and args[0] == "--no-write":
-        write_it = False
-        args = args[1:]
+    write_it, source = True, None
+    while args and args[0].startswith("--"):
+        if args[0] == "--no-write":
+            write_it = False
+            args = args[1:]
+        elif args[0] == "--from" and len(args) > 1:
+            source = os.path.abspath(args[1])
+            args = args[2:]
+        else:
+            break
+    if source is not None and not os.path.isfile(source):
+        fail("no image " + source)
     if len(args) != 1:
         sys.exit(__doc__.split("\n\n")[1])
     card = os.path.abspath(args[0])
@@ -472,7 +495,7 @@ def main():
             copy_checked(card, backup)
             image = backup
         build()
-        make_image(image)
+        make_image(source or image)
         with open(os.path.join(OBJ, "report.txt"), "w") as f:
             f.write("\n".join(report) + "\n")
         n = sum(1 for r in report if r.startswith("carried: "))

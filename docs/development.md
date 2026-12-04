@@ -759,12 +759,15 @@ python3 tools/card.py /Volumes/CARD/HD0_2.11BSD.hda
 5. It checks the image, writes it to the card, compares the copy, and
    ejects the card.
 
-It keeps the image it wrote as `obj/card/base.hda`. Next time, a file that
-differs from that copy is one the machine changed. If the new build changed
-the same file, the new build's copy is put beside the machine's as
-`FILE.new`. `obj/card/report.txt` lists what was carried over. With
-`--no-write`, it only makes `obj/card/new.hda`. The comment in the script
-gives the rules in full.
+It keeps the root of the build it wrote, as the build made it, before
+anything was carried into it, as `obj/card/base.fs`. Next time, a file that
+differs from that root, or that the root lacks, is one the machine changed.
+If the new build changed the same file, the new build's copy is put beside
+the machine's as `FILE.new`. `obj/card/report.txt` lists what was carried
+over. With `--no-write`, it only makes `obj/card/new.hda`. With
+`--from IMAGE`, it takes the machine's files from `IMAGE`, such as one of
+its backups, in place of the card's image. The comment in the script gives
+the rules in full.
 
 ### Which test a change wants
 
