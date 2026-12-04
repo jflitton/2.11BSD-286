@@ -398,7 +398,7 @@ register union tree *tree;
 			tree->t.type = DOUBLE;
 			tree->f.value = isn++;
 			if (uns(subtre))
-				tree->f.fvalue = (unsigned)subtre->c.value;
+				tree->f.fvalue = UNS(subtre->c.value);
 			else
 				tree->f.fvalue = subtre->c.value;
 			return(optim(tree));
@@ -634,7 +634,7 @@ register union tree *tree;
 				tree->t.op = LCON;
 				tree->t.type = LONG;
 				if (uns(subtre->t.tr1))
-					tree->l.lvalue = ~(long)(unsigned)subtre->t.tr1->c.value;
+					tree->l.lvalue = ~(LTYPE)UNS(subtre->t.tr1->c.value);
 				else
 					tree->l.lvalue = ~subtre->t.tr1->c.value;
 				return(tree);
@@ -666,7 +666,7 @@ register union tree *tree;
 			tree->t.op = LCON;
 			tree->t.type = LONG;
 			if (uns(subtre->t.tr1))
-				tree->l.lvalue = -(long)(unsigned)subtre->t.tr1->c.value;
+				tree->l.lvalue = -(LTYPE)UNS(subtre->t.tr1->c.value);
 			else
 				tree->l.lvalue = -subtre->t.tr1->c.value;
 			return(tree);
@@ -1079,7 +1079,7 @@ register union tree *lp, *rp;
 		if (lp->t.tr1->t.type==INT)
 			l = lp->t.tr1->c.value;
 		else
-			l = (unsigned)lp->t.tr1->c.value;
+			l = UNS(lp->t.tr1->c.value);
 	} else
 		return(0);
 	if (rp->t.op==LCON)
@@ -1088,7 +1088,7 @@ register union tree *lp, *rp;
 		if (rp->t.tr1->t.type==INT)
 			r = rp->t.tr1->c.value;
 		else
-			r = (unsigned)rp->t.tr1->c.value;
+			r = UNS(rp->t.tr1->c.value);
 	} else
 		return(0);
 	switch (op) {

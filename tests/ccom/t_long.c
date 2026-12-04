@@ -343,6 +343,12 @@ lconsts()
 	LK((long)w * 12, 786420L);
 	LK((long)ident(-7) * 12, -84L);
 	LK((long)j * 100000L, 20000000L);
+	/* unsigned constants of 32768 and more, made long and folded */
+	u = 100000L;
+	LK(u + 65521U - 1, 165520L);
+	LK((unsigned long)65521U << 1, 131042L);
+	LK(~(unsigned long)40000U, 0xFFFF63BFL);
+	LK(-(long)40000U, -40000L);
 }
 
 static
