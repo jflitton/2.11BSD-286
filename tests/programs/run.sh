@@ -63,6 +63,8 @@ cp "$top/usr/src/usr.bin/spell/stop" checks/d
 # files from them as the build did.
 (cd "$top/usr/src/share/zoneinfo" && cp asia australasia europe etcetera \
     northamerica pacificnew systemv "$out/checks/d")
+# Files for gunzip, compressed here by Python's zlib.
+python3 -I "$top/tests/programs/gzfiles.py" checks/d
 {
     echo "d /t 755"; echo "d /x 755"; echo "d /d 755"
     echo "f /check.sh 644 checks/check.sh"

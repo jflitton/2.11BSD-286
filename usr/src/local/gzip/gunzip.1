@@ -1,0 +1,108 @@
+.\"	gunzip.1: the 286 port's own
+.\"
+.TH GUNZIP 1 "December 4, 2026"
+.UC 4
+.SH NAME
+gunzip, gzcat \- expand files that gzip compressed
+.SH SYNOPSIS
+.B gunzip
+[
+.B \-cfktv
+] [
+.I "name \&..."
+]
+.br
+.B gzcat
+[
+.I "name \&..."
+]
+.SH DESCRIPTION
+.I Gunzip
+expands files made by
+.IR gzip ,
+which other systems have.
+Each named file is replaced by one with the name it has without its
+suffix, and with the same mode, owner, and access and modification
+times.
+The suffixes are
+.BR .gz ,
+.BR \-gz ,
+.BR .z ,
+.B \-z
+and
+.BR _z ,
+and
+.B .tgz
+becomes
+.BR .tar .
+A name given without a suffix is the name with
+.B .gz
+added.
+If no names are given, the standard input is expanded to the standard
+output.
+.PP
+A file of several compressed parts, such as
+.IR cat (1)
+makes of two
+.B .gz
+files, expands to all of them in turn.
+Anything after the last part that is not another part is ignored, with
+a warning.
+.I Gunzip
+checks each part's length and CRC.
+.PP
+.I Gzcat
+is
+.I gunzip
+.BR \-c ,
+for use in a pipeline:
+.IP
+gzcat file.tar.gz | tar xf \-
+.PP
+The options are:
+.TP
+.B \-c
+Write to the standard output, and change no files.
+A name may then be given in full without a suffix.
+.TP
+.B \-f
+Overwrite a file that exists without asking; replace a file that has
+other links; and read compressed data from a terminal.
+.TP
+.B \-k
+Keep the named files.
+.TP
+.B \-t
+Test: expand each file, check it, and write nothing.
+.TP
+.B \-v
+For each file, print how much smaller it is than what it expands to,
+as a percentage, and the name of the file that replaced it.
+With
+.BR \-t ,
+print OK for each file that is right.
+.PP
+If the file that a named file would expand to exists already, and
+.B \-f
+is not given,
+.I gunzip
+asks whether to overwrite it, when it runs in the foreground and its
+standard input is a terminal; otherwise it leaves both files alone.
+.SH DIAGNOSTICS
+The exit status is 0 if every file expanded, and 1 if any could not.
+It is 2 if there was no worse than a warning: a file with no suffix, a
+file that is not a regular file, one with other links, an existing file
+not overwritten, or something after the last part.
+.SH "SEE ALSO"
+compress(1)
+.SH BUGS
+There is no
+.IR gzip ;
+.I compress
+compresses files on this system.
+.I Gunzip
+does not expand
+.B .Z
+files, which
+.I zcat
+does.

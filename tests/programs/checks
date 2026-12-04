@@ -419,6 +419,79 @@ echo abcdefghij | fold -4
 abcd
 efgh
 ij
+== gunzip
+cp /mnt/d/gz.gz a.gz
+cp /mnt/d/gz.gz b.tgz
+/usr/local/gunzip a.gz
+/usr/local/gunzip -v b.tgz
+ls
+cmp a /mnt/d/gz.txt && cmp b.tar /mnt/d/gz.txt && echo same
+/usr/local/gunzip </mnt/d/parts.gz | cmp - /mnt/d/gz.txt && echo parts
+/usr/local/gzcat /mnt/d/hi.gz /mnt/d/hi.gz
+/usr/local/gunzip -tv /mnt/d/gz.gz /mnt/d/parts.gz
+--
+b.tgz:	 79.7% -- replaced with b.tar
+a
+b.tar
+same
+parts
+hello, world
+hello again
+hello, world
+hello again
+/mnt/d/gz.gz:	 OK
+/mnt/d/parts.gz:	 OK
+== gunzip-bad
+for f in crc len short junk bad; do /usr/local/gunzip -c /mnt/d/$f.gz >/dev/null; echo $?; done
+--
+gunzip: /mnt/d/crc.gz: invalid compressed data--crc error
+1
+gunzip: /mnt/d/len.gz: invalid compressed data--length error
+1
+gunzip: /mnt/d/short.gz: unexpected end of file
+1
+gunzip: /mnt/d/junk.gz: decompression OK, trailing garbage ignored
+2
+gunzip: /mnt/d/bad.gz: invalid compressed data--invalid block type
+1
+== gunzip-files
+for f in c d f g h; do cp /mnt/d/gz.gz $f.gz; done
+touch c
+echo x >e
+chmod 640 g.gz
+ln h.gz i.gz
+/usr/local/gunzip c.gz; echo $?
+/usr/local/gunzip -k d.gz; echo $?
+/usr/local/gunzip e; echo $?
+/usr/local/gunzip f g; echo $?
+/usr/local/gunzip h.gz; echo $?
+/usr/local/gunzip nonesuch; echo $?
+ls
+/usr/local/gunzip -f c.gz
+cmp c /mnt/d/gz.txt && cmp d /mnt/d/gz.txt && cmp f /mnt/d/gz.txt && echo same
+ls -l g | awk '{ print $1 }'
+--
+gunzip: c already exists;	not overwritten
+2
+0
+gunzip: e: unknown suffix -- ignored
+2
+0
+gunzip: h.gz has 1 other link -- unchanged
+2
+gunzip: nonesuch: No such file or directory
+1
+c
+c.gz
+d
+d.gz
+e
+f
+g
+h.gz
+i.gz
+same
+-rw-r-----
 == head
 cd /mnt/d
 head -2 words

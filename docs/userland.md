@@ -78,6 +78,10 @@ The third is `ve`, an editor in the style of `vim`, installed beside
 - In `ve`, Page Up, Page Down, Delete and Insert work without a `.exrc`.
 - `ve` knows the cursor keys in insert mode too.
 
+The fourth is `gunzip`, with `gzcat`, for the `.gz` files that other
+systems make. 2.11BSD has only `compress`
+([below](#programs-that-work-on-text-and-files)).
+
 ## Building
 
 ```sh
@@ -817,6 +821,19 @@ compressing takes about 5% longer than with 12, and uncompressing about
 a quarter longer. `compress -b 12` makes files a PDP-11 can read. When the system has no memory to
 give, `compress` makes 12-bit codes, and `uncompress` says it has no
 memory for a file of more.
+
+`gunzip` expands `.gz` files, and `gzcat` is `gunzip -c`. zlib 1.4's
+`inflateBack` expands the data. Its files are in `usr/src/local/gzip`
+unchanged, with zlib's licence. `gunzip.c` reads the gzip header and
+trailer, and checks the length and CRC. `inflateBack` uses its 32K
+window as its output buffer, so everything fits in the program's own
+data: 43K of data and BSS with the window, zlib's 7K of tables, and the
+8K stack. The 937K of the kernel's C source is 267K after `gzip -9` and
+383K after `compress`. On the emulated 286, `gunzip` expands it in 50
+seconds and `zcat` in 56. zlib is built with `Z_SOLO`, its switch for a
+system without the standard C library's headers. This one has no
+`stddef.h`, and its `cpp` cannot read the 64-bit constants in
+`zutil.h`.
 
 Upstream behaviour that may surprise, left as it is:
 
