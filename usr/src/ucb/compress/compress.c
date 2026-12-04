@@ -6,13 +6,29 @@ static char sccsid[] = "@(#)compress.c	@(#)compress.c	5.9.2 (2.11BSD) 2026/9/22"
  * Compress - data compression program 
  */
 #define min(a,b)        ((a>b) ? b : a)
-#define BITS 	12	/* max bits/code for 16-bit machine */
-#define HSIZE	5003	/* 80% occupancy */
+/*
+ * 80286: the tables for 12 bits are in the program's data, as on the
+ * PDP-11.  Those for more, up to 16, are in segments of their own: see
+ * FHTAB.  dump_tab, for DEBUG, knows only the tables in the data.
+ */
+#define	NBITS	12	/* max bits/code for 16-bit machine */
+#define	NHSIZE	5003	/* 80% occupancy */
+#ifdef DEBUG
+#define	BITS	NBITS
+#define	HSIZE	NHSIZE
+#else
+#define	BITS	16	/* max bits/code */
+#define	HSIZE	69001	/* 95% occupancy */
+#endif
 
 /*
  * a code_int must be able to hold 2**BITS values of type int, and also -1
  */
+#if BITS > 15		/* 80286 */
+typedef long int	code_int;
+#else
 typedef int		code_int;
+#endif
 typedef long int	count_int;
 typedef	unsigned char	char_type;
 char_type magic_header[] = { "\037\235" };	/* 1F 9D */
@@ -155,20 +171,21 @@ char_type magic_header[] = { "\037\235" };	/* 1F 9D */
 #include <stdlib.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <segment.h>
 
 #define ARGVAL() (*++(*argv) || (--argc && *++argv))
 
 int n_bits;				/* number of bits/code */
 int maxbits = BITS;			/* user settable max # bits/code */
 code_int maxcode;			/* maximum code, given n_bits */
-code_int maxmaxcode = 1 << BITS;	/* should NEVER generate this code */
-#define MAXCODE(n_bits)	((1 << (n_bits)) - 1)
+code_int maxmaxcode = (code_int)1 << BITS;	/* should NEVER generate this code */
+#define MAXCODE(n_bits)	(((code_int)1 << (n_bits)) - 1)
 
 code_int hsize = HSIZE;			/* for dynamic table sizing */
 count_int fsize;
 
-count_int htab [HSIZE];
-unsigned short codetab [HSIZE];
+count_int htab [NHSIZE];
+unsigned short codetab [NHSIZE];
 
 #define htabof(i)       htab[i]
 #define codetabof(i)    codetab[i]
@@ -184,7 +201,38 @@ unsigned short codetab [HSIZE];
 
 #define tab_prefixof(i)	codetabof(i)
 #define tab_suffixof(i)	((char_type *)(htab))[i]
-#define de_stack		((char_type *)&tab_suffixof(1<<BITS))
+#define de_stack		((char_type *)&tab_suffixof(1<<NBITS))
+
+/*
+ * 80286: tables of more than NBITS bits are too big for the program's
+ * data.  They are in segments of their own (segalloc(2)), which bigtab
+ * gets the first time they are wanted, and fcompress and fdecompress use
+ * them as compress and decompress use htab and codetab.  FHTAB(i) and
+ * FCODETAB(i) are their element i, for i less than 2**17.  Each table
+ * is more than 64K.  Its first 64K is at the selector segalloc gives,
+ * fhsel or fcsel, and each 64K after that at a selector 8 more.
+ *
+ * fdecompress keeps the prefixes in FCODETAB, as FPREFIX(c) for a code
+ * c, and the suffixes in FHTAB's first 64K, as FSUFFIX(c), as
+ * decompress keeps them in codetab and htab.  A code has at most 16
+ * bits, so these take an unsigned.  Its stack, FSTACK, is the next 64K
+ * less a byte.  No string is that long, so a stack that overflows, on
+ * corrupt input, faults at its end, as upstream's does at the end of
+ * the data, rather than wrap round.
+ */
+unsigned fhsel, fcsel;
+
+#define	FAR(sel, off)	((unsigned long)(sel) << 16 | (unsigned)(off))
+#define	FHTAB(i)	(*(count_int __far *)FAR(fhsel + \
+	((unsigned)((i) >> 16) << 5 | (unsigned)(i) >> 11 & 0x18), \
+	(unsigned)(i) << 2))
+#define	FCODETAB(i)	(*(unsigned short __far *)FAR(fcsel + \
+	((unsigned)((i) >> 16) << 4 | (unsigned)(i) >> 12 & 0x08), \
+	(unsigned)(i) << 1))
+#define	FPREFIX(c)	(*(unsigned short __far *)FAR(fcsel + \
+	((c) >> 12 & 0x08), (c) << 1))
+#define	FSUFFIX(c)	(*(char_type __far *)FAR(fhsel, (c)))
+#define	FSTACK		((char_type __far *)FAR(fhsel + 8, 0))
 
 code_int free_ent = 0;			/* first unused entry */
 int exit_stat = 0;			/* per-file status */
@@ -389,7 +437,9 @@ register int argc; char **argv;
 
     if(maxbits < INIT_BITS) maxbits = INIT_BITS;
     if (maxbits > BITS) maxbits = BITS;
-    maxmaxcode = 1 << maxbits;
+    if (maxbits > NBITS && do_decomp == 0 && bigtab() == 0)
+	maxbits = NBITS;		/* 80286: no memory for more */
+    maxmaxcode = (code_int)1 << maxbits;
 
     if (*filelist != NULL) {
 	for (fileptr = filelist; *fileptr; fileptr++) {
@@ -419,11 +469,16 @@ register int argc; char **argv;
 		    maxbits = getchar();	/* set -b from file */
 		    block_compress = maxbits & BLOCK_MASK;
 		    maxbits &= BIT_MASK;
-		    maxmaxcode = 1 << maxbits;
+		    maxmaxcode = (code_int)1 << maxbits;
 		    if(maxbits > BITS) {
 			fprintf(stderr,
 			"%s: compressed with %d bits, can only handle %d bits\n",
 			*fileptr, maxbits, BITS);
+			continue;
+		    }
+		    if (maxbits > NBITS && bigtab() == 0) {	/* 80286 */
+			fprintf(stderr, "%s: no memory for %d bits\n",
+			*fileptr, maxbits);
 			continue;
 		    }
 		}
@@ -534,12 +589,17 @@ register int argc; char **argv;
 		maxbits = getchar();	/* set -b from file */
 		block_compress = maxbits & BLOCK_MASK;
 		maxbits &= BIT_MASK;
-		maxmaxcode = 1 << maxbits;
+		maxmaxcode = (code_int)1 << maxbits;
 		fsize = 100000;
 		if(maxbits > BITS) {
 			fprintf(stderr,
 			"stdin: compressed with %d bits, can only handle %d bits\n",
 			maxbits, BITS);
+			exit(1);
+		}
+		if (maxbits > NBITS && bigtab() == 0) {	/* 80286 */
+			fprintf(stderr, "stdin: no memory for %d bits\n",
+			maxbits);
 			exit(1);
 		}
 	    }
@@ -578,11 +638,11 @@ long int out_count = 0;			/* # of codes output (for debugging) */
 
 compress() {
     long fcode;
-    register code_int i = 0;
+    register int i = 0;		/* 80286: int, as code_int was */
     register int c;
-    code_int ent;
+    int ent;
     int disp;
-    code_int hsize_reg;
+    int hsize_reg;
     register int hshift;
 
     if (nomagic == 0) {
@@ -604,11 +664,17 @@ compress() {
 
     ent = getchar ();
 
+    if (maxbits <= NBITS && hsize > NHSIZE)	/* 80286: the tables in data */
+	hsize = NHSIZE;
     hshift = 0;
     for ( fcode = (long) hsize;  fcode < 65536L; fcode *= 2L )
     	hshift++;
     hshift = 8 - hshift;		/* set hash code range bound */
 
+    if (maxbits > NBITS) {		/* 80286: the tables in segments */
+	fcompress((code_int)ent, hshift);
+	goto done;
+    }
     hsize_reg = hsize;
     cl_hash( (count_int) hsize_reg);		/* clear hash table */
 
@@ -651,6 +717,7 @@ nomatch:
      */
     output( (code_int)ent );
     out_count++;
+done:
     output( (code_int)-1 );
 
     /*
@@ -713,6 +780,7 @@ code_int  code;
      */
     register int r_off = offset, bits= n_bits;
     register char * bp = buf;
+    register unsigned ucode = code;	/* 80286: at most 16 bits */
 
 #ifdef DEBUG
 	if ( verbose )
@@ -732,19 +800,19 @@ code_int  code;
 	 * Since code is always >= 8 bits, only need to mask the first
 	 * hunk on the left.
 	 */
-	*bp = (*bp & rmask[r_off]) | (code << r_off) & lmask[r_off];
+	*bp = (*bp & rmask[r_off]) | (ucode << r_off) & lmask[r_off];
 	bp++;
 	bits -= (8 - r_off);
-	code >>= 8 - r_off;
+	ucode >>= 8 - r_off;
 	/* Get any 8 bit parts in the middle (<=1 for up to 16 bits). */
 	if ( bits >= 8 ) {
-	    *bp++ = code;
-	    code >>= 8;
+	    *bp++ = ucode;
+	    ucode >>= 8;
 	    bits -= 8;
 	}
 	/* Last bits. */
 	if(bits)
-	    *bp = code;
+	    *bp = ucode;
 	offset += n_bits;
 	if ( offset == (n_bits << 3) ) {
 	    bp = buf;
@@ -819,8 +887,12 @@ code_int  code;
 decompress() {
     register char_type *stackp;
     register int finchar;
-    register code_int code, oldcode, incode;
+    register int code, oldcode, incode;	/* 80286: int, as code_int was */
 
+    if (maxbits > NBITS) {		/* 80286: the tables in segments */
+	fdecompress();
+	return;
+    }
     /*
      * As above, initialize the first 256 entries in the table.
      */
@@ -908,7 +980,7 @@ getcode() {
      * On the VAX, it is important to have the register declarations
      * in exactly the order given, or the asm will break.
      */
-    register code_int code;
+    register unsigned code;	/* 80286: at most 16 bits */
     static int offset = 0, size = 0;
     static char_type buf[BITS];
     register int r_off, bits;
@@ -1208,6 +1280,10 @@ cl_hash(hsize)		/* reset code table */
 	register long i;
 	register long m1 = -1;
 
+	if (maxbits > NBITS) {		/* 80286: the tables in segments */
+		fcl_hash(hsize);
+		return;
+	}
 	i = hsize - 16;
  	do {				/* might use Sys V memset(3) here */
 		*(htab_p-16) = m1;
@@ -1230,6 +1306,177 @@ cl_hash(hsize)		/* reset code table */
 	} while ((i -= 16) >= 0);
     	for ( i += 16; i > 0; i-- )
 		*--htab_p = m1;
+}
+
+/*
+ * 80286: get the tables of more than NBITS bits, for compressing or for
+ * decompressing, if they are not got yet.  Return 0 if the system has
+ * no memory for them.
+ */
+bigtab()
+{
+	char __far *h, __far *c;
+
+	if (fhsel != 0)
+		return (1);
+	if (do_decomp) {
+		h = segalloc(2 * 65536L - 1);
+		c = segalloc(65536L * sizeof (unsigned short));
+	} else {
+		h = segalloc((long)HSIZE * sizeof (count_int));
+		c = segalloc((long)HSIZE * sizeof (unsigned short));
+	}
+	if (h == NULL || c == NULL) {
+		if (h != NULL)
+			segfree(h);
+		if (c != NULL)
+			segfree(c);
+		return (0);
+	}
+	fhsel = (unsigned)((unsigned long)h >> 16);
+	fcsel = (unsigned)((unsigned long)c >> 16);
+	return (1);
+}
+
+/*
+ * 80286: compress's loop, with the tables in segments, and the last
+ * code.  The key is c << 16 + ent, not c << maxbits + ent, as a long
+ * shift of 16 is a move and one of maxbits a loop; the codes do not
+ * change.  The first probe, less than 2**16, is brought within hsize,
+ * which for a file of less than 47000 bytes it may pass: the table
+ * beyond hsize is not cleared.
+ */
+fcompress(ent, hshift)
+	code_int ent;
+	int hshift;
+{
+	long fcode;
+	register code_int i;
+	register int c;
+	code_int disp;
+	code_int hsize_reg = hsize;
+	register count_int __far *hp;
+
+	cl_hash((count_int)hsize_reg);
+	while ((c = getchar()) != EOF) {
+		in_count++;
+		fcode = ((long)c << 16) + (unsigned)ent;
+		i = (unsigned)(c << hshift) ^ (unsigned)ent;	/* xor hashing */
+		if (i >= hsize_reg)
+			i -= hsize_reg;
+		hp = &FHTAB(i);
+		if (*hp == fcode) {
+			ent = FCODETAB(i);
+			continue;
+		} else if (*hp < 0)		/* empty slot */
+			goto nomatch;
+		disp = hsize_reg - i;	/* secondary hash (after G. Knott) */
+		if (i == 0)
+			disp = 1;
+probe:
+		if ((i -= disp) < 0)
+			i += hsize_reg;
+		hp = &FHTAB(i);
+		if (*hp == fcode) {
+			ent = FCODETAB(i);
+			continue;
+		}
+		if (*hp > 0)
+			goto probe;
+nomatch:
+		output(ent);
+		out_count++;
+		ent = c;
+		if (free_ent < maxmaxcode) {
+			FCODETAB(i) = free_ent++;	/* code -> hashtable */
+			*hp = fcode;
+		}
+		else if ((count_int)in_count >= checkpoint && block_compress)
+			cl_block();
+	}
+	output(ent);
+	out_count++;
+}
+
+/*
+ * 80286: decompress, with the tables in segments.
+ */
+fdecompress()
+{
+	register char_type __far *stackp;
+	register int finchar;
+	register unsigned code, oldcode, incode;
+	code_int c;
+	char_type __far *stack = FSTACK;
+
+	maxcode = MAXCODE(n_bits = INIT_BITS);
+	for (code = 0; code < 256; code++) {
+		FPREFIX(code) = 0;
+		FSUFFIX(code) = code;
+	}
+	free_ent = ((block_compress) ? FIRST : 256);
+
+	if ((c = getcode()) == -1)	/* EOF already? */
+		return;
+	finchar = oldcode = c;
+	putchar((char)finchar);	/* first code must be 8 bits = char */
+	if (ferror(stdout))
+		writeerr();
+	stackp = stack;
+
+	while ((c = getcode()) > -1) {
+		code = c;
+		if ((code == CLEAR) && block_compress) {
+			for (code = 0; code < 256; code++)
+				FPREFIX(code) = 0;
+			clear_flg = 1;
+			free_ent = FIRST - 1;
+			if ((c = getcode()) == -1)
+				break;
+			code = c;
+		}
+		incode = code;
+		if (code >= free_ent) {		/* KwKwK */
+			*stackp++ = finchar;
+			code = oldcode;
+		}
+		while (code >= 256) {
+			*stackp++ = FSUFFIX(code);
+			code = FPREFIX(code);
+		}
+		*stackp++ = finchar = FSUFFIX(code);
+		do
+			putchar(*--stackp);
+		while (stackp > stack);
+		if (free_ent < maxmaxcode) {
+			code = free_ent++;
+			FPREFIX(code) = oldcode;
+			FSUFFIX(code) = finchar;
+		}
+		oldcode = incode;
+	}
+	fflush(stdout);
+	if (ferror(stdout))
+		writeerr();
+}
+
+/*
+ * 80286: clear FHTAB's first hsize elements.
+ */
+fcl_hash(hsize)
+	count_int hsize;
+{
+	register count_int __far *hp;
+	register unsigned n;
+	code_int i;
+
+	for (i = 0; i < hsize; i += 16384) {	/* 64K at a time */
+		hp = &FHTAB(i);
+		n = hsize - i < 16384 ? (unsigned)(hsize - i) : 16384;
+		do
+			*hp++ = -1;
+		while (--n);
+	}
 }
 
 prratio(stream, num, den)

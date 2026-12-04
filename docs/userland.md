@@ -808,6 +808,16 @@ What the machine needed, each in an `#ifdef i286`:
 - `strip` ends a file after its last segment and sets the sizes of the
   symbols and their names to zero. With this, `install -s` works.
 
+`compress` makes codes of up to 16 bits, as on the VAX, where on the
+PDP-11 it made 12. So it reads the `.Z` files other systems make, and
+its own are a fifth to a quarter smaller. The tables for 12 bits are in
+its data, as on the PDP-11. Those for more are in segments of their own
+(`segalloc(2)`): 404K to compress and 256K to uncompress. With 16 bits,
+compressing takes about 5% longer than with 12, and uncompressing about
+a quarter longer. `compress -b 12` makes files a PDP-11 can read. When the system has no memory to
+give, `compress` makes 12-bit codes, and `uncompress` says it has no
+memory for a file of more.
+
 Upstream behaviour that may surprise, left as it is:
 
 - The Bourne shell does not redirect a built-in command, so `: >file`

@@ -236,6 +236,30 @@ f.Z
 same
 piped
 smaller
+== compress-bits
+awk 'BEGIN { for (i = 0; i < 20000; i++) printf "%d %d\n", i, i % 97 }' >d
+for b in 12 13 16; do compress -b $b -c d | sum; compress -b $b -c d | zcat | cmp - d && echo same; done
+compress -c d | sum
+--
+05354    76
+same
+05949    74
+same
+53900    74
+same
+53900    74
+=file bad.uu
+begin 644 bad.Z
+M'YV085B&"1,F3)@P8<*$"1,F3)@P8<*$"1,F3)@P8<*$"1,F3)@P8<*$"1,F
+*3)@P8<*$$1A&(```
+`
+end
+== compress-corrupt
+uudecode /mnt/d/bad.uu
+zcat bad.Z 2>&1 >/dev/null; echo $?
+--
+uncompress: corrupt input
+1
 == crypt
 echo secret text | crypt key >c
 grep -c secret c
