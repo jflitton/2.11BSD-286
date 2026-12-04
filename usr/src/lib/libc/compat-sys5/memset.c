@@ -12,14 +12,19 @@
 static char sccsid[] = "@(#)memset.c	5.2 (Berkeley) 86/03/09";
 #endif
 
+/*
+ * 80286: n is unsigned, as size_t is.  A count over 32767 was taken for
+ * a negative number, and nothing was done.
+ */
 char *
 memset(s, c, n)
 	register char *s;
-	register c, n;
+	register c;
+	register unsigned n;
 {
 	register char *p = s;
 
-	while (--n >= 0)
+	while (n-- != 0)
 		*s++ = c;
 
 	return (p);

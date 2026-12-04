@@ -416,6 +416,26 @@ large()
 	check(r != NULL && strcmp(r, "kept") == 0,
 	    "realloc of what was just freed has it back");
 	free(r);
+	q = malloc(40000U);
+	r = malloc(40000U);
+	if (q != NULL && r != NULL) {
+		memset(q, 'a', 40000U);
+		q[39999U] = 'z';
+		memset(r, 0, 40000U);
+		memcpy(r, q, 40000U);
+		check(r[0] == 'a' && r[32768U] == 'a' && r[39999U] == 'z',
+		    "memset and memcpy of 40000 bytes");
+		r[39999U] = 'y';
+		check(memcmp(q, r, 40000U) > 0 &&
+		    memchr(q, 'z', 40000U) == q + 39999U,
+		    "memcmp and memchr of 40000 bytes");
+		memset(r, 0, 40000U);
+		check(memccpy(r, q, 'z', 40000U) == r + 40000U &&
+		    r[39999U] == 'z', "memccpy of 40000 bytes");
+		free(q);
+		free(r);
+	} else
+		check(0, "malloc 40000 twice");
 
 #ifdef __WATCOMC__
 	h = (char __huge *)segalloc(150000L);
@@ -461,6 +481,21 @@ memory()
 	if (ok) {
 		q[32999] = 7;
 		ok = q[32999] == 7;
+	}
+	/*
+	 * Counts of more than 32767, which the mem routines took for
+	 * negative numbers, and memcpy moving what it copies down over
+	 * itself, as realloc has it do.
+	 */
+	if (ok) {
+		memset(q, 5, 33000U);
+		q[32999] = 6;
+		memcpy(q, q + 1, 32999U);
+		check(q[0] == 5 && q[32997] == 5 && q[32998] == 6 &&
+		    q[32999] == 6, "memset and memcpy of more than 32767 bytes");
+		check(memchr(q, 6, 33000U) == q + 32998 &&
+		    memcmp(q, q + 1, 32998U) < 0,
+		    "memchr and memcmp of more than 32767 bytes");
 	}
 	brk(brk0);
 	check(ok && sbrk(0) == brk0, "the break moves 33000 at once, and back");

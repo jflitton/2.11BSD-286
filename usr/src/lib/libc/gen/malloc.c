@@ -203,7 +203,11 @@ realloc(p, nbytes)
 		return(malloc(nbytes));
 	if (testbusy(p[-1].ptr))
 		free((char *)p);
-	onw = p[-1].ptr - p;
+	/*
+	 * 80286: a difference of pointers is a signed int, which for a
+	 * block of more than 32767 bytes came out negative.
+	 */
+	onw = ((unsigned)p[-1].ptr - (unsigned)p) / WORD;
 	q = (union store *)malloc(nbytes);
 	if (q == NULL || q == p)
 		return((char *)q);
@@ -216,17 +220,11 @@ realloc(p, nbytes)
 	 * 80286: memcpy moves the words with one instruction, where a
 	 * loop in C takes some 90 clocks for each.  It copies upward,
 	 * which is right when the new block starts below the old one and
-	 * overlaps it.  It takes at most 32767 bytes at a time.
+	 * overlaps it.
 	 */
-	while (onw > 16383) {
-		memcpy((char *)t, (char *)s, 16383 * WORD);
-		t += 16383;
-		s += 16383;
-		onw -= 16383;
-	}
 	memcpy((char *)t, (char *)s, onw * WORD);
-	if (q < p && q+nw >= p)
-		(q+(q+nw-p))->ptr = allocx;
+	if (q < p && q+nw >= p)		/* 80286: unsigned, as onw is */
+		(q+((unsigned)(q+nw) - (unsigned)p) / WORD)->ptr = allocx;
 	return((char *)q);
 }
 

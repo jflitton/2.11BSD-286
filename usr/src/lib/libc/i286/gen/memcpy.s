@@ -2,8 +2,8 @@
 ; -DFARDATA large (../crt/DEFS.inc).
 ;
 ; ../../compat-sys5/memcpy.c in assembly: REP MOVSW copies the words,
-; and REP MOVSB the odd byte, if there is one.  n of 0 or less copies
-; nothing.
+; and REP MOVSB the odd byte, if there is one.  n is unsigned, as size_t
+; is: a count over 32767 is copied, not taken for a negative number.
 
 %include "DEFS.inc"
 
@@ -18,8 +18,7 @@ ENTRY _memcpy
         push    di
         SAVEDS
         mov     cx, [bp+N]
-        test    cx, cx
-        jle     .out
+        jcxz    .out
         LDSSI   F
         LESDI   T
         shr     cx, 1
