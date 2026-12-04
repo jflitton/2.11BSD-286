@@ -7,6 +7,8 @@
  * the clock interrupt and the 287 work.
  */
 #define	KERNEL
+/* seg.h's struct dumphdr holds one (sys/types.h) */
+typedef	struct	label_t	{ int val[6]; } label_t;
 #include "seg.h"
 #include "boot.h"
 #include "frame.h"
