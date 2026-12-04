@@ -5,6 +5,16 @@
 # the system, in an empty directory.  They must write exactly the lines
 # after "--".  A check is named after the program it tests, with a
 # suffix if that program has more than one check.
+#
+# The first check stops cron.  cron runs /usr/adm/daily at 00:05, and
+# weekly and monthly later, by the system's clock, which starts at the
+# host's time and runs ahead of it.  A run that crossed one of those
+# times rotated the logs once more than the daily and weekly checks
+# expect.
+== cron
+kill `ps ax | awk '$NF == "cron" { print $1 }'`; echo $?
+--
+0
 =file words
 pear
 apple
