@@ -92,7 +92,7 @@ isline(f, n)
 stdio()
 {
 	FILE *f;
-	char line[80];
+	char line[80], big[1500];
 	int n, a, b, sv[2];
 	long l;
 	char word[20];
@@ -110,6 +110,10 @@ stdio()
 	    "printf: other bases");
 	check(fmt("x abc   ab|%", (sbuf, "%c %-5s %.2s|%%", 'x', "abc", "abc")),
 	    "printf: characters and strings");
+	check(fmt("  abc|abcdefghi|ab|", (sbuf, "%5s|%-9.9s|%s%s%s|", "abc",
+	    "abcdefghijk", "", "ab", "")), "printf: strings in fields");
+	check(snprintf(sbuf, 6, "%s|%d", "abcdef", 42) == 9 &&
+	    strcmp(sbuf, "abcde") == 0, "snprintf stops at the end of its buffer");
 	check(fmt("3.250000 3.25 -0.50 1.500000e+10 0.0001 1e+20",
 	    (sbuf, "%f %.2f %.2f %e %g %g", 3.25, 3.25, -0.5, 1.5e10, 0.0001, 1e20)),
 	    "printf: floating point");
@@ -120,7 +124,11 @@ stdio()
 	if (f == NULL)
 		return;
 	for (n = 0; n < 200; n++)
-		fprintf(f, "line %d of %s\n", n, "the file");
+		if (n & 1) {
+			sprintf(line, "line %d of %s\n", n, "the file");
+			fputs(line, f);
+		} else
+			fprintf(f, "line %d of %s\n", n, "the file");
 	check(fclose(f) == 0, "fclose");
 	f = fopen("/tmp/stdio", "r");
 	check(f != NULL, "fopen for reading");
@@ -162,6 +170,25 @@ stdio()
 	fclose(f);
 	check(sscanf("17 0x1f -3.5e2", "%d %x %lf", &a, &b, &d) == 3 &&
 	    a == 17 && b == 31 && d == -350.0, "sscanf");
+	/* fputs of more than the buffer holds, between short strings */
+	memset(big, 'b', sizeof big - 1);
+	big[sizeof big - 1] = 0;
+	f = fopen("/tmp/stdio", "w");
+	if (f != NULL) {
+		fputs("a", f);
+		fputs(big, f);
+		fputs("c\n", f);
+		fclose(f);
+	}
+	f = fopen("/tmp/stdio", "r");
+	if (f != NULL) {
+		for (n = 0; (a = getc(f)) == (n == 0 ? 'a' : 'b'); n++)
+			;
+		check(n == sizeof big && a == 'c' && getc(f) == '\n' &&
+		    getc(f) == EOF, "fputs of more than the buffer holds");
+		fclose(f);
+	} else
+		check(0, "fputs of more than the buffer holds");
 	check(unlink("/tmp/stdio") == 0, "unlink the file");
 	/*
 	 * printf to an unbuffered stream, such as stderr, makes a single
@@ -225,6 +252,87 @@ int
 cmp(const void *a, const void *b)
 {
 	return (*(int *)a - *(int *)b);
+}
+
+/*
+ * Records of three words, and of three bytes, which are not whole
+ * words.  Each carries its key in its other members too, so that a
+ * record broken up by the sort shows.  ncmp counts the comparisons.
+ * The records are on the stack: the small model's data segment has
+ * just room for memory()'s blocks.
+ */
+struct	wrec {
+	int	key, x, y;
+};
+int	ncmp;
+
+int
+wcmp(const void *a, const void *b)
+{
+	ncmp++;
+	return (((struct wrec *)a)->key - ((struct wrec *)b)->key);
+}
+
+int
+bcmp3(const void *a, const void *b)
+{
+	ncmp++;
+	return (((char *)a)[0] - ((char *)b)[0]);
+}
+
+/* whether the 300 records at w are in order with each record whole */
+wsorted(w)
+	register struct wrec *w;
+{
+	register int i;
+
+	for (i = 0; i < 300; i++)
+		if ((i > 0 && w[i - 1].key > w[i].key) ||
+		    w[i].x != (w[i].key ^ 0x5555) || w[i].y != ~w[i].key)
+			return (0);
+	return (1);
+}
+
+sorts()
+{
+	struct wrec wrecs[300];
+	char brecs[101][3];		/* key, x, y */
+	register int i;
+	unsigned seed;
+	int ok;
+
+	for (seed = 1, i = 0; i < 300; i++) {
+		seed = seed * 25173 + 13849;
+		wrecs[i].key = seed >> 5;
+		wrecs[i].x = wrecs[i].key ^ 0x5555;
+		wrecs[i].y = ~wrecs[i].key;
+	}
+	qsort(wrecs, 300, sizeof wrecs[0], wcmp);
+	check(wsorted(wrecs), "qsort of records of three words");
+	ncmp = 0;
+	qsort(wrecs, 300, sizeof wrecs[0], wcmp);
+	check(wsorted(wrecs) && ncmp == 299,
+	    "qsort of records in order: one comparison each");
+	for (i = 0; i < 300; i++) {
+		wrecs[i].key = 1000 - i;
+		wrecs[i].x = wrecs[i].key ^ 0x5555;
+		wrecs[i].y = ~wrecs[i].key;
+	}
+	qsort(wrecs, 300, sizeof wrecs[0], wcmp);
+	check(wsorted(wrecs), "qsort of records in reverse order");
+	for (seed = 7, i = 0; i < 101; i++) {
+		seed = seed * 25173 + 13849;
+		brecs[i][0] = (seed >> 9) & 0x7f;
+		brecs[i][1] = brecs[i][0] ^ 0x55;
+		brecs[i][2] = brecs[i][0] + 1;
+	}
+	qsort(brecs, 101, 3, bcmp3);
+	for (ok = 1, i = 0; i < 101; i++)
+		if ((i > 0 && brecs[i - 1][0] > brecs[i][0]) ||
+		    brecs[i][1] != (brecs[i][0] ^ 0x55) ||
+		    brecs[i][2] != (char)(brecs[i][0] + 1))
+			ok = 0;
+	check(ok, "qsort of records of three bytes");
 }
 
 conversions()
@@ -390,6 +498,39 @@ memory()
 		if (q[i])
 			ok = 0;
 	check(ok, "calloc clears");
+}
+
+/*
+ * A block made larger where the free block before it and its own space
+ * hold it moves down, over part of where it was.  This runs first, when
+ * the only other block is stdout's buffer, so that nothing else free can
+ * take it.  The large model's realloc grows a block where it is.
+ */
+downward()
+{
+	char *a, *b, *c, *r;
+	int i, ok;
+
+	a = malloc(3000);
+	b = malloc(3000);
+	c = malloc(10);
+	if (a == NULL || b == NULL || c == NULL) {
+		check(0, "malloc for realloc");
+		return;
+	}
+	for (i = 0; i < 3000; i++)
+		b[i] = i % 251;
+	free(a);
+	r = realloc(b, 5000);
+	for (ok = r != NULL, i = 0; ok && i < 3000; i++)
+		if ((r[i] & 0377) != i % 251)
+			ok = 0;
+	check(ok, "realloc that moves a block keeps every byte");
+#ifndef __LARGE__
+	check(r == a, "realloc moves a block down over itself");
+#endif
+	free(r);
+	free(c);
 }
 
 jmp_buf	jb;
@@ -664,9 +805,11 @@ main(argc, argv)
 	printf("libc: %s model, started as %s, pid %d\n", MODEL, argv[0],
 	    getpid());
 
+	downward();
 	stdio();
 	strings();
 	conversions();
+	sorts();
 	memory();
 	signals();
 	timing();

@@ -385,6 +385,25 @@ Files and the disk:
   block ahead. `breada` first checks whether the last block ahead is
   already in the buffers, and a pipe is not read ahead.
 
+Programs and the C library, for `shell`, of which `ls` was a third. With
+the system built by its own compiler, `shell` went from 283400 to 230000
+µs:
+
+- `qsort` first checks whether the records are already in order, at a
+  comparison each, and leaves them as they are if so. `mkfs` writes each
+  directory in order, so `ls` of one of the system's own directories
+  sorts in one pass. Records of a whole number of words are exchanged a
+  word at a time (`gen/qsort.c`). The sort was 6% of `shell`, and is now
+  under 2%.
+- `realloc` copies with `memcpy`, where a loop in C took about 90 clocks
+  a word (`gen/malloc.c`). The loop was 3% of `shell`.
+- `fputs` puts a string that fits into the buffer itself, where it went
+  through `__sfvwrite` (`stdio/fputs.c`). `printf` puts what fits into
+  the buffer with one `memcpy`, and a `%s` with no flags, width or
+  precision goes out without the padding (`stdio/vfprintf.c`).
+- `ls` without `-i`, `-s` or `-l` no longer `sprintf`s three empty
+  strings for each name (`bin/ls/ls.c`). That was 9% of `shell`.
+
 Tried with no effect: compiling the kernel for speed (`-ot`) changed
 every test by less than 2%.
 
@@ -498,8 +517,9 @@ In the order the profile ranks them:
   make inline, as the spl routines were.
 - **`fork` and `exec`** are still mostly the copying and clearing of
   memory: `copy` is half of `fork`, and it already uses `rep movsw`.
-- **`ls`** is still most of `shell`: `printf` and `qsort` in the C
-  library, which nobody here has looked into.
+- **`shell`** is now mostly the kernel: 69% of it, most of that the
+  shell's `fork` and `exec`. `ls`'s own code is 17%, spread over reading
+  the directory, `malloc` and the string routines.
 - **A context switch** goes through the swapper, as upstream's does.
   Switching is a fifth of `pipe` but 4 to 5% of `telkey` and `telcmd`, of
   which going straight to the next process would save perhaps half.

@@ -2697,9 +2697,10 @@ among the last exceptions the harness lists when a test fails.
 `tests/libc` boots the kernel with a test program as `/etc/init` on a
 RAM disk. The program is built for each model, and each build checks
 `printf` and `scanf`, stdio with seeks, the string and number routines,
-`malloc` and the break, `setjmp` and `longjmp`, signals, `alarm` and
-`select`, `fork`, `vfork` and `execl`, `readv` and `writev`, and the
-password and group files, time, directory and environment routines. The
+`qsort`, `malloc` and the break, `setjmp` and `longjmp`, signals,
+`alarm` and `select`, `fork`, `vfork` and `execl`, `readv` and `writev`,
+and the password and group files, time, directory and environment
+routines. The
 medium- and large-model builds have their code packed into 8K segments,
 so that they have several, and the large-model build has more checks
 ([the large model](#the-large-model)).

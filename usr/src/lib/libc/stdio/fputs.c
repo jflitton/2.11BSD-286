@@ -50,9 +50,22 @@ fputs(const char *s, FILE *fp)
 {
 	struct __suio uio;
 	struct __siov iov;
+	size_t n = strlen(s);
 
+	/*
+	 * 80286: a string that fits in a fully buffered stream's buffer
+	 * goes straight into it, as __sfvwrite would put it there.  ls
+	 * writes each name this way.
+	 */
+	if ((fp->_flags & (__SLBF|__SNBF)) == 0 && fp->_w > 0 &&
+	    n <= (size_t)fp->_w && n < (size_t)fp->_bf._size) {
+		memcpy(fp->_p, s, n);
+		fp->_p += n;
+		fp->_w -= n;
+		return (0);
+	}
 	iov.iov_base = (void *)s;
-	iov.iov_len = uio.uio_resid = strlen(s);
+	iov.iov_len = uio.uio_resid = n;
 	uio.uio_iov = &iov;
 	uio.uio_iovcnt = 1;
 	return (__sfvwrite(fp, &uio));

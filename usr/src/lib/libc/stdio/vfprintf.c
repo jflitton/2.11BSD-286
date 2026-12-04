@@ -31,6 +31,7 @@ static char sccsid[] = "@(#)wbuf.c      1.0 (2.11BSD) 2025/12/26";
 #include <stdlib.h>
 #include <stdio.h>
 #include <limits.h>
+#include <string.h>
 
 #include "local.h"
 
@@ -214,6 +215,15 @@ intfmt:			mtab = (char *)&pri.flags;
 					ch = pri.ndigit;
 				while (*mtab != 0 && mtab - chp < ch)
 					mtab++;
+				/*
+				 * 80286: with no flags, width or
+				 * precision, the string goes out as it
+				 * is, without the padding below.
+				 */
+				if (pri.flags == 0 && pri.width == 0) {
+					prstr(chp, mtab, &pri);
+					goto loop;
+				}
 			} else { /* 'n' */
 				/* XXX missing char/short/long check */
 				*va_arg(ap, int *) = pri.nwrtn;
@@ -278,10 +288,10 @@ intfmt:			mtab = (char *)&pri.flags;
 			*--chp = ' ';
 		pri.width -= (mtab - chp);
 
-		if ((ch &= FLADJ) == 0)
+		if ((ch &= FLADJ) == 0 && pri.width > 0)
 			putwth(&pri);
 		prstr(chp, mtab, &pri);
-		if (ch)
+		if (ch && pri.width > 0)
 			putwth(&pri);
 
 		break;
@@ -312,14 +322,28 @@ gnum(char **f, struct prinfo *pi)
 
 /*
  * Write the characters from b to e.  putc does what fputc does, but
- * without a function call for each character.
+ * without a function call for each character.  80286: when they all fit
+ * in the buffer, as they do for sprintf, one memcpy puts them where
+ * putc would have.  A line-buffered or unbuffered stream has no room
+ * by this count (_w), so it still goes through putc.
  */
 static void
 prstr(register char *b, char *e, register struct prinfo *pi)
 {
-	pi->nwrtn += e - b;
+	FILE *fp = pi->iob;
+	int n = e - b;
+
+	pi->nwrtn += n;
+	if (n <= fp->_w) {
+		if (n > 0) {
+			memcpy(fp->_p, b, n);
+			fp->_p += n;
+			fp->_w -= n;
+		}
+		return;
+	}
 	while (b < e)
-		putc(*b++, pi->iob);
+		putc(*b++, fp);
 }
 
 static void

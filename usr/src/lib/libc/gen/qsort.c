@@ -26,6 +26,34 @@ static  int		thresh;			/* THRESHold in chars */
 static  int		mthresh;		/* MTHRESHold in chars */
 
 /*
+ * 80286: records of a whole number of words are exchanged and moved a
+ * word at a time, which takes half as many moves as bytes.  A word may
+ * be at an odd address: the 286 allows that.  EXCH exchanges the
+ * records at a and b, leaving a and b at their ends.  It uses c, ii and
+ * w, which each function that uses it declares.
+ */
+static  int		qwords;			/* records are whole words */
+
+#define	EXCH(a, b) { \
+	ii = qsz; \
+	if (qwords) { \
+		ii >>= 1; \
+		do { \
+			w = *(int *)a; \
+			*(int *)a = *(int *)b; \
+			*(int *)b = w; \
+			a += sizeof (int); \
+			b += sizeof (int); \
+		} while (--ii); \
+	} else \
+		do { \
+			c = *a; \
+			*a++ = *b; \
+			*b++ = c; \
+		} while (--ii); \
+}
+
+/*
  * qsort:
  * First, set up some global parameters for qst to share.  Then, quicksort
  * with qst(), and then a cleanup insertion sort ourselves.  Sound simple?
@@ -40,6 +68,7 @@ qsort(base, n, size, compar)
 {
 	register char c, *i, *j, *lo, *hi;
 	char *min, *max;
+	int ii, w;
 
 	if (n <= 1)
 		return;
@@ -48,6 +77,18 @@ qsort(base, n, size, compar)
 	thresh = qsz * THRESH;
 	mthresh = qsz * MTHRESH;
 	max = base + n * qsz;
+	/*
+	 * 80286: records already in order cost one comparison each, and
+	 * are left as they are.  Otherwise the search stops at the first
+	 * pair out of order, usually after a comparison or two.  ls sorts
+	 * a directory's names, and mkfs writes each directory in order.
+	 */
+	for (lo = base; (hi = lo + qsz) < max; lo = hi)
+		if (qcmp(lo, hi) > 0)
+			break;
+	if (hi >= max)
+		return;
+	qwords = (qsz & 1) == 0;
 	if (n >= THRESH) {
 		qst(base, max);
 		hi = base + thresh;
@@ -65,11 +106,8 @@ qsort(base, n, size, compar)
 			j = lo;
 	if (j != base) {
 		/* swap j into place */
-		for (i = base, hi = base + qsz; i < hi; ) {
-			c = *j;
-			*j++ = *i;
-			*i++ = c;
-		}
+		i = base;
+		EXCH(i, j);
 	}
 	/*
 	 * With our sentinel in place, we now run the following hyper-fast
@@ -82,12 +120,20 @@ qsort(base, n, size, compar)
 		while (qcmp(hi -= qsz, min) > 0)
 			/* void */;
 		if ((hi += qsz) != min) {
-			for (lo = min + qsz; --lo >= min; ) {
-				c = *lo;
-				for (i = j = lo; (j -= qsz) >= hi; i = j)
-					*i = *j;
-				*i = c;
-			}
+			if (qwords)
+				for (lo = min + qsz; (lo -= sizeof (int)) >= min; ) {
+					w = *(int *)lo;
+					for (i = j = lo; (j -= qsz) >= hi; i = j)
+						*(int *)i = *(int *)j;
+					*(int *)i = w;
+				}
+			else
+				for (lo = min + qsz; --lo >= min; ) {
+					c = *lo;
+					for (i = j = lo; (j -= qsz) >= hi; i = j)
+						*i = *j;
+					*i = c;
+				}
 		}
 	}
 }
@@ -113,6 +159,7 @@ qst(base, max)
 {
 	register char c, *i, *j, *jj;
 	register int ii;
+	int w;
 	char *mid, *tmp;
 	unsigned int lo, hi;
 
@@ -136,14 +183,8 @@ qst(base, max)
 				if (qcmp(j, tmp) < 0)
 					j = tmp;
 			}
-			if (j != i) {
-				ii = qsz;
-				do	{
-					c = *i;
-					*i++ = *j;
-					*j++ = c;
-				} while (--ii);
-			}
+			if (j != i)
+				EXCH(i, j);
 		}
 		/*
 		 * Semi-standard quicksort partitioning/swapping
@@ -176,12 +217,7 @@ qst(base, max)
 				j -= qsz;
 			}
 		swap:
-			ii = qsz;
-			do	{
-				c = *i;
-				*i++ = *jj;
-				*jj++ = c;
-			} while (--ii);
+			EXCH(i, jj);
 			i = tmp;
 		}
 		/*

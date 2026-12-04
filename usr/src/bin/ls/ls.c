@@ -509,10 +509,17 @@ fmtentry(fp, maxflags)
 	static char fmtres[BUFSIZ];
 	register char *cp, *dp;
 
-	(void) sprintf(fmtres, "%s%s%s",
-	    iflg ? fmtinum(fp) : "",
-	    sflg ? fmtsize(fp) : "",
-	    lflg ? fmtlstuff(fp, maxflags) : "");
+	/*
+	 * 80286: without -i, -s or -l the entry is the name alone, and this
+	 * sprintf of three empty strings was a third of ls's own time.
+	 */
+	if (iflg || sflg || lflg)
+		(void) sprintf(fmtres, "%s%s%s",
+		    iflg ? fmtinum(fp) : "",
+		    sflg ? fmtsize(fp) : "",
+		    lflg ? fmtlstuff(fp, maxflags) : "");
+	else
+		fmtres[0] = 0;
 	dp = &fmtres[strlen(fmtres)];
 	for (cp = fp->fname; *cp; cp++)
 		if (qflg && (*cp < ' ' || *cp >= 0177))

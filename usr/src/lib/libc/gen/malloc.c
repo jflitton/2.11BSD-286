@@ -1,6 +1,7 @@
 /*	@(#)malloc.c	2.4	(2.11BSD) 2026/8/20 */
 
 #include <unistd.h>
+#include <string.h>
 
 #ifdef debug
 #include <sys/types.h>
@@ -211,8 +212,19 @@ realloc(p, nbytes)
 	nw = (nbytes+WORD-1)/WORD;
 	if (nw < onw)
 		onw = nw;
-	while (onw-- != 0)
-		*t++ = *s++;
+	/*
+	 * 80286: memcpy moves the words with one instruction, where a
+	 * loop in C takes some 90 clocks for each.  It copies upward,
+	 * which is right when the new block starts below the old one and
+	 * overlaps it.  It takes at most 32767 bytes at a time.
+	 */
+	while (onw > 16383) {
+		memcpy((char *)t, (char *)s, 16383 * WORD);
+		t += 16383;
+		s += 16383;
+		onw -= 16383;
+	}
+	memcpy((char *)t, (char *)s, onw * WORD);
 	if (q < p && q+nw >= p)
 		(q+(q+nw-p))->ptr = allocx;
 	return((char *)q);
