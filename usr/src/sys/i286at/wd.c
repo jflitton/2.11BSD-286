@@ -15,6 +15,7 @@
 #include "user.h"
 #include "buf.h"
 #include "conf.h"
+#include "kernel.h"
 #include "disklabel.h"
 #include "disk.h"
 #include "pcdisk.h"
@@ -32,7 +33,8 @@
 #define	WD_SDH		0x1F6	/* drive, head, and CHS or LBA addressing */
 #define	WD_STATUS	0x1F7	/* read: also clears the interrupt request */
 #define	WD_COMMAND	0x1F7	/* write */
-#define	WD_CTL		0x3F6
+#define	WD_ALTSTATUS	0x3F6	/* read: the status, leaving the request */
+#define	WD_CTL		0x3F6	/* write */
 
 #define	WDS_BUSY	0x80
 #define	WDS_READY	0x40
@@ -60,9 +62,26 @@
 #define	WDTRIES		4	/* times a transfer is tried */
 /*
  * How many times to read the status before giving up on a drive:
- * several seconds on a 286.
+ * several seconds on a 286 when the driver polls, and 10 to 20 ms
+ * before a transfer is left to wait for the drive in wdwatch.
  */
 #define	WDPATIENCE	400000L
+#define	WDBRIEF		2000L
+
+/*
+ * Seconds a transfer may wait for a drive before the controller and its
+ * drives are reset.  (patchable)
+ */
+int	wdtimeout = 30;
+
+/*
+ * Test switches, for code that otherwise runs only when a drive fails.
+ * The value is a sum of these bits:
+ *	1	the 20th interrupt is ignored, as if it never arrived.
+ *	2	the 30th command is never given to the drive.
+ * (patchable)
+ */
+int	wdtest = 0;
 
 struct wd {
 	struct	dkdevice wd_dk;
@@ -108,10 +127,14 @@ static struct {
 	u_int	x_now;		/* of those, how many were sent to the
 				   drive and not yet acknowledged */
 	int	x_tries;
+	int	x_ticks;	/* seconds since the drive was given the
+				   command or last answered */
+	char	x_out;		/* the drive was given the command */
 } wdx;
+static	char wddead;		/* the drives did not come back from a reset */
 
 int	wdstrategy();
-static int wdintr();
+static int wdintr(), wdwatch();
 
 /*
  * Wait for the controller to be free and, if bits is not 0, for one of
@@ -148,6 +171,37 @@ wdsimple(unit, cmd, count, head)
 	outb(WD_COMMAND, cmd);
 	s = wdwait(0, WDPATIENCE);
 	return (s < 0 || (s & WDS_ERR));
+}
+
+/*
+ * Reset the controller and its drives, and give each drive that is
+ * present its geometry and sectors per interrupt again.  The drives'
+ * interrupt requests are kept off.  Returns -1 if a drive does not
+ * become ready.
+ */
+static int
+wdreset()
+{
+	register struct wd *wp;
+	register int i;
+
+	outb(WD_CTL, WDCTL_RESET | WDCTL_NOINTR);
+	for (i = 0; i < 10; i++)	/* at least 5 us */
+		(void) inb(WD_CTL);
+	outb(WD_CTL, WDCTL_NOINTR);
+	for (i = 0; i < NWD; i++) {
+		wp = &wd[i];
+		if (wp->wd_state != WD_PRESENT)
+			continue;
+		outb(WD_SDH, WDSD_CHS | i << 4);
+		if (wdwait(WDS_READY, WDPATIENCE) < 0)
+			return (-1);
+		(void) wdsimple(i, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
+		if (wp->wd_multi > 1 &&
+		    wdsimple(i, WDC_SETMULTI, wp->wd_multi, 0))
+			wp->wd_multi = 1;
+	}
+	return (0);
 }
 
 /*
@@ -233,6 +287,7 @@ out:
 	if (first) {
 		first = 0;
 		setirq(WD_IRQ, IPL_BIO, wdintr, 0);
+		timeout(wdwatch, (caddr_t)0, hz);
 	}
 #ifdef UCB_METER
 	/* words per second, for a drive at 3600 rpm */
@@ -309,12 +364,13 @@ wdout(wp)
  * Give the controller the address of sector sect, counted from the
  * start of the drive, for the command that follows.  ctl holds any
  * other bits for the control register.  Returns -1 if the drive is not
- * ready.
+ * ready after patience reads of its status.
  */
 static int
-wdsect(unit, sect, ctl)
+wdsect(unit, sect, ctl, patience)
 	int unit, ctl;
 	daddr_t sect;
+	long patience;
 {
 	register struct wd *wp = &wd[unit];
 	u_int cyl, r;
@@ -322,7 +378,7 @@ wdsect(unit, sect, ctl)
 	outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) | ctl);
 	if (wp->wd_lba) {
 		outb(WD_SDH, WDSD_LBA | unit << 4 | (int)(sect >> 24) & 0x0F);
-		if (wdwait(WDS_READY, WDPATIENCE) < 0)
+		if (wdwait(WDS_READY, patience) < 0)
 			return (-1);
 		outb(WD_SECTOR, (int)sect);
 		outb(WD_CYLLO, (int)(sect >> 8));
@@ -331,7 +387,7 @@ wdsect(unit, sect, ctl)
 		cyl = sect / wp->wd_spc;
 		r = sect % wp->wd_spc;
 		outb(WD_SDH, WDSD_CHS | unit << 4 | r / wp->wd_sects);
-		if (wdwait(WDS_READY, WDPATIENCE) < 0)
+		if (wdwait(WDS_READY, patience) < 0)
 			return (-1);
 		outb(WD_SECTOR, r % wp->wd_sects + 1);
 		outb(WD_CYLLO, cyl);
@@ -342,7 +398,8 @@ wdsect(unit, sect, ctl)
 
 /*
  * Give the drive the command for what is left of the transfer at the
- * head of the queue.  Returns -1 if the drive does not take it.
+ * head of the queue.  Returns 0 if the drive was given it, 1 if the
+ * drive is busy, or -1 if the drive refuses it.
  */
 static int
 wdcmd(bp)
@@ -350,18 +407,27 @@ wdcmd(bp)
 {
 	register struct wd *wp = &wd[dkunit(bp->b_dev)];
 	int s;
+	static int count;
 
-	if (wdsect(dkunit(bp->b_dev), wdx.x_sect, 0) < 0)
-		return (-1);
+	if (wdsect(dkunit(bp->b_dev), wdx.x_sect, 0, WDBRIEF) < 0)
+		return (1);
 	outb(WD_SECCNT, wdx.x_left);
+	wdx.x_now = 0;
+	if ((wdtest & 2) && ++count == 30)
+		return (0);
 	if (bp->b_flags & B_READ) {
 		outb(WD_COMMAND, wp->wd_multi > 1 ? WDC_READM : WDC_READ);
 		return (0);
 	}
 	outb(WD_COMMAND, wp->wd_multi > 1 ? WDC_WRITEM : WDC_WRITE);
-	/* The drive asks for the first sectors without an interrupt. */
-	s = wdwait(WDS_DRQ | WDS_ERR | WDS_WRFAULT, WDPATIENCE);
-	if (s < 0 || (s & (WDS_ERR | WDS_WRFAULT)))
+	/*
+	 * The drive asks for the first sectors without an interrupt.  If it
+	 * does not ask soon, wdwatch looks again each second.
+	 */
+	s = wdwait(WDS_DRQ | WDS_ERR | WDS_WRFAULT, WDBRIEF);
+	if (s < 0)
+		return (0);
+	if (s & (WDS_ERR | WDS_WRFAULT))
 		return (-1);
 	wdout(wp);
 	return (0);
@@ -388,7 +454,8 @@ wddone(bp)
 /*
  * Start the transfer at the head of the queue, or restart it after an
  * error.  When it has been tried WDTRIES times with nothing moved,
- * report the error and go on to the next transfer.  Called at splbio.
+ * report the error and go on to the next transfer.  If the drive is
+ * busy, leave the transfer for wdwatch to start.  Called at splbio.
  */
 static
 wdstart()
@@ -406,6 +473,7 @@ wdstart()
 			wdx.x_addr = bfpaddr(bp);
 			wdx.x_left = bp->b_bcount >> 9;
 			wdx.x_tries = 0;
+			wdx.x_ticks = 0;
 #ifdef UCB_METER
 			if (wd_dkn >= 0) {
 				int dkn = wd_dkn + dkunit(bp->b_dev);
@@ -416,10 +484,17 @@ wdstart()
 			}
 #endif
 		}
-		if (wdx.x_tries++ < WDTRIES && wdcmd(bp) == 0)
+		if (wdx.x_tries < WDTRIES && !wddead) {
+			wdx.x_out = 0;
+			if ((status = wdcmd(bp)) > 0)
+				return;
+			wdx.x_tries++;
+			if (status < 0)
+				continue;
+			wdx.x_out = 1;
+			wdx.x_ticks = 0;
 			return;
-		if (wdx.x_tries <= WDTRIES)
-			continue;
+		}
 		status = inb(WD_STATUS);
 		error = inb(WD_ERROR);
 		harderr(bp, "wd");
@@ -475,7 +550,7 @@ done:
  * partition, by polling.  This is for a crash dump (machdep.c,
  * dumpsys).  Interrupts are off, and the controller may be in the
  * middle of a transfer.  So the controller is reset first, and the
- * drive is given its geometry again.  Returns 0, or an error number.
+ * drives are given their geometry again.  Returns 0, or an error number.
  */
 wddump(dev, blkno, addr, count)
 	dev_t dev;
@@ -496,17 +571,11 @@ wddump(dev, blkno, addr, count)
 		return (EINVAL);
 	if (!reset) {
 		reset = 1;
-		outb(WD_CTL, WDCTL_RESET | WDCTL_NOINTR);
-		for (s = 0; s < 10; s++)	/* at least 5 us */
-			(void) inb(WD_CTL);
-		outb(WD_CTL, WDCTL_NOINTR);
-		if (wdwait(0, WDPATIENCE) < 0)
+		if (wdreset() < 0)
 			return (EFAULT);
-		(void) wdsimple(unit, WDC_SETGEOM, wp->wd_sects,
-		    wp->wd_heads - 1);
 	}
 	if (wdsect(unit, blkno + wp->wd_start + pp->p_offset,
-	    WDCTL_NOINTR) < 0)
+	    WDCTL_NOINTR, WDPATIENCE) < 0)
 		return (EFAULT);
 	outb(WD_SECCNT, count);
 	outb(WD_COMMAND, WDC_WRITE);
@@ -535,12 +604,17 @@ wdintr(arg, tf)
 	register struct wd *wp;
 	register int status;
 	u_int n;
+	static int count;
 
+	if ((wdtest & 1) && tf && ++count == 20)
+		return;
 	status = inb(WD_STATUS);
-	if (wdtab.b_active == 0 || bp == NULL)
+	if (wdtab.b_active == 0 || bp == NULL || wdx.x_out == 0)
 		return;			/* nothing was asked of it */
+	if (status & WDS_BUSY)
+		return;			/* not finished: not its interrupt */
 	wp = &wd[dkunit(bp->b_dev)];
-	if (status & (WDS_BUSY | WDS_ERR | WDS_WRFAULT))
+	if (status & (WDS_ERR | WDS_WRFAULT))
 		goto again;
 	if (bp->b_flags & B_READ) {
 		if ((status & WDS_DRQ) == 0)
@@ -553,7 +627,9 @@ wdintr(arg, tf)
 	wdx.x_addr += (long)n << 9;
 	wdx.x_left -= n;
 	/* Progress was made, so start the retry count again. */
-	wdx.x_tries = 1;
+	if (n > 0)
+		wdx.x_tries = 1;
+	wdx.x_ticks = 0;
 	if (wdx.x_left == 0) {
 		wddone(bp);
 		wdstart();
@@ -565,5 +641,49 @@ wdintr(arg, tf)
 	return;
 again:
 	wdstart();
+}
+
+/*
+ * Runs once a second.  Has the drive finished, or asked for the first
+ * sectors of a write, with no interrupt?  Has the transfer waited too
+ * long for the drive?  Is a drive that was busy ready now?
+ */
+static
+wdwatch()
+{
+	register struct buf *bp;
+	register int s = splbio();
+	int st;
+	static char warned;
+
+	bp = wdtab.b_actf;
+	if (wdtab.b_active && bp != NULL) {
+		wdx.x_ticks++;
+		st = inb(WD_ALTSTATUS);
+		if (wdx.x_out && wdx.x_ticks >= 2 && (st & WDS_BUSY) == 0 &&
+		    ((st & (WDS_DRQ | WDS_ERR | WDS_WRFAULT)) || wdx.x_now)) {
+			/* A write's first sectors come with no interrupt. */
+			if ((wdx.x_now || (bp->b_flags & B_READ)) && !warned) {
+				warned = 1;
+				printf("wd%d: lost interrupt\n",
+				    dkunit(bp->b_dev));
+			}
+			wdintr(0, (caddr_t)0);
+		} else if (wdx.x_ticks >= wdtimeout) {
+			printf("wd%d: timeout after %d s, resetting\n",
+			    dkunit(bp->b_dev), wdx.x_ticks);
+			if (wdx.x_out == 0)
+				wdx.x_tries++;	/* the drive never took it */
+			wdx.x_ticks = 0;
+			if (wdreset() < 0) {
+				printf("wd: reset failed\n");
+				wddead = 1;
+			}
+			wdstart();
+		} else if (wdx.x_out == 0)
+			wdstart();
+	}
+	splx(s);
+	timeout(wdwatch, (caddr_t)0, hz);
 }
 #endif /* NWD */

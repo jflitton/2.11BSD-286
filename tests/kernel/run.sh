@@ -187,8 +187,12 @@ grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
 # A drive of 2.6 GB, with the system at its end: past the sectors whose
 # numbers fit in 16 bits, and past the bytes whose offsets fit in 31
 # bits.  That is also past what a BIOS can read, so the kernel comes from
-# a diskette.
-diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000"
+# a diskette.  Here an interrupt is ignored, and a command is never
+# given to the drive.  The driver must notice both and carry on.
+diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000" \
+    wdtest=3 wdtimeout=5
+grep -q "wd0: lost interrupt" "$top/obj/tests/$t-wdbig/serial.txt"
+grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-wdbig/serial.txt"
 
 # A SCSI disk on an Adaptec adapter in its default setup, divided by a
 # partition table, and booted through the adapter's BIOS.  The label

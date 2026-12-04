@@ -117,6 +117,15 @@ controller at 0x1F0, interrupt request 14, two drives.
   cylinder (`disksort`), with reads before writes.
 - A failed transfer is tried four times in all, and then reported. The
   count starts again whenever part of the transfer succeeds.
+- Once a second the driver checks the transfer in progress. If the
+  drive has finished but its interrupt was lost, the driver carries on
+  and reports this once. If the drive has not answered for longer than
+  its time limit, 30 seconds (`wdtimeout`), the controller and both
+  drives are reset, and the transfer is tried again, as after an error.
+  If a drive is not ready after the reset, every transfer fails from
+  then on.
+- The processor waits at most 10 to 20 ms for a busy drive. The
+  transfer then waits for the next check.
 
 Data moves between the controller's port and memory with a single
 string instruction, in `pinsw` and `poutsw` (`sys/i286/mch_copy.s`).
@@ -442,7 +451,7 @@ read, so those runs load the kernel from a diskette.
 |---|---|---|---|---|
 | IDE | 20 MB | starts at the second track, set by a partition table | sectors addressed by cylinder, head and sector, 16 per interrupt | the disk; `/boot` uses its default |
 | IDE | 17 MB | the whole disk | sectors addressed by number, one per interrupt | the disk; `/boot` is given a name that is not a file, then `wd(0,0)sys/unix` |
-| IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt | a diskette |
+| IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt; `wdtest` ignores one interrupt and never gives one command, with the time limit set to 5 seconds | a diskette |
 | SCSI | 20 MB, ID 0 | starts at the second track | adapter at 0x330, interrupt request 11, DMA channel 5 | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 2.6 GB, ID 5 | starts at sector 5,000,000 | adapter at 0x334, interrupt request 10, DMA channel 6, adapter BIOS off; `ahatest` ignores one interrupt, never sends one command, and fails one command for several transfers, with the time limit set to 5 seconds | a diskette, with `diskroot` changed |
 
@@ -488,11 +497,8 @@ commands as a CF. No real CP has been tried.
 Not done, or not tested:
 
 - No test makes a transfer fail with an error, so the retries after an
-  error and the error reports have not run. On SCSI the retry after a
-  reset has run.
-- The IDE driver has no time limits. When a drive stops answering, the
-  processor busy-waits for it for some seconds, and it waits for ever
-  for an interrupt that never comes.
+  error and the error reports have not run. The retry after a reset has
+  run, on IDE and on SCSI.
 - `tests/programs` writes labels and file systems on a second IDE drive,
   the slave. A second SCSI disk is found and given a drive number, but
   nothing has read or written it.
