@@ -945,6 +945,7 @@
 /usr/local/ddd f 755 0.0
 /usr/local/gunzip f 755 0.0 = /usr/local/gunzip
 /usr/local/gzcat f 755 0.0 = /usr/local/gunzip
+/usr/local/gzip f 755 0.0
 /usr/local/less f 751 0.0
 /usr/local/lib d 755 0.10
 /usr/local/lib/cxref d 755 0.10
@@ -961,6 +962,7 @@
 /usr/local/man/cat1/ddd.0 f 444 0.10
 /usr/local/man/cat1/gunzip.0 f 444 0.10 = /usr/local/man/cat1/gunzip.0
 /usr/local/man/cat1/gzcat.0 f 444 0.10 = /usr/local/man/cat1/gunzip.0
+/usr/local/man/cat1/gzip.0 f 444 0.10 = /usr/local/man/cat1/gunzip.0
 /usr/local/man/cat1/less.0 f 444 3.20
 /usr/local/man/cat1/mattrib.0 f 444 0.10
 /usr/local/man/cat1/mcd.0 f 444 0.10

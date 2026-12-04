@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the files tests/programs/checks gives gunzip, into DIR.
+"""Write the files tests/programs/checks gives gunzip and gzip, into DIR.
 
 usage: gzfiles.py DIR
 

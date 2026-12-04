@@ -492,6 +492,67 @@ h.gz
 i.gz
 same
 -rw-r-----
+== gzip
+for l in 1 6 9; do /usr/local/gzip -$l </mnt/d/gz.txt | sum; done
+cp /mnt/d/gz.txt a
+cp /mnt/d/gz.txt b
+chmod 640 b
+/usr/local/gzip a
+/usr/local/gzip -v b
+ls
+ls -l b.gz | awk '{ print $1 }'
+dd if=a.gz bs=1 skip=10 count=1 2>/dev/null | cat; echo
+/usr/local/gzip -tv b.gz
+/usr/local/gzip -dc a.gz | cmp - /mnt/d/gz.txt && echo same
+/usr/local/gzip -d b.gz
+cmp b /mnt/d/gz.txt && echo same
+echo hello | /usr/local/gzip | /usr/local/gunzip
+--
+12649    14
+16599    12
+28755    12
+b:	 79.6% -- replaced with b.gz
+a.gz
+b.gz
+-rw-r-----
+a
+b.gz:	 OK
+same
+same
+hello
+== gzip-files
+echo x >c
+echo x >d.gz
+echo x >e
+ln e f
+echo x >g
+echo y >g.gz
+/usr/local/gzip c; echo $?
+/usr/local/gzip d.gz; echo $?
+/usr/local/gzip e; echo $?
+/usr/local/gzip g; echo $?
+/usr/local/gzip nonesuch; echo $?
+/usr/local/gzip -k -f g; echo $?
+ls
+/usr/local/gunzip -c g.gz
+--
+0
+gzip: d.gz already has .gz suffix -- unchanged
+2
+gzip: e has 1 other link -- unchanged
+2
+gzip: g.gz already exists;	not overwritten
+2
+gzip: nonesuch: No such file or directory
+1
+0
+c.gz
+d.gz
+e
+f
+g
+g.gz
+x
 == head
 cd /mnt/d
 head -2 words

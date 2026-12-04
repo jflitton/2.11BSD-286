@@ -1,42 +1,76 @@
 #
-# gunzip, this port's own (gunzip.1), with the part of zlib 1.4 that it
-# uses: inflateBack and what that needs, unchanged, with zlib's LICENSE.
+# gzip and gunzip, this port's own (gzip.1), with the parts of zlib 1.4
+# that they use, unchanged, and zlib's LICENSE.  gunzip expands with
+# inflateBack, whose window and tables fit in the small model's data.
+# gzip compresses with deflate, whose window and three tables are 64K
+# each, so it is built for the large model, and gets them in segments
+# of their own.  Each has its own zutil.o, for its own model.
+#
 # zlib is built with Z_SOLO, its switch for a system without the
 # standard C library's headers.  This one has no stddef.h, and its cpp
-# cannot read the 64-bit constants in zutil.h.  gunzip gives zlib its
-# malloc and free.
+# cannot read the 64-bit constants in zutil.h.  gzip and gunzip give
+# zlib its memory.  gzip's zlib has MAXSEG_64K, for 64K segments, and
+# NO_GZIP, because gzip writes the header and trailer itself.  -w
+# quiets the system's compiler on trees.h, whose tables are unions.
+# With ASMV, deflate's search for matches is match.s, in assembly.
+# HAVE_MEMCPY has zlib copy with the C library's memcpy, which moves a
+# word at a time, where its own copies a byte.
 #
 BINDIR=	/usr/local
 CFLAGS=	-O -DZ_SOLO
+LCFLAGS= -O -ml -DZ_SOLO -DMAXSEG_64K -DNO_GZIP -DASMV -DHAVE_MEMCPY
 LDFLAGS= -i
-PROGRAM= gunzip
-SRCS=	gunzip.c infback.c inffast.c inftrees.c zutil.c
+SRCS=	gunzip.c infback.c inffast.c inftrees.c zutil.c \
+	gzip.c deflate.c trees.c adler32.c match.s
 OBJS=	gunzip.o infback.o inffast.o inftrees.o zutil.o
-MAN=	gunzip.0
+GZOBJS=	gzip.o deflate.o trees.o adler32.o gzutil.o match.o
+MAN=	gzip.0
 
-all:	${PROGRAM} ${MAN}
+all:	gzip gunzip ${MAN}
 
-${PROGRAM}: ${OBJS}
+gzip:	${GZOBJS}
+	${CC} ${LDFLAGS} -ml -o $@ ${GZOBJS}
+
+gunzip: ${OBJS}
 	${CC} ${LDFLAGS} ${CFLAGS} -o $@ ${OBJS}
 
-${OBJS}: zlib.h zconf.h
-infback.o inffast.o inftrees.o zutil.o: zutil.h inftrees.h
+gzip.o: gzip.c
+	${CC} ${LCFLAGS} -c gzip.c
+deflate.o: deflate.c
+	${CC} ${LCFLAGS} -c deflate.c
+trees.o: trees.c
+	${CC} ${LCFLAGS} -w -c trees.c
+adler32.o: adler32.c
+	${CC} ${LCFLAGS} -c adler32.c
+gzutil.o: zutil.c
+	${CC} ${LCFLAGS} -c -o gzutil.o zutil.c
+match.o: match.s
+	${CC} -ml -c match.s
+
+${OBJS} ${GZOBJS}: zlib.h zconf.h
+infback.o inffast.o inftrees.o zutil.o gzutil.o: zutil.h
+deflate.o trees.o adler32.o: zutil.h
+infback.o inffast.o inftrees.o: inftrees.h
 infback.o inffast.o: inflate.h inffast.h
 infback.o: inffixed.h
+deflate.o trees.o: deflate.h
+trees.o: trees.h
 
-install: ${PROGRAM} ${MAN}
-	install -c -s -m 755 ${PROGRAM} ${BINDIR}
+install: gzip gunzip ${MAN}
+	install -c -s -m 755 gzip ${BINDIR}
+	install -c -s -m 755 gunzip ${BINDIR}
 	rm -f ${BINDIR}/gzcat
 	ln ${BINDIR}/gunzip ${BINDIR}/gzcat
 	install -c -m 444 -o root -g staff ${MAN} /usr/local/man/cat1
-	rm -f /usr/local/man/cat1/gzcat.0
-	ln /usr/local/man/cat1/gunzip.0 /usr/local/man/cat1/gzcat.0
+	rm -f /usr/local/man/cat1/gunzip.0 /usr/local/man/cat1/gzcat.0
+	ln /usr/local/man/cat1/gzip.0 /usr/local/man/cat1/gunzip.0
+	ln /usr/local/man/cat1/gzip.0 /usr/local/man/cat1/gzcat.0
 
-${MAN}: gunzip.1
-	/usr/man/manroff gunzip.1 > ${MAN}
+${MAN}: gzip.1
+	/usr/man/manroff gzip.1 > ${MAN}
 
 clean:
-	rm -f a.out core *.o ${MAN} ${PROGRAM}
+	rm -f a.out core *.o ${MAN} gzip gunzip
 
 depend:
 	mkdep ${CFLAGS} ${SRCS}

@@ -78,8 +78,8 @@ The third is `ve`, an editor in the style of `vim`, installed beside
 - In `ve`, Page Up, Page Down, Delete and Insert work without a `.exrc`.
 - `ve` knows the cursor keys in insert mode too.
 
-The fourth is `gunzip`, with `gzcat`, for the `.gz` files that other
-systems make. 2.11BSD has only `compress`
+The fourth is `gzip`, with `gunzip` and `gzcat`, for the `.gz` files
+that other systems make and read. 2.11BSD has only `compress`
 ([below](#programs-that-work-on-text-and-files)).
 
 ## Building
@@ -822,18 +822,33 @@ a quarter longer. `compress -b 12` makes files a PDP-11 can read. When the syste
 give, `compress` makes 12-bit codes, and `uncompress` says it has no
 memory for a file of more.
 
-`gunzip` expands `.gz` files, and `gzcat` is `gunzip -c`. zlib 1.4's
-`inflateBack` expands the data. Its files are in `usr/src/local/gzip`
-unchanged, with zlib's licence. `gunzip.c` reads the gzip header and
-trailer, and checks the length and CRC. `inflateBack` uses its 32K
+`gzip` compresses files to `.gz` files, and `gunzip` and `gzcat` expand
+them. The parts of zlib 1.4 that they use are in `usr/src/local/gzip`
+unchanged, with zlib's licence. `gzip.c` and `gunzip.c` write and read
+the gzip header and trailer, with the name, the time and the CRC. zlib
+is built with `Z_SOLO`, its switch for a system without the standard C
+library's headers. This one has no `stddef.h`, and its `cpp` cannot read
+the 64-bit constants in `zutil.h`.
+
+`gzip` is a large-model program. deflate's window and its three tables
+are 64K each, 256K in four segments of their own (`segalloc(2)`). When
+the system has not that much to give, `gzip` takes 64K, with an 8K
+window, and compresses less well. deflate's search for matches,
+`longest_match`, is in assembly (`match.s`): the compiled C keeps its
+far pointers in memory and loads ES again for every byte it compares.
+The assembly finds the same matches, so `gzip` writes the same bytes as
+zlib on any other system. zlib copies with the C library's `memcpy`
+(`HAVE_MEMCPY`), a word at a time, where its own copies a byte at a
+time. On the emulated 286, `gzip` compresses the 937K of the kernel's C
+source to 268K in 217 seconds, where it took 394 with zlib's C alone.
+`gzip -1` makes 328K in 138 seconds and `gzip -9` 267K in 252.
+`compress` makes 383K in 124 seconds.
+
+`gunzip` is a small-model program. zlib's `inflateBack` uses its 32K
 window as its output buffer, so everything fits in the program's own
 data: 43K of data and BSS with the window, zlib's 7K of tables, and the
-8K stack. The 937K of the kernel's C source is 267K after `gzip -9` and
-383K after `compress`. On the emulated 286, `gunzip` expands it in 50
-seconds and `zcat` in 56. zlib is built with `Z_SOLO`, its switch for a
-system without the standard C library's headers. This one has no
-`stddef.h`, and its `cpp` cannot read the 64-bit constants in
-`zutil.h`.
+8K stack. On the emulated 286, `gunzip` expands the 937K in 50 seconds,
+and `zcat` in 56.
 
 Upstream behaviour that may surprise, left as it is:
 
@@ -846,6 +861,9 @@ Upstream behaviour that may surprise, left as it is:
   `printf` stops at a `\0` in its format.
 - `nohup` writes to `nohup.out` even when its output is already a file:
   its `test -t`, with no number, is true of a file.
+- `dd` truncates its output where it starts to write, even when that is
+  the standard output, so `dd if=x >>log` empties `log` first.
+  `conv=notrunc` stops it.
 - `script` sets the terminal's modes as it starts, which discards what
   was typed before its shell's first prompt.
 - `spline` writes its points from the last to the first. `diff -h`, of
@@ -1570,8 +1588,8 @@ through `SEGADDR`. `tests/ccom` runs, on the system, a large-model program
 built by the system's compiler that takes 200K from `malloc`. It also runs
 its checks of the code the compiler generates as a second large-model
 program there. By default the system's own compiler builds every program in
-the root, so it also builds the large-model programs: `window`, `make`
-and `c2l`.
+the root, so it also builds the large-model programs: `window`, `make`,
+`gzip` and `c2l`.
 
 ## less, jove and tip
 
@@ -2781,12 +2799,12 @@ where it belongs; and that `tracebuf`, `sysctl` and `top` work.
 
 Not done, or not tested:
 
-- The only large-model programs are `window`, `make` and `c2l`, the
-  large-model build of `c2`. A program moved to the large model needs
-  checking first (`tools/lmlint.py`), and so does each library it uses
-  except the C library, which has been checked. A program that reads
-  kernel structures with pointers in them, as `top`, `ps` and `w` do,
-  cannot be moved, because the kernel's pointers are two bytes.
+- The only large-model programs are `window`, `make`, `gzip` and `c2l`,
+  the large-model build of `c2`. A program moved to the large model
+  needs checking first (`tools/lmlint.py`), and so does each library it
+  uses except the C library, which has been checked. A program that
+  reads kernel structures with pointers in them, as `top`, `ps` and `w`
+  do, cannot be moved, because the kernel's pointers are two bytes.
 - `csh`'s file name completion, and `tcsh` as a login shell, have not
   been tried.
 - `kermit` has sent and received files across a pty, but not yet across

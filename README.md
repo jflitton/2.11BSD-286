@@ -46,8 +46,8 @@ These similarities make 2.11BSD much easier to port to the 286 than its
 
 ## Status
 
-- Programs are small or medium model, except `window`, `make` and the
-  large-model build of `c2`. A large-model program can have as much
+- Programs are small or medium model, except `window`, `make`, `gzip`
+  and the large-model build of `c2`. A large-model program can have as much
   data as the system gives a process. A program of any model can ask
   for more data segments (`segalloc(2)`). The editor `ve` keeps the
   text it is editing in them ([memory model](docs/memory-model.md)).
@@ -66,8 +66,8 @@ These similarities make 2.11BSD much easier to port to the 286 than its
   only to fix bugs, to suit the compiler, and for each machine's
   settings. Newer behaviour goes in the port's own programs, in
   `/usr/local`, where 2.11BSD puts a site's own programs. So far these
-  are `adduser`, `bench`, `gunzip` for `.gz` files, and `ve`, an editor
-  in the style of `vim`.
+  are `adduser`, `bench`, `gzip` and `gunzip` for `.gz` files, and `ve`,
+  an editor in the style of `vim`.
 
 ## Running it
 

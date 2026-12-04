@@ -1405,6 +1405,12 @@ int ZEXPORT deflateCopy(z_streamp dest, z_streamp source) {
 #endif /* MAXSEG_64K */
 }
 
+#ifdef ASMV
+/* 80286: longest_match is in match.s, for speed.  It finds the same
+ * matches as the C below.
+ */
+uInt longest_match(deflate_state *s, IPos cur_match);
+#else
 #ifndef FASTEST
 /* ===========================================================================
  * Set match_start to the longest match starting at the given string and
@@ -1615,6 +1621,7 @@ local uInt longest_match(deflate_state *s, IPos cur_match) {
 }
 
 #endif /* FASTEST */
+#endif /* ASMV */
 
 #ifdef ZLIB_DEBUG
 
