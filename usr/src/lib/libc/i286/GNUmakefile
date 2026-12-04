@@ -58,9 +58,9 @@
 #		sys/mkstubs.c, and the calls that need more than a stub
 #	gen	setjmp and longjmp; the floating-point routines that the
 #		PDP-11 has in assembly; of its string routines, index,
-#		strcmp, strcpy, strlen and strncmp; and memcpy.  The
-#		PDP-11's other assembly (bcopy and the like) is replaced
-#		by the C in ../gen that it stood in for.
+#		strcmp, strcpy, strlen and strncmp; and memchr and
+#		memcpy.  The PDP-11's other assembly (bcopy and the like)
+#		is replaced by the C in ../gen that it stood in for.
 #	net	byte order
 #	crt	the routines that compiled code calls for long arithmetic
 #
@@ -171,7 +171,7 @@ COMPAT41= ftime gtty nice pause rand stty times utime
 COMPAT43= creat gethostid sethostid sigcompat setregid setreuid setrgid \
 	setruid
 # ../pdp/gen's index and rindex also define strchr and strrchr; ours don't
-COMPAT5= memccpy memchr memcmp memset strchr strrchr
+COMPAT5= memccpy memcmp memset strchr strrchr
 INET=	inet_addr inet_network inet_netof inet_ntoa inet_lnaof inet_maddr
 NET=	getnbyaddr getnbyname getnent getpent getpname getproto getsbyname \
 	getsbyport getsent herror rcmd res_comp res_debug res_init \
@@ -181,7 +181,7 @@ NS=	ns_addr ns_ntoa
 MDSYS=	brk execl execle execv iovec setlogin sigaction sigaltstack
 MDGENC=	nsym
 MDSYSS=	sigtramp
-MDGEN=	ldexp modf setjmp index memcpy strcmp strcpy strlen strncmp \
+MDGEN=	ldexp modf setjmp index memchr memcpy strcmp strcpy strlen strncmp \
 	$(if $(CCOM),alloca)
 MDCSUC=	$(if $(filter s,$(MODEL)),mon)
 MDCSU=	$(if $(filter s,$(MODEL)),mcount)

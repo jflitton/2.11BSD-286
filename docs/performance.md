@@ -343,6 +343,13 @@ Terminals and the network:
   neither side blocks. It sets the pseudo-terminal's modes before it
   starts `login`: setting them discards what is waiting to be read, which
   on a busy machine was the prompt ([the network](network.md)).
+- `telnetd` copies a terminal's output to the network a run at a time:
+  `memchr` finds the next IAC or carriage return, and the bytes before
+  it go in one `memcpy`. Going through every byte was 17% of `telcmd`.
+  `memchr` is now assembly (`libc/i286/gen/memchr.s`). With the system
+  built by its own compiler, `telcmd` went from 194600 to 170825 µs.
+  Some of that is in `bench` itself, which plays the users' machines and
+  uses `memchr` too.
 - The network has 256 mbufs and 20 clusters, where the PDP-11 has 170
   and 12. Six users over the loopback interface ran out.
 

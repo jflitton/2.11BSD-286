@@ -5,9 +5,9 @@ CFLAGS=	-O ${DEFS}
 # used instead.
 # 80286: strchr.c and strrchr.c are used.  The PDP-11's assembly index
 # and rindex also define strchr and strrchr, but the 286's do not.  The
-# 286's memcpy is in assembly, in ../i286/gen.
-SRCS=	memccpy.c memchr.c memcmp.c memset.c strchr.c strrchr.c
-OBJS=	memccpy.o memchr.o memcmp.o memset.o strchr.o strrchr.o
+# 286's memchr and memcpy are in assembly, in ../i286/gen.
+SRCS=	memccpy.c memcmp.c memset.c strchr.c strrchr.c
+OBJS=	memccpy.o memcmp.o memset.o strchr.o strrchr.o
 TAGSFILE=tags
 
 # 80286: each file is compiled once per memory model.  The small model's

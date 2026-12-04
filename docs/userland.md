@@ -214,6 +214,7 @@ the same files in the same order.
 | `gen/setjmp.s` | `setjmp`, `longjmp`, `_setjmp`, `_longjmp`. A `jmp_buf` is a `struct sigcontext`, 17 words here (`setjmp.h`). `longjmp` has the kernel resume the saved context with `sigreturn`, which restores the signal mask and every register at once. In the medium model the context's CS is the segment of the return address. |
 | `gen/ldexp.s`, `modf.s` | using the 287 |
 | `gen/strcmp.s`, `strncmp.s`, `strcpy.s`, `strlen.s`, `index.s`, `memcpy.s` | the string routines that a profiled compile spent its time in, written with the 286's string instructions: `REPNE SCASB` finds the end of a string and `REP MOVSW` copies. Each is one file for all three models, using `crt/DEFS.inc`'s macros for a pointer argument. |
+| `gen/memchr.s` | `memchr`, with `REPNE SCASB`. `telnetd` finds with it the bytes of a terminal's output that need changing, and stdio the end of a line. The C version never found a byte over 127. |
 | `net/htons.s` | byte order conversion |
 | `crt/` | the routines compiled code calls for 32-bit arithmetic ([the ABI notes](abi.md)) |
 | `csu/mon.c`, `mcount.s`; `crt0.s` with `MCRT0` | profiling, for the small model: the monitor, and `mcrt0.o` ([below](#profiling)) |

@@ -6,8 +6,8 @@
 # large, because its pointers are far (../crt/DEFS.inc).  The PDP-11
 # has its string routines, bcopy and the like in assembly.  The 286 has
 # in assembly only those that a compile spends its time in: index,
-# strcmp, strcpy, strlen and strncmp.  It also has memcpy in assembly,
-# which the PDP-11 has in C (../../compat-sys5).  For the rest the 286
+# strcmp, strcpy, strlen and strncmp.  It also has memchr and memcpy in
+# assembly, which the PDP-11 has in C (../../compat-sys5).  For the rest the 286
 # uses the C in ../../gen.  The PDP-11's C files atof, ecvt and
 # setjmperr serve the 286 too.
 # nsym.c is nlist's code to read this system's objects.  The large
@@ -18,10 +18,10 @@
 # compiled with cc -p into profiled, and the assembly there is the
 # small model's.
 #
-SRCS=	alloca.s index.s ldexp.s memcpy.s modf.s setjmp.s strcmp.s strcpy.s \
-	strlen.s strncmp.s nsym.c lmalloc.c
-OBJS=	alloca.o index.o ldexp.o memcpy.o modf.o setjmp.o strcmp.o strcpy.o \
-	strlen.o strncmp.o nsym.o atof.o ecvt.o setjmperr.o
+SRCS=	alloca.s index.s ldexp.s memchr.s memcpy.s modf.s setjmp.s strcmp.s \
+	strcpy.s strlen.s strncmp.s nsym.c lmalloc.c
+OBJS=	alloca.o index.o ldexp.o memchr.o memcpy.o modf.o setjmp.o strcmp.o \
+	strcpy.o strlen.o strncmp.o nsym.o atof.o ecvt.o setjmperr.o
 CFLAGS=	-O ${DEFS}
 AS=	as
 PDP=	../../pdp/gen
@@ -88,6 +88,7 @@ clean:
 alloca.o: alloca.s ../crt/DEFS.inc
 index.o: index.s ../crt/DEFS.inc
 ldexp.o: ldexp.s ../crt/DEFS.inc
+memchr.o: memchr.s ../crt/DEFS.inc
 memcpy.o: memcpy.s ../crt/DEFS.inc
 modf.o: modf.s ../crt/DEFS.inc
 setjmp.o: setjmp.s ../crt/DEFS.inc

@@ -246,6 +246,10 @@ strings()
 	    "strcpy, strlen and index at their ends");
 	check(memcpy(a, "abcdefg", 7) == a && strncmp(a, "abcdefg", 7) == 0 &&
 	    memcpy(a + 1, "xyz", 0) == a + 1 && a[1] == 'b', "memcpy");
+	strcpy(a, "ab\377cd");
+	check(memchr(a, 0377, 5) == a + 2 && memchr(a, 'd', 5) == a + 4 &&
+	    memchr(a, 'd', 4) == NULL && memchr(a, 'a', 0) == NULL,
+	    "memchr, of a byte over 127 too");
 }
 
 int
