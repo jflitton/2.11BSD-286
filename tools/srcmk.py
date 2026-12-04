@@ -85,27 +85,30 @@ def entered(t):
                           t, re.M))
 
 
+def expand(t, words, depth=0):
+    """WORDS with each word that is a macro of the Makefile T (from
+    text()), such as ${PORT} in local's SUBDIR, replaced by the words of
+    its value, in turn expanded."""
+    macros = {m.group(1): m.group(2).split()
+              for m in re.finditer(r"^(\w+)\s*=(.*)$", t, re.M)}
+    out = []
+    for w in words:
+        m = re.fullmatch(r"\$[({](\w+)[)}]", w)
+        if m and depth < 8:
+            out += expand(t, macros.get(m.group(1), []), depth + 1)
+        else:
+            out.append(w)
+    return out
+
+
 def named(t):
     """The names of the directories that the Makefile T (from text())
     enters by a rule's target, cd $@, where the targets come from a
     macro of their own instead of SUBDIR, as ucb/pascal's ${ALL} does."""
-    macros = {m.group(1): m.group(2).split()
-              for m in re.finditer(r"^(\w+)\s*=(.*)$", t, re.M)}
-
-    def expand(words, depth=0):
-        out = []
-        for w in words:
-            m = re.fullmatch(r"\$[({](\w+)[)}]", w)
-            if m and depth < 8:
-                out += expand(macros.get(m.group(1), []), depth + 1)
-            else:
-                out.append(w)
-        return out
-
     names = set()
     for m in re.finditer(r"^([^\t#:=\n]+):[^\n]*\n\t@?\(?\s*cd \$@\s*[;&]",
                          t, re.M):
-        names.update(expand(m.group(1).split()))
+        names.update(expand(t, m.group(1).split()))
     return names
 
 
@@ -120,7 +123,7 @@ def subdirs(d):
     names = set()
     for m in re.finditer(r"^(?:SUBDIRS?|DIRS|LIBDIR|SRCDIR)\s*=(.*)$", t,
                          re.M):
-        names.update(m.group(1).split())
+        names.update(expand(t, m.group(1).split()))
     if d not in WHOLE:
         names |= named(t)
     return names | entered(t), t

@@ -34,7 +34,8 @@ searches that directory after `/usr/man` and `/usr/new/man`. As in
 upstream, the csh's `path` includes `/usr/local`. Root's `.profile`
 includes it too, last, where upstream's leaves it out, so root runs
 these programs by name, such as `adduser`. `usr/src/local/Makefile`
-builds them, along with the other programs in its `SUBDIR` list.
+lists them in `PORT`, apart from upstream's programs in `UPSTREAM`.
+`make` there builds both lists, and `make port` builds only the port's.
 
 The first is `adduser`. In 2.11BSD, `adduser(8)` is only a manual page
 that says how to add a user by hand. This `adduser`:

@@ -5,9 +5,11 @@ CFLAGS=	-O
 LDFLAGS= -i
 
 # Programs that live in subdirectories, and have makefiles of their own.
-# adduser, bench and ve are this port's own.  Of upstream's programs,
-# mkovmake, for the PDP-11's overlays, is not built.
-SUBDIR= adduser afio bench cxref ddd less mtools qterm ve welcome zmodem
+# 80286: UPSTREAM are upstream's, without mkovmake, for the PDP-11's
+# overlays.  PORT are this port's own, which `make port' makes alone.
+UPSTREAM= afio cxref ddd less mtools welcome qterm zmodem
+PORT=	adduser bench ve
+SUBDIR=	${UPSTREAM} ${PORT}
 
 # C programs that live in the current directory and do not need
 # explicit make lines.
@@ -16,6 +18,8 @@ SUBDIR= adduser afio bench cxref ddd less mtools qterm ve welcome zmodem
 MANDIR= /usr/local/man
 
 all:	${SUBDIR}
+
+port:	${PORT}
 
 ${SUBDIR}: FRC
 	cd $@; make

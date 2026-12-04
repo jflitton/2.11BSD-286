@@ -159,9 +159,10 @@ was changed in the Makefiles for the 286:
   `make build` does not build it.
 - A directory's list of programs leaves out the programs the port does
   not have: the PDP-11 debugger and the tape format programs.
-  `usr/src/local`'s list adds the port's own programs, `adduser`,
-  `bench` and `ve`, and leaves out `mkovmake`, for the PDP-11's
-  overlays. `man`'s lists have the pages for what the port has.
+  `usr/src/local`'s Makefile adds a list of the port's own programs,
+  `PORT`: `adduser`, `bench` and `ve`. Its list of upstream's,
+  `UPSTREAM`, leaves out `mkovmake`, for the PDP-11's overlays. `man`'s
+  lists have the pages for what the port has.
 - The Fortran libraries, `libF77`, `libI77` and `libU77`, are built for
   the small model only, with no profiled library. Their objects are not
   joined with `ld -x -r`, which the port does not have.
