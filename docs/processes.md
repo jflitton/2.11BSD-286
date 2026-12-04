@@ -453,9 +453,6 @@ the interrupt came, loading them again raises the error again.
 
 ## Not settled
 
-- Segments that are not in memory. The fault that such a segment
-  causes, 11, is where the kernel could bring back one segment instead
-  of a whole process.
 - How large the kernel stacks need to be. The tests use at most 61% of
   a process's kernel stack and 36% of the interrupt stack
   ([slots](#slots-the-user-structure-and-kernel-stack)), but a path that

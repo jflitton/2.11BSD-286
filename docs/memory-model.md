@@ -24,9 +24,9 @@ segment loads only where data is too big to live there.
 ## User programs
 
 A process is a list of segments in its own local descriptor table, not the
-PDP-11's fixed text, data and stack. Each segment is at most 64K and is
-swapped on its own. Code segments are shared between processes running the
-same program.
+PDP-11's fixed text, data and stack. Each segment is at most 64K. A process
+is swapped as a whole ([processes](processes.md#swapping)). Code segments
+are shared between processes running the same program.
 
 | model | code | data | pointer sizes | replaces |
 |-------|------|------|---------------|----------|
