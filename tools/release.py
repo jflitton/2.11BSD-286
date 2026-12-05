@@ -19,7 +19,6 @@ trying the script out.  The steps:
      86Box's own network (SLiRP) expects, 10.0.2.15, with 10.0.2.2 as
      the gateway;
    - /etc/hosts names pc286;
-   - /etc/motd gives the release;
    - /etc/resolv.conf is added: it names SLiRP's name server, 10.0.2.3.
      The C library asks that server, and reads /etc/hosts for a name
      the server does not find, such as pc286;
@@ -97,7 +96,7 @@ def check_tree(version):
         card.fail("HEAD is not %s; check the tag out first" % version)
 
 
-def release_files(version, made):
+def release_files(made):
     """Write the files the release's root differs in into MADE.  Returns
     {path on the system: file} for the files the build's root has, and
     the same for the files it lacks."""
@@ -133,9 +132,6 @@ def release_files(version, made):
         "# /etc/hosts.\n"
         "nameserver %s\n" % DNS)
 
-    motd = open(os.path.join(dest, "etc", "motd")).read().rstrip("\n")
-    files["/etc/motd"] = "%s, release %s\n\n" % (motd, version)
-
     def write(texts):
         out = {}
         for path, text in texts.items():
@@ -147,10 +143,10 @@ def release_files(version, made):
     return write(files), write(new)
 
 
-def make_image(version, image):
+def make_image(image):
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
-    made, new = release_files(version, WORK)
+    made, new = release_files(WORK)
     codes = os.path.join(WORK, "find.codes")
     open(codes, "wb").close()
     made["/var/db/find.codes"] = codes
@@ -233,8 +229,7 @@ def boot(version, image):
         "--boot", "release"], env=env, cwd=TOP)
     out = os.path.join(TOP, "obj", "tests", "release")
     for name, wants in (
-            ("serial.txt", ("release " + re.escape(version),
-                            "^%s\\r?$" % NAME,
+            ("serial.txt", ("^%s\\r?$" % NAME,
                             "inet %s netmask 0xffffff00" % re.escape(ADDRESS),
                             r"default +%s" % re.escape(GATEWAY),
                             r"/dev/sd0d .* /usr/src",
@@ -412,7 +407,7 @@ def main():
         card.build()
         os.makedirs(OUT, exist_ok=True)
         image = os.path.join(OUT, DISK)
-        make_image(version, image)
+        make_image(image)
         boot(version, image)
         z = package(version, image)
     finally:

@@ -39,7 +39,6 @@ changes:
   that 86Box's SLiRP expects, 10.0.2.15, with 10.0.2.2 as the gateway;
 - `/etc/hosts` names `pc286`, in the domain `home.arpa`, the domain set
   aside for home networks;
-- `/etc/motd` gives the release;
 - `/var/db/find.codes`, which `find` *name* searches, lists the names
   on the disk, as `updatedb` would when the weekly run makes it
   (`tools/findcodes.py`). The build's is empty, as upstream's is;
