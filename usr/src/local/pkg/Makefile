@@ -9,7 +9,7 @@ BINDIR=	/usr/local
 CFLAGS=	-O
 LDFLAGS= -i
 SRCS=	main.c db.c install.c repo.c http.c tar.c sha.c ed25519.c util.c
-OBJS=	main.o db.o install.o repo.o http.o tar.o sha.o ed25519.o util.o
+OBJS=	main.o db.o install.o repo.o http.o tar.o sha.o ed25519.o fe.o util.o
 
 all:	pkg
 
@@ -21,6 +21,10 @@ repo.o: defaults.h ed25519.h http.h
 http.o: http.h
 install.o tar.o: tar.h
 ed25519.o: ed25519.h
+
+# Ed25519's field multiplication, in assembly
+fe.o: fe.s
+	${CC} -c fe.s
 
 install: pkg
 	install -c -s -m 755 pkg ${BINDIR}

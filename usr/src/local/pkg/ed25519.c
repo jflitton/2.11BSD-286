@@ -1,49 +1,58 @@
 /*
- * Ed25519 signature verification (RFC 8032), after TweetNaCl (Bernstein, van Gastel,
- * Janssen, Lange, Schwabe, Smetsers; public domain). Only public data passes through
- * here, so nothing needs to run in constant time.
+ * Ed25519 signature verification (RFC 8032), after TweetNaCl and ref10 (Bernstein,
+ * Duif, Lange, Schwabe, Yang and others; public domain). Only public data passes
+ * through here, so nothing needs to run in constant time.
  *
- * The 286's compiler has no 64-bit integer, so a field element is 32 limbs of 8 bits,
- * not TweetNaCl's 16 of 16, held in 32-bit integers: a product of two limbs, and the sums
- * a multiplication makes of them, fit in 31 bits.
+ * A field element is 16 limbs of 16 bits, a number below 2^256 that is reduced mod
+ * p = 2^255 - 19 only when it is packed into bytes. The 286 multiplies two limbs in
+ * one instruction, so on 2.11BSD fe_mul and fe_sq are in assembly (fe.s); the C
+ * versions here do the same with 32-bit arithmetic.
+ *
+ * A signature is checked with one pass over the bits of its two scalars: a doubling
+ * for each bit, and an addition of the base point, the key, or their sum, where a
+ * bit is set. About 4,000 multiplications in all, where TweetNaCl's two ladders and
+ * its inversion take some 10,000.
  */
 #include "ed25519.h"
 #include "sha.h"
 
-typedef int32_t gf[32];
+typedef uint16_t gf[16];
 
-/* The curve's d and 2d, the base point (X, Y), and sqrt(-1), little-endian: checked
-   against their definitions (d = -121665/121666, y = 4/5, x even) when written. */
+/* a point: x = X/Z, y = Y/Z, and xy = T/Z */
+struct point {
+	gf x, y, z, t;
+};
+
+/* a point ready to be added to another: Y+X, Y-X, 2dT and Z */
+struct cached {
+	gf yplusx, yminusx, t2d, z;
+};
+
+void fe_mul(gf o, const gf a, const gf b);
+void fe_sq(gf o, const gf a);
+
 static const gf gf0, gf1 = { 1 };
+
+/* the curve's d and 2d, the base point (X, Y), and sqrt(-1), the low limb first */
 static const gf D = {
-	0xa3, 0x78, 0x59, 0x13, 0xca, 0x4d, 0xeb, 0x75,
-	0xab, 0xd8, 0x41, 0x41, 0x4d, 0x0a, 0x70, 0x00,
-	0x98, 0xe8, 0x79, 0x77, 0x79, 0x40, 0xc7, 0x8c,
-	0x73, 0xfe, 0x6f, 0x2b, 0xee, 0x6c, 0x03, 0x52,
+	0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
+	0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203,
 };
 static const gf D2 = {
-	0x59, 0xf1, 0xb2, 0x26, 0x94, 0x9b, 0xd6, 0xeb,
-	0x56, 0xb1, 0x83, 0x82, 0x9a, 0x14, 0xe0, 0x00,
-	0x30, 0xd1, 0xf3, 0xee, 0xf2, 0x80, 0x8e, 0x19,
-	0xe7, 0xfc, 0xdf, 0x56, 0xdc, 0xd9, 0x06, 0x24,
+	0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0,
+	0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406,
 };
 static const gf X = {
-	0x1a, 0xd5, 0x25, 0x8f, 0x60, 0x2d, 0x56, 0xc9,
-	0xb2, 0xa7, 0x25, 0x95, 0x60, 0xc7, 0x2c, 0x69,
-	0x5c, 0xdc, 0xd6, 0xfd, 0x31, 0xe2, 0xa4, 0xc0,
-	0xfe, 0x53, 0x6e, 0xcd, 0xd3, 0x36, 0x69, 0x21,
+	0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c,
+	0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169,
 };
 static const gf Y = {
-	0x58, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
-	0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
-	0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
-	0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+	0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
+	0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
 };
 static const gf I = {
-	0xb0, 0xa0, 0x0e, 0x4a, 0x27, 0x1b, 0xee, 0xc4,
-	0x78, 0xe4, 0x2f, 0xad, 0x06, 0x18, 0x43, 0x2f,
-	0xa7, 0xd7, 0xfb, 0x3d, 0x99, 0x00, 0x4d, 0x2b,
-	0x0b, 0xdf, 0xc1, 0x4f, 0x80, 0x24, 0x83, 0x2b,
+	0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43,
+	0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83,
 };
 
 /* the group order, little-endian */
@@ -58,61 +67,134 @@ set(gf r, const gf a)
 	memcpy(r, a, sizeof(gf));
 }
 
-/* each limb to 8 bits, the excess carried up; out of the top, 2^256 = 38 */
+/* o += 38 * c, as often as a carry comes out of the top: 2^256 = 38 mod p */
 static void
-carry(gf o)
+fold(gf o, uint32_t c)
 {
-	int32_t c;
 	int i;
 
-	for (i = 0; i < 32; i++) {
-		c = o[i] >> 8;
-		o[i] &= 0xff;
-		if (i < 31)
-			o[i + 1] += c;
-		else
-			o[0] += 38 * c;
-	}
-}
-
-/* if b, swap p and q */
-static void
-sel(gf p, gf q, int b)
-{
-	int32_t t, m = -(int32_t)b;
-	int i;
-
-	for (i = 0; i < 32; i++) {
-		t = m & (p[i] ^ q[i]);
-		p[i] ^= t;
-		q[i] ^= t;
-	}
-}
-
-/* fully reduced mod p = 2^255 - 19, as 32 bytes little-endian */
-static void
-pack25519(unsigned char *o, const gf n)
-{
-	gf m, t;
-	int i, j, b;
-
-	set(t, n);
-	carry(t);
-	carry(t);
-	carry(t);
-	for (j = 0; j < 2; j++) {
-		m[0] = t[0] - 0xed;
-		for (i = 1; i < 31; i++) {
-			m[i] = t[i] - 0xff - ((m[i - 1] >> 8) & 1);
-			m[i - 1] &= 0xff;
+	while (c) {
+		c *= 38;
+		for (i = 0; i < 16 && c; i++) {
+			c += o[i];
+			o[i] = (uint16_t)c;
+			c >>= 16;
 		}
-		m[31] = t[31] - 0x7f - ((m[30] >> 8) & 1);
-		b = (int)((m[31] >> 8) & 1);
-		m[30] &= 0xff;
-		sel(t, m, 1 - b);
 	}
-	for (i = 0; i < 32; i++)
-		o[i] = (unsigned char)t[i];
+}
+
+static void
+fe_add(gf o, const gf a, const gf b)
+{
+	uint32_t c = 0;
+	int i;
+
+	for (i = 0; i < 16; i++) {
+		c += (uint32_t)a[i] + b[i];
+		o[i] = (uint16_t)c;
+		c >>= 16;
+	}
+	fold(o, c);
+}
+
+/* A borrow out of the top leaves a - b + 2^256, which is 38 too much. */
+static void
+fe_sub(gf o, const gf a, const gf b)
+{
+	int32_t c = 0;
+	int i;
+
+	for (i = 0; i < 16; i++) {
+		c += (int32_t)a[i] - b[i];
+		o[i] = (uint16_t)c;
+		c >>= 16;
+	}
+	while (c) {
+		c = -38;
+		for (i = 0; i < 16 && c; i++) {
+			c += o[i];
+			o[i] = (uint16_t)c;
+			c >>= 16;
+		}
+	}
+}
+
+#ifndef BSD2_11
+/* the 512-bit product, a row of a at a time, then its top half folded down */
+void
+fe_mul(gf o, const gf a, const gf b)
+{
+	uint16_t t[32];
+	uint32_t c;
+	int i, j;
+
+	memset(t, 0, sizeof(t));
+	for (i = 0; i < 16; i++) {
+		c = 0;
+		for (j = 0; j < 16; j++) {
+			c += t[i + j] + (uint32_t)a[i] * b[j];
+			t[i + j] = (uint16_t)c;
+			c >>= 16;
+		}
+		t[i + 16] = (uint16_t)c;
+	}
+	c = 0;
+	for (i = 0; i < 16; i++) {
+		c += t[i] + 38 * (uint32_t)t[i + 16];
+		o[i] = (uint16_t)c;
+		c >>= 16;
+	}
+	fold(o, c);
+}
+
+void
+fe_sq(gf o, const gf a)
+{
+	fe_mul(o, a, a);
+}
+#endif
+
+/* a squared n times */
+static void
+fe_sqn(gf o, const gf a, int n)
+{
+	fe_sq(o, a);
+	while (--n > 0)
+		fe_sq(o, o);
+}
+
+/* fully reduced mod p, as 32 bytes little-endian */
+static void
+pack25519(unsigned char *o, const gf a)
+{
+	gf t, u;
+	uint32_t c;
+	int i;
+
+	/* below 2^256: bit 255 is taken off as 19, which leaves less than 2^255 + 19 */
+	set(t, a);
+	c = 19 * (uint32_t)(t[15] >> 15);
+	t[15] &= 0x7fff;
+	for (i = 0; i < 16; i++) {
+		c += t[i];
+		t[i] = (uint16_t)c;
+		c >>= 16;
+	}
+	/* t is p or more just when t + 19 reaches 2^255 */
+	c = 19;
+	for (i = 0; i < 16; i++) {
+		c += t[i];
+		u[i] = (uint16_t)c;
+		c >>= 16;
+	}
+	if (u[15] & 0x8000) {
+		u[15] &= 0x7fff;
+		set(t, u);
+	}
+	for (i = 0; i < 16; i++) {
+		o[2 * i] = (unsigned char)t[i];
+		o[2 * i + 1] = (unsigned char)(t[i] >> 8);
+	}
 }
 
 static int
@@ -139,210 +221,205 @@ unpack25519(gf o, const unsigned char *n)
 {
 	int i;
 
-	for (i = 0; i < 32; i++)
-		o[i] = n[i];
-	o[31] &= 0x7f;
+	for (i = 0; i < 16; i++)
+		o[i] = n[2 * i] | (uint16_t)n[2 * i + 1] << 8;
+	o[15] &= 0x7fff;
 }
 
+/* z^(2^250 - 1), and z^11 in z11: the start of both the powers below (ref10) */
 static void
-A(gf o, const gf a, const gf b)
+pow250(gf o, gf z11, const gf z)
 {
-	int i;
+	gf t0, t1, t2;
 
-	for (i = 0; i < 32; i++)
-		o[i] = a[i] + b[i];
+	fe_sq(t0, z);			/* 2 */
+	fe_sqn(t1, t0, 2);		/* 8 */
+	fe_mul(t1, z, t1);		/* 9 */
+	fe_mul(z11, t0, t1);		/* 11 */
+	fe_sq(t0, z11);			/* 22 */
+	fe_mul(t1, t1, t0);		/* 2^5 - 1 */
+	fe_sqn(t0, t1, 5);
+	fe_mul(t1, t0, t1);		/* 2^10 - 1 */
+	fe_sqn(t0, t1, 10);
+	fe_mul(t0, t0, t1);		/* 2^20 - 1 */
+	fe_sqn(t2, t0, 20);
+	fe_mul(t0, t2, t0);		/* 2^40 - 1 */
+	fe_sqn(t0, t0, 10);
+	fe_mul(t1, t0, t1);		/* 2^50 - 1 */
+	fe_sqn(t0, t1, 50);
+	fe_mul(t0, t0, t1);		/* 2^100 - 1 */
+	fe_sqn(t2, t0, 100);
+	fe_mul(t0, t2, t0);		/* 2^200 - 1 */
+	fe_sqn(t0, t0, 50);
+	fe_mul(o, t0, t1);		/* 2^250 - 1 */
 }
 
+/* z^(p-2) = z^(2^255 - 21), which is 1/z */
 static void
-Z(gf o, const gf a, const gf b)
+inv25519(gf o, const gf z)
 {
-	int i;
+	gf t, z11;
 
-	for (i = 0; i < 32; i++)
-		o[i] = a[i] - b[i];
+	pow250(t, z11, z);
+	fe_sqn(t, t, 5);
+	fe_mul(o, t, z11);
 }
 
-/*
- * o = a * b. The limbs of what's multiplied here are under 2^10 in size, so a column of
- * products is under 2^25. The product is carried to 8 bits a limb before its top half
- * is folded down (2^256 = 38), so the fold stays far from 2^31.
- */
+/* z^((p-5)/8) = z^(2^252 - 3) */
 static void
-M(gf o, const gf a, const gf b)
+pow2523(gf o, const gf z)
 {
-	int32_t t[64];
-	int i, j;
+	gf t, z11;
 
-	memset(t, 0, sizeof(t));
-	for (i = 0; i < 32; i++) {
-		int32_t ai = a[i];
-
-		for (j = 0; j < 32; j++)
-			t[i + j] += ai * b[j];
-	}
-	for (i = 0; i < 63; i++) {
-		t[i + 1] += t[i] >> 8;
-		t[i] &= 0xff;
-	}
-	for (i = 0; i < 32; i++)
-		o[i] = t[i] + 38 * t[i + 32];
-	carry(o);
-	carry(o);
+	pow250(t, z11, z);
+	fe_sqn(t, t, 2);
+	fe_mul(o, t, z);
 }
 
+/* r = 2p (ref10's doubling, with a = -1) */
 static void
-S(gf o, const gf a)
+dbl(struct point *r, const struct point *p)
 {
-	M(o, a, a);
+	gf a, b, c, e, f, g, h;
+
+	fe_sq(a, p->x);
+	fe_sq(b, p->y);
+	fe_sq(c, p->z);
+	fe_add(c, c, c);
+	fe_add(e, p->x, p->y);
+	fe_sq(e, e);
+	fe_add(g, b, a);
+	fe_sub(f, b, a);
+	fe_sub(e, e, g);
+	fe_sub(h, c, f);
+	fe_mul(r->x, e, h);
+	fe_mul(r->y, g, f);
+	fe_mul(r->z, f, h);
+	fe_mul(r->t, e, g);
 }
 
-/* i^(p-2) */
+/* r = p + q (ref10's addition) */
 static void
-inv25519(gf o, const gf i)
+add(struct point *r, const struct point *p, const struct cached *q)
 {
-	gf c;
-	int a;
+	gf a, b, c, d, t;
 
-	set(c, i);
-	for (a = 253; a >= 0; a--) {
-		S(c, c);
-		if (a != 2 && a != 4)
-			M(c, c, i);
-	}
-	set(o, c);
+	fe_add(t, p->y, p->x);
+	fe_mul(a, t, q->yplusx);
+	fe_sub(t, p->y, p->x);
+	fe_mul(b, t, q->yminusx);
+	fe_mul(c, q->t2d, p->t);
+	fe_mul(d, p->z, q->z);
+	fe_add(d, d, d);
+	fe_sub(t, a, b);		/* e */
+	fe_add(a, a, b);		/* h */
+	fe_add(b, d, c);		/* g */
+	fe_sub(c, d, c);		/* f */
+	fe_mul(r->x, t, c);
+	fe_mul(r->y, b, a);
+	fe_mul(r->z, b, c);
+	fe_mul(r->t, t, a);
 }
 
-/* i^((p-5)/8) */
 static void
-pow2523(gf o, const gf i)
+cache(struct cached *r, const struct point *p)
 {
-	gf c;
-	int a;
-
-	set(c, i);
-	for (a = 250; a >= 0; a--) {
-		S(c, c);
-		if (a != 1)
-			M(c, c, i);
-	}
-	set(o, c);
-}
-
-/* p += q, extended coordinates (X, Y, Z, T) */
-static void
-add(gf p[4], gf q[4])
-{
-	gf a, b, c, d, t, e, f, g, h;
-
-	Z(a, p[1], p[0]);
-	Z(t, q[1], q[0]);
-	M(a, a, t);
-	A(b, p[0], p[1]);
-	A(t, q[0], q[1]);
-	M(b, b, t);
-	M(c, p[3], q[3]);
-	M(c, c, D2);
-	M(d, p[2], q[2]);
-	A(d, d, d);
-	Z(e, b, a);
-	Z(f, d, c);
-	A(g, d, c);
-	A(h, b, a);
-	M(p[0], e, f);
-	M(p[1], h, g);
-	M(p[2], g, f);
-	M(p[3], e, h);
+	fe_add(r->yplusx, p->y, p->x);
+	fe_sub(r->yminusx, p->y, p->x);
+	fe_mul(r->t2d, p->t, D2);
+	set(r->z, p->z);
 }
 
 static void
-cswap(gf p[4], gf q[4], int b)
-{
-	int i;
-
-	for (i = 0; i < 4; i++)
-		sel(p[i], q[i], b);
-}
-
-static void
-pack(unsigned char *r, gf p[4])
+pack(unsigned char *r, const struct point *p)
 {
 	gf tx, ty, zi;
 
-	inv25519(zi, p[2]);
-	M(tx, p[0], zi);
-	M(ty, p[1], zi);
+	inv25519(zi, p->z);
+	fe_mul(tx, p->x, zi);
+	fe_mul(ty, p->y, zi);
 	pack25519(r, ty);
 	r[31] ^= par25519(tx) << 7;
 }
 
-/* p = s * q (s 32 bytes, little-endian); q is changed */
-static void
-scalarmult(gf p[4], gf q[4], const unsigned char *s)
+static int
+bit(const unsigned char *s, int i)
 {
-	int i;
-
-	set(p[0], gf0);
-	set(p[1], gf1);
-	set(p[2], gf1);
-	set(p[3], gf0);
-	for (i = 255; i >= 0; i--) {
-		int b = (s[i / 8] >> (i & 7)) & 1;
-
-		cswap(p, q, b);
-		add(q, p);
-		add(p, p);
-		cswap(p, q, b);
-	}
+	return (s[i >> 3] >> (i & 7)) & 1;
 }
 
+/* r = sB + kA, B the base point */
 static void
-scalarbase(gf p[4], const unsigned char *s)
+mul2(struct point *r, const unsigned char *s, const unsigned char *k,
+	const struct point *a)
 {
-	gf q[4];
+	static struct point b, t;
+	static struct cached cb, ca, cab;
+	int i, sb, kb;
 
-	set(q[0], X);
-	set(q[1], Y);
-	set(q[2], gf1);
-	M(q[3], X, Y);
-	scalarmult(p, q, s);
+	set(b.x, X);
+	set(b.y, Y);
+	set(b.z, gf1);
+	fe_mul(b.t, X, Y);
+	cache(&cb, &b);
+	cache(&ca, a);
+	add(&t, &b, &ca);
+	cache(&cab, &t);
+	set(r->x, gf0);
+	set(r->y, gf1);
+	set(r->z, gf1);
+	set(r->t, gf0);
+	for (i = 255; i >= 0 && !bit(s, i) && !bit(k, i); i--)
+		;
+	for (; i >= 0; i--) {
+		dbl(r, r);
+		sb = bit(s, i);
+		kb = bit(k, i);
+		if (sb && kb)
+			add(r, r, &cab);
+		else if (sb)
+			add(r, r, &cb);
+		else if (kb)
+			add(r, r, &ca);
+	}
 }
 
 /* r = minus the point whose encoding is p; -1 if p isn't a point */
 static int
-unpackneg(gf r[4], const unsigned char p[32])
+unpackneg(struct point *r, const unsigned char p[32])
 {
 	gf t, chk, num, den, den2, den4, den6;
 
-	set(r[2], gf1);
-	unpack25519(r[1], p);
-	S(num, r[1]);
-	M(den, num, D);
-	Z(num, num, r[2]);
-	A(den, r[2], den);
+	set(r->z, gf1);
+	unpack25519(r->y, p);
+	fe_sq(num, r->y);
+	fe_mul(den, num, D);
+	fe_sub(num, num, r->z);
+	fe_add(den, r->z, den);
 
-	S(den2, den);
-	S(den4, den2);
-	M(den6, den4, den2);
-	M(t, den6, num);
-	M(t, t, den);
+	fe_sq(den2, den);
+	fe_sq(den4, den2);
+	fe_mul(den6, den4, den2);
+	fe_mul(t, den6, num);
+	fe_mul(t, t, den);
 
 	pow2523(t, t);
-	M(t, t, num);
-	M(t, t, den);
-	M(t, t, den);
-	M(r[0], t, den);
+	fe_mul(t, t, num);
+	fe_mul(t, t, den);
+	fe_mul(t, t, den);
+	fe_mul(r->x, t, den);
 
-	S(chk, r[0]);
-	M(chk, chk, den);
+	fe_sq(chk, r->x);
+	fe_mul(chk, chk, den);
 	if (neq25519(chk, num))
-		M(r[0], r[0], I);
-	S(chk, r[0]);
-	M(chk, chk, den);
+		fe_mul(r->x, r->x, I);
+	fe_sq(chk, r->x);
+	fe_mul(chk, chk, den);
 	if (neq25519(chk, num))
 		return -1;
-	if (par25519(r[0]) == (p[31] >> 7))
-		Z(r[0], gf0, r[0]);
-	M(r[3], r[0], r[1]);
+	if (par25519(r->x) == (p[31] >> 7))
+		fe_sub(r->x, gf0, r->x);
+	fe_mul(r->t, r->x, r->y);
 	return 0;
 }
 
@@ -398,11 +475,11 @@ int
 ed25519_verify(const unsigned char sig[64], const void *msg, size_t n,
 	const unsigned char pk[32])
 {
-	gf p[4], q[4];
+	static struct point a, r;
 	unsigned char h[64], k[32], t[32];
 	sha512_ctx c;
 
-	if (!below_l(sig + 32) || unpackneg(q, pk))
+	if (!below_l(sig + 32) || unpackneg(&a, pk))
 		return -1;
 	sha512_init(&c);
 	sha512_update(&c, sig, 32);
@@ -410,9 +487,7 @@ ed25519_verify(const unsigned char sig[64], const void *msg, size_t n,
 	sha512_update(&c, msg, n);
 	sha512_final(&c, h);
 	reduce(k, h);
-	scalarmult(p, q, k);
-	scalarbase(q, sig + 32);
-	add(p, q);
-	pack(t, p);
+	mul2(&r, sig + 32, k, &a);
+	pack(t, &r);
 	return memcmp(t, sig, 32) ? -1 : 0;
 }
