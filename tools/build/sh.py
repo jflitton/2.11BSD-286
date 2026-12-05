@@ -59,7 +59,11 @@ MADE = re.compile(r"(^\s*|[;|&(`]\s*)(\.\.?/(?:[A-Za-z0-9_.+-]+/)*)"
 # token.c, which the Makefile writes first).  Some also need flags:
 # where this machine's int and pointer sizes differ from the 286's, or
 # to keep this machine's headers from declaring a function the program
-# defines itself (jove's getline).  {stem} is what * matched.
+# defines itself (jove's getline).  {stem} is what * matched.  {when} is
+# when.c, for a program that writes the time into what it makes: it
+# runs with SOURCE_DATE_EPOCH set to when its directory last changed in
+# git, and TZ to UTC, so the same sources make the same files, and the
+# system's packages do not change when nothing in them has.
 HOST = {
     "bin/awk/proc": "proc.c token.c",
     "bin/tcsh/mkprstr": "mkprstr.c",
@@ -70,12 +74,12 @@ HOST = {
     "games/warp/sm": "sm.c",
     "lib/libc/i286/sys/mkstubs": "mkstubs.c",
     "ucb/pascal/eyacc/eyacc": "-DHUGE ey0.c ey1.c ey2.c ey3.c ey4.c ey5.c",
-    "ucb/pascal/pi/version": "version.c",
+    "ucb/pascal/pi/version": "version.c {when}",
     "new/jove/setmaps": "-D_POSIX_C_SOURCE=200112L setmaps.c",
     "new/kermit5.188/wart": "ckwart.c",
-    "usr.lib/libF77/mkvers": "mkvers.c",
-    "usr.lib/libI77/mkvers": "mkvers.c",
-    "usr.lib/libU77/mkvers": "mkvers.c",
+    "usr.lib/libF77/mkvers": "mkvers.c {when}",
+    "usr.lib/libI77/mkvers": "mkvers.c {when}",
+    "usr.lib/libU77/mkvers": "mkvers.c {when}",
     "usr.bin/roff/nroff_term/*.tab.tmp": "-I../common_source mktab.c "
                                          "{stem}.c",
 }
@@ -137,9 +141,17 @@ def host(name, where="."):
         d, n = os.path.split(pattern)
         if d != d0 or not fnmatch.fnmatchcase(name, n):
             continue
-        words = how.format(stem=name.split(".")[0]).split()
+        words = how.format(stem=name.split(".")[0], when=os.path.join(
+            TOP, "tools", "build", "when.c")).split()
         srcs = [os.path.join(where, w) for w in words
                 if not w.startswith("-")]
+        if "{when}" in how and "SOURCE_DATE_EPOCH" not in os.environ:
+            git = subprocess.run(["git", "-C", TOP, "log", "-1", "--format=%ct",
+                                  "--", os.path.join("usr", "src", d0)],
+                                 capture_output=True, text=True)
+            if git.returncode == 0 and git.stdout.strip():
+                os.environ["SOURCE_DATE_EPOCH"] = git.stdout.strip()
+                os.environ["TZ"] = "UTC"
         if not os.path.isfile(p) or any(
                 os.path.getmtime(s) > os.path.getmtime(p) for s in srcs):
             os.makedirs(os.path.dirname(p), exist_ok=True)
