@@ -8,7 +8,7 @@ LDFLAGS= -i
 # 80286: UPSTREAM are upstream's, without mkovmake, for the PDP-11's
 # overlays.  PORT are this port's own, which `make port' makes alone.
 UPSTREAM= afio cxref ddd less mtools welcome qterm zmodem
-PORT=	adduser bench gzip ve
+PORT=	adduser bench gzip pkg ve
 SUBDIR=	${UPSTREAM} ${PORT}
 
 # C programs that live in the current directory and do not need
@@ -27,8 +27,8 @@ ${SUBDIR}: FRC
 FRC:
 
 install: FRC
-	-mkdir -p ${MANDIR}/cat1
-	-chmod 755 ${MANDIR} ${MANDIR}/cat1
+	-mkdir -p ${MANDIR}/cat1 ${MANDIR}/cat8
+	-chmod 755 ${MANDIR} ${MANDIR}/cat1 ${MANDIR}/cat8
 	-for i in ${SUBDIR}; do \
 		(cd $$i; make install); done
 	-sh /usr/sbin/makewhatis ${MANDIR}

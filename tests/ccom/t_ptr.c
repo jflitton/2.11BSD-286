@@ -756,6 +756,62 @@ long l;
 	LK(la[1], 9);
 }
 
+/*
+ * An array of arrays as a parameter declared in a prototype is a pointer
+ * to its rows, as it is declared the old way: m[1] is one row on.  The
+ * same goes for a typedef of a row, given as an array or a pointer.
+ */
+typedef long row3[3];
+
+static long
+pick2(long m[4][3], int i, int j)
+{
+	return m[i][j];
+}
+
+static long
+pickt(row3 m[4], int i, int j)
+{
+	return m[i][j];
+}
+
+static long
+pickp(row3 *m, int i, int j)
+{
+	return m[i][j];
+}
+
+static int
+pick3(char m[2][3][5], int i, int j, int k)
+{
+	return m[i][j][k];
+}
+
+static int
+rowsize(long m[4][3])
+{
+	return sizeof(*m);
+}
+
+static
+protoarrays()
+{
+	static long m[4][3] = {
+		{ 1, 2, 3 }, { 4, 5, 6 }, { 7, 8, 9 }, { 10, 11, 12 }
+	};
+	static char c[2][3][5];
+
+	LK(pick2(m, 2, 1), 8);
+	LK(pick2(m, 3, 2), 12);
+	LK(pickt(m, 1, 0), 4);
+	LK(pickp(m, 3, 0), 10);
+	c[1][2][3] = 'x';
+	c[0][1][4] = 'y';
+	CK(pick3(c, 1, 2, 3), 'x');
+	CK(pick3(c, 0, 1, 4), 'y');
+	CK(rowsize(m), 12);
+}
+
 t_ptr()
 {
 	casts();
@@ -767,4 +823,5 @@ t_ptr()
 	nears();
 	hidden();
 	frames(5, 7, 0x50000L);
+	protoarrays();
 }

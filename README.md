@@ -66,8 +66,9 @@ These similarities make 2.11BSD much easier to port to the 286 than its
   only to fix bugs, to suit the compiler, and for each machine's
   settings. Newer behaviour goes in the port's own programs, in
   `/usr/local`, where 2.11BSD puts a site's own programs. So far these
-  are `adduser`, `bench`, `gzip` and `gunzip` for `.gz` files, and `ve`,
-  an editor in the style of `vim`.
+  are `adduser`, `bench`, `gzip` and `gunzip` for `.gz` files, `ve`,
+  an editor in the style of `vim`, and `pkg`, which installs software
+  from packages, as FreeBSD's does ([pkg](docs/pkg.md)).
 
 ## Running it
 

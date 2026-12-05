@@ -1,0 +1,829 @@
+/*
+ * Installing, removing and checking packages.
+ *
+ * Installing reads the package once, as the system's gunzip decompresses it. Each file is written to a
+ * temporary name in its own directory (.pkg-PID-N) and only renamed into place once the
+ * whole package has been read, its checksum matched and no file found in the way; until
+ * then nothing visible changes, and on any failure the temporaries, and directories made
+ * for them, are removed again. A file in the way is one that exists and doesn't belong to
+ * an older version of the same package: docs/decisions.md says why there's no --force.
+ */
+#include "pkg.h"
+#include "tar.h"
+
+#define METAMAX	4096
+
+struct pending {
+	char *tmp, *target;
+};
+
+struct inst {
+	const char *file, *server, *expect, *prefix;
+	struct record new, old;
+	int have_old, got_meta, same, force;
+	char *meta;
+	size_t metalen;
+	struct entry cur;	/* the member being read */
+	long mtime;
+	char *tmp, *target;
+	int fd;
+	uint32_t crc;		/* of the file being read */
+	struct pending *pend;
+	int npend, cappend;
+	char **made;		/* directories made, in order */
+	int nmade, capmade;
+	int counter, root_user;
+	char err[600];
+};
+
+static void
+fail(struct inst *s, const char *fmt, ...)
+{
+	va_list ap;
+
+	if (s->err[0])
+		return;
+	va_start(ap, fmt);
+	vsnprintf(s->err, sizeof(s->err), fmt, ap);
+	va_end(ap);
+}
+
+static void
+made(const char *path, void *arg)
+{
+	struct inst *s = arg;
+	struct entry e;
+
+	if (strlen(path) <= strlen(root))
+		return;		/* root itself */
+	if (s->nmade == s->capmade) {
+		s->capmade = s->capmade ? 2 * s->capmade : 16;
+		s->made = xrealloc(s->made, s->capmade * sizeof(char *));
+	}
+	s->made[s->nmade++] = xstrdup(path);
+	memset(&e, 0, sizeof(e));
+	e.type = 'd';
+	e.path = (char *)path + strlen(root) + 1;
+	addentry(&s->new, &e);
+}
+
+/* make path's parent directories, recording those made */
+static int
+parents(struct inst *s, const char *target)
+{
+	char *dir = xstrdup(target), *slash = strrchr(dir, '/');
+	int r = 0;
+
+	if (slash && slash > dir) {
+		*slash = 0;
+		if (mkdirs(dir, 0755, made, s) < 0) {
+			fail(s, "can't make %s: %s", dir, strerror(errno));
+			r = -1;
+		}
+	}
+	free(dir);
+	return r;
+}
+
+/* fail with a description of what's at target, if anything is */
+static int
+in_the_way(struct inst *s, const char *path, const char *target)
+{
+	struct stat st;
+	struct entry *mine;
+	char *who;
+
+	if (lstat(target, &st) < 0)
+		return 0;
+	mine = s->have_old ? findentry(&s->old, path) : NULL;
+	if (mine && mine->type != 'd' && !S_ISDIR(st.st_mode))
+		return 0;
+	if (S_ISDIR(st.st_mode))
+		fail(s, "/%s is already there, as a directory", path);
+	else if ((who = owner(path, 0))) {
+		fail(s, "/%s is already there, from package %s", path, who);
+		free(who);
+	} else
+		fail(s, "/%s is already there, and no package installed it", path);
+	return -1;
+}
+
+static int
+begin(void *arg, struct tarentry *e)
+{
+	struct inst *s = arg;
+	const char *why;
+	struct stat st;
+
+	if (!s->got_meta) {
+		if (strcmp(e->name, "+PKG") || e->type != '0' || e->size > METAMAX) {
+			fail(s, "it doesn't start with +PKG: not a package");
+			return -1;
+		}
+		s->meta = xmalloc(e->size + 1);
+		s->metalen = 0;
+		return 0;
+	}
+	memset(&s->cur, 0, sizeof(s->cur));
+	if ((why = validpath(e->name)) || (e->name[0] == '+' && (why = "reserved name"))) {
+		fail(s, "it has a file that isn't allowed (%s: %s)", e->name, why);
+		return -1;
+	}
+	if (findentry(&s->new, e->name) && e->type != '5') {
+		fail(s, "%s is in it twice", e->name);
+		return -1;
+	}
+	s->cur.path = e->name;
+	s->cur.mode = e->mode & 07777;
+	s->cur.uid = e->uid;
+	s->cur.gid = e->gid;
+	s->cur.size = e->size;
+	s->mtime = e->mtime;
+	s->target = xsprintf("%s/%s", root, e->name);
+
+	switch (e->type) {
+	case '5':
+		s->cur.type = 'd';
+		if (lstat(s->target, &st) == 0) {
+			if (!S_ISDIR(st.st_mode))
+				return in_the_way(s, e->name, s->target);
+			/* there already: ours only if the old version made it */
+			if (s->have_old && findentry(&s->old, e->name) &&
+			    !findentry(&s->new, e->name))
+				addentry(&s->new, &s->cur);
+		} else if (mkdirs(s->target, 0755, made, s) < 0) {
+			fail(s, "can't make %s: %s", s->target, strerror(errno));
+			return -1;
+		} else {
+			chmod(s->target, s->cur.mode);
+			if (s->root_user)
+				chown(s->target, s->cur.uid, s->cur.gid);
+		}
+		return 0;
+	case '0':
+	case '2':
+		s->cur.type = e->type == '0' ? 'f' : 'l';
+		if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0)
+			return -1;
+		s->tmp = xstrdup(s->target);
+		*strrchr(s->tmp, '/') = 0;
+		{
+			char *t = xsprintf("%s/.pkg-%d-%d", s->tmp, (int)getpid(), s->counter++);
+
+			free(s->tmp);
+			s->tmp = t;
+		}
+		if (s->cur.type == 'l') {
+			if (!e->linkname[0]) {
+				fail(s, "%s is a link to nothing", e->name);
+				return -1;
+			}
+			s->cur.target = e->linkname;
+			if (symlink(e->linkname, s->tmp) < 0) {
+				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
+				return -1;
+			}
+		} else {
+			s->fd = open(s->tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
+			if (s->fd < 0) {
+				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
+				return -1;
+			}
+			s->crc = 0;
+		}
+		if (s->npend == s->cappend) {
+			s->cappend = s->cappend ? 2 * s->cappend : 64;
+			s->pend = xrealloc(s->pend, s->cappend * sizeof(*s->pend));
+		}
+		s->pend[s->npend].tmp = s->tmp;
+		s->pend[s->npend].target = s->target;
+		s->npend++;
+		s->tmp = s->target = NULL;
+		return 0;
+	default:
+		fail(s, "%s is a kind of file pkg can't install (type %c)", e->name, e->type);
+		return -1;
+	}
+}
+
+static int
+data(void *arg, const unsigned char *p, size_t n)
+{
+	struct inst *s = arg;
+
+	if (!s->got_meta) {
+		memcpy(s->meta + s->metalen, p, n);
+		s->metalen += n;
+		return 0;
+	}
+	s->crc = crc32(s->crc, p, n);
+	while (n > 0) {
+		ssize_t w = write(s->fd, p, n);
+
+		if (w <= 0) {
+			fail(s, "can't write %s: %s", s->pend[s->npend - 1].target,
+				w < 0 ? strerror(errno) : "disk full?");
+			return -1;
+		}
+		p += w, n -= w;
+	}
+	return 0;
+}
+
+static void
+announce(struct inst *s)
+{
+	const char *n = s->new.m.name, *v = s->new.m.version, *was;
+	int c;
+
+	if (!s->have_old) {
+		say("%sInstalling %s-%s...\n", s->prefix, n, v);
+		return;
+	}
+	was = s->old.m.version;
+	if ((c = vercmp(v, was)) == 0)
+		say("%sReinstalling %s-%s...\n", s->prefix, n, v);
+	else
+		say("%s%s %s from %s to %s...\n", s->prefix, c > 0 ? "Upgrading" : "Downgrading",
+			n, was, v);
+}
+
+static int
+end(void *arg)
+{
+	struct inst *s = arg;
+	struct pending *pd;
+	const char *why;
+
+	if (!s->got_meta) {
+		s->meta[s->metalen] = 0;
+		s->got_meta = 1;
+		if (parsemeta(s->meta, &s->new.m, &why) < 0) {
+			fail(s, "its +PKG is no good: %s", why);
+			return -1;
+		}
+		if (s->expect && strcmp(s->new.m.name, s->expect)) {
+			fail(s, "it's package %s, not %s", s->new.m.name, s->expect);
+			return -1;
+		}
+		if (strcmp(s->new.m.abi, ABI)) {
+			fail(s, "it's for %s, not %s", s->new.m.abi, ABI);
+			return -1;
+		}
+		if (readrecord(s->new.m.name, &s->old) == 0) {
+			s->have_old = 1;
+			/* the same version from somewhere else replaces it */
+			if (!s->force && !strcmp(s->old.m.version, s->new.m.version) &&
+			    (s->old.server && s->server ? !strcmp(s->old.server, s->server) :
+			    s->old.server == s->server)) {
+				s->same = 1;
+				return 1;
+			}
+		}
+		announce(s);
+		return 0;
+	}
+	free(s->target);
+	s->target = NULL;
+	if (s->cur.type == 'd')
+		return 0;
+	pd = &s->pend[s->npend - 1];
+	if (s->cur.type == 'f') {
+		struct timeval tv[2];
+
+		if (close(s->fd) < 0) {
+			s->fd = -1;
+			fail(s, "can't write %s: %s", pd->target, strerror(errno));
+			return -1;
+		}
+		s->fd = -1;
+		s->cur.crc = s->crc;
+		chmod(pd->tmp, s->cur.mode);
+		if (s->root_user)
+			chown(pd->tmp, s->cur.uid, s->cur.gid);
+		tv[0].tv_sec = tv[1].tv_sec = s->mtime;
+		tv[0].tv_usec = tv[1].tv_usec = 0;
+		utimes(pd->tmp, tv);
+	}
+	addentry(&s->new, &s->cur);
+	return 0;
+}
+
+/* longest first, so a directory goes after what's in it */
+static void
+rmdirs(char **dirs, int n)
+{
+	int i, j;
+
+	for (i = 1; i < n; i++)
+		for (j = i; j > 0 && strlen(dirs[j - 1]) < strlen(dirs[j]); j--) {
+			char *t = dirs[j];
+
+			dirs[j] = dirs[j - 1];
+			dirs[j - 1] = t;
+		}
+	for (i = 0; i < n; i++)
+		rmdir(dirs[i]);
+}
+
+static void
+undo(struct inst *s)
+{
+	int i;
+
+	if (s->fd >= 0)
+		close(s->fd);
+	for (i = 0; i < s->npend; i++)
+		unlink(s->pend[i].tmp);
+	rmdirs(s->made, s->nmade);
+}
+
+/* What an upgrade leaves behind: the old version's files that the new one doesn't
+   have. */
+static void
+remove_leftovers(struct inst *s)
+{
+	char **dirs = xmalloc(s->old.n * sizeof(char *) + 1);
+	int i, nd = 0;
+
+	for (i = 0; i < s->old.n; i++) {
+		struct entry *e = &s->old.e[i];
+		char *p;
+
+		if (findentry(&s->new, e->path))
+			continue;
+		p = xsprintf("%s/%s", root, e->path);
+		if (e->type == 'd')
+			dirs[nd++] = p;
+		else {
+			if (unlink(p) < 0 && errno != ENOENT)
+				warn("can't remove %s: %s", p, strerror(errno));
+			free(p);
+		}
+	}
+	rmdirs(dirs, nd);
+	for (i = 0; i < nd; i++)
+		free(dirs[i]);
+	free(dirs);
+}
+
+/*
+ * Shells: a package's "shell PATH" lines name its programs that are login shells.
+ * Installing it adds them to /etc/shells, the list chpass and ftpd check;
+ * removing it takes them out, and is refused while one is someone's login shell.
+ */
+
+#define shells(m)	metavalues(m, "shell")
+
+static int
+listed(char **v, const char *s)
+{
+	for (; v && *v; v++)
+		if (!strcmp(*v, s))
+			return 1;
+	return 0;
+}
+
+/* Whether shell is in /etc/shells (-1 if that can't be read), having added it (add > 0)
+   or taken it out (add < 0) if need be. The file keeps its owner and mode. */
+static int
+etcshells(const char *shell, int add)
+{
+	char *path = rootpath("/etc/shells"), *text, *out, *p, *line;
+	size_t len, n = 0, l;
+	struct stat st;
+	int was = 0;
+
+	if (stat(path, &st) < 0 || !(text = readfile(path, &len, TEXTMAX))) {
+		if (add > 0)
+			warn("can't add %s to /etc/shells: %s", shell, strerror(errno));
+		else if (add < 0)
+			warn("can't take %s out of /etc/shells: %s", shell, strerror(errno));
+		free(path);
+		return -1;
+	}
+	out = xmalloc(len + strlen(shell) + 2);
+	p = text;
+	while ((line = nextline(&p))) {
+		if (!strcmp(line, shell)) {
+			was = 1;
+			if (add < 0)
+				continue;
+		}
+		l = strlen(line);
+		memcpy(out + n, line, l);
+		out[n + l] = '\n';
+		n += l + 1;
+	}
+	if ((add > 0 && !was) || (add < 0 && was)) {
+		if (add > 0) {
+			l = strlen(shell);
+			memcpy(out + n, shell, l);
+			out[n + l] = '\n';
+			n += l + 1;
+		}
+		if (writefile(path, out, n) < 0)
+			warn("can't change /etc/shells: %s", strerror(errno));
+		else {
+			chown(path, st.st_uid, st.st_gid);
+			chmod(path, st.st_mode & 07777);
+			say(add > 0 ? "Added %s to /etc/shells\n" : "Took %s out of /etc/shells\n",
+				shell);
+		}
+	}
+	free(text);
+	free(out);
+	free(path);
+	return was;
+}
+
+/* The users in /etc/passwd whose login shell is shell, as "a, b", or NULL */
+static char *
+users_of(const char *shell)
+{
+	char *path = rootpath("/etc/passwd"), *text = readfile(path, NULL, TEXTMAX);
+	char *p = text, *line, *who = NULL;
+
+	while (p && (line = nextline(&p))) {
+		char *f[7], *c = line;
+		int n = 0;
+
+		while (n < 7) {
+			f[n++] = c;
+			if (!(c = strchr(c, ':')))
+				break;
+			*c++ = 0;
+		}
+		if (n == 7 && !strcmp(f[6], shell)) {
+			char *old = who;
+
+			who = old ? xsprintf("%s, %s", old, f[0]) : xstrdup(f[0]);
+			free(old);
+		}
+	}
+	free(text);
+	free(path);
+	return who;
+}
+
+/* Why old's shells that keep (if any) doesn't have too can't go, or NULL if they can */
+static char *
+shells_in_use(struct meta *old, struct meta *keep)
+{
+	char **sh = shells(old), **k = keep ? shells(keep) : NULL, *who, *why = NULL;
+	int i;
+
+	for (i = 0; sh[i] && !why; i++)
+		if (!listed(k, sh[i]) && (who = users_of(sh[i]))) {
+			why = xsprintf("%s is the login shell of %s; change that with chsh first",
+				sh[i], who);
+			free(who);
+		}
+	freev(sh);
+	freev(k);
+	return why;
+}
+
+/* old's shells that keep (if any) doesn't have too out of /etc/shells */
+static void
+drop_shells(struct meta *old, struct meta *keep)
+{
+	char **sh = shells(old), **k = keep ? shells(keep) : NULL;
+	int i;
+
+	for (i = 0; sh[i]; i++)
+		if (!listed(k, sh[i]))
+			etcshells(sh[i], -1);
+	freev(sh);
+	freev(k);
+}
+
+/* Before anything is put in place: the package's shells are in it, and the old version's
+   that it drops aren't in use */
+static void
+check_shells(struct inst *s)
+{
+	char **sh = shells(&s->new.m), *why;
+	struct entry *e;
+	int i;
+
+	for (i = 0; sh[i]; i++)
+		if (!(e = findentry(&s->new, sh[i] + 1)) || e->type == 'd')
+			fail(s, "its shell %s isn't a file in it", sh[i]);
+	freev(sh);
+	if (s->have_old && (why = shells_in_use(&s->old.m, &s->new.m))) {
+		fail(s, "%s", why);
+		free(why);
+	}
+}
+
+/*
+ * Reads package file into t as the system's gunzip decompresses it: 0 if it was all read
+ * and gunzip found it whole; -1 if not, with *err saying why when t hasn't; or what a
+ * callback of t's returned to stop, gunzip then being stopped too.
+ */
+static int
+unpack(const char *file, struct tar *t, const char **err)
+{
+	static unsigned char buf[4096];
+	char *argv[3];
+	int p[2], in, status, r = 0;
+	ssize_t n;
+	pid_t pid;
+
+	if ((in = open(file, O_RDONLY)) < 0) {
+		*err = strerror(errno);
+		return -1;
+	}
+	if (pipe(p) < 0 || (pid = fork()) < 0) {
+		*err = strerror(errno);
+		close(in);
+		return -1;
+	}
+	if (pid == 0) {
+		dup2(in, 0);
+		dup2(p[1], 1);
+		close(in);
+		close(p[0]);
+		close(p[1]);
+		argv[0] = "gunzip";
+		argv[1] = "-c";
+		argv[2] = NULL;
+		execvp(GUNZIP, argv);
+		_exit(127);
+	}
+	close(in);
+	close(p[1]);
+	while (!r && (n = read(p[0], buf, sizeof(buf))) > 0)
+		r = tar_feed(t, buf, n);
+	if (r)
+		kill(pid, SIGTERM);	/* before the pipe closes, which gunzip would report */
+	close(p[0]);
+	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+		;
+	if (r)
+		return r;
+	/* how it ended, by hand: 2.11BSD's WIFEXITED takes a union wait */
+	if ((status & 0377) == 0 && (status >> 8 & 0377) == 127)
+		*err = "can't run " GUNZIP;
+	else if (status)
+		*err = "it isn't a whole gzip file";
+	else
+		return 0;
+	return -1;
+}
+
+int
+install_file(const char *file, const char *from, const char *server, const char *expect,
+	const char *prefix, int force)
+{
+	static struct inst st;
+	struct inst *s = &st;
+	struct tar t;
+	const char *gzerr = NULL;
+	int r, i, ok;
+
+	memset(s, 0, sizeof(*s));
+	s->file = file;
+	s->server = server;
+	s->expect = expect;
+	s->prefix = prefix;
+	s->force = force;
+	s->fd = -1;
+	s->root_user = getuid() == 0;
+	memset(&t, 0, sizeof(t));
+	t.begin = begin;
+	t.data = data;
+	t.end = end;
+	t.arg = s;
+
+	if (access(file, R_OK) < 0) {
+		warn("can't open %s: %s", file, strerror(errno));
+		return -1;
+	}
+	r = unpack(file, &t, &gzerr);
+	if (r == 0 && tar_finish(&t) < 0)
+		r = -1;
+	if (r == 0 && !s->got_meta)
+		fail(s, "it's empty: not a package");
+	if (r == -1 && !s->err[0])
+		fail(s, "%s", t.err ? t.err : gzerr ? gzerr : "unreadable");
+	if (r == 0 && !s->err[0] && !s->same)
+		check_shells(s);
+
+	ok = !s->err[0] && (r == 0 || s->same);
+	if (!ok || s->same) {
+		undo(s);
+		if (s->same)
+			say("%sthe most recent version of %s-%s is already installed\n", prefix,
+				s->new.m.name, s->new.m.version);
+		else
+			warn("can't install %s: %s", file, s->err);
+	} else {
+		/* everything's read and checked: put it in place */
+		for (i = 0; i < s->npend; i++)
+			if (rename(s->pend[i].tmp, s->pend[i].target) < 0) {
+				warn("can't put %s in place: %s; %s is only partly installed",
+					s->pend[i].target, strerror(errno), s->new.m.name);
+				for (; i < s->npend; i++)
+					unlink(s->pend[i].tmp);
+				ok = 0;
+				break;
+			}
+		if (s->have_old)
+			remove_leftovers(s);
+		s->new.installed = time(NULL);
+		s->new.from = xstrdup(from);
+		s->new.server = server ? xstrdup(server) : NULL;
+		if (writerecord(&s->new) < 0)
+			ok = 0;
+		if (ok) {
+			char **sh = shells(&s->new.m);
+
+			if (s->have_old)
+				drop_shells(&s->old.m, &s->new.m);
+			for (i = 0; sh[i]; i++)
+				etcshells(sh[i], 1);
+			freev(sh);
+		}
+	}
+	for (i = 0; i < s->npend; i++) {
+		free(s->pend[i].tmp);
+		free(s->pend[i].target);
+	}
+	free(s->pend);
+	for (i = 0; i < s->nmade; i++)
+		free(s->made[i]);
+	free(s->made);
+	free(s->tmp);
+	free(s->target);
+	free(s->meta);
+	freerecord(&s->new);
+	if (s->have_old)
+		freerecord(&s->old);
+	return ok ? 0 : -1;
+}
+
+struct peek {
+	struct meta *m;
+	char *buf;
+	size_t len;
+	const char *err;
+	int got;
+};
+
+static int
+peek_begin(void *arg, struct tarentry *e)
+{
+	struct peek *p = arg;
+
+	if (strcmp(e->name, "+PKG") || e->type != '0' || e->size > METAMAX) {
+		p->err = "it doesn't start with +PKG: not a package";
+		return -1;
+	}
+	p->buf = xmalloc(e->size + 1);
+	return 0;
+}
+
+static int
+peek_data(void *arg, const unsigned char *d, size_t n)
+{
+	struct peek *p = arg;
+
+	memcpy(p->buf + p->len, d, n);
+	p->len += n;
+	return 0;
+}
+
+static int
+peek_end(void *arg)
+{
+	struct peek *p = arg;
+
+	p->buf[p->len] = 0;
+	if (parsemeta(p->buf, p->m, &p->err) < 0)
+		return -1;
+	p->got = 1;
+	return 1;		/* that's all we want */
+}
+
+int
+package_meta(const char *file, struct meta *m)
+{
+	struct peek p;
+	struct tar t;
+	const char *gzerr = NULL;
+
+	memset(&p, 0, sizeof(p));
+	memset(&t, 0, sizeof(t));
+	p.m = m;
+	t.begin = peek_begin;
+	t.data = peek_data;
+	t.end = peek_end;
+	t.arg = &p;
+	if (access(file, R_OK) < 0) {
+		warn("can't open %s: %s", file, strerror(errno));
+		return -1;
+	}
+	unpack(file, &t, &gzerr);
+	free(p.buf);
+	if (!p.got) {
+		warn("%s: %s", file, p.err ? p.err : t.err ? t.err : gzerr ? gzerr :
+			"not a package");
+		return -1;
+	}
+	return 0;
+}
+
+int
+remove_package(const char *name, const char *prefix)
+{
+	struct record r;
+	char **dirs, *path, *why;
+	int i, nd = 0, ret = 0;
+
+	if (readrecord(name, &r) < 0) {
+		warn("%s isn't installed", name);
+		return -1;
+	}
+	if ((why = shells_in_use(&r.m, NULL))) {
+		warn("can't remove %s: %s", name, why);
+		free(why);
+		freerecord(&r);
+		return -1;
+	}
+	say("%sDeinstalling %s-%s...\n", prefix, r.m.name, r.m.version);
+	dirs = xmalloc(r.n * sizeof(char *) + 1);
+	for (i = 0; i < r.n; i++) {
+		struct entry *e = &r.e[i];
+		char *p = xsprintf("%s/%s", root, e->path);
+
+		if (e->type == 'd') {
+			dirs[nd++] = p;
+			continue;
+		}
+		if (unlink(p) < 0 && errno != ENOENT) {
+			warn("can't remove %s: %s", p, strerror(errno));
+			ret = -1;
+		}
+		free(p);
+	}
+	rmdirs(dirs, nd);
+	for (i = 0; i < nd; i++)
+		free(dirs[i]);
+	free(dirs);
+	if (ret == 0) {
+		path = xsprintf("%s%s/installed/%s", root, PKGDIR, name);
+		unlink(path);
+		free(path);
+		drop_shells(&r.m, NULL);
+	} else
+		warn("%s is only partly removed; its record is kept", name);
+	freerecord(&r);
+	return ret;
+}
+
+int
+check_package(struct record *r)
+{
+	char **sh;
+	int i, bad = 0;
+
+	for (i = 0; i < r->n; i++) {
+		struct entry *e = &r->e[i];
+		char *p = xsprintf("%s/%s", root, e->path), link[256];
+		uint32_t crc;
+		const char *problem = NULL;
+		struct stat st;
+		ssize_t n;
+
+		if (lstat(p, &st) < 0)
+			problem = "missing file";
+		else if (e->type == 'd' && !S_ISDIR(st.st_mode))
+			problem = "not a directory:";
+		else if (e->type == 'l' && (!S_ISLNK(st.st_mode) ||
+		    (n = readlink(p, link, sizeof(link) - 1)) < 0 ||
+		    (link[n] = 0, strcmp(link, e->target))))
+			problem = "not the link it was:";
+		else if (e->type == 'f' && !S_ISREG(st.st_mode))
+			problem = "not a file:";
+		else if (e->type == 'f' && (st.st_size != e->size || crcfile(p, &crc) < 0 ||
+		    crc != e->crc))
+			problem = "checksum mismatch for";
+		else if (e->type == 'f' && (st.st_mode & 07777) != e->mode)
+			problem = "permissions changed for";
+		if (problem) {
+			say("%s-%s: %s /%s\n", r->m.name, r->m.version, problem, e->path);
+			bad++;
+		}
+		free(p);
+	}
+	sh = shells(&r->m);
+	for (i = 0; sh[i]; i++)
+		if (etcshells(sh[i], 0) != 1) {
+			say("%s-%s: not in /etc/shells: %s\n", r->m.name, r->m.version, sh[i]);
+			bad++;
+		}
+	freev(sh);
+	return bad ? -1 : 0;
+}

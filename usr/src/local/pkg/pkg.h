@@ -1,0 +1,138 @@
+/* What pkg's parts share. The formats are in docs/formats.md. */
+#ifndef PKG_H
+#define PKG_H
+
+#include "sys.h"
+#include "sha.h"
+#include "blake2s.h"
+
+#define PKG_VERSION	"0.7"
+#define FORMAT		1	/* of packages and records this pkg reads */
+#define INDEX_FORMAT	1	/* of package lists */
+#define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
+
+/* under root */
+#define PKGDIR		"/var/db/pkg"
+#define CONFFILE	"/etc/pkg.conf"
+
+/*
+ * The most of a text file pkg reads whole: a package list, a record, /etc/passwd. The
+ * 286's data segment is 64K, so it must be well under that.
+ */
+#define TEXTMAX		((size_t)32000)
+
+#define MAINSERVER	"main"	/* the built-in server's name, or pkg.conf's server line's */
+
+#define SELF		"pkg"	/* pkg's own package... */
+#define SELFPROG	"/usr/local/pkg"	/* ...and where it puts pkg */
+
+#ifdef BSD2_11
+#define GUNZIP		"/usr/local/gunzip"	/* the system's, which unpacks packages */
+#else
+#define GUNZIP		"gunzip"
+#endif
+
+extern const char *root;	/* -r: where to install, "" for / */
+
+/* util.c */
+void warn(const char *fmt, ...);	/* "pkg: ...", newline added, to stderr */
+void say(const char *fmt, ...);		/* to stdout as given */
+void *xmalloc(size_t n);		/* these exit if out of memory */
+void *xrealloc(void *p, size_t n);
+char *xstrdup(const char *s);
+char *xsprintf(const char *fmt, ...);
+char *rootpath(const char *path);	/* root + path, path starting with / */
+char *readfile(const char *path, size_t *len, size_t max);	/* NUL-terminated */
+int writefile(const char *path, const char *data, size_t n);	/* via a temporary */
+char *nextline(char **p);		/* splits a buffer into lines, in place */
+int splittab(char *line, char **f, int max);	/* number of fields */
+int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
+	void *arg);			/* mkdir -p; made() for each one created */
+int validname(const char *s);
+int validversion(const char *s);
+const char *validpath(const char *s);	/* NULL, or why it isn't */
+int vercmp(const char *a, const char *b);
+uint32_t crc32(uint32_t crc, const unsigned char *p, size_t n);	/* gzip's: crc32(0, ...) */
+int crcfile(const char *path, uint32_t *crc);
+int lock(void);
+void unlock(void);
+char *size_str(long n);			/* as "12 KiB", in a static buffer */
+void datestr(long t, char *out);	/* as "2026-12-05 10:30 UTC": out has 21 bytes */
+int match(const char *re, const char *s);	/* a little regular expression: ^ $ . * */
+void freev(char **v);			/* a NULL-terminated vector and its strings */
+
+/* A package's description: from +PKG, a record, or the index. */
+struct meta {
+	int format;
+	char *name, *version, *comment, *abi;
+	long flatsize;	/* the bytes its files take */
+	char *extra;	/* the other "key value" lines, as they were */
+};
+int parsemeta(char *text, struct meta *m, const char **err);
+void freemeta(struct meta *m);
+char **metavalues(struct meta *m, const char *key);	/* key's values in extra, NULL-ended */
+
+/* What a package installed (docs/formats.md, "On the Mac") */
+struct entry {
+	char type;		/* 'f', 'l' or 'd' */
+	char *path, *target;	/* target for 'l' */
+	mode_t mode;
+	int uid, gid;
+	long size;
+	uint32_t crc;		/* of a file's contents */
+};
+struct record {
+	struct meta m;
+	long installed;
+	char *from;	/* the URL or file it came from */
+	char *server;	/* the server's name; NULL if it came from a file */
+	struct entry *e;
+	int n, cap;
+	char *buf;	/* the strings point into this */
+};
+int readrecord(const char *name, struct record *r);	/* -1 if not installed */
+int writerecord(struct record *r);
+void freerecord(struct record *r);
+void addentry(struct record *r, struct entry *e);
+struct entry *findentry(struct record *r, const char *path);
+int listinstalled(char ***names);	/* sorted, NULL-ended; returns how many */
+char *owner(const char *path, int dirs);	/* the installed package that has path (or
+					   made it, if dirs and it's a directory), or NULL */
+
+/* install.c. What they say starts with prefix, "[1/2] " or "". */
+int install_file(const char *file, const char *from, const char *server,
+	const char *expect_name, const char *prefix, int force);	/* force: even if
+						   that version is installed */
+int remove_package(const char *name, const char *prefix);	/* refuses while a shell
+						   of its is in use */
+int check_package(struct record *r);	/* says what has changed; -1 if anything */
+int package_meta(const char *file, struct meta *m);
+
+/* repo.c */
+struct server {
+	char *name, *url;	/* url ends in / */
+	char *key;		/* the key that signed its list, in hex; NULL if it wasn't */
+	long date;		/* its list's */
+	char *buf;		/* its list, which its packages' strings point into */
+};
+struct avail {
+	struct meta m;		/* name, version, comment and flatsize */
+	long size;
+	char *hash;	/* its BLAKE2s hash: 64 hex digits, in the list */
+	char *file;
+	struct server *s;	/* the server it's on */
+};
+struct index {
+	struct server *s;	/* in the order they're searched: main first */
+	int ns;
+	struct avail *a;	/* every server's packages, server by server */
+	int n;
+};
+int update(int force);		/* force: check lists that haven't changed, and take older */
+int loadindex(struct index *ix);
+struct server *findserver(struct index *ix, const char *name);
+/* The highest version of name on s, or if s is NULL, on the first server that has it */
+struct avail *findavail(struct index *ix, const char *name, struct server *s);
+int fetch_package(struct avail *a, const char *prefix, char **path);
+
+#endif

@@ -1,0 +1,845 @@
+/* pkg: installs software on 2.11BSD, from repositories or from package files */
+#include "pkg.h"
+
+const char *root = "";
+
+static char opt[128];		/* the command's options given, by letter */
+static const char *repo;	/* -r: the repository to take packages from */
+
+static const struct command {
+	const char *name, *opts, *args, *what, *help;
+	int min, max;		/* how many arguments; max -1 for any number */
+	int locks;		/* changes things */
+} commands[] = {
+	{ "add", "f", "[-f] file ...", "install package files",
+		"  -f       install it even if that version is installed already\n",
+		1, -1, 1 },
+	{ "check", "as", "[-s] [-a | package ...]", "check installed files against their checksums",
+		"  -s       check the files' checksums, which is what check does\n"
+		"  -a       check every package, as when none is named\n",
+		0, -1, 0 },
+	{ "delete", "fny", "[-fny] package ...", "remove packages",
+		"  -f       remove pkg itself too\n"
+		"  -n       show what would be done, and do nothing\n"
+		"  -y       don't ask before going ahead\n",
+		1, -1, 1 },
+	{ "help", "", "[command]", "how to use pkg, or a command", "", 0, 1, 0 },
+	{ "info", "aeFl", "[-a | -e | -l] [package ...] | -F file",
+		"about installed packages, or a package file",
+		"  -a       list the installed packages, as when none is named\n"
+		"  -e       say nothing: the exit status is 0 if they are installed\n"
+		"  -l       list the files they installed\n"
+		"  -F file  about a package file\n",
+		0, -1, 0 },
+	{ "install", "fnr:Uy", "[-fnUy] [-r repo] package ...",
+		"install packages from the repositories",
+		"  -f       reinstall packages that are installed already\n"
+		"  -n       show what would be done, and do nothing\n"
+		"  -r repo  take packages from that repository\n"
+		"  -U       don't update the package lists first\n"
+		"  -y       don't ask before going ahead\n",
+		1, -1, 1 },
+	{ "remove", "fny", "[-fny] package ...", "the same as delete", "", 1, -1, 1 },
+	{ "search", "cr:", "[-c] [-r repo] pattern", "find packages by name, or by comment",
+		"  -c       search the comments, not the names\n"
+		"  -r repo  search that repository only\n"
+		"The pattern is a regular expression of letters, ^ $ . and *, without case.\n",
+		1, 1, 0 },
+	{ "update", "f", "[-f]", "get the repositories' package lists",
+		"  -f       check lists that haven't changed, and take one older than pkg has\n",
+		0, 0, 1 },
+	{ "upgrade", "nr:Uy", "[-nUy] [-r repo] [package ...]",
+		"install newer versions of installed packages",
+		"  -n       show what would be done, and do nothing\n"
+		"  -r repo  take packages from that repository\n"
+		"  -U       don't update the package lists first\n"
+		"  -y       don't ask before going ahead\n",
+		0, -1, 1 },
+	{ "version", "v", "[-v]", "compare installed packages with the repositories",
+		"Each installed package is marked = if it's up to date, < if a repository has\n"
+		"a newer version, > if only an older one, and ? if none has it.\n"
+		"  -v       say so in words\n",
+		0, 0, 0 },
+	{ "which", "", "/path", "which package installed a file",
+		"The path is from /, without . or .. in it.\n", 1, 1, 0 },
+};
+#define NCOMMANDS	(int)(sizeof(commands) / sizeof(commands[0]))
+
+/* s to fd, freed */
+static void
+put(int fd, char *s)
+{
+	write(fd, s, strlen(s));
+	free(s);
+}
+
+static void
+usage(int fd)
+{
+	int i;
+
+	put(fd, xstrdup("usage: pkg [-v] [-r rootdir] command [argument ...]\n\n"
+		"  -v          print pkg's version\n"
+		"  -r rootdir  act on the system installed under rootdir instead of /\n\n"
+		"Commands:\n"));
+	for (i = 0; i < NCOMMANDS; i++)
+		put(fd, xsprintf("  %-9s %s\n", commands[i].name, commands[i].what));
+	put(fd, xstrdup("\npkg help command tells more about a command.\n"));
+}
+
+/* A mistake on the command line: says what, and returns pkg's exit status for one */
+static int
+mistake(const char *fmt, ...)
+{
+	char buf[300];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	warn("%s", buf);
+	return 2;
+}
+
+/* The same, for a command, with its usage */
+static int
+badusage(const struct command *c, const char *fmt, ...)
+{
+	char buf[300];
+	va_list ap;
+
+	if (fmt) {
+		va_start(ap, fmt);
+		vsnprintf(buf, sizeof(buf), fmt, ap);
+		va_end(ap);
+		warn("%s", buf);
+	}
+	put(2, xsprintf("usage: pkg %s %s\n", c->name, c->args));
+	return 2;
+}
+
+static int
+ask(const char *question)
+{
+	char c, first = 0;
+	int n;
+
+	if (opt['y'])
+		return 1;
+	say("%s [y/N]: ", question);
+	while ((n = read(0, &c, 1)) == 1 && c != '\n')
+		if (!first)
+			first = c;
+	if (n != 1)
+		say("\n");
+	return first == 'y' || first == 'Y';
+}
+
+/* An installed package's record: -1, having said so, if it isn't installed */
+static int
+installed(const char *name, struct record *r)
+{
+	if (validname(name) && readrecord(name, r) == 0)
+		return 0;
+	warn("%s isn't installed", name);
+	return -1;
+}
+
+static void
+listrow(const char *name, const char *version, const char *comment)
+{
+	char *nv = xsprintf("%s-%s", name, version);
+
+	say("%-30s %s\n", nv, comment);
+	free(nv);
+}
+
+/*
+ * Where an installed package's new versions come from: the repository it came from. One
+ * installed from a file follows the first repository that has it. NULL if there's none,
+ * with *gone set if that's because pkg no longer has a list from its repository.
+ */
+static struct avail *
+follows(struct index *ix, struct record *r, int *gone)
+{
+	struct server *s = NULL;
+
+	*gone = 0;
+	if (r->server && !(s = findserver(ix, r->server))) {
+		*gone = 1;
+		return NULL;
+	}
+	return findavail(ix, r->m.name, s);
+}
+
+static void
+gonewarn(struct record *r)
+{
+	warn("%s came from %s, which pkg has no package list from; pkg install -r REPO %s "
+		"gets it from another", r->m.name, r->server, r->m.name);
+}
+
+/*
+ * The package name means: from the repository -r names, if it does; otherwise, if it's
+ * installed, from the repository it came from, and if not, from the first that has it.
+ * NULL, having said why, if there's none.
+ */
+static struct avail *
+choose(struct index *ix, const char *name, struct server *only)
+{
+	struct avail *a = NULL;
+	struct record r;
+	int gone = 0;
+
+	if (!validname(name))
+		;
+	else if (only || readrecord(name, &r) < 0)
+		a = findavail(ix, name, only);
+	else {
+		if (!(a = follows(ix, &r, &gone)) && gone)
+			gonewarn(&r);
+		freerecord(&r);
+	}
+	if (!a && !gone)
+		warn("No packages available to install matching '%s' have been found in the "
+			"repositories", name);
+	return a;
+}
+
+/* The repository -r names: -1, having said so, if there's none */
+static int
+onlyrepo(struct index *ix, struct server **only)
+{
+	*only = NULL;
+	if (repo && !(*only = findserver(ix, repo))) {
+		warn("there's no repository called %s", repo);
+		return -1;
+	}
+	return 0;
+}
+
+/*
+ * What install, upgrade and delete are to do: a job for each package, which they show,
+ * and do once it's agreed.
+ */
+enum { INSTALL, UPGRADE, DOWNGRADE, REINSTALL, REMOVE };
+
+struct job {
+	int kind;
+	struct avail *a;	/* what to install; NULL to remove */
+	const char *name;
+	char *old;		/* the version installed, if any */
+	long oldsize;		/* its flatsize */
+};
+
+static const char *const heads[] = {
+	"New packages to be INSTALLED:", "Installed packages to be UPGRADED:",
+	"Installed packages to be DOWNGRADED:", "Installed packages to be REINSTALLED:",
+	"Installed packages to be REMOVED:"
+};
+static const char *const done[] = {
+	"installed", "upgraded", "downgraded", "reinstalled", "removed"
+};
+
+/* A new job for name, of kind, at the end of j; NULL if name has one already */
+static struct job *
+addjob(struct job *j, int *n, const char *name, int kind)
+{
+	int i;
+
+	for (i = 0; i < *n; i++)
+		if (!strcmp(j[i].name, name))
+			return NULL;
+	memset(&j[*n], 0, sizeof(*j));
+	j[*n].name = name;
+	j[*n].kind = kind;
+	return &j[(*n)++];
+}
+
+static void
+setold(struct job *j, struct record *r)
+{
+	j->old = xstrdup(r->m.version);
+	j->oldsize = r->m.flatsize;
+}
+
+static void
+showplan(struct job *j, int n, int tags)
+{
+	long space = 0, down = 0;
+	int k, i, count[5];
+
+	say("The following %d package(s) will be affected:\n", n);
+	for (k = 0; k < 5; k++)
+		for (count[k] = i = 0; i < n; i++) {
+			struct job *p = &j[i];
+			char *tag;
+
+			if (p->kind != k)
+				continue;
+			if (!count[k]++)
+				say("\n%s\n", heads[k]);
+			tag = tags && p->a ? xsprintf(" [%s]", p->a->s->name) : xstrdup("");
+			if (k == REMOVE)
+				say("\t%s: %s\n", p->name, p->old);
+			else if (k == INSTALL)
+				say("\t%s: %s%s\n", p->name, p->a->m.version, tag);
+			else if (k == REINSTALL)
+				say("\t%s-%s%s\n", p->name, p->a->m.version, tag);
+			else
+				say("\t%s: %s -> %s%s\n", p->name, p->old, p->a->m.version, tag);
+			free(tag);
+			if (p->a) {
+				space += p->a->m.flatsize;
+				down += p->a->size;
+			}
+			space -= p->oldsize;
+		}
+	say("\n");
+	for (k = 0; k < 5; k++)
+		if (count[k])
+			say("Number of packages to be %s: %d\n", done[k], count[k]);
+	if (space > 0)
+		say("\nThe process will require %s more space.\n", size_str(space));
+	else if (space < 0)
+		say("\nThe operation will free %s.\n", size_str(-space));
+	if (down > 0)
+		say("%s%s to be downloaded.\n", space ? "" : "\n", size_str(down));
+	say("\n");
+}
+
+static int
+install_avail(struct avail *a, const char *prefix)
+{
+	char *path, *url;
+	int r;
+
+	if (!a->s->key)
+		warn("the list from %s wasn't signed: installing %s unchecked", a->s->name,
+			a->m.name);
+	if (fetch_package(a, prefix, &path) < 0)
+		return -1;
+	url = xsprintf("%s%s", a->s->url, a->file);
+	r = install_file(path, url, a->s->name, a->m.name, prefix, 1);
+	unlink(path);
+	free(path);
+	free(url);
+	return r;
+}
+
+/* Shows the jobs, and does them if that's agreed: pkg's exit status */
+static int
+run(struct job *j, int n, int tags, const char *question)
+{
+	char prefix[16];
+	int i, bad = 0;
+
+	showplan(j, n, tags);
+	if (opt['n'])
+		return 0;
+	if (!ask(question))
+		return 1;
+	for (i = 0; i < n; i++) {
+		sprintf(prefix, "[%d/%d] ", i + 1, n);
+		bad |= (j[i].a ? install_avail(j[i].a, prefix) :
+			remove_package(j[i].name, prefix)) < 0;
+	}
+	return bad;
+}
+
+static int
+cmd_install(char **args, int n)
+{
+	struct index ix;
+	struct server *only;
+	struct job *j = xmalloc(n * sizeof(*j)), *p;
+	int i, nj = 0, bad = 0;
+
+	if (!opt['U'])
+		update(0);
+	if (loadindex(&ix) < 0 || onlyrepo(&ix, &only) < 0)
+		return 1;
+	for (i = 0; i < n; i++) {
+		struct avail *a = choose(&ix, args[i], only);
+		struct record r;
+		int c;
+
+		if (!a) {
+			bad = 1;
+			continue;
+		}
+		if (readrecord(a->m.name, &r) < 0) {
+			if ((p = addjob(j, &nj, a->m.name, INSTALL)))
+				p->a = a;
+			continue;
+		}
+		c = vercmp(a->m.version, r.m.version);
+		if ((c || !r.server || strcmp(r.server, a->s->name) || opt['f']) &&
+		    (p = addjob(j, &nj, a->m.name, c > 0 ? UPGRADE : c < 0 ? DOWNGRADE :
+		    REINSTALL))) {
+			p->a = a;
+			setold(p, &r);
+		}
+		freerecord(&r);
+	}
+	if (bad)
+		return 1;
+	if (!nj) {
+		say("The most recent versions of packages are already installed\n");
+		return 0;
+	}
+	return run(j, nj, ix.ns > 1, "Proceed with this action?");
+}
+
+/*
+ * pkg upgrades itself before anything else, as the others' new versions may need the new
+ * pkg, and then runs the new pkg to do the rest. Not with -r rootdir, where the pkg
+ * running isn't the one it upgraded.
+ */
+static int
+upgrade_self(struct job *j, int *n, int self, char **args, int nargs)
+{
+	char **argv;
+	int i, k = 0, r;
+
+	say("New version of pkg detected; it needs to be installed first.\n");
+	if ((r = run(&j[self], 1, 0, "Proceed with this action?")))
+		return r;
+	if (!*root) {
+		argv = xmalloc((nargs + 6) * sizeof(char *));
+		argv[k++] = SELF;
+		argv[k++] = "upgrade";
+		argv[k++] = "-U";
+		if (opt['y'])
+			argv[k++] = "-y";
+		if (repo) {
+			argv[k++] = "-r";
+			argv[k++] = (char *)repo;
+		}
+		for (i = 0; i < nargs; i++)
+			if (strcmp(args[i], SELF))
+				argv[k++] = args[i];
+		argv[k] = NULL;
+		execve(SELFPROG, argv, environ);
+		warn("can't run the new pkg, %s: %s; carrying on with this one", SELFPROG,
+			strerror(errno));
+	}
+	for (i = self; i < *n - 1; i++)
+		j[i] = j[i + 1];
+	(*n)--;
+	return 0;
+}
+
+static int
+cmd_upgrade(char **args, int n)
+{
+	struct index ix;
+	struct server *only;
+	struct job *j, *p;
+	char **names = args;
+	int i, nj = 0, bad = 0, stuck = 0, self = -1, all = n == 0;
+
+	if (!opt['U'])
+		update(0);
+	if (loadindex(&ix) < 0 || onlyrepo(&ix, &only) < 0)
+		return 1;
+	if (all)
+		n = listinstalled(&names);
+	j = xmalloc((n + 1) * sizeof(*j));
+	for (i = 0; i < n; i++) {
+		struct record r;
+		struct avail *a;
+		int gone = 0;
+
+		if (all ? readrecord(names[i], &r) < 0 : installed(names[i], &r) < 0) {
+			bad |= !all;
+			continue;
+		}
+		a = only ? findavail(&ix, r.m.name, only) : follows(&ix, &r, &gone);
+		if (gone) {
+			gonewarn(&r);
+			bad |= !all;
+			stuck = 1;
+		} else if (a && vercmp(a->m.version, r.m.version) > 0 &&
+		    (p = addjob(j, &nj, a->m.name, UPGRADE))) {
+			p->a = a;
+			setold(p, &r);
+			if (!strcmp(a->m.name, SELF))
+				self = nj - 1;
+		}
+		freerecord(&r);
+	}
+	if (!nj) {
+		if (!bad && !stuck)
+			say("Your packages are up to date.\n");
+		return bad;
+	}
+	if (self >= 0 && nj > 1 && !opt['n'] && (i = upgrade_self(j, &nj, self,
+	    all ? NULL : args, all ? 0 : n)))
+		return i;
+	return run(j, nj, ix.ns > 1, "Proceed with this action?") | bad;
+}
+
+static int
+cmd_delete(char **args, int n)
+{
+	struct job *j = xmalloc(n * sizeof(*j)), *p;
+	struct record r;
+	int i, nj = 0;
+
+	for (i = 0; i < n; i++) {
+		if (installed(args[i], &r) < 0)
+			return 1;
+		if (!strcmp(r.m.name, SELF) && !opt['f']) {
+			warn("pkg is what installs packages: pkg delete -f pkg removes it");
+			return 1;
+		}
+		if ((p = addjob(j, &nj, args[i], REMOVE)))
+			setold(p, &r);
+		freerecord(&r);
+	}
+	return run(j, nj, 0, "Proceed with deinstalling packages?");
+}
+
+static int
+cmd_add(char **args, int n)
+{
+	int i, bad = 0;
+
+	for (i = 0; i < n; i++)
+		bad |= install_file(args[i], args[i], NULL, NULL, "", opt['f']) < 0;
+	return bad;
+}
+
+static void
+row(const char *label, const char *value)
+{
+	if (value)
+		say("%-15s: %s\n", label, value);
+}
+
+/* +PKG's keys that info shows, and how, in its order */
+static const char *const fields[] = {
+	"origin", "Origin", "abi", "Architecture", "prefix", "Prefix", "licenses", "Licenses",
+	"maintainer", "Maintainer", "www", "WWW", "comment", "Comment", "shell", "Shells", NULL
+};
+
+static void
+showmeta(struct meta *m, struct record *r)
+{
+	char d[21], **v;
+	int i, k;
+
+	say("%s-%s\n", m->name, m->version);
+	row("Name", m->name);
+	row("Version", m->version);
+	if (r) {
+		datestr(r->installed, d);
+		row("Installed on", d);
+	}
+	for (i = 0; fields[i]; i += 2)
+		if (!strcmp(fields[i], "abi"))
+			row(fields[i + 1], m->abi);
+		else if (!strcmp(fields[i], "comment"))
+			row(fields[i + 1], m->comment);
+		else {
+			v = metavalues(m, fields[i]);
+			for (k = 0; v[k]; k++)
+				row(k ? "" : fields[i + 1], v[k]);
+			freev(v);
+		}
+	if (r)
+		row(r->server ? "Repository" : "Installed from", r->server ? r->server : r->from);
+	row("Flat size", size_str(m->flatsize));
+	v = metavalues(m, "desc");
+	if (v[0])
+		say("Description    :\n");
+	for (k = 0; v[k]; k++)
+		say("%s\n", v[k]);
+	freev(v);
+}
+
+static int
+cmd_info(char **args, int n)
+{
+	struct record r;
+	struct meta m;
+	char **names;
+	int i, k, bad = 0;
+
+	if (opt['F']) {
+		if (package_meta(args[0], &m) < 0)
+			return 1;
+		showmeta(&m, NULL);
+		freemeta(&m);
+		return 0;
+	}
+	if (!n || opt['a']) {
+		n = listinstalled(&names);
+		for (i = 0; i < n; i++)
+			if (readrecord(names[i], &r) == 0) {
+				listrow(r.m.name, r.m.version, r.m.comment);
+				freerecord(&r);
+			}
+		freev(names);
+		return 0;
+	}
+	for (i = 0; i < n; i++) {
+		if (opt['e']) {
+			if (validname(args[i]) && readrecord(args[i], &r) == 0)
+				freerecord(&r);
+			else
+				bad = 1;
+			continue;
+		}
+		if (installed(args[i], &r) < 0) {
+			bad = 1;
+			continue;
+		}
+		if (opt['l']) {
+			say("%s-%s:\n", r.m.name, r.m.version);
+			for (k = 0; k < r.n; k++)
+				if (r.e[k].type != 'd')
+					say("\t/%s\n", r.e[k].path);
+		} else
+			showmeta(&r.m, &r);
+		freerecord(&r);
+	}
+	return bad;
+}
+
+static int
+cmd_search(const char *pattern)
+{
+	struct index ix;
+	struct server *only;
+	int i, found = 0;
+
+	if (loadindex(&ix) < 0 || onlyrepo(&ix, &only) < 0)
+		return 1;
+	for (i = 0; i < ix.n; i++) {
+		struct avail *a = &ix.a[i];
+
+		if ((!only || a->s == only) && findavail(&ix, a->m.name, a->s) == a &&
+		    match(pattern, opt['c'] ? a->m.comment : a->m.name)) {
+			listrow(a->m.name, a->m.version, a->m.comment);
+			found = 1;
+		}
+	}
+	if (!found)
+		warn("No packages matching '%s'", pattern);
+	return !found;
+}
+
+static int
+cmd_version(void)
+{
+	struct index ix;
+	char **names;
+	int i, n;
+
+	if (loadindex(&ix) < 0)
+		return 1;
+	n = listinstalled(&names);
+	for (i = 0; i < n; i++) {
+		struct record r;
+		struct avail *a;
+		char *nv;
+		int c = '?', k, gone;
+
+		if (readrecord(names[i], &r) < 0)
+			continue;
+		if ((a = follows(&ix, &r, &gone)))
+			c = (k = vercmp(r.m.version, a->m.version)) < 0 ? '<' : k ? '>' : '=';
+		nv = xsprintf("%s-%s", r.m.name, r.m.version);
+		if (!opt['v'])
+			say("%-34s %c\n", nv, c);
+		else if (c == '<')
+			say("%-34s <   needs updating (remote has %s)\n", nv, a->m.version);
+		else if (c == '>')
+			say("%-34s >   succeeds remote (remote has %s)\n", nv, a->m.version);
+		else if (c == '=')
+			say("%-34s =   up-to-date with remote\n", nv);
+		else
+			say("%-34s ?   orphaned: %s\n", nv, r.m.name);
+		free(nv);
+		freerecord(&r);
+	}
+	return 0;
+}
+
+/* A path is taken as written, so it has to be whole: from /, without . or .. (which
+   pkg can't follow without knowing which directories are symbolic links) */
+static int
+cmd_which(const char *arg)
+{
+	struct record r;
+	char *path, *p, *who;
+	const char *s, *e;
+	int ret = 0;
+
+	if (*arg != '/')
+		return mistake("which takes a whole path, starting with /");
+	path = p = xmalloc(strlen(arg) + 1);
+	for (s = arg; *s; s++)		/* without the first /, and any // */
+		if (*s != '/' || (p > path && p[-1] != '/'))
+			*p++ = *s;
+	if (p > path && p[-1] == '/')
+		p--;
+	*p = 0;
+	for (s = path; *s; s = *e ? e + 1 : e) {
+		if (!(e = strchr(s, '/')))
+			e = s + strlen(s);
+		if ((e - s == 1 && s[0] == '.') || (e - s == 2 && s[0] == '.' && s[1] == '.'))
+			return mistake("which takes a path without . or .. in it");
+	}
+	if ((who = owner(path, 1)) && readrecord(who, &r) == 0) {
+		say("/%s was installed by package %s-%s\n", path, r.m.name, r.m.version);
+		freerecord(&r);
+	} else {
+		say("/%s was not found in the database\n", path);
+		ret = 1;
+	}
+	free(who);
+	free(path);
+	return ret;
+}
+
+static int
+cmd_check(char **args, int n)
+{
+	char **names = args;
+	struct record r;
+	int i, bad = 0, all = !n || opt['a'];
+
+	if (all)
+		n = listinstalled(&names);
+	for (i = 0; i < n; i++)
+		if (all ? readrecord(names[i], &r) < 0 : installed(names[i], &r) < 0)
+			bad = 1;
+		else {
+			bad |= check_package(&r) < 0;
+			freerecord(&r);
+		}
+	return bad;
+}
+
+static int
+cmd_help(const char *name)
+{
+	const struct command *c;
+
+	if (!name) {
+		usage(1);
+		return 0;
+	}
+	for (c = commands; c < commands + NCOMMANDS; c++)
+		if (!strcmp(c->name, name)) {
+			say("usage: pkg %s %s\n\n%c%s.\n%s%s", c->name, c->args, c->what[0] - 32,
+				c->what + 1, *c->help ? "\n" : "", c->help);
+			return 0;
+		}
+	return mistake("%s isn't a command (pkg help lists them)", name);
+}
+
+int
+main(int argc, char **argv)
+{
+	const struct command *c;
+	const char *cmd;
+	char **args;
+	int i, n, r = 0;
+
+	signal(SIGPIPE, SIG_IGN);
+	for (i = 1; i < argc && argv[i][0] == '-'; i++)
+		if (!strcmp(argv[i], "-v")) {
+			say("%s\n", PKG_VERSION);
+			return 0;
+		} else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+			usage(1);
+			return 0;
+		} else if (!strcmp(argv[i], "-r") && i + 1 < argc)
+			root = argv[++i];
+		else if (!strcmp(argv[i], "-r"))
+			return mistake("-r needs a directory");
+		else
+			return mistake("%s isn't an option (pkg help lists them)", argv[i]);
+	if (i == argc) {
+		usage(2);
+		return 2;
+	}
+	cmd = argv[i++];
+	for (c = commands; c < commands + NCOMMANDS && strcmp(c->name, cmd); c++)
+		;
+	if (c == commands + NCOMMANDS)
+		return mistake("%s isn't a command (pkg help lists them)", cmd);
+
+	/* the command's options, then its arguments: every mistake is found first */
+	for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
+		const char *o = argv[i], *p;
+
+		if (!strcmp(o, "--")) {
+			i++;
+			break;
+		}
+		while (*++o) {
+			if (*o == ':' || !(p = strchr(c->opts, *o)))
+				return badusage(c, "pkg %s has no -%c option", c->name, *o);
+			opt[*o & 0177] = 1;
+			if (p[1] == ':') {
+				if (o[1])
+					repo = o + 1;
+				else if (i + 1 < argc)
+					repo = argv[++i];
+				else
+					return badusage(c, "-%c needs a repository's name", *o);
+				break;
+			}
+		}
+	}
+	args = argv + i;
+	n = argc - i;
+	if (n < c->min || (c->max >= 0 && n > c->max) || (opt['F'] && n != 1) ||
+	    (opt['e'] && !n))
+		return badusage(c, NULL);
+	if (*root) {
+		char *r2 = xstrdup(root);
+		struct stat st;
+
+		while (strlen(r2) > 1 && r2[strlen(r2) - 1] == '/')
+			r2[strlen(r2) - 1] = 0;
+		if (!strcmp(r2, "/"))
+			r2[0] = 0;
+		if (*r2 && (stat(r2, &st) < 0 || !S_ISDIR(st.st_mode)))
+			return mistake("-r %s: that isn't a directory", r2);
+		root = r2;
+	}
+
+	if (c->locks && lock() < 0)
+		return 1;
+	if (!strcmp(cmd, "add"))
+		r = cmd_add(args, n);
+	else if (!strcmp(cmd, "check"))
+		r = cmd_check(args, n);
+	else if (!strcmp(cmd, "delete") || !strcmp(cmd, "remove"))
+		r = cmd_delete(args, n);
+	else if (!strcmp(cmd, "help"))
+		r = cmd_help(n ? args[0] : NULL);
+	else if (!strcmp(cmd, "info"))
+		r = cmd_info(args, n);
+	else if (!strcmp(cmd, "install"))
+		r = cmd_install(args, n);
+	else if (!strcmp(cmd, "search"))
+		r = cmd_search(args[0]);
+	else if (!strcmp(cmd, "update"))
+		r = update(opt['f']) < 0;
+	else if (!strcmp(cmd, "upgrade"))
+		r = cmd_upgrade(args, n);
+	else if (!strcmp(cmd, "version"))
+		r = cmd_version();
+	else if (!strcmp(cmd, "which"))
+		r = cmd_which(args[0]);
+	if (c->locks)
+		unlock();
+	return r;
+}

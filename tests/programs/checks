@@ -691,6 +691,59 @@ a
 a~
 p
 q
+== pkg
+/usr/local/pkg info -e pkg; echo $?
+/usr/local/pkg info -l pkg | sed 1d
+/usr/local/pkg which /usr/local/pkg | sed 's/-[^-]*$//'
+/usr/local/pkg check -s pkg; echo $?
+mkdir r
+P="/usr/local/pkg -r /tmp/w/r"
+$P add /mnt/d/hello-1.0.pkg
+$P info
+$P info -l hello
+sh r/usr/local/bin/hello
+ls -l r/usr/local/bin/hello | awk '{ print $1 }'
+$P check -s; echo $?
+echo changed >>r/usr/local/share/hello/README
+$P check -s; echo $?
+$P add /mnt/d/hello-1.1.pkg
+sh r/usr/local/bin/hello
+ls r/usr/local/share/hello
+$P delete -y hello
+ls r
+$P add /mnt/d/pdp11-1.pkg; echo $?
+--
+0
+	/usr/local/man/cat8/pkg.0
+	/usr/local/pkg
+/usr/local/pkg was installed by package pkg
+0
+Installing hello-1.0...
+hello-1.0                      Prints a greeting
+hello-1.0:
+	/usr/local/bin/hello
+	/usr/local/share/hello/README
+hello
+-rwxr-xr-x
+0
+hello-1.0: checksum mismatch for /usr/local/share/hello/README
+1
+Upgrading hello from 1.0 to 1.1...
+hello again
+NEWS
+The following 1 package(s) will be affected:
+
+Installed packages to be REMOVED:
+	hello: 1.1
+
+Number of packages to be removed: 1
+
+The operation will free 42 B.
+
+[1/1] Deinstalling hello-1.1...
+var
+pkg: can't install /mnt/d/pdp11-1.pkg: it's for 2.11BSD:1:pdp11, not 2.11BSD:1:i286
+1
 == printenv
 HOME=/x printenv HOME
 printenv | grep -c '^PATH='

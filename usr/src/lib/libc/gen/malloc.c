@@ -170,6 +170,14 @@ free(ap)
 {
 	register union store *p = (union store *)ap;
 
+	/*
+	 * 80286: free(NULL) does nothing, as ANSI C has it and the large
+	 * model's free does.  Without this test the word before address 0
+	 * would be written: on the 286 that is outside the program's data,
+	 * and the program faults.  pkg frees pointers that may be NULL.
+	 */
+	if (p == NULL)
+		return;
 	ASSERT(p > clearbusy(allocs[1].ptr) && p <= alloct);
 	ASSERT(allock());
 	allocp = --p;
