@@ -158,10 +158,10 @@ progress(struct sink *s, int done)
 		return;
 	s->shown = t;
 	if (s->expect > 0)
-		snprintf(line, sizeof(line), "\r%s: %ld of %ld KB", s->label,
-			(s->total + 1023) / 1024, (s->expect + 1023) / 1024);
+		snprintf(line, sizeof(line), "\r%s: %3d%%  %s ", s->label,
+			(int)(s->total * 100 / s->expect), size_str(s->expect));
 	else
-		snprintf(line, sizeof(line), "\r%s: %ld KB", s->label, (s->total + 1023) / 1024);
+		snprintf(line, sizeof(line), "\r%s: %s ", s->label, size_str(s->total));
 	write(2, line, strlen(line));
 	if (done)
 		write(2, "\n", 1);

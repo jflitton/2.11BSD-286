@@ -6,7 +6,7 @@
  * reach the real one.
  */
 #ifndef DEFAULT_SERVER
-#define DEFAULT_SERVER	"http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/"
+#define DEFAULT_SERVER	"http://bsd286pkg.zerobytesfree.org/" ABI "/"
 #endif
 
 static const char *const default_keys[] = {

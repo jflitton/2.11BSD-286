@@ -28,9 +28,14 @@ metaline(struct meta *m, char *line, const char **err)
 	} else if (!strcmp(line, "version")) {
 		free(m->version);
 		m->version = xstrdup(v);
-	} else if (!strcmp(line, "summary")) {
-		free(m->summary);
-		m->summary = xstrdup(v);
+	} else if (!strcmp(line, "comment")) {
+		free(m->comment);
+		m->comment = xstrdup(v);
+	} else if (!strcmp(line, "abi")) {
+		free(m->abi);
+		m->abi = xstrdup(v);
+	} else if (!strcmp(line, "flatsize")) {
+		m->flatsize = strtol(v, NULL, 10);
 	} else if (!strcmp(line, "installed") || !strcmp(line, "from") ||
 	    !strcmp(line, "server")) {
 		*err = "it has an installed, from or server line, which are pkg's own";
@@ -51,8 +56,10 @@ checkmeta(struct meta *m, const char **err)
 		*err = "its name is missing or not allowed";
 	else if (!m->version || !validversion(m->version))
 		*err = "its version is missing or not allowed";
-	else if (!m->summary)
-		*err = "it has no summary";
+	else if (!m->comment)
+		*err = "it has no comment";
+	else if (!m->abi)
+		*err = "it has no abi";
 	else
 		return 0;
 	return -1;
@@ -83,9 +90,31 @@ freemeta(struct meta *m)
 {
 	free(m->name);
 	free(m->version);
-	free(m->summary);
+	free(m->comment);
+	free(m->abi);
 	free(m->extra);
 	memset(m, 0, sizeof(*m));
+}
+
+char **
+metavalues(struct meta *m, const char *key)
+{
+	char **v = xmalloc(sizeof(char *));
+	const char *s = m->extra, *e;
+	size_t k = strlen(key);
+	int n = 0;
+
+	while (s && (e = strchr(s, '\n'))) {
+		if (!strncmp(s, key, k) && s[k] == ' ') {
+			v = xrealloc(v, (n + 2) * sizeof(char *));
+			v[n] = xmalloc(e - s - k);
+			memcpy(v[n], s + k + 1, e - s - k - 1);
+			v[n++][e - s - k - 1] = 0;
+		}
+		s = e + 1;
+	}
+	v[n] = NULL;
+	return v;
 }
 
 static char *
@@ -203,8 +232,9 @@ writerecord(struct record *r)
 
 	text = xmalloc(cap);
 	text[0] = 0;
-	append(&text, &len, &cap, xsprintf("format %d\nname %s\nversion %s\nsummary %s\n",
-		r->m.format, r->m.name, r->m.version, r->m.summary));
+	append(&text, &len, &cap, xsprintf("format %d\nname %s\nversion %s\ncomment %s\n"
+		"abi %s\nflatsize %ld\n", r->m.format, r->m.name, r->m.version, r->m.comment,
+		r->m.abi, r->m.flatsize));
 	if (r->m.extra)
 		append(&text, &len, &cap, xstrdup(r->m.extra));
 	append(&text, &len, &cap, xsprintf("installed %ld\nfrom %s\n", r->installed,
@@ -289,6 +319,8 @@ listinstalled(char ***names)
 			l.v[j] = l.v[j - 1];
 			l.v[j - 1] = t;
 		}
+	l.v = xrealloc(l.v, (l.n + 1) * sizeof(char *));
+	l.v[l.n] = NULL;
 	*names = l.v;
 	return l.n;
 }

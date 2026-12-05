@@ -16,3 +16,6 @@ __pycache__/
 
 # What config keeps of a kernel's Makefile when it writes it again.
 /usr/src/sys/*/Makefile.old
+
+# Secrets: the key that signs pkg's package lists (tools/pkg-repo.py).
+/.env

@@ -1,5 +1,5 @@
 /*
- * Installing, removing and verifying packages.
+ * Installing, removing and checking packages.
  *
  * Installing reads the package once, as the system's gunzip decompresses it. Each file is written to a
  * temporary name in its own directory (.pkg-PID-N) and only renamed into place once the
@@ -18,9 +18,9 @@ struct pending {
 };
 
 struct inst {
-	const char *file, *server, *expect;
+	const char *file, *server, *expect, *prefix;
 	struct record new, old;
-	int have_old, got_meta, same;
+	int have_old, got_meta, same, force;
 	char *meta;
 	size_t metalen;
 	struct entry cur;	/* the member being read */
@@ -230,6 +230,24 @@ data(void *arg, const unsigned char *p, size_t n)
 	return 0;
 }
 
+static void
+announce(struct inst *s)
+{
+	const char *n = s->new.m.name, *v = s->new.m.version, *was;
+	int c;
+
+	if (!s->have_old) {
+		say("%sInstalling %s-%s...\n", s->prefix, n, v);
+		return;
+	}
+	was = s->old.m.version;
+	if ((c = vercmp(v, was)) == 0)
+		say("%sReinstalling %s-%s...\n", s->prefix, n, v);
+	else
+		say("%s%s %s from %s to %s...\n", s->prefix, c > 0 ? "Upgrading" : "Downgrading",
+			n, was, v);
+}
+
 static int
 end(void *arg)
 {
@@ -248,16 +266,21 @@ end(void *arg)
 			fail(s, "it's package %s, not %s", s->new.m.name, s->expect);
 			return -1;
 		}
+		if (strcmp(s->new.m.abi, ABI)) {
+			fail(s, "it's for %s, not %s", s->new.m.abi, ABI);
+			return -1;
+		}
 		if (readrecord(s->new.m.name, &s->old) == 0) {
 			s->have_old = 1;
 			/* the same version from somewhere else replaces it */
-			if (!strcmp(s->old.m.version, s->new.m.version) &&
+			if (!s->force && !strcmp(s->old.m.version, s->new.m.version) &&
 			    (s->old.server && s->server ? !strcmp(s->old.server, s->server) :
 			    s->old.server == s->server)) {
 				s->same = 1;
 				return 1;
 			}
 		}
+		announce(s);
 		return 0;
 	}
 	free(s->target);
@@ -350,26 +373,7 @@ remove_leftovers(struct inst *s)
  * removing it takes them out, and is refused while one is someone's login shell.
  */
 
-/* m's shells, NULL-terminated */
-static char **
-shells(struct meta *m)
-{
-	char **v = xmalloc(sizeof(char *));
-	const char *s = m->extra, *e;
-	int n = 0;
-
-	while (s && (e = strchr(s, '\n'))) {
-		if (!strncmp(s, "shell ", 6)) {
-			v = xrealloc(v, (n + 2) * sizeof(char *));
-			v[n] = xmalloc(e - s - 5);
-			memcpy(v[n], s + 6, e - s - 6);
-			v[n++][e - s - 6] = 0;
-		}
-		s = e + 1;
-	}
-	v[n] = NULL;
-	return v;
-}
+#define shells(m)	metavalues(m, "shell")
 
 static int
 listed(char **v, const char *s)
@@ -378,16 +382,6 @@ listed(char **v, const char *s)
 		if (!strcmp(*v, s))
 			return 1;
 	return 0;
-}
-
-static void
-freev(char **v)
-{
-	char **p;
-
-	for (p = v; p && *p; p++)
-		free(*p);
-	free(v);
 }
 
 /* Whether shell is in /etc/shells (-1 if that can't be read), having added it (add > 0)
@@ -580,7 +574,8 @@ unpack(const char *file, struct tar *t, const char **err)
 }
 
 int
-install_file(const char *file, const char *from, const char *server, const char *expect)
+install_file(const char *file, const char *from, const char *server, const char *expect,
+	const char *prefix, int force)
 {
 	static struct inst st;
 	struct inst *s = &st;
@@ -592,6 +587,8 @@ install_file(const char *file, const char *from, const char *server, const char 
 	s->file = file;
 	s->server = server;
 	s->expect = expect;
+	s->prefix = prefix;
+	s->force = force;
 	s->fd = -1;
 	s->root_user = getuid() == 0;
 	memset(&t, 0, sizeof(t));
@@ -618,7 +615,8 @@ install_file(const char *file, const char *from, const char *server, const char 
 	if (!ok || s->same) {
 		undo(s);
 		if (s->same)
-			say("%s %s is already installed\n", s->new.m.name, s->new.m.version);
+			say("%sthe most recent version of %s-%s is already installed\n", prefix,
+				s->new.m.name, s->new.m.version);
 		else
 			warn("can't install %s: %s", file, s->err);
 	} else {
@@ -639,16 +637,6 @@ install_file(const char *file, const char *from, const char *server, const char 
 		s->new.server = server ? xstrdup(server) : NULL;
 		if (writerecord(&s->new) < 0)
 			ok = 0;
-		if (ok && s->have_old) {
-			int c = vercmp(s->new.m.version, s->old.m.version);
-
-			if (c == 0)
-				say("Reinstalled %s %s\n", s->new.m.name, s->new.m.version);
-			else
-				say("%s %s from %s to %s\n", c > 0 ? "Upgraded" : "Downgraded",
-					s->new.m.name, s->old.m.version, s->new.m.version);
-		} else if (ok)
-			say("Installed %s %s\n", s->new.m.name, s->new.m.version);
 		if (ok) {
 			char **sh = shells(&s->new.m);
 
@@ -748,7 +736,7 @@ package_meta(const char *file, struct meta *m)
 }
 
 int
-remove_package(const char *name)
+remove_package(const char *name, const char *prefix)
 {
 	struct record r;
 	char **dirs, *path, *why;
@@ -764,6 +752,7 @@ remove_package(const char *name)
 		freerecord(&r);
 		return -1;
 	}
+	say("%sDeinstalling %s-%s...\n", prefix, r.m.name, r.m.version);
 	dirs = xmalloc(r.n * sizeof(char *) + 1);
 	for (i = 0; i < r.n; i++) {
 		struct entry *e = &r.e[i];
@@ -787,7 +776,6 @@ remove_package(const char *name)
 		path = xsprintf("%s%s/installed/%s", root, PKGDIR, name);
 		unlink(path);
 		free(path);
-		say("Removed %s %s\n", r.m.name, r.m.version);
 		drop_shells(&r.m, NULL);
 	} else
 		warn("%s is only partly removed; its record is kept", name);
@@ -796,18 +784,13 @@ remove_package(const char *name)
 }
 
 int
-verify_package(const char *name)
+check_package(struct record *r)
 {
-	struct record r;
 	char **sh;
 	int i, bad = 0;
 
-	if (readrecord(name, &r) < 0) {
-		warn("%s isn't installed", name);
-		return -1;
-	}
-	for (i = 0; i < r.n; i++) {
-		struct entry *e = &r.e[i];
+	for (i = 0; i < r->n; i++) {
+		struct entry *e = &r->e[i];
 		char *p = xsprintf("%s/%s", root, e->path), link[256];
 		uint32_t crc;
 		const char *problem = NULL;
@@ -815,33 +798,32 @@ verify_package(const char *name)
 		ssize_t n;
 
 		if (lstat(p, &st) < 0)
-			problem = "missing";
+			problem = "missing file";
 		else if (e->type == 'd' && !S_ISDIR(st.st_mode))
-			problem = "not a directory";
+			problem = "not a directory:";
 		else if (e->type == 'l' && (!S_ISLNK(st.st_mode) ||
 		    (n = readlink(p, link, sizeof(link) - 1)) < 0 ||
 		    (link[n] = 0, strcmp(link, e->target))))
-			problem = "not the link it was";
+			problem = "not the link it was:";
 		else if (e->type == 'f' && !S_ISREG(st.st_mode))
-			problem = "not a file";
+			problem = "not a file:";
 		else if (e->type == 'f' && (st.st_size != e->size || crcfile(p, &crc) < 0 ||
 		    crc != e->crc))
-			problem = "changed";
+			problem = "checksum mismatch for";
 		else if (e->type == 'f' && (st.st_mode & 07777) != e->mode)
-			problem = "permissions changed";
+			problem = "permissions changed for";
 		if (problem) {
-			say("%s: /%s: %s\n", name, e->path, problem);
+			say("%s-%s: %s /%s\n", r->m.name, r->m.version, problem, e->path);
 			bad++;
 		}
 		free(p);
 	}
-	sh = shells(&r.m);
+	sh = shells(&r->m);
 	for (i = 0; sh[i]; i++)
 		if (etcshells(sh[i], 0) != 1) {
-			say("%s: %s: not in /etc/shells\n", name, sh[i]);
+			say("%s-%s: not in /etc/shells: %s\n", r->m.name, r->m.version, sh[i]);
 			bad++;
 		}
 	freev(sh);
-	freerecord(&r);
 	return bad ? -1 : 0;
 }

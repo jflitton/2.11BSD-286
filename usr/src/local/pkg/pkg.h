@@ -6,9 +6,10 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.6"
-#define FORMAT		2	/* of packages and records this pkg reads */
+#define PKG_VERSION	"0.7"
+#define FORMAT		1	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	1	/* of package lists */
+#define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
 
 /* under root */
 #define PKGDIR		"/var/db/pkg"
@@ -55,15 +56,21 @@ uint32_t crc32(uint32_t crc, const unsigned char *p, size_t n);	/* gzip's: crc32
 int crcfile(const char *path, uint32_t *crc);
 int lock(void);
 void unlock(void);
+char *size_str(long n);			/* as "12 KiB", in a static buffer */
+void datestr(long t, char *out);	/* as "2026-12-05 10:30 UTC": out has 21 bytes */
+int match(const char *re, const char *s);	/* a little regular expression: ^ $ . * */
+void freev(char **v);			/* a NULL-terminated vector and its strings */
 
 /* A package's description: from +PKG, a record, or the index. */
 struct meta {
 	int format;
-	char *name, *version, *summary;
+	char *name, *version, *comment, *abi;
+	long flatsize;	/* the bytes its files take */
 	char *extra;	/* the other "key value" lines, as they were */
 };
 int parsemeta(char *text, struct meta *m, const char **err);
 void freemeta(struct meta *m);
+char **metavalues(struct meta *m, const char *key);	/* key's values in extra, NULL-ended */
 
 /* What a package installed (docs/formats.md, "On the Mac") */
 struct entry {
@@ -88,25 +95,28 @@ int writerecord(struct record *r);
 void freerecord(struct record *r);
 void addentry(struct record *r, struct entry *e);
 struct entry *findentry(struct record *r, const char *path);
-int listinstalled(char ***names);	/* sorted; returns how many */
+int listinstalled(char ***names);	/* sorted, NULL-ended; returns how many */
 char *owner(const char *path, int dirs);	/* the installed package that has path (or
 					   made it, if dirs and it's a directory), or NULL */
 
-/* install.c */
+/* install.c. What they say starts with prefix, "[1/2] " or "". */
 int install_file(const char *file, const char *from, const char *server,
-	const char *expect_name);
-int remove_package(const char *name);	/* refuses while a shell of its is in use */
-int verify_package(const char *name);
+	const char *expect_name, const char *prefix, int force);	/* force: even if
+						   that version is installed */
+int remove_package(const char *name, const char *prefix);	/* refuses while a shell
+						   of its is in use */
+int check_package(struct record *r);	/* says what has changed; -1 if anything */
 int package_meta(const char *file, struct meta *m);
 
 /* repo.c */
 struct server {
 	char *name, *url;	/* url ends in / */
-	int signed_;
+	char *key;		/* the key that signed its list, in hex; NULL if it wasn't */
+	long date;		/* its list's */
 	char *buf;		/* its list, which its packages' strings point into */
 };
 struct avail {
-	struct meta m;
+	struct meta m;		/* name, version, comment and flatsize */
 	long size;
 	char *hash;	/* its BLAKE2s hash: 64 hex digits, in the list */
 	char *file;
@@ -118,11 +128,11 @@ struct index {
 	struct avail *a;	/* every server's packages, server by server */
 	int n;
 };
-int update(const char *server, int allow_unsigned);
+int update(int force);		/* force: check lists that haven't changed, and take older */
 int loadindex(struct index *ix);
 struct server *findserver(struct index *ix, const char *name);
 /* The highest version of name on s, or if s is NULL, on the first server that has it */
 struct avail *findavail(struct index *ix, const char *name, struct server *s);
-int fetch_package(struct avail *a, char **path);
+int fetch_package(struct avail *a, const char *prefix, char **path);
 
 #endif

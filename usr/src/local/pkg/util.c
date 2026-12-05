@@ -413,3 +413,97 @@ unlock(void)
 	if (lockpath)
 		unlink(lockpath);
 }
+
+char *
+size_str(long n)
+{
+	static char buf[24];
+
+	if (n < 1024)
+		snprintf(buf, sizeof(buf), "%ld B", n);
+	else if (n < 1048576L)
+		snprintf(buf, sizeof(buf), "%ld KiB", (n + 512) / 1024);
+	else
+		snprintf(buf, sizeof(buf), "%ld.%ld MiB", n / 1048576L, n % 1048576L * 10 / 1048576L);
+	return buf;
+}
+
+void
+datestr(long t, char *out)
+{
+	static const char mdays[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+	long days = t / 86400, s = t % 86400, y;
+	int m, n, leap;
+
+	for (y = 1970;; y++) {
+		leap = (y % 4 == 0 && y % 100) || y % 400 == 0;
+		if (days < 365 + leap)
+			break;
+		days -= 365 + leap;
+	}
+	for (m = 0;; m++) {
+		n = mdays[m] + (m == 1 && leap);
+		if (days < n)
+			break;
+		days -= n;
+	}
+	snprintf(out, 21, "%04ld-%02d-%02ld %02ld:%02ld UTC", y, m + 1, days + 1, s / 3600,
+		s % 3600 / 60);
+}
+
+/* The little regular expressions of Kernighan and Pike's grep, without case */
+static int here(const char *re, const char *s);
+
+static int
+lower(int c)
+{
+	return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
+static int
+star(int c, const char *re, const char *s)
+{
+	for (;;) {
+		if (here(re, s))
+			return 1;
+		if (!*s || (c != '.' && lower(*s) != lower(c)))
+			return 0;
+		s++;
+	}
+}
+
+static int
+here(const char *re, const char *s)
+{
+	if (!*re)
+		return 1;
+	if (re[1] == '*')
+		return star(re[0], re + 2, s);
+	if (re[0] == '$' && !re[1])
+		return !*s;
+	if (*s && (re[0] == '.' || lower(re[0]) == lower(*s)))
+		return here(re + 1, s + 1);
+	return 0;
+}
+
+int
+match(const char *re, const char *s)
+{
+	if (*re == '^')
+		return here(re + 1, s);
+	do
+		if (here(re, s))
+			return 1;
+	while (*s++);
+	return 0;
+}
+
+void
+freev(char **v)
+{
+	char **p;
+
+	for (p = v; p && *p; p++)
+		free(*p);
+	free(v);
+}
