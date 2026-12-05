@@ -1,18 +1,13 @@
 /*
- * HTTP/1.1 GET, plain HTTP only, one request per connection. Names are looked up in
- * /etc/hosts and then with DNS, asking the servers in /etc/resolv.conf directly: A/UX's
- * resolver is in Apple's libc, which pkg doesn't use. Every wait has a timeout, so a
- * dead server or network can't leave pkg hanging.
+ * HTTP/1.1 GET, plain HTTP only, one request per connection. Names are looked up by the
+ * C library, in /etc/hosts and with the servers in /etc/resolv.conf. Every wait for the
+ * server has a timeout, so a dead server or network can't leave pkg hanging.
  */
 #include "pkg.h"
 #include "http.h"
 
-#ifndef FIONBIO
-#define FIONBIO		0x8004667e	/* _IOW('f', 126, int), the same on A/UX */
-#endif
 #define CONNECT_SECS	20
 #define READ_SECS	60
-#define DNS_SECS	4
 
 struct sink {
 	int fd;			/* or -1: to buf */
@@ -59,195 +54,26 @@ await(int fd, int writing, int secs)
 	return r > 0 ? 0 : -1;
 }
 
-/* a.b.c.d, each part decimal, 0x hex or 0 octal as inet_addr takes them: A/UX's own
-   /etc/hosts has 0x7F.0x00.0x00.0x01 */
-static int
-quad(const char *s, unsigned long *addr)
-{
-	unsigned long a = 0;
-	int i;
-
-	for (i = 0; i < 4; i++) {
-		char *end;
-		unsigned long v;
-
-		if (*s < '0' || *s > '9')
-			return -1;
-		v = strtoul(s, &end, 0);
-		if (v > 255 || (i < 3 && *end != '.') || (i == 3 && *end))
-			return -1;
-		a = a << 8 | v;
-		s = end + 1;
-	}
-	*addr = a;
-	return 0;
-}
-
-static int
-samename(const char *a, const char *b)
-{
-	for (; *a && *b; a++, b++) {
-		int x = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a;
-		int y = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
-
-		if (x != y)
-			return 0;
-	}
-	return !*a && !*b;
-}
-
-static int
-from_hosts(const char *host, unsigned long *addr)
-{
-	char *text = readfile("/etc/hosts", NULL, 1 << 20), *p = text, *line;
-	int found = 0;
-
-	while (!found && (line = nextline(&p))) {
-		char *w[16], *c;
-		int n = 0;
-
-		if ((c = strchr(line, '#')))
-			*c = 0;
-		for (c = line; *c && n < 16;) {
-			while (*c == ' ' || *c == '\t')
-				*c++ = 0;
-			if (!*c)
-				break;
-			w[n++] = c;
-			while (*c && *c != ' ' && *c != '\t')
-				c++;
-		}
-		while (n > 1 && !found)
-			if (samename(w[--n], host) && quad(w[0], addr) == 0)
-				found = 1;
-	}
-	free(text);
-	return found ? 0 : -1;
-}
-
-/* skip a (possibly compressed) name in a DNS message; the offset after it, or -1 */
-static int
-skipname(const unsigned char *m, int len, int i)
-{
-	while (i < len) {
-		if (m[i] == 0)
-			return i + 1;
-		if ((m[i] & 0xc0) == 0xc0)
-			return i + 2 <= len ? i + 2 : -1;
-		i += m[i] + 1;
-	}
-	return -1;
-}
-
-/* 0 found, -1 no answer from this server, -2 the name doesn't exist */
-static int
-dns_ask(unsigned long server, const char *host, unsigned long *addr)
-{
-	unsigned char q[300], m[1024];
-	struct sockaddr_in sin;
-	int fd, n = 12, try, id = (getpid() ^ time(NULL)) & 0xffff;
-	const char *s = host;
-
-	memset(q, 0, 12);
-	q[0] = id >> 8, q[1] = id;
-	q[2] = 1;			/* recursion desired */
-	q[5] = 1;			/* one question */
-	while (*s) {
-		const char *dot = strchr(s, '.');
-		int l = dot ? dot - s : (int)strlen(s);
-
-		if (l == 0 || l > 63 || n + l + 6 > (int)sizeof(q))
-			return -2;
-		q[n++] = l;
-		memcpy(q + n, s, l);
-		n += l;
-		s += l + (dot != NULL);
-	}
-	q[n++] = 0;
-	q[n++] = 0, q[n++] = 1;		/* A */
-	q[n++] = 0, q[n++] = 1;		/* IN */
-
-	if ((fd = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
-		return -1;
-	memset(&sin, 0, sizeof(sin));
-	sin.sin_family = AF_INET;
-	sin.sin_port = htons(53);
-	sin.sin_addr.s_addr = htonl(server);
-	for (try = 0; try < 2; try++) {
-		int len, i, an, rcode;
-
-		if (sendto(fd, q, n, 0, (struct sockaddr *)&sin, sizeof(sin)) != n)
-			break;
-		if (await(fd, 0, DNS_SECS) < 0)
-			continue;
-		if ((len = recvfrom(fd, m, sizeof(m), 0, NULL, NULL)) < 12 ||
-		    m[0] != q[0] || m[1] != q[1] || !(m[2] & 0x80))
-			continue;
-		close(fd);
-		rcode = m[3] & 15;
-		if (rcode == 3)
-			return -2;
-		if (rcode)
-			return -1;
-		an = m[6] << 8 | m[7];
-		i = 12;
-		for (n = m[4] << 8 | m[5]; n > 0 && i >= 0; n--)
-			if ((i = skipname(m, len, i)) >= 0)
-				i += 4;
-		for (; an > 0 && i >= 0 && i + 10 <= len; an--) {
-			int type, rdlen;
-
-			if ((i = skipname(m, len, i)) < 0 || i + 10 > len)
-				break;
-			type = m[i] << 8 | m[i + 1];
-			rdlen = m[i + 8] << 8 | m[i + 9];
-			i += 10;
-			if (type == 1 && rdlen == 4 && i + 4 <= len) {
-				*addr = (unsigned long)m[i] << 24 | (unsigned long)m[i + 1] << 16 |
-					(unsigned long)m[i + 2] << 8 | m[i + 3];
-				return 0;
-			}
-			i += rdlen;
-		}
-		return -2;
-	}
-	close(fd);
-	return -1;
-}
-
 static int
 resolve(const char *host, unsigned long *addr)
 {
-	char *conf, *p, *line;
-	int asked = 0, r = -1;
+	struct hostent *h;
+	uint32_t a;
 
-	if (quad(host, addr) == 0 || from_hosts(host, addr) == 0)
+	/* 2.11BSD's gethostbyname takes only names, so a dotted quad is read here. */
+	if ((a = inet_addr(host)) != (uint32_t)-1) {
+		*addr = ntohl(a);
 		return 0;
-	conf = readfile("/etc/resolv.conf", NULL, 65536);
-	p = conf;
-	while (r == -1 && (line = nextline(&p))) {
-		unsigned long server;
-		char *a = line;
-
-		if (strncmp(line, "nameserver", 10))
-			continue;
-		a += 10;
-		while (*a == ' ' || *a == '\t')
-			a++;
-		if (quad(a, &server) < 0)
-			continue;
-		asked = 1;
-		r = dns_ask(server, host, addr);
 	}
-	free(conf);
-	if (r == -2)
-		warn("there's no host called %s", host);
-	else if (r < 0 && !asked)
-		warn("can't look up %s: it isn't in /etc/hosts, and /etc/resolv.conf names no "
-			"DNS server", host);
-	else if (r < 0)
-		warn("can't look up %s: no DNS server answered", host);
-	return r < 0 ? -1 : 0;
+	h = gethostbyname(host);
+	if (!h || h->h_addrtype != AF_INET || h->h_length != 4) {
+		warn("can't look up %s", host);
+		return -1;
+	}
+	*addr = (unsigned long)(unsigned char)h->h_addr[0] << 24 |
+		(unsigned long)(unsigned char)h->h_addr[1] << 16 |
+		(unsigned long)(unsigned char)h->h_addr[2] << 8 | (unsigned char)h->h_addr[3];
+	return 0;
 }
 
 static int
@@ -363,8 +189,8 @@ put(struct sink *s, const unsigned char *p, size_t n)
 			warn("the server sent more than expected");
 			return -1;
 		}
-		if (s->len + n + 1 > s->cap) {
-			s->cap = (s->len + n + 1) * 2;
+		if (s->len + n + 1 > s->cap) {	/* (max is well under 32K: no overflow) */
+			s->cap = s->len + n + 1 < s->max / 2 ? (s->len + n + 1) * 2 : s->max + 1;
 			s->buf = xrealloc(s->buf, s->cap);
 		}
 		memcpy(s->buf + s->len, p, n);
@@ -473,7 +299,7 @@ parseurl(const char *url, char *host, int hostmax, int *port, const char **path)
 static int
 get(const char *url, struct sink *s, int quiet_404)
 {
-	char host[256], line[1024], *where = NULL, *cur = xstrdup(url);
+	char host[256], line[1024], answer[64], *where = NULL, *cur = xstrdup(url);
 	int redirects, ret = -1;
 
 	for (redirects = 0; redirects < 5; redirects++) {
@@ -490,7 +316,7 @@ get(const char *url, struct sink *s, int quiet_404)
 			break;
 		c.pos = c.len = 0;
 		hostport = port == 80 ? xstrdup(host) : xsprintf("%s:%d", host, port);
-		req = xsprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: pkg/%s (A/UX)\r\n"
+		req = xsprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: pkg/%s (2.11BSD)\r\n"
 			"Accept-Encoding: identity\r\nConnection: close\r\n\r\n", path,
 			hostport, PKG_VERSION);
 		free(hostport);
@@ -505,6 +331,9 @@ get(const char *url, struct sink *s, int quiet_404)
 			close(c.fd);
 			break;
 		}
+		/* The headers are read into line, so the status text is kept here. */
+		strncpy(answer, line + 9, sizeof(answer) - 1);
+		answer[sizeof(answer) - 1] = 0;
 		free(where);
 		where = NULL;
 		while (getline_(&c, line, sizeof(line)) && line[0]) {
@@ -544,7 +373,7 @@ get(const char *url, struct sink *s, int quiet_404)
 		}
 		if (status != 200) {
 			if (status != 404 || !quiet_404)
-				warn("%s: the server answered %s", cur, line[0] ? line + 9 : "");
+				warn("%s: the server answered %s", cur, answer);
 			close(c.fd);
 			ret = status == 404 ? -2 : -1;
 			break;

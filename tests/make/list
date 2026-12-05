@@ -1003,6 +1003,7 @@
 /usr/local/mren f 755 0.0
 /usr/local/mtype f 755 0.0
 /usr/local/mwrite f 755 0.0
+/usr/local/pkg f 755 0.0
 /usr/local/qterm f 755 0.0
 /usr/local/rb f 755 0.0 = /usr/local/rb
 /usr/local/rx f 755 0.0 = /usr/local/rb

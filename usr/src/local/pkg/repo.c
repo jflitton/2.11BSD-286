@@ -4,7 +4,8 @@
 #include "ed25519.h"
 #include "http.h"
 
-#define INDEXMAX	(4L << 20)
+#define INDEXMAX	TEXTMAX
+#define SIGMAX		((size_t)4096)	/* index.sig: a few lines */
 
 /* A server as /etc/pkg.conf gives it, with the keys trusted to sign its list */
 struct source {
@@ -96,7 +97,7 @@ addrepo(struct conf *c, const char *path, const char *name, const char *url, cha
 static void
 readconf(struct conf *c)
 {
-	char *path = rootpath(CONFFILE), *text = readfile(path, NULL, 65536), *p, *line;
+	char *path = rootpath(CONFFILE), *text = readfile(path, NULL, TEXTMAX), *p, *line;
 	int i;
 
 	memset(c, 0, sizeof(*c));
@@ -205,7 +206,7 @@ parseindex(char *text, struct index *ix, struct server *s)
 		a.m.name = f[0];
 		a.m.version = f[1];
 		a.m.summary = f[5];
-		memcpy(a.sha256, f[3], 65);
+		a.sha256 = f[3];
 		a.file = f[4];
 		a.s = s;
 		if (ix->n == cap) {
@@ -239,7 +240,7 @@ getlist(struct source *s, int *good)
 	if (!index)
 		return -1;
 	path = xsprintf("%sindex.sig", s->url);
-	sigs = http_mem(path, NULL, 65536, 1);
+	sigs = http_mem(path, NULL, SIGMAX, 1);
 	free(path);
 	path = NULL;
 	*good = sigs && checksig(s, index, len, sigs) == 0;
@@ -287,7 +288,7 @@ readservers(struct index *ix)
 	int ret = 0;
 
 	memset(ix, 0, sizeof(*ix));
-	text = readfile(path, NULL, 65536);
+	text = readfile(path, NULL, TEXTMAX);
 	p = text;
 	while ((line = nextline(&p))) {
 		struct server *s;

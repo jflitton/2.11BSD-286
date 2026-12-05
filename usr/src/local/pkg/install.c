@@ -1,7 +1,7 @@
 /*
  * Installing, removing and verifying packages.
  *
- * Installing reads the package once, as it's decompressed. Each file is written to a
+ * Installing reads the package once, as the system's gunzip decompresses it. Each file is written to a
  * temporary name in its own directory (.pkg-PID-N) and only renamed into place once the
  * whole package has been read, its checksum matched and no file found in the way; until
  * then nothing visible changes, and on any failure the temporaries, and directories made
@@ -9,10 +9,9 @@
  * an older version of the same package: docs/decisions.md says why there's no --force.
  */
 #include "pkg.h"
-#include "gunzip.h"
 #include "tar.h"
 
-#define METAMAX	65536
+#define METAMAX	4096
 
 struct pending {
 	char *tmp, *target;
@@ -28,7 +27,7 @@ struct inst {
 	long mtime;
 	char *tmp, *target;
 	int fd;
-	sha256_ctx sha;
+	uint32_t crc;		/* of the file being read */
 	struct pending *pend;
 	int npend, cappend;
 	char **made;		/* directories made, in order */
@@ -190,7 +189,7 @@ begin(void *arg, struct tarentry *e)
 				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
 				return -1;
 			}
-			sha256_init(&s->sha);
+			s->crc = 0;
 		}
 		if (s->npend == s->cappend) {
 			s->cappend = s->cappend ? 2 * s->cappend : 64;
@@ -217,7 +216,7 @@ data(void *arg, const unsigned char *p, size_t n)
 		s->metalen += n;
 		return 0;
 	}
-	sha256_update(&s->sha, p, n);
+	s->crc = crc32(s->crc, p, n);
 	while (n > 0) {
 		ssize_t w = write(s->fd, p, n);
 
@@ -267,8 +266,7 @@ end(void *arg)
 		return 0;
 	pd = &s->pend[s->npend - 1];
 	if (s->cur.type == 'f') {
-		unsigned char d[32];
-		struct utimbuf ut;
+		struct timeval tv[2];
 
 		if (close(s->fd) < 0) {
 			s->fd = -1;
@@ -276,13 +274,13 @@ end(void *arg)
 			return -1;
 		}
 		s->fd = -1;
-		sha256_final(&s->sha, d);
-		hex(d, 32, s->cur.sha256);
+		s->cur.crc = s->crc;
 		chmod(pd->tmp, s->cur.mode);
 		if (s->root_user)
 			chown(pd->tmp, s->cur.uid, s->cur.gid);
-		ut.actime = ut.modtime = s->mtime;
-		utime(pd->tmp, &ut);
+		tv[0].tv_sec = tv[1].tv_sec = s->mtime;
+		tv[0].tv_usec = tv[1].tv_usec = 0;
+		utimes(pd->tmp, tv);
 	}
 	addentry(&s->new, &s->cur);
 	return 0;
@@ -348,7 +346,7 @@ remove_leftovers(struct inst *s)
 
 /*
  * Shells: a package's "shell PATH" lines name its programs that are login shells.
- * Installing it adds them to /etc/shells, the list A/UX's chsh, ftpd and Login check;
+ * Installing it adds them to /etc/shells, the list chpass and ftpd check;
  * removing it takes them out, and is refused while one is someone's login shell.
  */
 
@@ -402,7 +400,7 @@ etcshells(const char *shell, int add)
 	struct stat st;
 	int was = 0;
 
-	if (stat(path, &st) < 0 || !(text = readfile(path, &len, 1 << 20))) {
+	if (stat(path, &st) < 0 || !(text = readfile(path, &len, TEXTMAX))) {
 		if (add > 0)
 			warn("can't add %s to /etc/shells: %s", shell, strerror(errno));
 		else if (add < 0)
@@ -449,7 +447,7 @@ etcshells(const char *shell, int add)
 static char *
 users_of(const char *shell)
 {
-	char *path = rootpath("/etc/passwd"), *text = readfile(path, NULL, 4 << 20);
+	char *path = rootpath("/etc/passwd"), *text = readfile(path, NULL, TEXTMAX);
 	char *p = text, *line, *who = NULL;
 
 	while (p && (line = nextline(&p))) {
@@ -526,165 +524,59 @@ check_shells(struct inst *s)
 }
 
 /*
- * Boot commands: a package's "boot COMMAND" lines are run at every boot, each by a line
- * pkg adds to /etc/inittab after the one that runs /etc/rc, so before the network
- * daemons and the login window:
- *
- *	pk00:2:wait:COMMAND </dev/syscon >/dev/syscon 2>&1	# pkg NAME
- *
- * init waits for it. Removing the package takes its lines out, and an upgrade changes them
- * to the new version's. A line is found again by what follows its third colon, so one
- * the user has turned off (action "off") is still the package's.
+ * Reads package file into t as the system's gunzip decompresses it: 0 if it was all read
+ * and gunzip found it whole; -1 if not, with *err saying why when t hasn't; or what a
+ * callback of t's returned to stop, gunzip then being stopped too.
  */
-
-/* m's boot commands, NULL-terminated */
-static char **
-boots(struct meta *m)
-{
-	char **v = xmalloc(sizeof(char *));
-	const char *s = m->extra, *e;
-	int n = 0;
-
-	while (s && (e = strchr(s, '\n'))) {
-		if (!strncmp(s, "boot ", 5)) {
-			v = xrealloc(v, (n + 2) * sizeof(char *));
-			v[n] = xmalloc(e - s - 4);
-			memcpy(v[n], s + 5, e - s - 5);
-			v[n++][e - s - 5] = 0;
-		}
-		s = e + 1;
-	}
-	v[n] = NULL;
-	return v;
-}
-
-/* what follows an inittab line's third colon, or NULL */
-static const char *
-initproc(const char *line)
-{
-	int i;
-
-	for (i = 0; i < 3; i++)
-		if (!(line = strchr(line, ':')))
-			return NULL;
-		else
-			line++;
-	return line;
-}
-
-/* Whether name's boot command cmd is in /etc/inittab (-1 if that can't be read), having
-   added it (add > 0) or taken it out (add < 0) if need be. The file keeps its owner and
-   mode. */
 static int
-etcinittab(const char *name, const char *cmd, int add)
+unpack(const char *file, struct tar *t, const char **err)
 {
-	char *path = rootpath("/etc/inittab"), *text, *out, *p, *line, *proc, *mine;
-	char **lines = NULL;
-	size_t len, n = 0, l;
-	struct stat st;
-	int nl = 0, at = -1, was = 0, i, id;
+	static unsigned char buf[4096];
+	char *argv[3];
+	int p[2], in, status, r = 0;
+	ssize_t n;
+	pid_t pid;
 
-	if (stat(path, &st) < 0 || !(text = readfile(path, &len, 1 << 20))) {
-		if (add > 0)
-			warn("can't add %s to /etc/inittab: %s", cmd, strerror(errno));
-		else if (add < 0)
-			warn("can't take %s out of /etc/inittab: %s", cmd, strerror(errno));
-		free(path);
+	if ((in = open(file, O_RDONLY)) < 0) {
+		*err = strerror(errno);
 		return -1;
 	}
-	mine = xsprintf("%s </dev/syscon >/dev/syscon 2>&1\t# pkg %s", cmd, name);
-	p = text;
-	while ((line = nextline(&p))) {
-		lines = xrealloc(lines, (nl + 1) * sizeof(char *));
-		lines[nl++] = line;
-		proc = (char *)initproc(line);
-		if (proc && !strcmp(proc, mine))
-			was = 1;
-		/* new lines go after /etc/rc's and any of pkg's that follow it */
-		if (proc && (!strncmp(proc, "/etc/rc ", 8) || !strcmp(proc, "/etc/rc")))
-			at = nl;
-		else if (at == nl - 1 && !strncmp(line, "pk", 2) && proc && strstr(proc, "\t# pkg "))
-			at = nl;
+	if (pipe(p) < 0 || (pid = fork()) < 0) {
+		*err = strerror(errno);
+		close(in);
+		return -1;
 	}
-	if ((add > 0 && !was) || (add < 0 && was)) {
-		char ids[100] = {0};
-
-		for (i = 0; i < nl; i++)
-			if (lines[i][0] == 'p' && lines[i][1] == 'k' && lines[i][2] >= '0' &&
-			    lines[i][2] <= '9' && lines[i][3] >= '0' && lines[i][3] <= '9' &&
-			    lines[i][4] == ':')
-				ids[(lines[i][2] - '0') * 10 + lines[i][3] - '0'] = 1;
-		for (id = 0; id < 100 && ids[id]; id++)
-			;
-		if (add > 0 && id == 100) {
-			warn("can't add %s to /etc/inittab: no pkNN id left", cmd);
-			goto done;
-		}
-		if (at < 0)
-			at = nl;
-		out = xmalloc(len + strlen(mine) + 32);
-		for (i = 0; i <= nl; i++) {
-			if (add > 0 && i == at)
-				n += snprintf(out + n, len + strlen(mine) + 32 - n, "pk%02d:2:wait:%s\n",
-					id, mine);
-			if (i == nl)
-				break;
-			if (add < 0 && (proc = (char *)initproc(lines[i])) && !strcmp(proc, mine))
-				continue;
-			l = strlen(lines[i]);
-			memcpy(out + n, lines[i], l);
-			out[n + l] = '\n';
-			n += l + 1;
-		}
-		if (writefile(path, out, n) < 0)
-			warn("can't change /etc/inittab: %s", strerror(errno));
-		else {
-			chown(path, st.st_uid, st.st_gid);
-			chmod(path, st.st_mode & 07777);
-			say(add > 0 ? "Added %s to /etc/inittab, to run at every boot\n" :
-				"Took %s out of /etc/inittab\n", cmd);
-		}
-		free(out);
+	if (pid == 0) {
+		dup2(in, 0);
+		dup2(p[1], 1);
+		close(in);
+		close(p[0]);
+		close(p[1]);
+		argv[0] = "gunzip";
+		argv[1] = "-c";
+		argv[2] = NULL;
+		execvp(GUNZIP, argv);
+		_exit(127);
 	}
-done:
-	free(lines);
-	free(mine);
-	free(text);
-	free(path);
-	return was;
-}
-
-/* old's boot commands that keep (if any) doesn't have too out of /etc/inittab */
-static void
-drop_boots(struct meta *old, struct meta *keep)
-{
-	char **b = boots(old), **k = keep ? boots(keep) : NULL;
-	int i;
-
-	for (i = 0; b[i]; i++)
-		if (!listed(k, b[i]))
-			etcinittab(old->name, b[i], -1);
-	freev(b);
-	freev(k);
-}
-
-/* Before anything is put in place: each boot command's program is a file in the package */
-static void
-check_boots(struct inst *s)
-{
-	char **b = boots(&s->new.m), *prog;
-	struct entry *e;
-	int i;
-
-	for (i = 0; b[i]; i++) {
-		prog = xstrdup(b[i]);
-		if (strchr(prog, ' '))
-			*strchr(prog, ' ') = 0;
-		if (!(e = findentry(&s->new, prog + 1)) || e->type == 'd')
-			fail(s, "its boot command's program %s isn't a file in it", prog);
-		free(prog);
-	}
-	freev(b);
+	close(in);
+	close(p[1]);
+	while (!r && (n = read(p[0], buf, sizeof(buf))) > 0)
+		r = tar_feed(t, buf, n);
+	close(p[0]);
+	if (r)
+		kill(pid, SIGTERM);
+	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+		;
+	if (r)
+		return r;
+	/* how it ended, by hand: 2.11BSD's WIFEXITED takes a union wait */
+	if ((status & 0377) == 0 && (status >> 8 & 0377) == 127)
+		*err = "can't run " GUNZIP;
+	else if (status)
+		*err = "it isn't a whole gzip file";
+	else
+		return 0;
+	return -1;
 }
 
 int
@@ -694,7 +586,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 	struct inst *s = &st;
 	struct tar t;
 	const char *gzerr = NULL;
-	int fd, r, i, ok;
+	int r, i, ok;
 
 	memset(s, 0, sizeof(*s));
 	s->file = file;
@@ -708,22 +600,19 @@ install_file(const char *file, const char *from, const char *server, const char 
 	t.end = end;
 	t.arg = s;
 
-	if ((fd = open(file, O_RDONLY)) < 0) {
+	if (access(file, R_OK) < 0) {
 		warn("can't open %s: %s", file, strerror(errno));
 		return -1;
 	}
-	r = gunzip(fd, tar_feed, &t, &gzerr);
-	close(fd);
+	r = unpack(file, &t, &gzerr);
 	if (r == 0 && tar_finish(&t) < 0)
 		r = -1;
 	if (r == 0 && !s->got_meta)
 		fail(s, "it's empty: not a package");
 	if (r == -1 && !s->err[0])
 		fail(s, "%s", t.err ? t.err : gzerr ? gzerr : "unreadable");
-	if (r == 0 && !s->err[0] && !s->same) {
+	if (r == 0 && !s->err[0] && !s->same)
 		check_shells(s);
-		check_boots(s);
-	}
 
 	ok = !s->err[0] && (r == 0 || s->same);
 	if (!ok || s->same) {
@@ -761,18 +650,13 @@ install_file(const char *file, const char *from, const char *server, const char 
 		} else if (ok)
 			say("Installed %s %s\n", s->new.m.name, s->new.m.version);
 		if (ok) {
-			char **sh = shells(&s->new.m), **b = boots(&s->new.m);
+			char **sh = shells(&s->new.m);
 
-			if (s->have_old) {
+			if (s->have_old)
 				drop_shells(&s->old.m, &s->new.m);
-				drop_boots(&s->old.m, &s->new.m);
-			}
 			for (i = 0; sh[i]; i++)
 				etcshells(sh[i], 1);
-			for (i = 0; b[i]; i++)
-				etcinittab(s->new.m.name, b[i], 1);
 			freev(sh);
-			freev(b);
 		}
 	}
 	for (i = 0; i < s->npend; i++) {
@@ -841,7 +725,6 @@ package_meta(const char *file, struct meta *m)
 	struct peek p;
 	struct tar t;
 	const char *gzerr = NULL;
-	int fd;
 
 	memset(&p, 0, sizeof(p));
 	memset(&t, 0, sizeof(t));
@@ -850,12 +733,11 @@ package_meta(const char *file, struct meta *m)
 	t.data = peek_data;
 	t.end = peek_end;
 	t.arg = &p;
-	if ((fd = open(file, O_RDONLY)) < 0) {
+	if (access(file, R_OK) < 0) {
 		warn("can't open %s: %s", file, strerror(errno));
 		return -1;
 	}
-	gunzip(fd, tar_feed, &t, &gzerr);
-	close(fd);
+	unpack(file, &t, &gzerr);
 	free(p.buf);
 	if (!p.got) {
 		warn("%s: %s", file, p.err ? p.err : t.err ? t.err : gzerr ? gzerr :
@@ -907,7 +789,6 @@ remove_package(const char *name)
 		free(path);
 		say("Removed %s %s\n", r.m.name, r.m.version);
 		drop_shells(&r.m, NULL);
-		drop_boots(&r.m, NULL);
 	} else
 		warn("%s is only partly removed; its record is kept", name);
 	freerecord(&r);
@@ -927,7 +808,8 @@ verify_package(const char *name)
 	}
 	for (i = 0; i < r.n; i++) {
 		struct entry *e = &r.e[i];
-		char *p = xsprintf("%s/%s", root, e->path), link[256], sum[65];
+		char *p = xsprintf("%s/%s", root, e->path), link[256];
+		uint32_t crc;
 		const char *problem = NULL;
 		struct stat st;
 		ssize_t n;
@@ -942,8 +824,8 @@ verify_package(const char *name)
 			problem = "not the link it was";
 		else if (e->type == 'f' && !S_ISREG(st.st_mode))
 			problem = "not a file";
-		else if (e->type == 'f' && (st.st_size != e->size || hashfile(p, sum) < 0 ||
-		    strcmp(sum, e->sha256)))
+		else if (e->type == 'f' && (st.st_size != e->size || crcfile(p, &crc) < 0 ||
+		    crc != e->crc))
 			problem = "changed";
 		else if (e->type == 'f' && (st.st_mode & 07777) != e->mode)
 			problem = "permissions changed";
@@ -957,13 +839,6 @@ verify_package(const char *name)
 	for (i = 0; sh[i]; i++)
 		if (etcshells(sh[i], 0) != 1) {
 			say("%s: %s: not in /etc/shells\n", name, sh[i]);
-			bad++;
-		}
-	freev(sh);
-	sh = boots(&r.m);
-	for (i = 0; sh[i]; i++)
-		if (etcinittab(name, sh[i], 0) != 1) {
-			say("%s: %s: not in /etc/inittab\n", name, sh[i]);
 			bad++;
 		}
 	freev(sh);

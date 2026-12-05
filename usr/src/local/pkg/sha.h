@@ -6,13 +6,13 @@
 
 typedef struct {
 	uint32_t h[8];
-	uint64_t len;
+	uint32_t len;		/* in bytes */
 	unsigned char buf[64];
 } sha256_ctx;
 
 typedef struct {
-	uint64_t h[8];
-	uint64_t len;
+	uint32_t h[16];		/* 8 64-bit words, each high half first */
+	uint32_t len;		/* in bytes */
 	unsigned char buf[128];
 } sha512_ctx;
 

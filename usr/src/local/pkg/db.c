@@ -22,9 +22,6 @@ metaline(struct meta *m, char *line, const char **err)
 	} else if (!strcmp(line, "shell") && (*v != '/' || validpath(v + 1))) {
 		*err = "a shell line isn't a path from /";
 		return -1;
-	} else if (!strcmp(line, "boot") && !validboot(v)) {
-		*err = "a boot line isn't a command from / (letters, digits, spaces and / . _ , = + -)";
-		return -1;
 	} else if (!strcmp(line, "name")) {
 		free(m->name);
 		m->name = xstrdup(v);
@@ -128,7 +125,7 @@ readrecord(const char *name, struct record *r)
 	const char *err = NULL;
 
 	memset(r, 0, sizeof(*r));
-	text = readfile(path, NULL, 16 << 20);
+	text = readfile(path, NULL, TEXTMAX);
 	free(path);
 	if (!text)
 		return -1;
@@ -160,8 +157,7 @@ readrecord(const char *name, struct record *r)
 			e.uid = strtol(f[2], NULL, 10);
 			e.gid = strtol(f[3], NULL, 10);
 			e.size = strtol(f[4], NULL, 10);
-			if (strlen(f[5]) == 64)
-				memcpy(e.sha256, f[5], 65);
+			e.crc = strtoul(f[5], NULL, 16);
 		} else if (e.type == 'l' && n == 2) {
 			e.target = f[1];
 		} else if (e.type != 'd' || n != 1) {
@@ -181,6 +177,22 @@ readrecord(const char *name, struct record *r)
 	return 0;
 }
 
+/* Adds a line to a record's text, growing it as need be */
+static void
+append(char **text, size_t *len, size_t *cap, char *line)
+{
+	size_t n = strlen(line);
+
+	if (*len + n + 1 > *cap) {
+		while (*len + n + 1 > *cap)
+			*cap *= 2;
+		*text = xrealloc(*text, *cap);
+	}
+	memcpy(*text + *len, line, n + 1);
+	*len += n;
+	free(line);
+}
+
 int
 writerecord(struct record *r)
 {
@@ -189,40 +201,28 @@ writerecord(struct record *r)
 	size_t cap = 512, len = 0;
 	int i, ret;
 
-#define ADD(...) do { \
-	char *s_ = xsprintf(__VA_ARGS__); \
-	size_t n_ = strlen(s_); \
-	if (len + n_ + 1 > cap) { \
-		while (len + n_ + 1 > cap) \
-			cap *= 2; \
-		text = xrealloc(text, cap); \
-	} \
-	memcpy(text + len, s_, n_ + 1); \
-	len += n_; \
-	free(s_); \
-} while (0)
-
 	text = xmalloc(cap);
 	text[0] = 0;
-	ADD("format %d\nname %s\nversion %s\nsummary %s\n", r->m.format, r->m.name,
-		r->m.version, r->m.summary);
+	append(&text, &len, &cap, xsprintf("format %d\nname %s\nversion %s\nsummary %s\n",
+		r->m.format, r->m.name, r->m.version, r->m.summary));
 	if (r->m.extra)
-		ADD("%s", r->m.extra);
-	ADD("installed %ld\nfrom %s\n", r->installed, r->from ? r->from : "");
+		append(&text, &len, &cap, xstrdup(r->m.extra));
+	append(&text, &len, &cap, xsprintf("installed %ld\nfrom %s\n", r->installed,
+		r->from ? r->from : ""));
 	if (r->server)
-		ADD("server %s\n", r->server);
+		append(&text, &len, &cap, xsprintf("server %s\n", r->server));
 	for (i = 0; i < r->n; i++) {
 		struct entry *e = &r->e[i];
 
 		if (e->type == 'f')
-			ADD("f\t%s\t%o\t%d\t%d\t%ld\t%s\n", e->path, e->mode & 07777, e->uid,
-				e->gid, e->size, e->sha256);
+			append(&text, &len, &cap, xsprintf("f\t%s\t%o\t%d\t%d\t%ld\t%08lx\n",
+				e->path, (int)(e->mode & 07777), e->uid, e->gid, e->size,
+				(unsigned long)e->crc));
 		else if (e->type == 'l')
-			ADD("l\t%s\t%s\n", e->path, e->target);
+			append(&text, &len, &cap, xsprintf("l\t%s\t%s\n", e->path, e->target));
 		else
-			ADD("d\t%s\n", e->path);
+			append(&text, &len, &cap, xsprintf("d\t%s\n", e->path));
 	}
-#undef ADD
 	ret = mkdirs(dir, 0755, NULL, NULL);
 	path = recordpath(r->m.name);
 	if (ret == 0)
@@ -275,8 +275,10 @@ int
 listinstalled(char ***names)
 {
 	char *dir = xsprintf("%s%s/installed", root, PKGDIR);
-	struct names l = { NULL, 0, 0 };
+	struct names l;
 	int i, j;
+
+	memset(&l, 0, sizeof(l));	/* (the system's compiler can't initialize it) */
 
 	listdir(dir, addname, &l);
 	free(dir);

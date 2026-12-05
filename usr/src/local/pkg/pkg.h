@@ -6,17 +6,29 @@
 #include "sha.h"
 
 #define PKG_VERSION	"0.6"
-#define FORMAT		3	/* of packages and records this pkg reads */
+#define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	1	/* of package lists */
 
 /* under root */
-#define PKGDIR		"/usr/local/lib/pkg"
+#define PKGDIR		"/var/db/pkg"
 #define CONFFILE	"/etc/pkg.conf"
+
+/*
+ * The most of a text file pkg reads whole: a package list, a record, /etc/passwd. The
+ * 286's data segment is 64K, so it must be well under that.
+ */
+#define TEXTMAX		((size_t)32000)
 
 #define MAINSERVER	"main"	/* the built-in server's name, or pkg.conf's server line's */
 
 #define SELF		"pkg"	/* pkg's own package... */
-#define SELFPROG	"/usr/local/bin/pkg"	/* ...and where it puts pkg */
+#define SELFPROG	"/usr/local/pkg"	/* ...and where it puts pkg */
+
+#ifdef BSD2_11
+#define GUNZIP		"/usr/local/gunzip"	/* the system's, which unpacks packages */
+#else
+#define GUNZIP		"gunzip"
+#endif
 
 extern const char *root;	/* -r: where to install, "" for / */
 
@@ -37,9 +49,9 @@ int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *a
 int validname(const char *s);
 int validversion(const char *s);
 const char *validpath(const char *s);	/* NULL, or why it isn't */
-int validboot(const char *s);		/* a boot line's command (docs/formats.md) */
 int vercmp(const char *a, const char *b);
-int hashfile(const char *path, char out[65]);
+uint32_t crc32(uint32_t crc, const unsigned char *p, size_t n);	/* gzip's: crc32(0, ...) */
+int crcfile(const char *path, uint32_t *crc);
 int lock(void);
 void unlock(void);
 
@@ -59,7 +71,7 @@ struct entry {
 	mode_t mode;
 	int uid, gid;
 	long size;
-	char sha256[65];
+	uint32_t crc;		/* of a file's contents */
 };
 struct record {
 	struct meta m;
@@ -95,7 +107,7 @@ struct server {
 struct avail {
 	struct meta m;
 	long size;
-	char sha256[65];
+	char *sha256;	/* 64 hex digits, in the list */
 	char *file;
 	struct server *s;	/* the server it's on */
 };

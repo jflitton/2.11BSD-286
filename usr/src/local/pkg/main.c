@@ -1,4 +1,4 @@
-/* pkg: installs software on A/UX 3, from package files or from a server */
+/* pkg: installs software on 2.11BSD, from package files or from a server */
 #include "pkg.h"
 
 const char *root = "";
@@ -28,7 +28,7 @@ static const struct command {
 
 static const char options[] =
 "\n"
-"  -r dir        act on the A/UX installed under dir instead of /\n"
+"  -r dir        act on the system installed under dir instead of /\n"
 "  -s url        take main's list from url instead, until the next update\n"
 "  --unsigned    accept main's list even if it isn't signed\n"
 "\n"
@@ -36,19 +36,27 @@ static const char options[] =
 "them. A package file is a path with a / in it, or a name ending in .pkg.\n"
 "Options can go before or after the command.\n";
 
+/* s to fd, freed */
+static void
+put(int fd, char *s)
+{
+	write(fd, s, strlen(s));
+	free(s);
+}
+
 static void
 usage(int fd)
 {
 	int i;
 
-	dprintf(fd, "usage: pkg [-r dir] command [argument ...]\n\n");
+	put(fd, xstrdup("usage: pkg [-r dir] command [argument ...]\n\n"));
 	for (i = 0; i < NCOMMANDS; i++) {
 		char *s = xsprintf("%s %s", commands[i].name, commands[i].args);
 
-		dprintf(fd, "  %-29s %s\n", s, commands[i].what);
+		put(fd, xsprintf("  %-29s %s\n", s, commands[i].what));
 		free(s);
 	}
-	dprintf(fd, "%s", options);
+	put(fd, xstrdup(options));
 }
 
 /* A mistake on the command line: says what, and returns pkg's exit status for one */
@@ -714,7 +722,7 @@ main(int argc, char **argv)
 	if (!c)
 		return mistake("%s isn't a command (pkg help lists them)", cmd);
 	if (n < c->min || (c->max >= 0 && n > c->max)) {
-		dprintf(2, "usage: pkg %s%s%s\n", c->name, *c->args ? " " : "", c->args);
+		put(2, xsprintf("usage: pkg %s%s%s\n", c->name, *c->args ? " " : "", c->args));
 		return 2;
 	}
 	if (server && strcmp(cmd, "update"))

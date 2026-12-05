@@ -1,37 +1,45 @@
 /*
- * What pkg needs from the system. On A/UX that's our own runtime (rt/aux.h); on a modern
- * host, for testing, the system's libc. pkg's code uses only what both provide, plus
- * listdir() below, since A/UX reads directories with getdirent and a host with readdir.
+ * What pkg needs from the system: 2.11BSD's headers, or a modern system's, where pkg is
+ * built to be tested on the build host. pkg's code uses only what both provide, plus
+ * listdir() below.
  */
 #ifndef SYS_H
 #define SYS_H
 
-#ifdef AUX
-#include "aux.h"
-#else
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/file.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
-#include <dirent.h>
+#include <netdb.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
-#include <sys/select.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/time.h>
-#include <time.h>
 #include <unistd.h>
-#include <utime.h>
+
+#ifdef BSD2_11
+#include <sys/dir.h>
+#define dirent		direct
+typedef int		socklen_t;
+#else
+#include <dirent.h>
+#include <sys/select.h>
+#endif
+
+#ifndef S_ISLNK
+#define S_ISLNK(m)	(((m) & S_IFMT) == S_IFLNK)
+#endif
 
 extern char **environ;
-#endif
 
 /* Calls fn(name, arg) for each entry of directory path but . and ..; stops at the first
    nonzero return and returns it. -1 if the directory can't be read. */

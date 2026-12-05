@@ -1,40 +1,49 @@
 /*
  * Ed25519 signature verification (RFC 8032), after TweetNaCl (Bernstein, van Gastel,
- * Janssen, Lange, Schwabe, Smetsers; public domain). Field elements are 16 limbs of 16
- * bits held in 64-bit integers. Only public data passes through here, so nothing needs
- * to run in constant time.
+ * Janssen, Lange, Schwabe, Smetsers; public domain). Only public data passes through
+ * here, so nothing needs to run in constant time.
  *
- * The limbs fit in 32 bits whenever two are multiplied, so the products are written as
- * 32x32->64 multiplications, which the 68020 does in one instruction (mul.l with a
- * register pair) instead of calling libgcc's 64-bit multiply.
+ * The 286's compiler has no 64-bit integer, so a field element is 32 limbs of 8 bits,
+ * not TweetNaCl's 16 of 16, held in 32-bit integers: a product of two limbs, and the sums
+ * a multiplication makes of them, fit in 31 bits.
  */
 #include "ed25519.h"
 #include "sha.h"
 
-typedef int64_t gf[16];
+typedef int32_t gf[32];
 
-/* The curve's d and 2d, the base point (X, Y), and sqrt(-1), computed from their
-   definitions (d = -121665/121666, y = 4/5, x even) rather than copied. */
+/* The curve's d and 2d, the base point (X, Y), and sqrt(-1), little-endian: checked
+   against their definitions (d = -121665/121666, y = 4/5, x even) when written. */
 static const gf gf0, gf1 = { 1 };
 static const gf D = {
-	0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
-	0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203,
+	0xa3, 0x78, 0x59, 0x13, 0xca, 0x4d, 0xeb, 0x75,
+	0xab, 0xd8, 0x41, 0x41, 0x4d, 0x0a, 0x70, 0x00,
+	0x98, 0xe8, 0x79, 0x77, 0x79, 0x40, 0xc7, 0x8c,
+	0x73, 0xfe, 0x6f, 0x2b, 0xee, 0x6c, 0x03, 0x52,
 };
 static const gf D2 = {
-	0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0,
-	0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406,
+	0x59, 0xf1, 0xb2, 0x26, 0x94, 0x9b, 0xd6, 0xeb,
+	0x56, 0xb1, 0x83, 0x82, 0x9a, 0x14, 0xe0, 0x00,
+	0x30, 0xd1, 0xf3, 0xee, 0xf2, 0x80, 0x8e, 0x19,
+	0xe7, 0xfc, 0xdf, 0x56, 0xdc, 0xd9, 0x06, 0x24,
 };
 static const gf X = {
-	0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c,
-	0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169,
+	0x1a, 0xd5, 0x25, 0x8f, 0x60, 0x2d, 0x56, 0xc9,
+	0xb2, 0xa7, 0x25, 0x95, 0x60, 0xc7, 0x2c, 0x69,
+	0x5c, 0xdc, 0xd6, 0xfd, 0x31, 0xe2, 0xa4, 0xc0,
+	0xfe, 0x53, 0x6e, 0xcd, 0xd3, 0x36, 0x69, 0x21,
 };
 static const gf Y = {
-	0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
-	0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
+	0x58, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+	0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+	0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+	0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
 };
 static const gf I = {
-	0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43,
-	0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83,
+	0xb0, 0xa0, 0x0e, 0x4a, 0x27, 0x1b, 0xee, 0xc4,
+	0x78, 0xe4, 0x2f, 0xad, 0x06, 0x18, 0x43, 0x2f,
+	0xa7, 0xd7, 0xfb, 0x3d, 0x99, 0x00, 0x4d, 0x2b,
+	0x0b, 0xdf, 0xc1, 0x4f, 0x80, 0x24, 0x83, 0x2b,
 };
 
 /* the group order, little-endian */
@@ -49,17 +58,17 @@ set(gf r, const gf a)
 	memcpy(r, a, sizeof(gf));
 }
 
-/* each limb to 16 bits, the excess carried up; out of the top, 2^256 = 38 */
+/* each limb to 8 bits, the excess carried up; out of the top, 2^256 = 38 */
 static void
 carry(gf o)
 {
-	int64_t c;
+	int32_t c;
 	int i;
 
-	for (i = 0; i < 16; i++) {
-		c = o[i] >> 16;
-		o[i] &= 0xffff;
-		if (i < 15)
+	for (i = 0; i < 32; i++) {
+		c = o[i] >> 8;
+		o[i] &= 0xff;
+		if (i < 31)
 			o[i + 1] += c;
 		else
 			o[0] += 38 * c;
@@ -70,10 +79,10 @@ carry(gf o)
 static void
 sel(gf p, gf q, int b)
 {
-	int64_t t, m = -(int64_t)b;
+	int32_t t, m = -(int32_t)b;
 	int i;
 
-	for (i = 0; i < 16; i++) {
+	for (i = 0; i < 32; i++) {
 		t = m & (p[i] ^ q[i]);
 		p[i] ^= t;
 		q[i] ^= t;
@@ -92,20 +101,18 @@ pack25519(unsigned char *o, const gf n)
 	carry(t);
 	carry(t);
 	for (j = 0; j < 2; j++) {
-		m[0] = t[0] - 0xffed;
-		for (i = 1; i < 15; i++) {
-			m[i] = t[i] - 0xffff - ((m[i - 1] >> 16) & 1);
-			m[i - 1] &= 0xffff;
+		m[0] = t[0] - 0xed;
+		for (i = 1; i < 31; i++) {
+			m[i] = t[i] - 0xff - ((m[i - 1] >> 8) & 1);
+			m[i - 1] &= 0xff;
 		}
-		m[15] = t[15] - 0x7fff - ((m[14] >> 16) & 1);
-		b = (m[15] >> 16) & 1;
-		m[14] &= 0xffff;
+		m[31] = t[31] - 0x7f - ((m[30] >> 8) & 1);
+		b = (int)((m[31] >> 8) & 1);
+		m[30] &= 0xff;
 		sel(t, m, 1 - b);
 	}
-	for (i = 0; i < 16; i++) {
-		o[2 * i] = t[i] & 0xff;
-		o[2 * i + 1] = t[i] >> 8;
-	}
+	for (i = 0; i < 32; i++)
+		o[i] = (unsigned char)t[i];
 }
 
 static int
@@ -132,9 +139,9 @@ unpack25519(gf o, const unsigned char *n)
 {
 	int i;
 
-	for (i = 0; i < 16; i++)
-		o[i] = n[2 * i] + ((int64_t)n[2 * i + 1] << 8);
-	o[15] &= 0x7fff;
+	for (i = 0; i < 32; i++)
+		o[i] = n[i];
+	o[31] &= 0x7f;
 }
 
 static void
@@ -142,7 +149,7 @@ A(gf o, const gf a, const gf b)
 {
 	int i;
 
-	for (i = 0; i < 16; i++)
+	for (i = 0; i < 32; i++)
 		o[i] = a[i] + b[i];
 }
 
@@ -151,27 +158,34 @@ Z(gf o, const gf a, const gf b)
 {
 	int i;
 
-	for (i = 0; i < 16; i++)
+	for (i = 0; i < 32; i++)
 		o[i] = a[i] - b[i];
 }
 
+/*
+ * o = a * b. The limbs of what's multiplied here are under 2^10 in size, so a column of
+ * products is under 2^25. The product is carried to 8 bits a limb before its top half
+ * is folded down (2^256 = 38), so the fold stays far from 2^31.
+ */
 static void
 M(gf o, const gf a, const gf b)
 {
-	int64_t t[31];
+	int32_t t[64];
 	int i, j;
 
 	memset(t, 0, sizeof(t));
-	for (i = 0; i < 16; i++) {
-		int32_t ai = (int32_t)a[i];
+	for (i = 0; i < 32; i++) {
+		int32_t ai = a[i];
 
-		for (j = 0; j < 16; j++)
-			t[i + j] += (int64_t)ai * (int32_t)b[j];
+		for (j = 0; j < 32; j++)
+			t[i + j] += ai * b[j];
 	}
-	for (i = 0; i < 15; i++)
-		t[i] += 38 * t[i + 16];
-	for (i = 0; i < 16; i++)
-		o[i] = t[i];
+	for (i = 0; i < 63; i++) {
+		t[i + 1] += t[i] >> 8;
+		t[i] &= 0xff;
+	}
+	for (i = 0; i < 32; i++)
+		o[i] = t[i] + 38 * t[i + 32];
 	carry(o);
 	carry(o);
 }
@@ -336,7 +350,7 @@ unpackneg(gf r[4], const unsigned char p[32])
 static void
 reduce(unsigned char r[32], const unsigned char h[64])
 {
-	int64_t x[64], c;
+	int32_t x[64], c;
 	int i, j;
 
 	for (i = 0; i < 64; i++)
@@ -361,7 +375,7 @@ reduce(unsigned char r[32], const unsigned char h[64])
 		x[j] -= c * L[j];
 	for (i = 0; i < 32; i++) {
 		x[i + 1] += x[i] >> 8;
-		r[i] = x[i] & 255;
+		r[i] = (unsigned char)(x[i] & 255);
 	}
 }
 

@@ -91,7 +91,9 @@ tar_feed(void *arg, const unsigned char *p, size_t n)
 			p += take, n -= take;
 			continue;
 		}
-		take = 512 - t->hlen < (int)n ? 512 - t->hlen : (int)n;
+		take = 512 - t->hlen;	/* (n may be 32K or more: no int) */
+		if (take > n)
+			take = n;
 		memcpy(t->hdr + t->hlen, p, take);
 		t->hlen += take;
 		p += take, n -= take;
