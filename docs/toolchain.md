@@ -493,7 +493,8 @@ that this file is still the same as that output.
 
 The system's `c2` keeps track of what `les` loaded into ES and BX, so a
 far pointer used again is not loaded again while nothing can have
-changed it. It also
+changed it. A store through a pointer cannot change a far pointer in
+the stack frame, if the function takes no address in its frame. It also
 knows that an access through SS is to the program's data, which is how
 the large model addresses it. Over all the programs, the system
 compiler's code is nearly a tenth larger than the cross compiler's.

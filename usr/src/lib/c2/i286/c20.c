@@ -140,6 +140,7 @@ char **argv;
 	opsetup();
 	do {
 		isend = input();
+		frame();
 		niter = 0;
 		do {
 			refcount();

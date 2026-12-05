@@ -726,6 +726,36 @@ hidden()
 	CK(hnull == 0, 1);
 }
 
+/*
+ * c2 keeps a value from the stack frame in a register across a store
+ * through a pointer, unless the routine takes an address in the frame.
+ * This routine takes them, and each store must be seen: through the
+ * address of a local, of an argument, and into a local array, which
+ * the compiler indexes from BP.  A register holds the old value each
+ * time.
+ */
+static
+frames(n, m, l)
+long l;
+{
+	int x, *p;
+	long la[3];
+	register int i;
+
+	p = &x;
+	x = n;
+	*p = 3;
+	CK(x, 3);
+	p = &m;
+	m = n;
+	*p = 4;
+	CK(m, 4);
+	i = n - 4;
+	la[1] = l;
+	la[i] = 9;
+	LK(la[1], 9);
+}
+
 t_ptr()
 {
 	casts();
@@ -736,4 +766,5 @@ t_ptr()
 	calls();
 	nears();
 	hidden();
+	frames(5, 7, 0x50000L);
 }

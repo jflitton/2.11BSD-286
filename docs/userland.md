@@ -840,8 +840,8 @@ The assembly finds the same matches, so `gzip` writes the same bytes as
 zlib on any other system. zlib copies with the C library's `memcpy`
 (`HAVE_MEMCPY`), a word at a time, where its own copies a byte at a
 time. On the emulated 286, `gzip` compresses the 937K of the kernel's C
-source to 268K in 217 seconds, where it took 394 with zlib's C alone.
-`gzip -1` makes 328K in 138 seconds and `gzip -9` 267K in 252.
+source to 268K in 211 seconds, where it took 394 with zlib's C alone.
+`gzip -1` makes 328K in 140 seconds and `gzip -9` 267K in 250.
 `compress` makes 383K in 124 seconds.
 
 `gunzip` is a small-model program. zlib's `inflateBack` uses its 32K

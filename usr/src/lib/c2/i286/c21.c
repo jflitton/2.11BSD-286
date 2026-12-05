@@ -1181,7 +1181,9 @@ register char *s;
 /*
  * Can writing one of two places in memory change the other?  Only
  * places that are named, or are in the stack frame, are known to be
- * distinct.  Anything reached through a register may be anywhere.
+ * distinct.  Anything reached through a register may be anywhere,
+ * except in a part of the stack frame whose address the routine never
+ * takes.
  */
 alias(a, b)
 char *a, *b;
@@ -1190,12 +1192,98 @@ char *a, *b;
 	register int oa, ob;
 
 	if (indirect(a) || indirect(b))
-		return(1);
+		return(!unseen(a, b) && !unseen(b, a));
 	oa = maddr(a, ba);
 	ob = maddr(b, bb);
 	if (!equstr(ba, bb))
 		return(0);
 	return(oa < ob+msize(b) && ob < oa+msize(a));
+}
+
+/*
+ * A place in the stack frame can be reached through a register only if
+ * the routine takes its address: with lea, or by using BP as a value,
+ * as the compiler does to index an array in the frame.  frame() finds
+ * whether the routine does either, for its locals, which are below BP,
+ * and for its arguments, which are above it.  Where it does neither, a
+ * write through a pointer leaves them as they were.
+ */
+int	laddr;		/* the address of a local is taken */
+int	aaddr;		/* the address of an argument is taken */
+
+frame()
+{
+	register struct node *p;
+	register int n;
+
+	laddr = aaddr = 0;
+	for (p = first.forw; p; p = p->forw) {
+		if (p->code==0 || p->op==LABEL || p->op==DLABEL)
+			continue;
+		if (p->op==LEA) {
+			split(p->code, rt1, rt2);
+			if (!word(rt2, "bp"))
+				continue;
+			n = maddr(rt2, rt1);
+			if (!equstr(rt1, "bp"))
+				laddr = aaddr = 1;
+			else if (n < 0)
+				laddr = 1;
+			else
+				aaddr = 1;
+			continue;
+		}
+		if (p->op==PUSH && equstr(p->code, "bp")
+		 || p->op==POP && equstr(p->code, "bp")
+		 || p->op==MOV && equstr(p->code, "bp,sp"))
+			continue;
+		if (bpval(p->code))
+			laddr = aaddr = 1;
+	}
+}
+
+/*
+ * Is BP named in s outside the brackets of a memory operand?
+ */
+bpval(s)
+register char *s;
+{
+	static char b[LSIZE];
+	register char *q;
+	register int depth;
+
+	depth = 0;
+	for (q = b; *s; s++) {
+		if (*s=='[')
+			depth++;
+		else if (*s==']')
+			depth--;
+		else if (depth==0)
+			*q++ = *s;
+		else
+			*q++ = ' ';
+	}
+	*q = 0;
+	return(word(b, "bp"));
+}
+
+/*
+ * Is a a place in the stack frame whose address the routine never
+ * takes, and b a place reached through a register other than BP?
+ * Then writing one cannot change the other.
+ */
+unseen(a, b)
+char *a, *b;
+{
+	static char base[LSIZE];
+	register int n;
+
+	if (!ismem(a) || indirect(a) || !ismem(b) || word(b, "bp"))
+		return(0);
+	n = maddr(a, base);
+	if (!equstr(base, "bp"))
+		return(0);
+	return(n < 0? !laddr: !aaddr);
 }
 
 /*

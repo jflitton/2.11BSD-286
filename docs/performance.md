@@ -474,11 +474,17 @@ in `setldt`. These brought it to the figures above:
 - A static function whose address is never taken returns near ([the
   compiler](toolchain.md#models)), saving 14 clocks per call.
 
-What is left is a few percent in each test, not in any one place. Two
-fixes were tried on 2 December and not kept: giving undeclared variables
-SI, DI and CX won back 4% of `sieve` and 1% or less elsewhere, and having
-`c2` keep stack-frame values across stores through pointers removed under
-1% of instructions.
+What is left is a few percent in each test, not in any one place. One
+fix was tried on 2 December and not kept: giving undeclared variables
+SI, DI and CX won back 4% of `sieve` and 1% or less elsewhere.
+
+`c2` keeps a value from the stack frame in a register across a store
+through a pointer, when the function takes no address in its frame.
+That removes under 1% of the instructions of the kernel and most
+programs. zlib's deflate, in the large model, reaches nearly everything
+through a far pointer to its state, which `c2` had loaded again after
+each store through it: a third of those loads go, and `gzip` takes 2½%
+less time.
 
 ### On the real machine
 
