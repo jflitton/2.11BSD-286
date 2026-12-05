@@ -154,12 +154,21 @@ trusted(struct source *s, const unsigned char *pk)
 	return 0;
 }
 
-/* 0 if a line of sigs is a good signature of the index by a key trusted for s */
+/*
+ * 0 if a line of sigs is a good signature, by a key trusted for s, of the index's
+ * SHA-256. The 32 bytes of the hash are what is signed, so SHA-512, which is slow on the
+ * 286, hashes them and not the whole list.
+ */
 static int
 checksig(struct source *s, const char *index, size_t len, char *sigs)
 {
+	unsigned char d[32];
+	sha256_ctx c;
 	char *line;
 
+	sha256_init(&c);
+	sha256_update(&c, index, len);
+	sha256_final(&c, d);
 	while ((line = nextline(&sigs))) {
 		unsigned char pk[32], sig[64];
 		char *f[3];
@@ -167,7 +176,7 @@ checksig(struct source *s, const char *index, size_t len, char *sigs)
 		if (splittab(line, f, 3) != 3 || strcmp(f[0], "ed25519") ||
 		    unhex(f[1], pk, 32) || unhex(f[2], sig, 64))
 			continue;
-		if (trusted(s, pk) && ed25519_verify(sig, index, len, pk) == 0)
+		if (trusted(s, pk) && ed25519_verify(sig, d, 32, pk) == 0)
 			return 0;
 	}
 	return -1;
