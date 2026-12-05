@@ -729,15 +729,22 @@ say. Their directories are named the same way (`tests/crt` in
 
 ### Running suites
 
-`tests/run.sh` runs suites one at a time and prints one line for each
-run: PASS or FAIL, how long it took, its log, and the system's serial
-output. It sets up the toolchain's `PATH` itself. It refuses to start while
-another run or a build is in progress, because builds share
-`obj/root/root.fs`. It warns if the source tree changed during a run.
+`tests/run.sh` runs suites and prints one line for each run as it ends:
+PASS or FAIL, how long it took, its log, and the system's serial output.
+It runs them one at a time, or with `-j N` up to N at once. With `-j` it
+first builds the system once for each `-t`, as a run named `build`, and
+the suites skip their own build, which would rewrite `obj/root/root.fs`
+while another suite copies it. Each machine keeps one of the host's
+processors busy. `tests/self/changed.sh` runs three machines of its own,
+so run it by itself. `run.sh` sets up the toolchain's `PATH` itself. It
+refuses to start while another run or a build is in progress, because
+builds share `obj/root/root.fs`. It warns if the source tree changed
+during a run.
 
 ```sh
 sh tests/run.sh programs                  # the native build, the default
 sh tests/run.sh -t both programs network  # native, then cross
+sh tests/run.sh -j 3 -t both ccom libc programs system network pkg
 sh tests/run.sh 'self/progs.sh new'       # a script with its arguments
 ONLY=kermit-transfer sh tests/run.sh -t both programs
 ```

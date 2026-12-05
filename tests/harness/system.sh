@@ -48,6 +48,11 @@
 # buildsys builds these, then the root file system from them,
 # obj/root/root.fs, and fails if it cannot.  Run one case at a time:
 # the root is the same file in every case.
+#
+# BUILT, set by tests/run.sh -j, says the system is built already with
+# TOOLS set to it, so buildbase and buildsys do nothing when the three
+# settings are that.  Suites then run side by side, and none rewrites
+# obj/root/root.fs while another copies it.
 
 DEFAULT=native
 
@@ -103,8 +108,15 @@ nativenativenative) case=-n ;;
 esac
 mkdir -p "$top/obj/tests"
 
+# Whether BUILT says the system is built already.
+built() {
+    [ -n "$BUILT" ] && [ "$TOOLS_KERNEL" = "$BUILT" ] &&
+        [ "$TOOLS_PROGRAMS" = "$BUILT" ] && [ "$TOOLS_BOOT" = "$BUILT" ]
+}
+
 # Build the kernel, the boot programs and the C library.
 buildbase() {
+    ! built || return 0
     if [ "$TOOLS_KERNEL" = native ]; then
         mk -C "$top/usr/src/sys/PC" TOOLS=native
     else
@@ -126,6 +138,7 @@ buildbase() {
 # Build those, then the programs and the root file system from them,
 # with upstream's Makefiles (usr/src/GNUmakefile).
 buildsys() {
+    ! built || return 0
     buildbase
     mk -C "$top/usr/src" TOOLS="$TOOLS_PROGRAMS" root KERNEL="$kernel" \
         STAND="$stand"

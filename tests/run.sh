@@ -1,7 +1,7 @@
 #!/bin/sh
-# Run test suites one at a time, and say plainly which passed.
+# Run test suites, and say plainly which passed.
 #
-# usage: sh tests/run.sh [-t native|cross|both] SUITE...
+# usage: sh tests/run.sh [-j N] [-t native|cross|both] SUITE...
 #
 # SUITE is a directory in tests, whose run.sh is run, or a script in
 # such a directory with its arguments, quoted as one word:
@@ -11,15 +11,25 @@
 # the system's own compiler; cross, with Open Watcom; or both, native
 # first.
 #
+# -j runs up to N suites at once; without it they run one at a time.
+# Each suite boots one machine at a time, and each machine keeps one of
+# the host's processors busy.  tests/self/changed.sh runs three machines
+# of its own, so run it by itself.  With -j, the system for each -t is
+# built once before its suites start, as a run named build, and the
+# suites do not build it again (BUILT, tests/harness/system.sh): a
+# build rewrites obj/root/root.fs, which the others copy.  The suites of
+# one -t end before the next -t is built.
+#
 # ONLY=NAMES in the environment runs only those checks of
 # tests/programs or tests/network, and skips their terminal steps:
 #   ONLY=kermit-transfer sh tests/run.sh -t both programs
 #
 # Each run's output goes to obj/tests/logs/SUITE-TOOLS.log.  Each run
-# prints one line: PASS or FAIL, the suite, the toolchain, how long it
-# took, the log, and the system's serial output if there is one.  A
-# failed run also prints the last lines of its log.  The last line is
-# the count of passes and failures; the exit status is 1 if any failed.
+# prints one line as it ends: PASS or FAIL, the suite, the toolchain,
+# how long it took, the log, and the system's serial output if there is
+# one.  A failed run also prints the last lines of its log.  The last
+# line is the count of passes and failures; the exit status is 1 if any
+# failed.
 #
 # It will not start while another tests/run.sh or a build is running:
 # builds share obj/root/root.fs.  It warns if the source tree changed
@@ -37,14 +47,19 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 cd "$top" || exit 2
 . ./tools/env.sh || exit 2
 
+jobs=1
 tools=native
-while getopts t: o; do
+while getopts j:t: o; do
     case $o in
+    j) jobs=$OPTARG ;;
     t) tools=$OPTARG ;;
     *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+case $jobs in
+''|*[!0-9]*|0*) echo "run.sh: -j is a number of suites, 1 or more" >&2; exit 2 ;;
+esac
 case $tools in
 native|cross) ;;
 both) tools="native cross" ;;
@@ -85,57 +100,133 @@ if ! mkdir "$lock" 2>/dev/null; then
     mkdir "$lock" || exit 2
 fi
 echo $$ > "$lock/pid"
-trap 'rm -rf "$lock"' EXIT
-trap 'exit 130' INT TERM
 
 if pgrep -f 'tools/build/build\.sh' >/dev/null; then
+    rm -rf "$lock"
     echo "run.sh: a build is running; wait for it to finish" >&2
     exit 2
 fi
 
+# Runs go in the background, where the shell ignores an interrupt for
+# them.  Stop process P and all it started (a machine, a news server),
+# stopping each before its children so that it starts no more.
+killtree() {
+    kill -s STOP "$1" 2>/dev/null
+    for c in $(pgrep -P "$1"); do
+        killtree "$c"
+    done
+    kill -s KILL "$1" 2>/dev/null
+}
+n=0
+stop() {
+    i=1
+    while [ $i -le $n ]; do
+        [ -f "$lock/end.$i" ] || killtree "$(cat "$lock/pid.$i")"
+        i=$((i + 1))
+    done
+}
+trap 'rm -rf "$lock"' EXIT
+trap 'stop; exit 130' INT TERM
+
 # A short hash of the source tree: the commit and any changes to it.
 tree() {
-    { git rev-parse HEAD; git status --porcelain; git diff HEAD; } \
-        2>/dev/null | shasum | cut -c1-12
+    { git rev-parse HEAD; git --no-optional-locks status --porcelain
+      git diff HEAD; } 2>/dev/null | shasum | cut -c1-12
 }
 
-pass=0 fail=0
-for t in $tools; do
+# Run number I: suite S with TOOLS T.  What it prints goes to
+# $lock/out.I, then its exit status to $lock/end.I.
+run() {
+    s=$1 t=$2 i=$3
     case $t in
     native) case=-n ;;
     cross) case= ;;
     esac
-    for s; do
-        script=$(script_of "$s")
-        dir=${s%% *}
-        dir=${dir%%/*}
-        name=$(echo "$s" | sed -e 's/\.sh//g' -e 's/[\/ ]/-/g')
-        log=obj/tests/logs/$name-$t.log
-        before=$(tree)
-        touch "$lock/start"
-        t0=$(date +%s)
-        TOOLS=$t sh "$script" $(args_of "$s") > "$log" 2>&1 < /dev/null
-        status=$?
-        secs=$(($(date +%s) - t0))
-        took="$((secs / 60))m$((secs % 60))s"
-        # The serial output, if this run wrote it.
-        where=$log
-        serial=obj/tests/$dir$case/serial.txt
-        if [ -f "$serial" ] && [ "$serial" -nt "$lock/start" ]; then
-            where="$where  $serial"
-        fi
+    dir=${s%% *}
+    dir=${dir%%/*}
+    name=$(echo "$s" | sed -e 's/\.sh//g' -e 's/[\/ ]/-/g')
+    log=obj/tests/logs/$name-$t.log
+    before=$(tree)
+    touch "$lock/start.$i"
+    t0=$(date +%s)
+    if [ "$s" = build ]; then
+        top=$top TOOLS=$t sh -c '. "$top/tests/harness/system.sh" && buildsys' \
+            build > "$log" 2>&1 < /dev/null
+    else
+        BUILT=$built TOOLS=$t sh "$(script_of "$s")" $(args_of "$s") \
+            > "$log" 2>&1 < /dev/null
+    fi
+    status=$?
+    secs=$(($(date +%s) - t0))
+    took="$((secs / 60))m$((secs % 60))s"
+    # The serial output, if this run wrote it.
+    where=$log
+    serial=obj/tests/$dir$case/serial.txt
+    if [ -f "$serial" ] && [ "$serial" -nt "$lock/start.$i" ]; then
+        where="$where  $serial"
+    fi
+    {
         if [ $status = 0 ]; then
-            pass=$((pass + 1))
             echo "PASS  $s  $t  $took  $where"
         else
-            fail=$((fail + 1))
             echo "FAIL  $s  $t  $took  $where"
             tail -5 "$log" | cut -c1-200 | sed 's/^/      /'
         fi
         if [ "$(tree)" != "$before" ]; then
             echo "      warning: the source tree changed during this run"
         fi
+    } > "$lock/out.$i"
+    echo $status > "$lock/status.$i"
+    mv "$lock/status.$i" "$lock/end.$i"
+}
+
+# Start run S with TOOLS T in the background.
+start() {
+    n=$((n + 1))
+    run "$1" "$2" $n &
+    echo $! > "$lock/pid.$n"
+}
+
+# Wait until fewer than N runs are going, and print each run's lines
+# as it ends.
+pass=0 fail=0
+waitfor() {
+    while :; do
+        going=0
+        i=1
+        while [ $i -le $n ]; do
+            if [ ! -f "$lock/end.$i" ]; then
+                going=$((going + 1))
+            elif [ ! -f "$lock/shown.$i" ]; then
+                cat "$lock/out.$i"
+                touch "$lock/shown.$i"
+                if [ "$(cat "$lock/end.$i")" = 0 ]; then
+                    pass=$((pass + 1))
+                else
+                    fail=$((fail + 1))
+                fi
+            fi
+            i=$((i + 1))
+        done
+        [ $going -lt "$1" ] && return
+        sleep 1
     done
+}
+
+for t in $tools; do
+    built=
+    if [ "$jobs" -gt 1 ] && [ $# -gt 1 ]; then
+        failed=$fail
+        start build "$t"
+        waitfor 1
+        [ $fail = "$failed" ] || continue
+        built=$t
+    fi
+    for s; do
+        waitfor "$jobs"
+        start "$s" "$t"
+    done
+    waitfor 1
 done
 echo "$pass passed, $fail failed"
 [ $fail = 0 ]
