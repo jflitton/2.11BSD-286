@@ -840,6 +840,14 @@ builds from itself (`tests/self/changed.sh`, `split.sh`), which compare
 bytes. It is not for any test that is meant to show that a 286 runs the
 system.
 
+With `CPU=fast`, the same machine has a 286 at 25 MHz, the fastest 286
+86Box has (`tests/harness/86box-fast.cfg`). 86Box gives the PS/2 no
+highest speed, and keeps it. It is still a 286, which faults on anything a
+286 lacks, so it is for any test but those that time the system
+(`tests/bench`, [performance](performance.md)). Where a suite waits on
+the machine more than it waits on typed steps it gains most: `tests/system`
+took 62 seconds instead of 73.
+
 With `CPU=at`, the machine is the one a release ships: a GW-286CT GEAR,
 an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB
 (`tests/harness/86box-at.cfg`, [releases](release.md)). Each machine's

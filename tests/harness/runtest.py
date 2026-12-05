@@ -623,10 +623,12 @@ def free_port():
 # first made for.  486 is the same machine with IBM's 486SLC3 in place
 # of its 286.  It does the same work in less than half the time.  It is
 # for a test of what the system produces, not of whether a 286 runs it.
-# at is a 25 MHz AT clone with 16 MB, the machine a release ships
-# (tools/release.py).  Each machine's CMOS memory is the file named for
-# it in 86Box (machine = NAME), NAME.nvr.
-CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "at": "86box-at.cfg"}
+# fast is the same machine with a 25 MHz 286: for any test but those
+# that time the system.  at is a 25 MHz AT clone with 16 MB, the machine
+# a release ships (tools/release.py).  Each machine's CMOS memory is the
+# file named for it in 86Box (machine = NAME), NAME.nvr.
+CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
+        "at": "86box-at.cfg"}
 
 
 def find_86box():
