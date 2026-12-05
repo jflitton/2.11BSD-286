@@ -59,3 +59,12 @@ LOADLIBES=
 	$(LEX) $(LFLAGS) $<
 	$(CC) $(CFLAGS) lex.yy.c $(LOADLIBES) -ll -o $@
 	rm lex.yy.c
+
+# The system's make runs one command at a time, and the Makefiles count
+# on it: libc's compiles each file under one name for every model, then
+# moves it.  build.sh's own make may run several directories of a
+# Makefile at once (JOBS), but each make that a Makefile's command
+# starts runs one command at a time, as on the system.
+ifneq ($(MAKELEVEL),0)
+.NOTPARALLEL:
+endif

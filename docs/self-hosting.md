@@ -495,8 +495,8 @@ not for each change. A change is checked in two ways, and
 
   `sh tests/make/run.sh` builds the root and compares it with
   `tests/make/list`: each file, directory, device and link, with its
-  mode, owner and group. It takes eight minutes the
-  first time, three after a change, and seconds when nothing the root
+  mode, owner and group. It takes seven minutes the
+  first time, two or three after a change, and seconds when nothing the root
   is built from has changed (`build.sh` keeps the root it built).
   `HOST=1 sh tests/self/run.sh` builds `/boot` and the kernel with
   their Makefiles the same way, and compares the output, object by

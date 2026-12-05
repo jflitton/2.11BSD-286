@@ -140,9 +140,12 @@ and 2 MB of swap. The root file system is 24 MB.
 `make root ROOTSIZE=` makes it larger. `ROOTDISK=sd0` makes it for a SCSI
 disk, and `mkdisk.py -t scsi` makes the image of that disk. `KERNEL=` names
 a different kernel, and `STAND=` a different directory holding `/boot` and
-the boot block, instead of the ones from the build. [Booting](boot.md) and
-[disks](disks.md) give more detail, and [the root file
-system](userland.md#the-root-file-system) describes what is in it.
+the boot block, instead of the ones from the build. `JOBS=` sets how many
+commands the build runs at once: by default as many as the machine has
+processors, and `JOBS=1` builds one thing at a time. A build from nothing
+takes about 7 minutes, 6½ of them for the programs and libraries.
+[Booting](boot.md) and [disks](disks.md) give more detail, and [the root
+file system](userland.md#the-root-file-system) describes what is in it.
 
 ### Configuring the kernel
 
@@ -793,16 +796,16 @@ The times are from single runs with an 86Box that has the automation socket.
 |---|---|---|
 | one program | its own disk, below | 1 minute |
 | the C library | `tests/libc`, with a check of what changed | 1 minute |
-| the C library, as linked into each program | `tests/programs`: the build links every program again, then its checks run | 10 minutes, 7 of them for the build |
-| `login`, the shells, `telnetd`, `vi`, `top` | `tests/system` | 1¼ minutes, 7 when the build rebuilds every program |
-| a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes or more |
+| the C library, as linked into each program | `tests/programs`: the build links every program again, then its checks run | 8½ minutes, 5½ of them for the build |
+| `login`, the shells, `telnetd`, `vi`, `top` | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
+| a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
-| `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 9 when the build rebuilds every program |
-| `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 17 when the build rebuilds every program |
-| `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 16 when the build rebuilds every program |
+| `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
+| `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
+| `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |

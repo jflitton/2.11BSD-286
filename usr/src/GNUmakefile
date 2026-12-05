@@ -17,11 +17,11 @@
 # then makes the root file system, obj/root/root.fs, from that root,
 # the kernel and the boot programs.  With TOOLS=cross, the cross
 # compiler, Open Watcom, builds the programs instead, in obj/build.
-# KERNEL, STAND, ROOTDISK, ROOTSIZE and STRIP are passed on to build.sh
-# (see there).
+# KERNEL, STAND, ROOTDISK, ROOTSIZE, STRIP and JOBS are passed on to
+# build.sh (see there).
 
 TOOLS?=	native
-export TOOLS KERNEL STAND ROOTDISK ROOTSIZE STRIP
+export TOOLS KERNEL STAND ROOTDISK ROOTSIZE STRIP JOBS
 
 all root:
 	@sh ../../tools/build/build.sh $(filter root,$@)

@@ -30,6 +30,9 @@
 #			default 24000, which leaves room for what a system
 #			in use writes there.
 #	STRIP		no, to keep the symbols in the root's programs
+#	JOBS		how many commands make may run at once.  By
+#			default as many as this machine has processors.
+#			With 1 the build does one thing at a time.
 #
 # The steps, in OUT, which is obj/nbuild or obj/build:
 #
@@ -43,7 +46,8 @@
 #     the other libraries build them into a separate root,
 #     OUT/xlib/dest.  This runs steps 2 and 4 in OUT/xlib, for lib/libc
 #     and usr.lib only.  obj/lib's C library (usr/src/lib/libc/i286
-#     TOOLS=cross) is installed there first.
+#     TOOLS=cross) is installed there first.  Steps 3 and 4 do not use
+#     these libraries, so they are built while those steps run.
 #  2. Copy usr/src to OUT/root/usr/src, keeping what earlier builds
 #     made there (stage.py).  Clean each directory whose Makefile or
 #     sources have changed.  When something every program is built with
@@ -88,6 +92,13 @@
 #
 # Each program is also kept with its symbols in OUT/syms, under the
 # name it is installed by (install.py).
+#
+# With JOBS, make builds the directories that a Makefile lists at once:
+# lib/libc's parts, usr.lib's libraries and usr/src's SRCDIR.  libplot's
+# parts are built at once before the rest of usr.lib, as it takes the
+# longest.  Each directory is built one command at a time (rules.mk).
+# Their output is mixed in the log, and make's last lines name the
+# directory that failed.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
 here=$top/tools/build
@@ -102,6 +113,10 @@ stand=${STAND:-$top/obj/$s}
 ROOTDISK=${ROOTDISK:-wd0}
 ROOTSIZE=${ROOTSIZE:-24000}
 export STRIP
+JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+case $JOBS in
+''|*[!0-9]*|0*) echo "build: JOBS is a number, 1 or more" >&2; exit 2 ;;
+esac
 # What the GNUmakefile's make passes on is not meant for the Makefiles
 # run here.
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES
@@ -118,21 +133,40 @@ step() {	# step NAME COMMAND...: run COMMAND, its output in OUT/log/NAME
     fi
 }
 
-# mk DIR TARGET...: make each TARGET in DIR of O/root/usr/src, as the
-# system's make would there.  "" makes the Makefile's first target.  O
-# is OUT or OUT/xlib.  When mkvar is set, it is passed to make too, as
-# NAME=VALUE.
+# mk [-j] DIR TARGET...: make each TARGET in DIR of O/root/usr/src, as
+# the system's make would there.  "" makes the Makefile's first target.
+# O is OUT or OUT/xlib.  When mkvar is set, it is passed to make too, as
+# NAME=VALUE.  With -j, make runs up to JOBS commands at once.
 mk() {
+    j=
+    if [ "$1" = -j ]; then
+        j=-j$JOBS
+        shift
+    fi
     d=$1
     shift
     for t; do
         (cd "$o/root/usr/src/$d" && PATH="$o/bin:$PATH" &&
             MAKEFILES=$here/rules.mk && export PATH MAKEFILES &&
-            make -r -k SHELL="$o/bin/sh" ${mkvar:+"$mkvar"} $t)
+            make -r -k $j SHELL="$o/bin/sh" ${mkvar:+"$mkvar"} $t)
     done
 }
 mkvar=
 o=$out
+
+# The cross compiler's libraries are built in the background (step 1).
+# If the build stops before they are done, they are stopped too:
+# killtree stops process P and everything it started.
+xpid=
+killtree() {
+    kill -s STOP "$1" 2>/dev/null
+    for c in $(pgrep -P "$1"); do
+        killtree "$c"
+    done
+    kill -s KILL "$1" 2>/dev/null
+}
+trap '[ -z "$xpid" ] || killtree "$xpid"' EXIT
+trap 'exit 130' INT TERM
 
 # failed LOG...: if make reported a failure in a LOG, show it and fail
 # the build.
@@ -304,8 +338,10 @@ else
     rm -f "$out/built-with" "$out/meta.5"
 fi
 
-# 1, with the cross compiler: build its libraries.
+# 1, with the cross compiler: build its libraries, while steps 3 and 4
+# run.
 if [ "$TOOLS" = cross ] && [ -n "$remake" ]; then
+    (
     mkdir -p "$xout/log"
     step xlib sh -c "sh '$here/commands.sh' '$top' '$xout' xlib '$xout/dest' &&
         python3 -I '$here/stage.py' '$top' '$xout'"
@@ -336,12 +372,19 @@ if [ "$TOOLS" = cross ] && [ -n "$remake" ]; then
         tr -s ' \t\n' '\n\n\n' | grep -v -x -e '' -e 'lib[FIU]77' |
         tr '\n' ' ' | sed 's/ $//')"
     {
-        mk lib/libc "" install
-        mk usr.lib "" install
+        mk -j lib/libc ""
+        mk lib/libc install
+        mk -j usr.lib/libplot ""
+        mk -j usr.lib ""
+        mk usr.lib install
     } > "$xout/log/lib" 2>&1
-    mkvar=
-    o=$out
     failed "$xout/log/lib"
+    ) &
+    xpid=$!
+    if [ "$JOBS" = 1 ]; then
+        wait "$xpid" || exit 1
+        xpid=
+    fi
 fi
 
 if [ -n "$remake" ]; then
@@ -362,7 +405,10 @@ if [ -n "$remake" ]; then
         mkdir -p "$d"
         cp "$top/obj/nlib/$m/crt0.o" "$top/obj/nlib/$m/libc.a" "$d"
     done
-    mk lib/libc "" install > "$log/lib" 2>&1
+    {
+        mk -j lib/libc ""
+        mk lib/libc install
+    } > "$log/lib" 2>&1
     # The compiler is linked with the C library and with nothing else
     # built here.  When the C library has changed, rebuild the compiler.
     libc=$(libsum lib)
@@ -377,7 +423,9 @@ if [ -n "$remake" ]; then
         mk lib/ccom install
         mk lib/cpp install
         mk lib/c2 install
-        mk usr.lib "" install
+        mk -j usr.lib/libplot ""
+        mk -j usr.lib ""
+        mk usr.lib install
     } >> "$log/lib" 2>&1
     # What upstream has but does not build (step 5): sendmail.MX, a
     # sendmail that finds where to send mail by MX records (tests/mx).
@@ -390,12 +438,35 @@ if [ -n "$remake" ]; then
     fi
     echo "$libs" > "$out/libraries"
 
-    # 5.
+    # 5.  The programs are linked with step 1's libraries.
+    if [ -n "$xpid" ]; then
+        if ! wait "$xpid"; then
+            xpid=
+            echo "build: the cross compiler's libraries failed" \
+                "($xout/log)" >&2
+            exit 1
+        fi
+        xpid=
+    fi
+    # usr/src's Makefile builds its directories in order, and two count
+    # on it.  usr.bin's ranlib and xinstall link objects that bin's ar
+    # and ls compile (VPATH).  bin's login compiles the files it shares
+    # with libexec's getty itself, because getty is not built yet.  So
+    # usr.bin and libexec are built after the others.
     srcdir=$(sed -n 's/^SRCDIR=//p' "$top/usr/src/Makefile")
+    later="usr.bin libexec"
+    first=
+    for d in $srcdir; do
+        case " $later " in
+        *" $d "*) ;;
+        *) first="$first $d" ;;
+        esac
+    done
     {
         (mk man scriptinstall)
         (mk usr.sbin/makewhatis install)
-        mk . "$srcdir"
+        mk -j . "$first"
+        mk -j . "$later"
         mk . installsrc
         for d in $EXTRA; do mk "$d" ""; done
     } > "$log/build" 2>&1
