@@ -136,7 +136,8 @@ step() {	# step NAME COMMAND...: run COMMAND, its output in OUT/log/NAME
 # mk [-j] DIR TARGET...: make each TARGET in DIR of O/root/usr/src, as
 # the system's make would there.  "" makes the Makefile's first target.
 # O is OUT or OUT/xlib.  When mkvar is set, it is passed to make too, as
-# NAME=VALUE.  With -j, make runs up to JOBS commands at once.
+# NAME=VALUE.  With -j, make runs up to JOBS commands at once.  mk fails
+# if make fails for any TARGET, after making them all.
 mk() {
     j=
     if [ "$1" = -j ]; then
@@ -145,11 +146,13 @@ mk() {
     fi
     d=$1
     shift
+    s=0
     for t; do
         (cd "$o/root/usr/src/$d" && PATH="$o/bin:$PATH" &&
             MAKEFILES=$here/rules.mk && export PATH MAKEFILES &&
-            make -r -k $j SHELL="$o/bin/sh" ${mkvar:+"$mkvar"} $t)
+            make -r -k $j SHELL="$o/bin/sh" ${mkvar:+"$mkvar"} $t) || s=$?
     done
+    return $s
 }
 mkvar=
 o=$out
@@ -178,6 +181,15 @@ failed() {
         echo "build: what failed is in $*" >&2
         exit 1
     fi
+}
+
+# stop LOG: a command whose output is in LOG has failed.  Show what make
+# reported failing there, or else the end of LOG, and fail the build.
+stop() {
+    failed "$1"
+    tail -20 "$1" >&2
+    echo "build: what failed is in $1" >&2
+    exit 1
 }
 
 # 1.
@@ -372,12 +384,12 @@ if [ "$TOOLS" = cross ] && [ -n "$remake" ]; then
         tr -s ' \t\n' '\n\n\n' | grep -v -x -e '' -e 'lib[FIU]77' |
         tr '\n' ' ' | sed 's/ $//')"
     {
-        mk -j lib/libc ""
-        mk lib/libc install
-        mk -j usr.lib/libplot ""
-        mk -j usr.lib ""
-        mk usr.lib install
-    } > "$xout/log/lib" 2>&1
+        mk -j lib/libc "" &&
+            mk lib/libc install &&
+            mk -j usr.lib/libplot "" &&
+            mk -j usr.lib "" &&
+            mk usr.lib install
+    } > "$xout/log/lib" 2>&1 || stop "$xout/log/lib"
     failed "$xout/log/lib"
     ) &
     xpid=$!
@@ -406,9 +418,9 @@ if [ -n "$remake" ]; then
         cp "$top/obj/nlib/$m/crt0.o" "$top/obj/nlib/$m/libc.a" "$d"
     done
     {
-        mk -j lib/libc ""
-        mk lib/libc install
-    } > "$log/lib" 2>&1
+        mk -j lib/libc "" &&
+            mk lib/libc install
+    } > "$log/lib" 2>&1 || stop "$log/lib"
     # The compiler is linked with the C library and with nothing else
     # built here.  When the C library has changed, rebuild the compiler.
     libc=$(libsum lib)
@@ -419,14 +431,14 @@ if [ -n "$remake" ]; then
     fi
     echo "$libc" > "$out/libc"
     {
-        mk lib "ccom cpp c2"
-        mk lib/ccom install
-        mk lib/cpp install
-        mk lib/c2 install
-        mk -j usr.lib/libplot ""
-        mk -j usr.lib ""
-        mk usr.lib install
-    } >> "$log/lib" 2>&1
+        mk lib "ccom cpp c2" &&
+            mk lib/ccom install &&
+            mk lib/cpp install &&
+            mk lib/c2 install &&
+            mk -j usr.lib/libplot "" &&
+            mk -j usr.lib "" &&
+            mk usr.lib install
+    } >> "$log/lib" 2>&1 || stop "$log/lib"
     # What upstream has but does not build (step 5): sendmail.MX, a
     # sendmail that finds where to send mail by MX records (tests/mx).
     EXTRA=usr.sbin/sendmail.MX
@@ -438,14 +450,10 @@ if [ -n "$remake" ]; then
     fi
     echo "$libs" > "$out/libraries"
 
-    # 5.  The programs are linked with step 1's libraries.
+    # 5.  The programs are linked with step 1's libraries, which say
+    # themselves if they failed.
     if [ -n "$xpid" ]; then
-        if ! wait "$xpid"; then
-            xpid=
-            echo "build: the cross compiler's libraries failed" \
-                "($xout/log)" >&2
-            exit 1
-        fi
+        wait "$xpid" || exit 1
         xpid=
     fi
     # usr/src's Makefile builds its directories in order, and two count
@@ -463,13 +471,15 @@ if [ -n "$remake" ]; then
         esac
     done
     {
-        (mk man scriptinstall)
-        (mk usr.sbin/makewhatis install)
-        mk -j . "$first"
-        mk -j . "$later"
-        mk . installsrc
-        for d in $EXTRA; do mk "$d" ""; done
-    } > "$log/build" 2>&1
+        (mk man scriptinstall) &&
+            (mk usr.sbin/makewhatis install) &&
+            mk -j . "$first" &&
+            mk -j . "$later" &&
+            mk . installsrc
+    } > "$log/build" 2>&1 || stop "$log/build"
+    for d in $EXTRA; do
+        mk "$d" "" >> "$log/build" 2>&1 || stop "$log/build"
+    done
     failed "$log/lib" "$log/build"
     python3 -I "$top/tools/stackuse.py" "$out/syms" > "$log/stack"
     if [ -s "$log/stack" ]; then
