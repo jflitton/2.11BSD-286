@@ -27,8 +27,9 @@ trying the script out.  The steps:
      the disk, as updatedb would when /usr/adm/weekly runs it
      (tools/findcodes.py).  The build's is empty, as upstream's is.
 3. Boot a copy of the image on the machine the release describes, log in
-   as root on the serial port and over telnet, look up names, look up a
-   file in find's database, and halt.
+   as root on the serial port and over telnet, look up names, fetch the
+   package list from pkg's server and check that it has the image's pkg,
+   look up a file in find's database, and halt.
    The machine is the test harness's with CPU=at (tests/harness/
    86box-at.cfg, written by runtest.py's machine_config): a GW-286CT
    GEAR, an AT clone at 25 MHz with a 287 and 16 MB, with an Adaptec
@@ -203,8 +204,8 @@ def make_image(version, image):
 
 def boot(version, image):
     """Boot a copy of IMAGE, log in on the serial port and over telnet,
-    look at the network and the disks, look up a file in find's
-    database, and halt."""
+    look at the network and the disks, fetch pkg's list from its server,
+    look up a file in find's database, and halt."""
     card.say("booting the image on the release's machine")
     copy = os.path.join(WORK, "boot.hda")
     shutil.copyfile(image, copy)
@@ -224,6 +225,9 @@ def boot(version, image):
         "--telnet", "# ", 'echo "over""-telnet" `hostname`; exit',
         "--type", "# ", 'ping -c 1 %s; ping -c 1 localhost; ping -c 1 '
                         'example.com || ping -c 1 example.com' % NAME,
+        # pkg's own package on the server is the image's pkg: version
+        # marks it =.
+        "--type", "# ", 'pkg update || pkg update; pkg info; pkg version',
         "--type", "# ", 'hostname; ifconfig ne0; netstat -rn; df; '
                         'find resolv.conf; echo "@ex""it 00"; sync; halt',
         "--boot", "release"], env=env, cwd=TOP)
@@ -238,6 +242,10 @@ def boot(version, image):
                                                     re.escape(ADDRESS)),
                             r"PING localhost\S* \(127\.0\.0\.1\)",
                             r"PING example\.com \(",
+                            r"main repository update completed\. \d+ "
+                            r"packages? processed\.",
+                            r"^pkg-\S+ +Installs software from packages\r?$",
+                            r"^pkg-\S+ +=\r?$",
                             r"^/etc/resolv\.conf\r?$", "halting")),
             ("telnet.txt", ("^over-telnet %s" % NAME,))):
         text = open(os.path.join(out, name), errors="replace").read()
@@ -304,6 +312,16 @@ id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP. There the
 system's address is {address} and the host's is {gateway}. The system
 asks 86Box's name server, {dns}, for names, and looks in `/etc/hosts`
 for a name it does not find, such as `{name}`.
+
+Installing software
+-------------------
+
+`pkg` installs software from packages, which it fetches from the
+project's package server over the network. `pkg update` fetches the
+list of packages, `pkg search NAME` finds one, `pkg install NAME`
+installs it, and `pkg upgrade` brings what is installed up to date,
+`pkg` itself first. Its commands follow FreeBSD's; `man pkg` describes
+them.
 
 On a real machine
 -----------------

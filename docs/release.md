@@ -64,9 +64,12 @@ login is `passwd root`, for 86Box and for a real machine.
 2. Run `tools/release.py v0.1`. It builds the system, makes the image,
    boots a copy of it on the release's machine, logs in as root on the
    serial port and over telnet, checks the name, address, route and
-   `/usr/src`, looks up `pc286`, `localhost` and `example.com`, looks
-   up `resolv.conf` in `find`'s database, and halts. The lookup of
-   `example.com` needs the host to reach the Internet. Then it
+   `/usr/src`, looks up `pc286`, `localhost` and `example.com`, runs
+   `pkg update` and checks that the package server has the image's
+   `pkg`, looks up `resolv.conf` in `find`'s database, and halts. The
+   lookup of `example.com` and `pkg update` need the host to reach the
+   Internet, and a new `pkg` must be published ([pkg](pkg.md)) before
+   its release. Then it
    writes
    `obj/release/2.11BSD-286-v0.1.zip`,
    `obj/release/2.11BSD-286-v0.1.zip.sha256`, and the release's notes,
