@@ -27,8 +27,8 @@ ${SUBDIR}: FRC
 FRC:
 
 install: FRC
-	-mkdir -p ${MANDIR}/cat1
-	-chmod 755 ${MANDIR} ${MANDIR}/cat1
+	-mkdir -p ${MANDIR}/cat1 ${MANDIR}/cat8
+	-chmod 755 ${MANDIR} ${MANDIR}/cat1 ${MANDIR}/cat8
 	-for i in ${SUBDIR}; do \
 		(cd $$i; make install); done
 	-sh /usr/sbin/makewhatis ${MANDIR}

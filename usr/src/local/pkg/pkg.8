@@ -1,0 +1,263 @@
+.\"	pkg.8: the 286 port's own
+.\"
+.TH PKG 8 "December 5, 2026"
+.UC 4
+.SH NAME
+pkg \- install software from packages
+.SH SYNOPSIS
+.B pkg
+[
+.B \-v
+] [
+.B \-r
+.I rootdir
+]
+.I command
+[
+.I option \&...
+] [
+.I argument \&...
+]
+.SH DESCRIPTION
+.I Pkg
+installs, upgrades and removes packages:
+programs and their files, made to be installed together.
+It gets them from repositories, servers on the network whose signed
+lists say what they have, or from package files.
+It records what each package installed, so it can remove it again
+and check that nothing has changed.
+Its commands and what they print follow FreeBSD's
+.IR pkg .
+.PP
+Options before the command are
+.IR pkg 's
+own:
+.TP 12
+.B \-v
+Print
+.IR pkg 's
+version.
+.TP
+.BI \-r " rootdir"
+Act on the system installed under
+.I rootdir
+instead of the one under /.
+.PP
+Options after the command are the command's.
+A package is named by its name alone, such as
+.BR gzip .
+.SH COMMANDS
+.TP 8
+.B update \fR[\fP\-f\fR]\fP
+Get each repository's package list.
+A list is refused unless it is signed by a key
+.I pkg
+trusts for that repository.
+A list that has not changed is not checked again,
+and a list older than the one
+.I pkg
+has is refused, as someone may be sending an old list
+to keep updates from the machine.
+.B \-f
+checks the lists anyway, and takes an older one.
+.TP
+.B install \fR[\fP\-fnUy\fR] [\fP\-r \fIrepo\fR]\fP \fIpackage \&...\fP
+Install packages from the repositories.
+.I Pkg
+updates the lists first, unless
+.BR \-U .
+It shows what it will do, the space it will take
+and what it will download,
+and asks before going ahead, unless
+.BR \-y .
+With
+.B \-n
+it shows what it would do, and does nothing.
+A package already installed is installed again only with
+.BR \-f .
+A package that is installed comes from the repository it came from,
+and one that is not from the first repository that has it,
+unless
+.BI \-r " repo"
+names another.
+.TP
+.B upgrade \fR[\fP\-nUy\fR] [\fP\-r \fIrepo\fR] [\fP\fIpackage \&...\fP\fR]\fP
+Install the newer versions of the packages named,
+or of every package installed,
+from the repositories they came from.
+The options are those of
+.BR install .
+.I Pkg
+upgrades itself first, then runs the new
+.I pkg
+to do the rest.
+.TP
+.B add \fR[\fP\-f\fR]\fP \fIfile \&...\fP
+Install package files.
+.B \-f
+installs a package again if that version is installed.
+.TP
+.B delete \fR[\fP\-fny\fR]\fP \fIpackage \&...\fP
+Remove packages, and the directories they made, if empty.
+.B \-n
+and
+.B \-y
+are as for
+.BR install .
+.I Pkg
+removes itself only with
+.BR \-f .
+.B remove
+is the same.
+.TP
+\fBinfo\fR [\fB\-a\fR | \fB\-e\fR | \fB\-l\fR] [\fIpackage \&...\fR]
+With no package, or with
+.BR \-a ,
+list the installed packages.
+Otherwise show what is known of each package:
+when it was installed, from where, the space it takes,
+its description.
+.B \-e
+says nothing: the exit status is 0 if the packages are installed.
+.B \-l
+lists the files they installed.
+.TP
+.B info \-F \fIfile\fP
+Show what a package file says of itself.
+.TP
+.B search \fR[\fP\-c\fR] [\fP\-r \fIrepo\fR]\fP \fIpattern\fP
+List the packages in the repositories whose names match
+.IR pattern ,
+or with
+.BR \-c ,
+whose comments do.
+The pattern is a regular expression of letters and
+.BR ^ ,
+.BR $ ,
+.B .
+and
+.BR * ,
+without regard to case: \fBsearch .\fP lists every package.
+.TP
+.B version \fR[\fP\-v\fR]\fP
+List the installed packages,
+each marked = if it is up to date, < if its repository has a newer
+version, > if it has only an older one, and ? if it has none.
+.B \-v
+says so in words.
+.TP
+.B which \fIpath\fP
+Say which package installed the file
+.IR path ,
+a whole path from / without . or .. in it.
+.TP
+.B check \fR[\fP\-s\fR] [\fP\-a \fR|\fP \fIpackage \&...\fP\fR]\fP
+Check that the files of the packages named, or of every package,
+are as they were installed: there, of the same size and checksum,
+with the same mode.
+Says what has changed.
+.TP
+.B help \fR[\fP\fIcommand\fP\fR]\fP
+How to use
+.IR pkg ,
+or a command.
+.SH REPOSITORIES
+The repository called
+.B main
+is built into
+.IR pkg ,
+with the key it trusts to sign its lists.
+Its address names the system its packages are for,
+.BR 2.11BSD:1:i286 .
+.I /etc/pkg.conf
+may change it, and add more.
+Its lines are:
+.TP 8
+.BI server " url"
+Main's address instead: a mirror of it, or a repository that replaces it.
+.TP
+.BI key " key"
+Another key to trust for main, as 64 hexadecimal digits.
+.TP
+.B unsigned
+Take main's list unsigned.
+.TP
+.BI repo " name url \fR[\fPkey \&...\fR] [\fPunsigned\fR]\fP"
+Another repository, with the keys trusted to sign its list.
+.PP
+A # starts a comment.
+.I Pkg
+uses plain HTTP: the lists are signed, and the list gives
+each package's hash.
+.SH PACKAGES
+A package file is a tar archive compressed by
+.IR gzip (1),
+named
+.IR name - version .pkg.
+Its first file,
+.BR +PKG ,
+describes it in lines of a key and a value:
+.BR name ,
+.BR version ,
+.BR comment ,
+.B abi
+(the system it is for),
+.B flatsize
+(the bytes of its files),
+.BR www ,
+.BR maintainer ,
+.BR licenses ,
+.B desc
+for each line of its description, and
+.B shell
+for each of its programs that is a login shell.
+.I Pkg
+adds those to
+.I /etc/shells
+and takes them out again,
+and will not remove a shell that is someone's login shell.
+.PP
+.I Pkg
+will not install a file where there is one already,
+unless an older version of the same package put it there.
+It writes each file under a temporary name,
+and puts them in place only once the whole package has been read.
+.SH FILES
+.ta \w'/var/db/pkg/installed/*\ \ 'u
+/etc/pkg.conf	the repositories
+.br
+/var/db/pkg/installed/*	what each package installed
+.br
+/var/db/pkg/lists/*	each repository's list
+.br
+/var/db/pkg/servers	each list's address and key
+.br
+/var/db/pkg/download	packages while they are installed
+.br
+/var/db/pkg/lock	while pkg changes things
+.br
+/usr/local/gunzip	which unpacks packages
+.SH DIAGNOSTICS
+The exit status is 0 if all went well, 1 if something failed,
+and 2 for a mistake on the command line.
+.SH EXAMPLES
+.nf
+.ft B
+pkg install gzip
+pkg upgrade
+pkg info \-l gzip
+pkg which /usr/local/gzip
+.ft R
+.fi
+.SH SEE ALSO
+gzip(1)
+.PP
+The source's
+.I docs/pkg.md
+says how to make packages and run a repository.
+.SH HISTORY
+.I Pkg
+began as the package manager of the A/UX port aux-3-forge,
+and was ported to the 286 in 2026.
+.SH BUGS
+Times are shown in UTC.

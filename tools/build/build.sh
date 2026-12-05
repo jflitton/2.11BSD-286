@@ -75,8 +75,9 @@
 #     warn of each program whose deepest calls may need more stack than
 #     it has (tools/stackuse.py), which is not an error.
 #  6. Install the kernel and the boot programs, as their Makefiles
-#     install them.  With root, make the root file system from OUT/dest
-#     (proto.py) and /usr/include (tools/ccproto.py).
+#     install them.  With root, record pkg as a package installed from
+#     its repository (tools/pkg-self.py), then make the root file system
+#     from OUT/dest (proto.py) and /usr/include (tools/ccproto.py).
 #
 # Steps 3 to 5 run only when one of their inputs has changed since they
 # last finished.  Each file is compared by size and time
@@ -428,6 +429,9 @@ if [ "$ROOTDISK" != wd0 ]; then
     rm "$out/fstab"
 fi
 if [ "$1" = root ]; then
+    # pkg, recorded as installed from its repository, so pkg upgrade
+    # replaces it with the next
+    python3 -I "$top/tools/pkg-self.py" record "$out/dest"
     python3 -I "$here/proto.py" "$top" "$out" > "$out/root.proto"
     python3 -I "$top/tools/ccproto.py" "$top" >> "$out/root.proto"
     step mkfs python3 -I "$top/tools/mkfs.py" -s "$ROOTSIZE" \

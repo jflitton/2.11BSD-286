@@ -556,9 +556,9 @@ unpack(const char *file, struct tar *t, const char **err)
 	close(p[1]);
 	while (!r && (n = read(p[0], buf, sizeof(buf))) > 0)
 		r = tar_feed(t, buf, n);
-	close(p[0]);
 	if (r)
-		kill(pid, SIGTERM);
+		kill(pid, SIGTERM);	/* before the pipe closes, which gunzip would report */
+	close(p[0]);
 	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
 		;
 	if (r)
