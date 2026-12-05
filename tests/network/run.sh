@@ -97,6 +97,11 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 # rlogin does, discards what was typed before.  So what is typed to the
 # far side waits for that side's greeting.  rlogin's escape is taken by
 # the first rlogin, which the second runs inside, and it ends both.
+# rn throws away what was typed before each of its prompts, unless -T,
+# so the Return after each key would reach the next prompt or not by
+# how fast the machine is.  With -T it takes the keys in order, all
+# typed at once: a space for the new user's page, y to read the group,
+# n for the second article, q to leave the group, and q to leave rn.
 # Before the telnet from the host, a loop waits until both sessions,
 # their rlogind and guest's processes, are gone.  They free their
 # pseudo-terminals some time after the escape, and until then telnetd
@@ -145,12 +150,8 @@ if [ -n "${ONLY:-}" ]; then
     set -- "$@" --type "checks: " 'echo "@ex""it 00"; sync; reboot -h'
 else
     set -- "$@" \
-    --type "checks: " 'cp /etc/hosts /tmp/hosts; echo "10.0.2.2 newshost" >> /etc/hosts; /usr/new/rn' \
-    --type "[MORE]" ' ' \
-    --type "test.news--read?" 'y' \
-    --type "End of article 1" 'n' \
-    --type "End of article 2" 'q' \
-    --type "End--next?" 'q' \
+    --type "checks: " 'cp /etc/hosts /tmp/hosts; echo "10.0.2.2 newshost" >> /etc/hosts; /usr/new/rn -T' \
+    --type "[MORE]" ' ynqq' \
     --type "# " 'cp /tmp/hosts /etc/hosts; rlogin localhost -l guest' \
     --type "$ " 'who am i; echo "rl""-in" $TERM `tty`' \
     --type "rl-in" "${CTRLD}" \
