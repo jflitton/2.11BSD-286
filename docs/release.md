@@ -14,7 +14,7 @@ which 86Box opens as a machine:
 | `HD0_2.11BSD-286.hda` | a 128 MB SCSI disk: the root on `sd0a` (48 MB), swap on `sd0b` (16 MB), and the sources on `sd0d` (64 MB), mounted on `/usr/src` |
 | `86box.cfg` | the machine: a GW-286CT GEAR, an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB, VGA, an Adaptec AHA-1542CF with the disk at SCSI id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP, with the host's port 2323 forwarded to the machine's telnet port |
 | `nvr/gw286ct.nvr` | the machine's CMOS memory, as the BIOS's setup left it; without it the BIOS stops and asks for its setup |
-| `README.txt` | how to run it in 86Box and on a real machine; also the release's notes |
+| `README.txt` | how to run it in 86Box and on a real machine; the release's notes say the same |
 
 The machine is the test harness's machine with `CPU=at`
 (`tests/harness/86box-at.cfg`). `86box.cfg` is written by the same
@@ -68,17 +68,22 @@ login is `passwd root`, for 86Box and for a real machine.
    up `resolv.conf` in `find`'s database, and halts. The lookup of
    `example.com` needs the host to reach the Internet. Then it
    writes
-   `obj/release/2.11BSD-286-v0.1.zip` and
-   `obj/release/2.11BSD-286-v0.1.zip.sha256`.
-3. Push the tag: `git push origin v0.1`.
-4. Publish the release:
+   `obj/release/2.11BSD-286-v0.1.zip`,
+   `obj/release/2.11BSD-286-v0.1.zip.sha256`, and the release's notes,
+   `obj/release/2.11BSD-286-v0.1.notes.md`. The notes are `README.txt`
+   with each paragraph and list item on one line: GitHub breaks the
+   lines of a release's notes where the text breaks them.
+3. At the top of the notes, list what changed since the last release,
+   under `Changes since v0.0`, each item on one line.
+4. Push the tag: `git push origin v0.1`.
+5. Publish the release:
 
    ```sh
    gh release create v0.1 \
        obj/release/2.11BSD-286-v0.1.zip \
        obj/release/2.11BSD-286-v0.1.zip.sha256 \
        --title "2.11BSD for the 286, v0.1" \
-       --notes-file obj/release/2.11BSD-286-v0.1/README.txt
+       --notes-file obj/release/2.11BSD-286-v0.1.notes.md
    ```
 
 `tools/release.py` will not run unless `HEAD` is the tag and the tree

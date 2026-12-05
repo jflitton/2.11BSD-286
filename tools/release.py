@@ -36,8 +36,10 @@ trying the script out.  The steps:
 4. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
    2.11BSD-286-VERSION, which 86Box opens as a machine: 86box.cfg, the
    machine's CMOS memory in nvr/, the disk image as it was before step 3,
-   and README.txt, which is also the release's notes.  The zip's SHA-256
-   goes in obj/release/2.11BSD-286-VERSION.zip.sha256.
+   and README.txt.  The zip's SHA-256 goes in
+   obj/release/2.11BSD-286-VERSION.zip.sha256.  The release's notes,
+   obj/release/2.11BSD-286-VERSION.notes.md, are README.txt with each
+   paragraph and list item on one line, as GitHub shows them.
 
 Publishing the release is a separate step (docs/release.md).
 """
@@ -327,6 +329,21 @@ The documentation is in the repository's `docs` directory.
 """
 
 
+def unwrap(text):
+    """text with each paragraph and list item on one line.  GitHub breaks
+    the lines of a release's notes where the text breaks them."""
+    out = []
+    for line in text.split("\n"):
+        if (not out or not line.strip() or not out[-1].strip()
+                or re.match(r"(-|\d+\.) ", line)
+                or re.fullmatch(r"[-=]+", line)
+                or re.fullmatch(r"[-=]+", out[-1])):
+            out.append(line)
+        else:
+            out[-1] += " " + line.strip()
+    return "\n".join(out)
+
+
 def package(version, image):
     name = "2.11BSD-286-" + version
     d = os.path.join(OUT, name)
@@ -338,11 +355,14 @@ def package(version, image):
                     os.path.join(d, "nvr", NVR))
     os.replace(image, os.path.join(d, DISK))
     title = "2.11BSD for the 286, " + version
+    readme = README.format(version=version, rule="=" * len(title),
+                           disk=DISK, dir=name, telnet=TELNET,
+                           address=ADDRESS, gateway=GATEWAY,
+                           name=NAME, dns=DNS)
     with open(os.path.join(d, "README.txt"), "w") as f:
-        f.write(README.format(version=version, rule="=" * len(title),
-                              disk=DISK, dir=name, telnet=TELNET,
-                              address=ADDRESS, gateway=GATEWAY,
-                              name=NAME, dns=DNS))
+        f.write(readme)
+    with open(os.path.join(OUT, name + ".notes.md"), "w") as f:
+        f.write(unwrap(readme))
     card.say("writing %s.zip" % name)
     z = os.path.join(OUT, name + ".zip")
     if os.path.exists(z):
