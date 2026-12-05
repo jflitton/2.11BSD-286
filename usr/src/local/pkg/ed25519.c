@@ -8,17 +8,23 @@
  * one instruction, so on 2.11BSD fe_mul and fe_sq are in assembly (fe.s); the C
  * versions here do the same with 32-bit arithmetic.
  *
- * A signature is checked with one pass over the bits of its two scalars: a doubling
- * for each bit, and an addition of the base point, the key, or their sum, where a
- * bit is set. About 4,000 multiplications in all, where TweetNaCl's two ladders and
- * its inversion take some 10,000.
+ * A signature is checked with one pass over its two scalars, as ref10 does: a
+ * doubling for each bit, and where a scalar's signed 5-bit window ends, an addition
+ * or subtraction of an odd multiple of the key, or of the base point from a table
+ * made in advance. A doubling that another follows leaves T out. About 3,100
+ * multiplications in all, where TweetNaCl's two ladders and its inversion take some
+ * 10,000.
  */
 #include "ed25519.h"
 #include "sha.h"
 
 typedef uint16_t gf[16];
 
-/* a point: x = X/Z, y = Y/Z, and xy = T/Z */
+/*
+ * A point: x = X/Z, y = Y/Z, and xy = T/Z. Between the steps of an addition or a
+ * doubling it is "completed": x = X/Z and y = Y/T. A point that only goes on to be
+ * doubled is kept without T.
+ */
 struct point {
 	gf x, y, z, t;
 };
@@ -28,12 +34,17 @@ struct cached {
 	gf yplusx, yminusx, t2d, z;
 };
 
+/* a point with Z = 1, ready to be added: y+x, y-x and 2dxy */
+struct precomp {
+	gf yplusx, yminusx, xy2d;
+};
+
 void fe_mul(gf o, const gf a, const gf b);
 void fe_sq(gf o, const gf a);
 
 static const gf gf0, gf1 = { 1 };
 
-/* the curve's d and 2d, the base point (X, Y), and sqrt(-1), the low limb first */
+/* the curve's d and 2d, and sqrt(-1), the low limb first */
 static const gf D = {
 	0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
 	0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203,
@@ -41,14 +52,6 @@ static const gf D = {
 static const gf D2 = {
 	0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0,
 	0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406,
-};
-static const gf X = {
-	0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c,
-	0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169,
-};
-static const gf Y = {
-	0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
-	0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
 };
 static const gf I = {
 	0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43,
@@ -276,49 +279,85 @@ pow2523(gf o, const gf z)
 	fe_mul(o, t, z);
 }
 
-/* r = 2p (ref10's doubling, with a = -1) */
+/* a completed point made whole, without T, or with it (r is not p) */
+static void
+top2(struct point *r, const struct point *p)
+{
+	fe_mul(r->x, p->x, p->t);
+	fe_mul(r->y, p->y, p->z);
+	fe_mul(r->z, p->z, p->t);
+}
+
+static void
+top3(struct point *r, const struct point *p)
+{
+	top2(r, p);
+	fe_mul(r->t, p->x, p->y);
+}
+
+/* r = 2p, completed; p's T isn't used (ref10's doubling, with a = -1) */
 static void
 dbl(struct point *r, const struct point *p)
 {
-	gf a, b, c, e, f, g, h;
+	gf t0;
 
-	fe_sq(a, p->x);
-	fe_sq(b, p->y);
-	fe_sq(c, p->z);
-	fe_add(c, c, c);
-	fe_add(e, p->x, p->y);
-	fe_sq(e, e);
-	fe_add(g, b, a);
-	fe_sub(f, b, a);
-	fe_sub(e, e, g);
-	fe_sub(h, c, f);
-	fe_mul(r->x, e, h);
-	fe_mul(r->y, g, f);
-	fe_mul(r->z, f, h);
-	fe_mul(r->t, e, g);
+	fe_sq(r->x, p->x);
+	fe_sq(r->z, p->y);
+	fe_sq(r->t, p->z);
+	fe_add(r->t, r->t, r->t);
+	fe_add(r->y, p->x, p->y);
+	fe_sq(t0, r->y);
+	fe_add(r->y, r->z, r->x);
+	fe_sub(r->z, r->z, r->x);
+	fe_sub(r->x, t0, r->y);
+	fe_sub(r->t, r->t, r->z);
 }
 
-/* r = p + q (ref10's addition) */
+/* r = p + q, or p - q if neg, completed (ref10's addition) */
 static void
-add(struct point *r, const struct point *p, const struct cached *q)
+add(struct point *r, const struct point *p, const struct cached *q, int neg)
 {
-	gf a, b, c, d, t;
+	gf t0;
 
-	fe_add(t, p->y, p->x);
-	fe_mul(a, t, q->yplusx);
-	fe_sub(t, p->y, p->x);
-	fe_mul(b, t, q->yminusx);
-	fe_mul(c, q->t2d, p->t);
-	fe_mul(d, p->z, q->z);
-	fe_add(d, d, d);
-	fe_sub(t, a, b);		/* e */
-	fe_add(a, a, b);		/* h */
-	fe_add(b, d, c);		/* g */
-	fe_sub(c, d, c);		/* f */
-	fe_mul(r->x, t, c);
-	fe_mul(r->y, b, a);
-	fe_mul(r->z, b, c);
-	fe_mul(r->t, t, a);
+	fe_add(r->x, p->y, p->x);
+	fe_sub(r->y, p->y, p->x);
+	fe_mul(r->z, r->x, neg ? q->yminusx : q->yplusx);
+	fe_mul(r->y, r->y, neg ? q->yplusx : q->yminusx);
+	fe_mul(r->t, q->t2d, p->t);
+	fe_mul(r->x, p->z, q->z);
+	fe_add(t0, r->x, r->x);
+	fe_sub(r->x, r->z, r->y);
+	fe_add(r->y, r->z, r->y);
+	if (neg) {
+		fe_sub(r->z, t0, r->t);
+		fe_add(r->t, t0, r->t);
+	} else {
+		fe_add(r->z, t0, r->t);
+		fe_sub(r->t, t0, r->t);
+	}
+}
+
+/* r = p + q, or p - q if neg, completed, q with Z = 1: one multiplication less */
+static void
+madd(struct point *r, const struct point *p, const struct precomp *q, int neg)
+{
+	gf t0;
+
+	fe_add(r->x, p->y, p->x);
+	fe_sub(r->y, p->y, p->x);
+	fe_mul(r->z, r->x, neg ? q->yminusx : q->yplusx);
+	fe_mul(r->y, r->y, neg ? q->yplusx : q->yminusx);
+	fe_mul(r->t, q->xy2d, p->t);
+	fe_add(t0, p->z, p->z);
+	fe_sub(r->x, r->z, r->y);
+	fe_add(r->y, r->z, r->y);
+	if (neg) {
+		fe_sub(r->z, t0, r->t);
+		fe_add(r->t, t0, r->t);
+	} else {
+		fe_add(r->z, t0, r->t);
+		fe_sub(r->t, t0, r->t);
+	}
 }
 
 static void
@@ -342,45 +381,145 @@ pack(unsigned char *r, const struct point *p)
 	r[31] ^= par25519(tx) << 7;
 }
 
-static int
-bit(const unsigned char *s, int i)
+/* B, 3B, 5B, ... 15B, each as y + x, y - x and 2dxy, B the base point (y = 4/5, x even) */
+static const struct precomp Bi[8] = {
+	{
+	  { 0x3b85, 0xf58c, 0x93c6, 0x2fbc, 0x0e19, 0xfb8c, 0x2dc6, 0xcf93,
+	    0x42c2, 0x643d, 0x4898, 0x270b, 0xba65, 0x33d4, 0x9d3a, 0x07cf },
+	  { 0x913e, 0xd740, 0x3905, 0x9d10, 0xbeb3, 0xd140, 0x9f05, 0xfd39,
+	    0x8a09, 0x688f, 0x8434, 0xa5c1, 0x1267, 0x98f8, 0x2f92, 0x44fd },
+	  { 0xaa68, 0x877a, 0x1205, 0xabc9, 0xc49e, 0xccaa, 0xe823, 0x26d9,
+	    0x598c, 0xdd43, 0x7dcb, 0x5a1b, 0x65a8, 0x9f0c, 0x7b68, 0x6f11 },
+	},
+	{
+	  { 0x9730, 0x4cee, 0xb0a8, 0xaf25, 0x4b8a, 0xe886, 0x8430, 0x025a,
+	    0x6732, 0x9f01, 0x5002, 0xc11b, 0xf8f4, 0x9a80, 0x4e1b, 0x7a16 },
+	  { 0xd265, 0xa4fc, 0x1fe8, 0x5661, 0xba7d, 0xe5c1, 0x53fd, 0x3bd3,
+	    0xd6bd, 0x214b, 0xf31a, 0x8131, 0xda62, 0x555b, 0x1587, 0x2ab9 },
+	  { 0xd889, 0x0dd0, 0x933f, 0x14ae, 0xda62, 0x1c35, 0x2322, 0x5894,
+	    0xdb4c, 0x8cf2, 0xe545, 0xd170, 0xb4c6, 0x12b9, 0x26af, 0x5a28 },
+	},
+	{
+	  { 0xbb33, 0x08a5, 0xbc44, 0xa212, 0xed02, 0xc75e, 0x48c3, 0x8d50,
+	    0xec44, 0x5abf, 0xeb0c, 0xdd1b, 0x06eb, 0x46e2, 0xccf1, 0x2945 },
+	  { 0xd6ba, 0xa447, 0x82c3, 0x7f91, 0x29b7, 0x4b27, 0x14d1, 0xd500,
+	    0xa087, 0xb864, 0xf11c, 0xe33c, 0x55f3, 0xeb1b, 0x7e73, 0x154a },
+	  { 0x8285, 0x812a, 0xdbf1, 0xbcbb, 0xd1fc, 0xd0bd, 0x0807, 0x270e,
+	    0xa72d, 0x1bbd, 0x670b, 0xb41b, 0xb69a, 0x6b3b, 0xbe69, 0x43aa },
+	},
+	{
+	  { 0xa3bf, 0x944e, 0x5cd0, 0x6b1a, 0xc0d2, 0xb39d, 0x353a, 0x7470,
+	    0x2e49, 0x2854, 0x5282, 0x71b2, 0x927e, 0x283c, 0xea69, 0x461b },
+	  { 0x21b1, 0xaa32, 0x2c9a, 0xba6f, 0x23a7, 0x3bba, 0x2153, 0x6ca0,
+	    0x2c3a, 0x9219, 0x764f, 0x9dea, 0x17e0, 0x2e53, 0xdd5d, 0x1d6e },
+	  { 0xb3a2, 0x01b8, 0x6dc8, 0xf183, 0xa49a, 0x053e, 0x5f47, 0xb303,
+	    0xadf3, 0x5877, 0x41ba, 0x529c, 0x90a7, 0x6a0f, 0xbb1c, 0x7a9f },
+	},
+	{
+	  { 0x632f, 0xa6a8, 0x678a, 0x9b2e, 0x46c5, 0x51bc, 0x9e6f, 0xa650,
+	    0xf5b5, 0xc686, 0x33c9, 0xceb2, 0x7f59, 0x8add, 0xed33, 0x34b9 },
+	  { 0x8064, 0x039d, 0x217e, 0xf36e, 0x419b, 0xf520, 0x81b6, 0x98a0,
+	    0xb044, 0xe75e, 0xc608, 0x96cb, 0x9c8f, 0xfadc, 0x5a51, 0x49c0 },
+	  { 0xaf1b, 0x9045, 0xe8bf, 0x06b4, 0xd22f, 0xa719, 0x83e8, 0xe2ff,
+	    0xcf16, 0x93d4, 0xfc29, 0xaaf6, 0x8b06, 0x1b00, 0x7202, 0x73c1 },
+	},
+	{
+	  { 0x2ade, 0x8a80, 0x0084, 0x2fbf, 0x2e27, 0x0230, 0xfecf, 0xe5d9,
+	    0x3406, 0x1770, 0x8471, 0x113e, 0x8faf, 0x546d, 0xaae2, 0x4275 },
+	  { 0x4348, 0x4986, 0x5b02, 0x315f, 0x8381, 0x7708, 0xb369, 0x3ed6,
+	    0xeb95, 0x6a8d, 0x7555, 0xa3a0, 0xc77f, 0x29d5, 0x5980, 0x18ab },
+	  { 0x89e9, 0xfd60, 0x2cc5, 0xd82b, 0xe4a4, 0x3282, 0xb4a1, 0x031e,
+	    0x8622, 0xb51a, 0x1199, 0x4431, 0xf948, 0xb53d, 0x5522, 0x3dc6 },
+	},
+	{
+	  { 0x7f6d, 0xa200, 0xc222, 0xbf70, 0xdedb, 0xb5bc, 0xb39a, 0xbf84,
+	    0xba07, 0xfb07, 0x0e12, 0x537a, 0xf241, 0xc346, 0xd7ee, 0x234f },
+	  { 0xbf93, 0x327f, 0x013b, 0x506f, 0x6f6b, 0x9b77, 0xebc9, 0xaefc,
+	    0x5968, 0xaaad, 0xb232, 0x9d12, 0x24a7, 0x1760, 0x882d, 0x0267 },
+	  { 0xa378, 0x732e, 0xa119, 0x5360, 0xd471, 0xdf8d, 0xe6b1, 0x2437,
+	    0xe533, 0x91a7, 0x37f8, 0xa2ef, 0x7863, 0xaa09, 0xa6fd, 0x497b },
+	},
+	{
+	  { 0xeaa0, 0x13cf, 0xcc03, 0x24ce, 0x246d, 0x189c, 0xc28d, 0x8648,
+	    0xd4d0, 0xc1f2, 0xbdfa, 0x2dbd, 0xe72b, 0xf12d, 0x2917, 0x61e2 },
+	  { 0xcf0b, 0x468c, 0xcd86, 0x040b, 0x10d6, 0x2a99, 0x9ba4, 0xd382,
+	    0x5192, 0x07b2, 0x3008, 0x7508, 0x5ebf, 0x18d0, 0xcd42, 0x43b5 },
+	  { 0xb516, 0x9bd0, 0x762f, 0x5d9a, 0xdeee, 0x373f, 0xaf4e, 0xeb38,
+	    0x4270, 0x93d6, 0x5a7d, 0x032e, 0xd842, 0x0ae4, 0x6121, 0x511d },
+	},
+};
+
+/*
+ * The scalar a, 32 bytes little-endian, as 256 signed digits, each 0 or odd and
+ * at most 15 either way, with at least 4 zeros after each that isn't 0 (ref10)
+ */
+static void
+slide(signed char *r, const unsigned char *a)
 {
-	return (s[i >> 3] >> (i & 7)) & 1;
+	int i, b, k;
+
+	for (i = 0; i < 256; i++)
+		r[i] = 1 & (a[i >> 3] >> (i & 7));
+	for (i = 0; i < 256; i++) {
+		if (!r[i])
+			continue;
+		for (b = 1; b <= 6 && i + b < 256; b++) {
+			if (!r[i + b])
+				continue;
+			if (r[i] + (r[i + b] << b) <= 15) {
+				r[i] += r[i + b] << b;
+				r[i + b] = 0;
+			} else if (r[i] - (r[i + b] << b) >= -15) {
+				r[i] -= r[i + b] << b;
+				for (k = i + b; k < 256; k++) {
+					if (!r[k]) {
+						r[k] = 1;
+						break;
+					}
+					r[k] = 0;
+				}
+			} else
+				break;
+		}
+	}
 }
 
-/* r = sB + kA, B the base point */
+/* r = aA + bB, without T, B the base point (ref10) */
 static void
-mul2(struct point *r, const unsigned char *s, const unsigned char *k,
-	const struct point *a)
+mul2(struct point *r, const unsigned char *a, const struct point *A,
+	const unsigned char *b)
 {
-	static struct point b, t;
-	static struct cached cb, ca, cab;
-	int i, sb, kb;
+	static signed char as[256], bs[256];
+	static struct cached Ai[8];	/* A, 3A, 5A, ... 15A */
+	static struct point t, u, A2;
+	int i;
 
-	set(b.x, X);
-	set(b.y, Y);
-	set(b.z, gf1);
-	fe_mul(b.t, X, Y);
-	cache(&cb, &b);
-	cache(&ca, a);
-	add(&t, &b, &ca);
-	cache(&cab, &t);
+	slide(as, a);
+	slide(bs, b);
+	cache(&Ai[0], A);
+	dbl(&t, A);
+	top3(&A2, &t);
+	for (i = 0; i < 7; i++) {
+		add(&t, &A2, &Ai[i], 0);
+		top3(&u, &t);
+		cache(&Ai[i + 1], &u);
+	}
 	set(r->x, gf0);
 	set(r->y, gf1);
 	set(r->z, gf1);
-	set(r->t, gf0);
-	for (i = 255; i >= 0 && !bit(s, i) && !bit(k, i); i--)
+	for (i = 255; i >= 0 && !as[i] && !bs[i]; i--)
 		;
 	for (; i >= 0; i--) {
-		dbl(r, r);
-		sb = bit(s, i);
-		kb = bit(k, i);
-		if (sb && kb)
-			add(r, r, &cab);
-		else if (sb)
-			add(r, r, &cb);
-		else if (kb)
-			add(r, r, &ca);
+		dbl(&t, r);
+		if (as[i]) {
+			top3(&u, &t);
+			add(&t, &u, &Ai[(as[i] < 0 ? -as[i] : as[i]) / 2], as[i] < 0);
+		}
+		if (bs[i]) {
+			top3(&u, &t);
+			madd(&t, &u, &Bi[(bs[i] < 0 ? -bs[i] : bs[i]) / 2], bs[i] < 0);
+		}
+		top2(r, &t);
 	}
 }
 
@@ -487,7 +626,7 @@ ed25519_verify(const unsigned char sig[64], const void *msg, size_t n,
 	sha512_update(&c, msg, n);
 	sha512_final(&c, h);
 	reduce(k, h);
-	mul2(&r, sig + 32, k, &a);
+	mul2(&r, k, &a, sig + 32);
 	pack(t, &r);
 	return memcmp(t, sig, 32) ? -1 : 0;
 }
