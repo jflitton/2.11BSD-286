@@ -8,7 +8,7 @@
 # sendmail the way upstream's rc.local does.
 
 HOME=/; export HOME
-PATH=/bin:/sbin:/usr/sbin:/usr/bin; export PATH
+PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin; export PATH
 
 if [ "$1" = fastboot ]
 then
