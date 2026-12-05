@@ -35,7 +35,7 @@ ansidecl()
 	register int s, pp;
 	struct nmlist nm, nm2;
 	struct tdim dim;
-	int skw, t, i, rv;
+	int skw, t, i, u, rv;
 	int prot[NCPROT];
 
 	if ((peeksym = s = symbol()) == RPARN)
@@ -80,12 +80,34 @@ ansidecl()
 			s = (unsigned)s >> TYLEN;
 		}
 		t |= (nm.htype & TYPE);
-		if (ISARY(t))
+		/*
+		 * 80286: a typedef's own dimensions follow the declarator's,
+		 * as decl1 adds them (c03.c).  Without them a parameter
+		 * "gf r[4]", where gf is an array type, had none for gf.
+		 */
+		if (nm.hsubsp)
+			for (i = 0, u = nm.htype; u & XTYPE;
+			    u = (unsigned)u >> TYLEN)
+				if ((u&XTYPE) == ARRAY || (u&XTYPE) == FUNC)
+					dim.dimens[dim.rank++] = nm.hsubsp[i++];
+		if (ISARY(t)) {
 #ifdef	i286
 			t = t - ARRAY + DPTR;
 #else
 			t = t - ARRAY + PTR;
 #endif
+			/*
+			 * 80286: the array became a pointer, so its first
+			 * dimension goes, as funchead drops it for a K&R
+			 * parameter (c02.c).  Kept, it was taken for the size
+			 * of what the pointer points to: in "long r[4][32]",
+			 * r[1] was 16 bytes on, not 128.
+			 */
+			for (i = 1; i < dim.rank; i++)
+				dim.dimens[i - 1] = dim.dimens[i];
+			if (dim.rank > 0)
+				dim.rank--;
+		}
 		if (pp < NCPROT)
 			prot[pp++] = t;
 		/*
