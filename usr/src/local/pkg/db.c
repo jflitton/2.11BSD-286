@@ -1,4 +1,4 @@
-/* Package descriptions, and the records of installed packages (docs/formats.md) */
+/* Package descriptions, and the records of installed packages (docs/pkg.md) */
 #include "pkg.h"
 
 /* One "key value" line into m. Keys it doesn't know go to m->extra. */
@@ -19,8 +19,9 @@ metaline(struct meta *m, char *line, const char **err)
 			*err = "it's for a newer pkg (run pkg upgrade pkg)";
 			return -1;
 		}
-	} else if (!strcmp(line, "shell") && (*v != '/' || validpath(v + 1))) {
-		*err = "a shell line isn't a path from /";
+	} else if ((!strcmp(line, "shell") || !strcmp(line, "config") ||
+	    !strcmp(line, "kernel")) && (*v != '/' || validpath(v + 1))) {
+		*err = "a shell, config or kernel line isn't a path from /";
 		return -1;
 	} else if (!strcmp(line, "name")) {
 		free(m->name);
@@ -117,6 +118,21 @@ metavalues(struct meta *m, const char *key)
 	return v;
 }
 
+int
+metahas(struct meta *m, const char *key, const char *path)
+{
+	const char *s = m->extra, *e;
+	size_t k = strlen(key), n = strlen(path);
+
+	while (s && (e = strchr(s, '\n'))) {
+		if (!strncmp(s, key, k) && s[k] == ' ' && s[k + 1] == '/' &&
+		    (size_t)(e - s) == k + 2 + n && !strncmp(s + k + 2, path, n))
+			return 1;
+		s = e + 1;
+	}
+	return 0;
+}
+
 static char *
 recordpath(const char *name)
 {
@@ -150,20 +166,26 @@ findentry(struct record *r, const char *path)
 int
 readrecord(const char *name, struct record *r)
 {
-	char *path = recordpath(name), *text, *p, *line;
+	static char line[LINEMAX];
+	char *path = recordpath(name);
 	const char *err = NULL;
+	struct reader rd;
+	int len;
 
 	memset(r, 0, sizeof(*r));
-	text = readfile(path, NULL, TEXTMAX);
+	len = openreader(&rd, path);
 	free(path);
-	if (!text)
+	if (len < 0)
 		return -1;
-	p = text;
-	while ((line = nextline(&p))) {
+	while (!err && (len = readline(&rd, line, sizeof(line))) != -1) {
 		struct entry e;
 		char *f[7];
 		int n;
 
+		if (len == -2) {
+			err = "a line is too long";
+			break;
+		}
 		if (!(line[0] && line[1] == '\t')) {
 			if (!strncmp(line, "installed ", 10))
 				r->installed = strtol(line + 10, NULL, 10);
@@ -173,8 +195,8 @@ readrecord(const char *name, struct record *r)
 			} else if (!strncmp(line, "server ", 7)) {
 				free(r->server);
 				r->server = xstrdup(line + 7);
-			} else if (metaline(&r->m, line, &err) < 0)
-				break;
+			} else
+				metaline(&r->m, line, &err);
 			continue;
 		}
 		memset(&e, 0, sizeof(e));
@@ -187,7 +209,7 @@ readrecord(const char *name, struct record *r)
 			e.gid = strtol(f[3], NULL, 10);
 			e.size = strtol(f[4], NULL, 10);
 			e.crc = strtoul(f[5], NULL, 16);
-		} else if (e.type == 'l' && n == 2) {
+		} else if ((e.type == 'l' || e.type == 'h') && n == 2) {
 			e.target = f[1];
 		} else if (e.type != 'd' || n != 1) {
 			err = "a line isn't understood";
@@ -195,7 +217,7 @@ readrecord(const char *name, struct record *r)
 		}
 		addentry(r, &e);
 	}
-	free(text);
+	closereader(&rd);
 	if (!err)
 		checkmeta(&r->m, &err);
 	if (err) {
@@ -206,62 +228,52 @@ readrecord(const char *name, struct record *r)
 	return 0;
 }
 
-/* Adds a line to a record's text, growing it as need be */
+/* line to w, freed */
 static void
-append(char **text, size_t *len, size_t *cap, char *line)
+put(struct writer *w, char *line)
 {
-	size_t n = strlen(line);
-
-	if (*len + n + 1 > *cap) {
-		while (*len + n + 1 > *cap)
-			*cap *= 2;
-		*text = xrealloc(*text, *cap);
-	}
-	memcpy(*text + *len, line, n + 1);
-	*len += n;
+	wputs(w, line);
 	free(line);
 }
 
 int
 writerecord(struct record *r)
 {
-	char *dir = xsprintf("%s%s/installed", root, PKGDIR), *path;
-	char *text;
-	size_t cap = 512, len = 0;
+	char *dir = xsprintf("%s%s/installed", root, PKGDIR), *path = recordpath(r->m.name);
+	struct writer w;
 	int i, ret;
 
-	text = xmalloc(cap);
-	text[0] = 0;
-	append(&text, &len, &cap, xsprintf("format %d\nname %s\nversion %s\ncomment %s\n"
-		"abi %s\nflatsize %ld\n", r->m.format, r->m.name, r->m.version, r->m.comment,
-		r->m.abi, r->m.flatsize));
-	if (r->m.extra)
-		append(&text, &len, &cap, xstrdup(r->m.extra));
-	append(&text, &len, &cap, xsprintf("installed %ld\nfrom %s\n", r->installed,
-		r->from ? r->from : ""));
-	if (r->server)
-		append(&text, &len, &cap, xsprintf("server %s\n", r->server));
-	for (i = 0; i < r->n; i++) {
-		struct entry *e = &r->e[i];
-
-		if (e->type == 'f')
-			append(&text, &len, &cap, xsprintf("f\t%s\t%o\t%d\t%d\t%ld\t%08lx\n",
-				e->path, (int)(e->mode & 07777), e->uid, e->gid, e->size,
-				(unsigned long)e->crc));
-		else if (e->type == 'l')
-			append(&text, &len, &cap, xsprintf("l\t%s\t%s\n", e->path, e->target));
-		else
-			append(&text, &len, &cap, xsprintf("d\t%s\n", e->path));
-	}
 	ret = mkdirs(dir, 0755, NULL, NULL);
-	path = recordpath(r->m.name);
 	if (ret == 0)
-		ret = writefile(path, text, len);
+		ret = openwriter(&w, path);
+	if (ret == 0) {
+		put(&w, xsprintf("format %d\nname %s\nversion %s\ncomment %s\nabi %s\n"
+			"flatsize %ld\n", r->m.format, r->m.name, r->m.version, r->m.comment,
+			r->m.abi, r->m.flatsize));
+		if (r->m.extra)
+			wputs(&w, r->m.extra);
+		put(&w, xsprintf("installed %ld\nfrom %s\n", r->installed, r->from ? r->from :
+			""));
+		if (r->server)
+			put(&w, xsprintf("server %s\n", r->server));
+		for (i = 0; i < r->n; i++) {
+			struct entry *e = &r->e[i];
+
+			if (e->type == 'f')
+				put(&w, xsprintf("f\t%s\t%o\t%d\t%d\t%ld\t%08lx\n", e->path,
+					(int)(e->mode & 07777), e->uid, e->gid, e->size,
+					(unsigned long)e->crc));
+			else if (e->type == 'l' || e->type == 'h')
+				put(&w, xsprintf("%c\t%s\t%s\n", e->type, e->path, e->target));
+			else
+				put(&w, xsprintf("d\t%s\n", e->path));
+		}
+		ret = closewriter(&w);
+	}
 	if (ret < 0)
 		warn("can't write %s: %s", path, strerror(errno));
 	free(dir);
 	free(path);
-	free(text);
 	return ret;
 }
 

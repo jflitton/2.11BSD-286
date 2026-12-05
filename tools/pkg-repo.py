@@ -25,7 +25,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ed25519  # noqa: E402
 
 PREFIX = 'ed25519-secret '
-FORMAT = 1
+# The list's format: 2 since pkg 0.8, which reads 1 and 2.  pkg 0.7 refuses
+# it, and so does not try to install a package it cannot: it can't
+# install a file of 64K or more (docs/pkg.md).
+FORMAT = 2
 
 
 def die(msg):

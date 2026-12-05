@@ -709,6 +709,7 @@ $P check -s; echo $?
 $P add /mnt/d/hello-1.1.pkg
 sh r/usr/local/bin/hello
 ls r/usr/local/share/hello
+wc -c <r/usr/local/share/hello/big | tr -d ' '
 $P delete -y hello
 ls r
 $P add /mnt/d/pdp11-1.pkg; echo $?
@@ -731,6 +732,8 @@ hello-1.0: checksum mismatch for /usr/local/share/hello/README
 Upgrading hello from 1.0 to 1.1...
 hello again
 NEWS
+big
+70000
 The following 1 package(s) will be affected:
 
 Installed packages to be REMOVED:
@@ -738,7 +741,7 @@ Installed packages to be REMOVED:
 
 Number of packages to be removed: 1
 
-The operation will free 42 B.
+The operation will free 68 KiB.
 
 [1/1] Deinstalling hello-1.1...
 var
