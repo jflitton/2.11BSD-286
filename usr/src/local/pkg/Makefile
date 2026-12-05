@@ -8,23 +8,25 @@
 BINDIR=	/usr/local
 CFLAGS=	-O
 LDFLAGS= -i
-SRCS=	main.c db.c install.c repo.c http.c tar.c sha.c ed25519.c util.c
-OBJS=	main.o db.o install.o repo.o http.o tar.o sha.o sha256.o ed25519.o fe.o util.o
+SRCS=	main.c db.c install.c repo.c http.c tar.c sha.c blake2s.c ed25519.c util.c
+OBJS=	main.o db.o install.o repo.o http.o tar.o sha.o blake2s.o b2s.o ed25519.o fe.o \
+	util.o
 
 all:	pkg
 
 pkg:	${OBJS}
 	${CC} ${LDFLAGS} ${CFLAGS} -o $@ ${OBJS}
 
-${OBJS}: pkg.h sys.h sha.h
+${OBJS}: pkg.h sys.h sha.h blake2s.h
 repo.o: defaults.h ed25519.h http.h
 http.o: http.h
 install.o tar.o: tar.h
 ed25519.o: ed25519.h
 
-# SHA-256's block function, and Ed25519's field multiplication, in assembly
-sha256.o: sha256.s
-	${CC} -c sha256.s
+# BLAKE2s's compression function, and Ed25519's field multiplication, in
+# assembly
+b2s.o: b2s.s
+	${CC} -c b2s.s
 
 fe.o: fe.s
 	${CC} -c fe.s

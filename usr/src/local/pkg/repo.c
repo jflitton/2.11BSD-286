@@ -156,19 +156,19 @@ trusted(struct source *s, const unsigned char *pk)
 
 /*
  * 0 if a line of sigs is a good signature, by a key trusted for s, of the index's
- * SHA-256. The 32 bytes of the hash are what is signed, so SHA-512, which is slow on the
- * 286, hashes them and not the whole list.
+ * BLAKE2s hash. The 32 bytes of the hash are what is signed, so the SHA-512 inside
+ * Ed25519, which is slow on the 286, hashes them and not the whole list.
  */
 static int
 checksig(struct source *s, const char *index, size_t len, char *sigs)
 {
 	unsigned char d[32];
-	sha256_ctx c;
+	blake2s_ctx c;
 	char *line;
 
-	sha256_init(&c);
-	sha256_update(&c, index, len);
-	sha256_final(&c, d);
+	blake2s_init(&c);
+	blake2s_update(&c, index, len);
+	blake2s_final(&c, d);
 	while ((line = nextline(&sigs))) {
 		unsigned char pk[32], sig[64];
 		char *f[3];
@@ -215,7 +215,7 @@ parseindex(char *text, struct index *ix, struct server *s)
 		a.m.name = f[0];
 		a.m.version = f[1];
 		a.m.summary = f[5];
-		a.sha256 = f[3];
+		a.hash = f[3];
 		a.file = f[4];
 		a.s = s;
 		if (ix->n == cap) {
@@ -480,7 +480,7 @@ fetch_package(struct avail *a, char **path)
 	char *dir = rootpath(PKGDIR "/download"), *url, *part, *label;
 	unsigned char d[32];
 	char sum[65];
-	sha256_ctx sha;
+	blake2s_ctx hash;
 	long size;
 	int fd, r;
 
@@ -494,17 +494,17 @@ fetch_package(struct avail *a, char **path)
 		warn("can't make %s: %s", part, strerror(errno));
 		r = -1;
 	} else {
-		sha256_init(&sha);
-		r = http_file(url, fd, &sha, &size, label);
+		blake2s_init(&hash);
+		r = http_file(url, fd, &hash, &size, label);
 		if (close(fd) < 0 && r == 0) {
 			warn("can't save %s: %s", part, strerror(errno));
 			r = -1;
 		}
 	}
 	if (r == 0) {
-		sha256_final(&sha, d);
+		blake2s_final(&hash, d);
 		hex(d, 32, sum);
-		if (size != a->size || strcmp(sum, a->sha256)) {
+		if (size != a->size || strcmp(sum, a->hash)) {
 			warn("the download of %s doesn't match the package list: it's damaged, or "
 				"the server has changed since pkg update", url);
 			r = -1;

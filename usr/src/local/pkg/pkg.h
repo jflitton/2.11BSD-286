@@ -4,6 +4,7 @@
 
 #include "sys.h"
 #include "sha.h"
+#include "blake2s.h"
 
 #define PKG_VERSION	"0.6"
 #define FORMAT		2	/* of packages and records this pkg reads */
@@ -107,7 +108,7 @@ struct server {
 struct avail {
 	struct meta m;
 	long size;
-	char *sha256;	/* 64 hex digits, in the list */
+	char *hash;	/* its BLAKE2s hash: 64 hex digits, in the list */
 	char *file;
 	struct server *s;	/* the server it's on */
 };

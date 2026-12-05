@@ -11,7 +11,7 @@
 
 struct sink {
 	int fd;			/* or -1: to buf */
-	sha256_ctx *sha;
+	blake2s_ctx *hash;
 	char *buf;
 	size_t len, cap, max;
 	long total, expect;
@@ -170,8 +170,8 @@ progress(struct sink *s, int done)
 static int
 put(struct sink *s, const unsigned char *p, size_t n)
 {
-	if (s->sha)
-		sha256_update(s->sha, p, n);
+	if (s->hash)
+		blake2s_update(s->hash, p, n);
 	s->total += n;
 	if (s->fd >= 0) {
 		while (n > 0) {
@@ -392,14 +392,14 @@ get(const char *url, struct sink *s, int quiet_404)
 }
 
 int
-http_file(const char *url, int fd, sha256_ctx *sha, long *size, const char *label)
+http_file(const char *url, int fd, blake2s_ctx *h, long *size, const char *label)
 {
 	struct sink s;
 	int r;
 
 	memset(&s, 0, sizeof(s));
 	s.fd = fd;
-	s.sha = sha;
+	s.hash = h;
 	s.label = label;
 	r = get(url, &s, 0);
 	*size = s.total;

@@ -1,24 +1,14 @@
-/* SHA-256 (package and file hashes) and SHA-512 (inside Ed25519), FIPS 180-4 */
+/* SHA-512 (FIPS 180-4), inside Ed25519, and hex conversion */
 #ifndef SHA_H
 #define SHA_H
 
 #include "sys.h"
 
 typedef struct {
-	uint32_t h[8];
-	uint32_t len;		/* in bytes */
-	unsigned char buf[64];
-} sha256_ctx;
-
-typedef struct {
 	uint32_t h[16];		/* 8 64-bit words, each high half first */
 	uint32_t len;		/* in bytes */
 	unsigned char buf[128];
 } sha512_ctx;
-
-void sha256_init(sha256_ctx *c);
-void sha256_update(sha256_ctx *c, const void *data, size_t n);
-void sha256_final(sha256_ctx *c, unsigned char out[32]);
 
 void sha512_init(sha512_ctx *c);
 void sha512_update(sha512_ctx *c, const void *data, size_t n);
