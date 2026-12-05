@@ -841,12 +841,15 @@ bytes. It is not for any test that is meant to show that a 286 runs the
 system.
 
 With `CPU=fast`, the same machine has a 286 at 25 MHz, the fastest 286
-86Box has (`tests/harness/86box-fast.cfg`). 86Box gives the PS/2 no
-highest speed, and keeps it. It is still a 286, which faults on anything a
+86Box has, with no wait states (`tests/harness/86box-fast.cfg`). 86Box
+gives the PS/2 no highest speed, and keeps it. It is still a 286, which faults on anything a
 286 lacks, so it is for any test but those that time the system
 (`tests/bench`, [performance](performance.md)). Where a suite waits on
 the machine more than it waits on typed steps it gains most: `tests/system`
-took 62 seconds instead of 73.
+took 60 seconds instead of 73. The harness runs 86Box unpaced either way:
+the speed sets how much emulated time the work takes, and so how much of
+the host's time goes on what 86Box does each emulated second, the clock,
+the devices and the screen.
 
 With `CPU=at`, the machine is the one a release ships: a GW-286CT GEAR,
 an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB
