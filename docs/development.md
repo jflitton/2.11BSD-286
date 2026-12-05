@@ -255,6 +255,10 @@ describes the hardware that the driver talks to.
 | `tools/runinv.py` | makes the index `refer` searches `/usr/dict/papers` with, as its `runinv` does |
 | `tools/lorder.py` | prints what the system's `lorder` prints for a set of object files |
 | `tools/srcmk.py` | writes the system's own `/usr/src`, for building it on the system ([the system makes itself](self-hosting.md)) |
+| `tools/pkg-build.py` | makes a package for `pkg` from a directory ([pkg](pkg.md)) |
+| `tools/pkg-repo.py` | makes the signing key of a repository, and its signed package list; `tools/ed25519.py` signs |
+| `tools/pkg-publish.py`, `tools/pkg-upload.sh` | add packages to the repository in S3, and upload a signed list and its packages there |
+| `tools/pkg-self.py` | makes `pkg`'s own package from the build, and the root's record of it as installed |
 | `tools/build/` | builds the system on this machine with the system's own Makefiles. It holds `build.sh`, which `make -C usr/src` runs, and versions of the system's commands that run on this machine (the C compiler and the rest). Each of these commands puts what `make install` installs into a separate root, and records the mode, owner and group the file would have on the system (`proto.py` lists that root for `mkfs.py`) |
 | `tools/ne2aout.py` | converts wlink's output to the system's executable format; `--dump` prints the contents of an executable |
 | `tools/stack.asm` | a program's stack, for the cross compiler's linker: `tools/cc` links it after the start-up code, so the stack is the bottom of the data segment, below the data, as the system's own `ld` puts it ([executable format](executable-format.md)) |
@@ -361,6 +365,10 @@ tests/layouts/run.sh    # the host tools that write the system's
                         # structures in files, mkfs.py and the rest:
                         # each laid out as both compilers lay it out
                         # (no emulator)
+tests/pkg/run.sh        # pkg, built for the host, against repositories
+                        # the tools make, served on the host: every
+                        # command, the formats and signatures, servers
+                        # that misbehave (no emulator)
 tests/bench/run.sh      # how fast the system is: its benchmark, each
                         # test timed by the system's clock and by the
                         # emulator's, and a profile of each; fails
@@ -792,6 +800,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
+| `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
 
 The build on this machine makes the same files that the system makes from
 the same Makefiles, identical to the byte, except for the few files that

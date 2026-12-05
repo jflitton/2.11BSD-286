@@ -82,6 +82,10 @@ The fourth is `gzip`, with `gunzip` and `gzcat`, for the `.gz` files
 that other systems make and read. 2.11BSD has only `compress`
 ([below](#programs-that-work-on-text-and-files)).
 
+The fifth is `pkg`, which installs software from packages, from a
+repository on the network or from package files. Its commands follow
+FreeBSD's `pkg` ([pkg](pkg.md)).
+
 ## Building
 
 ```sh
