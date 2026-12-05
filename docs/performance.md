@@ -486,6 +486,14 @@ through a far pointer to its state, which `c2` had loaded again after
 each store through it: a third of those loads go, and `gzip` takes 2½%
 less time.
 
+A character compared with a constant that a character can hold, or with
+another character of its kind, is compared as a byte, and is not made
+an int first. That removes 0.7% of the instructions over the tree, and
+a quarter of the instructions that make a character an int. `grep`
+takes 4% less time with `e.*t;` and about the same with a plain word:
+the loop that looks for a word's first letter compares each character
+with an int.
+
 ### On the real machine
 
 The real machine's figures of 19 November ([above](#on-a-real-machine))

@@ -383,6 +383,31 @@ compare()
 	LK(a, 0);
 }
 
+/* characters through far pointers, compared as bytes */
+static
+fbytes()
+{
+	char __far *a;
+	unsigned char __far *ua;
+
+	fbuf[0] = 'x';
+	fbuf[1] = -3;
+	fbuf[2] = 'x';
+	a = fbuf;
+	ua = (unsigned char __far *)a;
+	CK(*a == 'x', 1);
+	CK(a[1] == -3, 1);
+	CK(a[1] < 0, 1);
+	CK(ua[1] < 0, 0);
+	CK(ua[1] > 200, 1);
+	CK(ua[1] == 253, 1);
+	CK(a[1] == 253, 0);
+	CK(*a == a[2], 1);
+	CK(a[1] < *a, 1);
+	CK(ua[1] < *ua, 0);
+	CK(a[1] == ua[1], 0);
+}
+
 static long
 through(p, q, n)
 char __far *p;
@@ -613,6 +638,7 @@ t_far()
 	arith();
 	members();
 	compare();
+	fbytes();
 	calls();
 	structs();
 	reload();

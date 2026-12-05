@@ -761,6 +761,21 @@ register union tree *p;
 }
 
 /*
+ * Is the constant p a value that a character of the type has as an
+ * int?  A signed character has -128 to 127, an unsigned one 0 to 255.
+ */
+isbyte(p, type)
+register union tree *p;
+{
+	register v;
+
+	v = W(p->c.value);
+	if (type==UNCHAR)
+		return(v>=0 && v<=255);
+	return(v>=-128 && v<=127);
+}
+
+/*
  * Branch to the label if the tree is true (cond is 1), or if it is
  * false (cond is 0).
  */
@@ -1007,6 +1022,12 @@ register union tree *tree;
 	} else if (LNG(tree->t.type)) {
 		rcexpr(tree, FORREG);
 		printf("\ttest\tdx,dx\n\tjs\tL%d\n\tor\tax,dx\n", neg);
+	} else if (tree->t.type==UNCHAR) {
+		/*
+		 * Never below zero.  Its flags may be those of the
+		 * byte, whose sign is not the int's.
+		 */
+		rcexpr(tree, FORCC);
 	} else {
 		rcexpr(tree, FORCC);
 		printf("\tjs\tL%d\n", neg);

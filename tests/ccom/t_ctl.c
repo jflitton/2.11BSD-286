@@ -84,6 +84,85 @@ char a, b;
 	return r;
 }
 
+static
+ucrel(a, b)
+unsigned char a, b;
+{
+	register r;
+
+	r = 0;
+	if (a == b) r |= 1;
+	if (a != b) r |= 2;
+	if (a < b) r |= 4;
+	if (a <= b) r |= 8;
+	if (a > b) r |= 16;
+	if (a >= b) r |= 32;
+	return r;
+}
+
+/*
+ * Characters against constants.  Those a character can hold are
+ * compared as bytes.  200 is not one for a signed character, and -1 is
+ * not one for an unsigned one: -56 is not 200, and 255 is not -1.  A
+ * signed and an unsigned character are compared as ints: -1 is not 255.
+ */
+static
+bkrel(c, uc)
+char c;
+unsigned char uc;
+{
+	register r;
+
+	r = 0;
+	if (c == -1) r |= 1;
+	if (c < -5) r |= 2;
+	if (c > 126) r |= 4;
+	if (c >= -128) r |= 8;
+	if (c == 200) r |= 16;
+	if (uc == 255) r |= 32;
+	if (uc > 127) r |= 64;
+	if (uc <= 200) r |= 128;
+	if (uc == -1) r |= 256;
+	if (c == uc) r |= 512;
+	if (uc < 1) r |= 1024;
+	return r;
+}
+
+/* characters through pointers */
+static
+pcrel(s, t)
+char *s, *t;
+{
+	register r;
+	unsigned char *us, *ut;
+
+	us = (unsigned char *)s;
+	ut = (unsigned char *)t;
+	r = 0;
+	if (*s < *t) r |= 1;
+	if (*us < *ut) r |= 2;
+	if (*s == *ut) r |= 4;
+	if (s[1] > 'a') r |= 8;
+	if (us[1] > 'a') r |= 16;
+	if (*us >= 0x80) r |= 32;
+	if (*us) r |= 64;
+	return r;
+}
+
+/* how many characters are the same, through a register and not */
+static
+bmatch(s, t)
+register char *s;
+char *t;
+{
+	register n;
+
+	n = 0;
+	while (*s++ == *t++)
+		n++;
+	return n;
+}
+
 /* against a constant */
 static
 krel(a)
@@ -256,6 +335,20 @@ relations()
 	CK(crel(-1, 1), LT);
 	CK(crel(127, -128), GT);
 	CK(crel(-3, -3), EQ);
+	CK(ucrel('a', 'b'), LT);
+	CK(ucrel(255, 1), GT);
+	CK(ucrel(128, 127), GT);
+	CK(ucrel(200, 200), EQ);
+	CK(bkrel(-1, 255), 1|8|32|64);
+	CK(bkrel(-128, 0), 2|8|128|1024);
+	CK(bkrel(127, 128), 4|8|64|128);
+	CK(bkrel(-56, 200), 2|8|64|128);
+	CK(bkrel(5, 5), 8|128|512);
+	CK(pcrel("\200b", "\177a"), 1|8|16|32|64);
+	CK(pcrel("\377a", "\377a"), 32|64);
+	CK(pcrel("ab", "bb"), 1|2|8|16|64);
+	CK(bmatch("ab\377cd", "ab\377ce"), 4);
+	CK(bmatch("x", "y"), 0);
 	CK(krel(100), EQ);
 	CK(krel(99), LT);
 	CK(krel(101), GT);

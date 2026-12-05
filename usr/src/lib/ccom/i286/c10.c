@@ -72,6 +72,8 @@ char	*bname[] = { "al", "bl", "cl", "?", "?", "?", "dl" };
 
 int	isn	= 10000;
 
+static union tree *nowiden;	/* the character bload puts in AL alone */
+
 main(argc, argv)
 int	argc;
 char	*argv[];
@@ -618,13 +620,19 @@ register union tree *p;
 		return(DONE);
 
 	case FORCC:
-		if (p->t.op!=NAME || LNG(type) || type==UNCHAR)
+		if (p->t.op!=NAME || LNG(type))
 			break;
 		if (p->n.class==REG) {
 			insrp("test", p->n.nloc, p, 0);
 			return(CCLOGIC);
 		}
-		inspn("cmp", p, type==CHAR? BYT: 0, 0);
+		/*
+		 * A character is compared as a byte.  For an unsigned
+		 * one the sign flag is then the byte's, not the int's.
+		 * grel makes its comparisons with zero unsigned, and
+		 * those do not read the sign.
+		 */
+		inspn("cmp", p, CHR(type)? BYT: 0, 0);
 		return(CCLOGIC);
 	}
 	load(p, AX);
@@ -643,6 +651,15 @@ register union tree *tree;
 
 	l = tree->t.tr1;
 	r = tree->t.tr2;
+	/*
+	 * An unsigned character compared with zero, with a constant
+	 * that optim has given its type, or with another unsigned
+	 * character is compared as a byte, so unsigned.  Neither side
+	 * is below zero, so that gives the same answer.
+	 */
+	if (l->t.type==UNCHAR && (iszero(r) || r->t.type==UNCHAR)
+	 && tree->t.op>=LESSEQ && tree->t.op<=GREAT)
+		tree->t.op += LESSEQP-LESSEQ;
 	if (iszero(r)) {
 		/*
 		 * If the operand is itself a truth value, compute its
@@ -663,7 +680,7 @@ register union tree *tree;
 	if ((l->t.op==NAME || IND(l)) && !LNG(l->t.type)
 	 && !isfloat(l)) {
 		if (CHR(l->t.type)) {
-			if (r->t.op==CON && r->t.type==CHAR) {
+			if (r->t.op==CON && CHR(r->t.type)) {
 				if (IND(l))
 					gaddr(l);
 				inspn("cmp", l, BYT, r->c.value);
@@ -680,11 +697,59 @@ register union tree *tree;
 			return(DONE);
 		}
 	}
+	/*
+	 * Two characters of the same kind are compared as bytes.
+	 */
+	if (CHR(l->t.type) && r->t.type==l->t.type) {
+		bcompare(l, r);
+		return(DONE);
+	}
 	if (r = operands(tree))
 		insrp("cmp", AX, r, 0);
 	else
 		printf("\tcmp\tax,cx\n");
 	return(DONE);
+}
+
+/*
+ * Compare the characters l and r, of the same kind, as bytes: l in AL
+ * and r an operand, or in CL.  Neither is made an int.
+ */
+bcompare(l, r)
+register union tree *l, *r;
+{
+	if (r->t.op==CON || r->t.op==NAME && r->n.class!=REG || canbx(r)) {
+		bload(l, 0);
+		if (IND(r))
+			gaddr(r);
+		insrp("cmp", AX, r, BYT);
+		return;
+	}
+	bload(r, 0);
+	if (easy(l, AX)) {
+		printf("\tmov\tcl,al\n");
+		bload(l, 1);
+	} else {
+		printf("\tpush\tax\n");
+		bload(l, 0);
+		printf("\tpop\tcx\n");
+	}
+	printf("\tcmp\tal,cl\n");
+}
+
+/*
+ * Put the character p in AL, as greg does if g is set (p is easy) or
+ * as rcexpr does if not, but leave AH as it falls.
+ */
+bload(p, g)
+register union tree *p;
+{
+	nowiden = p;
+	if (g)
+		greg(p, AX);
+	else
+		rcexpr(p, FORREG);
+	nowiden = NULL;
 }
 
 /*
@@ -1359,7 +1424,8 @@ autosize(type)
 
 /*
  * Load the operand p into the register r, or a long into DX:AX.  A
- * character is made an int, which only AX can do.
+ * character is made an int, which only AX can do, unless it is the
+ * one bload wants in AL alone.
  */
 load(p, r)
 register union tree *p;
@@ -1383,7 +1449,8 @@ register union tree *p;
 			if (r!=AX)
 				error("compiler error: load");
 			insrp("mov", AX, p, BYT);
-			printf(type==CHAR? "\tcbw\n": "\txor\tah,ah\n");
+			if (p!=nowiden)
+				printf(type==CHAR? "\tcbw\n": "\txor\tah,ah\n");
 			return;
 		}
 	}
@@ -2100,6 +2167,7 @@ delay(treep, ctx)
 union tree **treep;
 {
 	register union tree *p, *p1;
+	union tree *p2;
 	register r;
 
 	p = *treep;
@@ -2123,7 +2191,10 @@ union tree **treep;
 	if (p1==0)
 		p1 = sdelay(&p->t.tr1);
 	if (p1) {
-		rcexpr(optim(p), ctx);
+		p2 = optim(p);
+		if (nowiden==p)
+			nowiden = p2;
+		rcexpr(p2, ctx);
 		*treep = p1;
 		return(1);
 	}

@@ -186,10 +186,17 @@ register union tree *tree;
 			tree->t.tr2 = t;
 			tree->t.op = maprel[op-EQUAL];
 		}
-		if (tree->t.tr1->t.type==CHAR && tree->t.tr2->t.op==CON
-		 && (opdope[tree->t.tr1->t.op]&LEAF || tree->t.tr1->t.op==STAR)
-		 && tree->t.tr2->c.value <= 127 && tree->t.tr2->c.value >= 0)
-			tree->t.tr2->t.type = CHAR;
+		/*
+		 * A character in memory compared with a constant that
+		 * a character of its kind can hold is compared in place
+		 * as a byte (grel).  The constant takes the character's
+		 * type to say so.
+		 */
+		t = tree->t.tr1;
+		if (CHR(t->t.type) && tree->t.tr2->t.op==CON
+		 && (t->t.op==NAME && t->n.class!=REG || IND(t))
+		 && isbyte(tree->t.tr2, t->t.type))
+			tree->t.tr2->t.type = t->t.type;
 	}
 	d1 = MAX(degree(tree->t.tr1), islong(tree->t.type));
 	d2 = MAX(degree(tree->t.tr2), 0);
