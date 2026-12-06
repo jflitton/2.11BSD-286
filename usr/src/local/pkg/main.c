@@ -788,6 +788,9 @@ main(int argc, char **argv)
 	int i, n, r = 0;
 
 	signal(SIGPIPE, SIG_IGN);
+	/* the directories and records pkg makes are 755 and 644, whatever the umask: on
+	 * the install diskette's miniroot it is the kernel's, 026 */
+	umask(022);
 	for (i = 1; i < argc && argv[i][0] == '-'; i++)
 		if (!strcmp(argv[i], "-v")) {
 			say("%s\n", PKG_VERSION);

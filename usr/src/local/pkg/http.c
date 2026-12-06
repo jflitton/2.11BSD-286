@@ -77,7 +77,7 @@ resolve(const char *host, unsigned long *addr)
 }
 
 static int
-dial(const char *host, int port)
+dial(const char *host, unsigned port)
 {
 	struct sockaddr_in sin;
 	unsigned long addr;
@@ -102,7 +102,7 @@ dial(const char *host, int port)
 			r = err ? (errno = err, -1) : 0;
 	}
 	if (r < 0) {
-		warn("can't connect to %s port %d: %s", host, port, strerror(errno));
+		warn("can't connect to %s port %u: %s", host, port, strerror(errno));
 		close(fd);
 		return -1;
 	}
@@ -263,9 +263,10 @@ broken:
 }
 
 static int
-parseurl(const char *url, char *host, int hostmax, int *port, const char **path)
+parseurl(const char *url, char *host, int hostmax, unsigned *port, const char **path)
 {
 	const char *h, *e;
+	long p;
 
 	if (!strncmp(url, "https:", 6)) {
 		warn("%s: pkg can't use HTTPS; give the server's http:// address", url);
@@ -286,11 +287,12 @@ parseurl(const char *url, char *host, int hostmax, int *port, const char **path)
 	host[e - h] = 0;
 	*port = 80;
 	if (*e == ':') {
-		*port = strtol(e + 1, (char **)&e, 10);
-		if (*port <= 0 || *port > 65535 || (*e && *e != '/')) {
+		p = strtol(e + 1, (char **)&e, 10);	/* (an int is 16 bits on the 286) */
+		if (p <= 0 || p > 65535 || (*e && *e != '/')) {
 			warn("%s: the port isn't right", url);
 			return -1;
 		}
+		*port = (unsigned)p;
 	}
 	*path = *e ? e : "/";
 	return 0;
@@ -306,7 +308,8 @@ get(const char *url, struct sink *s, int quiet_404)
 		static struct conn c;
 		const char *path;
 		char *req, *hostport;
-		int port, status, is_chunked = 0;
+		unsigned port;
+		int status, is_chunked = 0;
 		long length = -1;
 		ssize_t n, w;
 
@@ -315,7 +318,7 @@ get(const char *url, struct sink *s, int quiet_404)
 		if ((c.fd = dial(host, port)) < 0)
 			break;
 		c.pos = c.len = 0;
-		hostport = port == 80 ? xstrdup(host) : xsprintf("%s:%d", host, port);
+		hostport = port == 80 ? xstrdup(host) : xsprintf("%s:%u", host, port);
 		req = xsprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: pkg/%s (2.11BSD)\r\n"
 			"Accept-Encoding: identity\r\nConnection: close\r\n\r\n", path,
 			hostport, PKG_VERSION);
@@ -357,7 +360,7 @@ get(const char *url, struct sink *s, int quiet_404)
 		if (status >= 300 && status < 400 && where) {
 			close(c.fd);
 			if (where[0] == '/') {
-				char *abs = xsprintf("http://%s:%d%s", host, port, where);
+				char *abs = xsprintf("http://%s:%u%s", host, port, where);
 
 				free(where);
 				where = abs;
