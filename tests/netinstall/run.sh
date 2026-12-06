@@ -104,10 +104,12 @@ port=$(cat port)
 # Start from the diskette, and install onto the empty disk.  The
 # miniroot's shell is at the console, the screen and keyboard.  It is
 # made to start a shell that reads the serial port, and that shell is
-# given the rest.  The label is the one the kernel makes for a disk
-# without one, with a root and swap as the build's /etc/fstab has them.
-sectors=272000
-shape=1000,16,17
+# given the rest.  The label is the kernel's for a disk without one,
+# with its partitions replaced as docs/install.md has it: a root of all
+# the disk but 16 MB of swap at its end.  The disk is 504 MB, 1024
+# cylinders of 16 heads and 63 sectors, so the root is far past 64 MB.
+sectors=1032192
+shape=1024,16,63
 rm -f new.img
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
@@ -115,7 +117,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --until halting --net ne2k8:300:3 \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "disklabel wd0 | sed '/^[0-9]* partitions:/,\$d' > /tmp/l; echo '3 partitions:' >> /tmp/l" \
-    --type "# " "echo ' a: 96000 0 2.11BSD 1024 1024' >> /tmp/l; echo ' b: 16000 96000 swap' >> /tmp/l; echo ' c: $sectors 0 unused 0 0' >> /tmp/l" \
+    --type "# " "echo ' a: 999424 0 2.11BSD 1024 1024' >> /tmp/l; echo ' b: 32768 999424 swap' >> /tmp/l; echo ' c: $sectors 0 unused 0 0' >> /tmp/l" \
     --type "# " 'disklabel -W wd0 && disklabel -R -r wd0 /tmp/l && disklabel -N wd0 && newfs wd0a && mount /dev/wd0a /mnt; echo "netinstall: la""bel $?"' \
     --type "netinstall: label" 'ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up && route add default 10.0.2.2 1; echo "netinstall: n""et $?"' \
     --type "netinstall: net" "umask 022; mkdir /mnt/etc; echo server http://10.0.2.2:$port/ > /mnt/etc/pkg.conf; echo key $pub >> /mnt/etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
