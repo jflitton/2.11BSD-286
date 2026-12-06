@@ -12,7 +12,8 @@ With its sources on a disk, the 286 builds:
 Each one is identical, byte for byte, to what the host build makes. The
 286 installs them and restarts on what it built. It can also make
 another disk into one that boots the system, with all of that and the
-sources on it, the way 2.11BSD makes such a disk.
+sources on it, the way 2.11BSD makes such a disk
+([installing](install.md#another-disk)).
 
 ## The sources
 
@@ -269,189 +270,6 @@ The password database, the aliases database and `fstab` belong to a
 new system; a system in use has its own users and disks. `etc`'s
 Makefile makes the initial ones for a new root (`make distribution`).
 
-## A disk
-
-A bootable disk is made the way 2.11BSD makes one
-(`usr/doc/2.10/setup.2.10`), with the same programs, but with the
-running system where upstream has a tape. The root is a dump of the
-root of the system that built and installed itself above, and the
-sources come from `/usr/src`. For the second drive on the AT disk
-controller, as root (`sd1` is the second SCSI disk):
-
-```sh
-disklabel wd1 > label           # the label it has, or the kernel's for it
-ed label                        # its partitions, as below
-disklabel -W wd1; disklabel -R -r wd1 label; disklabel -N wd1
-
-newfs wd1a                      # the root
-dump 0f - /dev/rwd0a | restor rf - /dev/rwd1a
-fsck -y /dev/rwd1a
-disklabel -B wd1                # the boot block, /mdec/wduboot
-
-newfs wd1d                      # the sources
-mount /dev/wd1d /mnt
-cd /usr/src; tar cf - . | (cd /mnt; tar xpf -)
-cd /; umount /mnt
-fsck -y /dev/rwd1d
-```
-
-The label gives the disk a root, a swap area, a partition for the whole
-disk as is the custom, and space for the sources, in sectors:
-
-```
-4 partitions:
-  a: 96000 0 2.11BSD 1024 1024
-  b: 32768 96000 swap
-  c: 272000 0 unused 0 0
-  d: 128000 128768 2.11BSD 1024 1024
-```
-
-- A disk with no label has one partition, covering all of the disk
-  that the system has ([disks](disks.md#whose-disk-it-is)). `disklabel`
-  has that partition open, and the new label makes it smaller. `-W`
-  makes the kernel allow the label to be changed, and `-N` turns that
-  off again. `-r` writes the label sector directly, because the kernel
-  writes a label only over an existing one.
-- The root can be no smaller than the root being dumped.
-- `restor` writes the file system through its raw device and leaves
-  the free block list to `fsck`, and upstream's document likewise says
-  to check the file system. `fsck` also marks it clean, so the system
-  boots from it without checking it and rebooting.
-- The dump is of a root that is in use, so it has what a running system
-  writes: its logs, `/var/run`, `/tmp`. A dump made in single-user mode
-  has less.
-- `/etc/fstab` is copied from the old disk, which is right for a disk
-  of the same kind that will be the first disk of that kind: `wd0`. A
-  disk that will be `sd0` needs it edited.
-- `tar` copies the files built in `/usr/src` along with the sources.
-  `make clean` in each directory first removes the built files and
-  keeps the sources.
-- A disk shared with another operating system has the partition table
-  for both in its first sector, which the system cannot write. The disk
-  boots if the code in that sector loads the boot block of the system's
-  PC partition, as `mbr.bin` does.
-
-## A diskette
-
-A boot diskette is made the way upstream makes one on an RX02
-([rx(4)](../usr/src/man/man4/rx.4)), with the kernel on it; the root
-stays on the hard disk
-([disks](disks.md#the-diskette-controller-sysi286atflc)). In a 3.5
-inch drive, with a 1.44 MB diskette:
-
-```
-flformat /dev/rfl0
-newfs /dev/rfl0
-mount /dev/fl0 /mnt
-cp /boot /unix /mnt
-umount /mnt
-dd if=/mdec/fluboot of=/dev/rfl0 count=1
-```
-
-In a 5.25 inch drive the same commands make a 1.2 MB diskette: the
-driver detects the type of diskette and tells `newfs`. A 720K diskette,
-formatted with `flformat -f 720 /dev/rfl0`, is for files: use `newfs`
-and `mount`, or `tar cf /dev/rfl0`.
-
-## A machine with nothing on its disk
-
-A machine with an empty disk is booted from a diskette that holds,
-besides `/boot` and the kernel, the file `miniroot`. This is an 800K
-root file system that `/boot` loads into memory along with the kernel.
-It has the programs that label a disk, make a file system and restore
-a dump. 2.11BSD ran its own standalone versions of these programs from
-tape, with no kernel, each with drivers of its own (`sys/pdpstand`).
-The 286 kernel runs with its root in memory, so the programs are the
-system's own and the drivers are the kernel's, as with 4.3BSD's
-miniroot. The diskette is made the way 4.3BSD's `buildmini` makes one,
-on a formatted diskette, and the root goes with it as a dump:
-
-```
-flformat /dev/rfl0
-sh /usr/src/sys/i286stand/buildmini fl0
-dump 0Bf 1440 /dev/rfl0 /dev/rwd0a
-```
-
-`dump` asks for the next diskette as each one fills, at 1440 blocks
-per diskette. On the new
-machine, booted from the first diskette, the shell runs on the
-console. The rest is done as for [a disk](#a-disk), with the dump read
-from the diskettes:
-
-```
-disklabel wd0 > label
-ed label
-disklabel -W wd0
-disklabel -R -r wd0 label
-disklabel -N wd0
-newfs wd0a
-restor rf /dev/rfl0 /dev/rwd0a
-fsck /dev/rwd0a
-disklabel -B wd0
-reboot
-```
-
-- The miniroot's device files are made by `/dev/MAKEDEV`, which is
-  upstream's with the 286's devices in place of the PDP-11's
-  (`usr/src/etc/MAKEDEV`). It makes the root's device files too, when
-  `etc`'s `distribution` runs it (`MAKEDEV all`).
-- The machine needs 800K of memory above 1M for the miniroot, plus
-  what the programs use.
-- `/boot` loads `miniroot` only from a diskette.
-
-### Over the network
-
-The same diskette installs the system from its packages instead of a
-dump ([pkg](pkg.md#the-systems-packages)), over an Ethernet card the
-kernel drives: an NE1000, an NE2000 or a clone of one
-([network](network.md#the-ethernet-card)). The miniroot has
-`ifconfig`, `route`, `pkg`, the `gunzip` that `pkg` runs, and `chroot`.
-A release has the diskettes ([releases](release.md)). Label the disk
-as above, then:
-
-```
-newfs wd0a
-mount /dev/wd0a /mnt
-ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
-route add default 192.168.1.1 1
-echo nameserver 192.168.1.1 > /etc/resolv.conf
-pkg -r /mnt install -x '^base-' '^pkg$'
-chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"
-umount /mnt
-fsck /dev/rwd0a
-disklabel -B wd0
-reboot
-```
-
-The addresses are the new machine's, the network's gateway and its
-name server.
-
-- `pkg -r /mnt` installs under `/mnt`, and keeps its records there, in
-  `/mnt/var/db/pkg`, so the new system upgrades what it installed with
-  `pkg upgrade`. `-x` takes each name as a pattern. The `base-`
-  packages are the system without its sources, and `pkg` is `pkg`'s
-  own: 7.6 MB to fetch and 19 MB of files, which take 22.5 MB of the
-  root. `pkg` fetches each package to `/mnt/var/db/pkg/download` and
-  removes it once it is installed, so a root of 32 MB is room enough.
-  On the 10 MHz 286 the tests run on, it takes 50 minutes; 86Box's
-  disks respond at once, so a real disk adds to that.
-- Packages hold no devices. `MAKEDEV all`, run in the new root, makes
-  them with that root's programs and groups, as `etc`'s `distribution`
-  does.
-- The new root's `/etc/fstab` names `wd0`. For a SCSI disk, make it
-  `sd0` before `umount`:
-  `sed s/wd0/sd0/ /mnt/etc/fstab > /tmp/f; cp /tmp/f /mnt/etc/fstab`.
-  The machine's name and address go in `/etc/rc.conf`, as on any
-  machine.
-- The sources are packages too, `src-` and the directory's name. With
-  a partition `d` for them: `newfs wd0d`,
-  `mount /dev/wd0d /mnt/usr/src`, `pkg -r /mnt install -x '^src-'`, and
-  a line in `/mnt/etc/fstab` that mounts it, as the release's has.
-- The miniroot's swap area is 256K of memory (`rdswap`,
-  `sys/i286/rd.c`). The kernel may say `lo swap` when `pkg` starts: the
-  swap area is full of the programs run before, and the kernel frees
-  it of those and goes on, as 2.11BSD does.
-
 ## What it takes
 
 On the machine the tests run on, a 10 MHz 286 with 4 MB as 86Box
@@ -467,7 +285,6 @@ machine would run):
 | installing the programs | 7 minutes |
 | building and installing `share` and the manual | 2 hours 40 minutes |
 | all of it | 12 hours |
-| making a disk of it, with the sources | 20 minutes, on the emulator's disks, which respond at once |
 
 The compiler handles about 20 lines a second. Among the programs,
 `tcsh`, `ex`, `hack`, `sendmail` and `window` each take half an hour or
@@ -614,50 +431,6 @@ the other suites, on the 286.
 two or three machines at once, each with a fixed share. Three is the
 most, since each machine keeps one host processor busy for as long as
 it runs. With the faster processor that takes a quarter of an hour.
-
-`tests/disk/run.sh` has the system make a disk this way, on a blank
-second drive with no label. `tools/fsck.py` must find nothing
-wrong with the new disk's two file systems, and lists each one (`-l`).
-The root must have what the system's own root has, name for name:
-each file's contents, mode and owner, and each other name, link and
-device, except what a running system writes. The sources must be what
-`/usr/src` has. Then the machine boots from that disk alone, and must
-come up and build `/boot` and the boot block from its sources,
-identical to the ones it booted from. Last, the machine boots from the
-first disk with both disks attached, and the second disk's system is
-booted from `/boot`'s prompt with `wd(1)` ([another system's
-disk](boot.md#another-systems-disk)). Only the second disk then has the
-kernel that is loaded, and that kernel comes up on the first disk's
-root.
-
-`tests/floppy/run.sh` has the system format a 1.44 MB diskette that
-was never formatted, in the second drive, and make it a boot diskette,
-as above. `tools/fsck.py` must find nothing wrong with it. It must hold
-`/boot` and `/unix` identical to the root's, begin with the boot block,
-and have no sector left as it was. The machine then boots from it, with
-a hard disk that the BIOS finds nothing to boot on, and from there
-makes a 1.2 MB boot diskette the same way in a 5.25 inch drive. Booted
-from that diskette, it formats a 720K diskette, writes the kernel and
-the boot programs to it with `tar`, reads them back unchanged, and
-makes a file system on it.
-
-`tests/install/run.sh` has the system make the installation diskette,
-and dump its root to a second disk as it would to a tape. A machine
-with that diskette and a blank disk is then booted. It must come up on
-the miniroot, and there label the disk, make the file system, restore
-the dump, check it and write the boot block. The disk must have nothing
-wrong with it and must hold what the system's root has, compared as
-`tests/disk` compares a root, and the machine must boot from that disk
-alone. A dump on more than one diskette has not been tried.
-
-`tests/netinstall/run.sh` has the system make the same diskette. A
-machine with it, a blank disk and an NE2000 on 86Box's network is
-booted, and installs over the network as above, from the system's
-packages made from the build's root and served from the host with a
-key of the test's own. The disk must have nothing wrong with it, and
-must hold what the build's root has, but for `pkg`'s records. Started
-from that disk alone, `pkg check -a` must find every file as it was
-installed.
 
 ## What it needed
 

@@ -16,7 +16,7 @@
 # in the new root's /etc/pkg.conf.  Then it installs every base- package
 # and pkg there with pkg -r, makes the devices with the new root's
 # MAKEDEV (chroot), checks the file system and gives the disk the boot
-# block, as docs/self-hosting.md says.  The disk must then check clean
+# block, as docs/install.md says.  The disk must then check clean
 # and hold what the build's root holds, name for name, but for pkg's
 # files in /var/db/pkg and /etc/pkg.conf.  Last, the machine is started
 # from that disk alone.  It must come up, and pkg there must find every

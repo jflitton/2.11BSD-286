@@ -46,7 +46,7 @@ The steps:
    GEAR, an AT clone at 25 MHz with a 287 and 16 MB, with an Adaptec
    AHA-1542CF with the disk at SCSI id 0 and an 8-bit NE2000 on SLiRP.
 4. Make the diskettes that install the system on a machine with nothing
-   on its disk (docs/self-hosting.md): boot a copy of the image on the
+   on its disk (docs/install.md): boot a copy of the image on the
    test harness's PS/2 with CPU=fast, once with a never-formatted
    1.2 MB diskette in its second drive and once with a 1.44 MB one, and
    have the system format each and make it with buildmini.  They must
@@ -62,6 +62,8 @@ The steps:
    checks.  The release's notes,
    obj/release/2.11BSD-286-VERSION.notes.md, are README.txt with each
    paragraph and list item on one line, as GitHub shows them.
+   README.txt links to docs/install.md at the tag, on the web, at the
+   address of git's origin.
 
 Publishing the release is a separate step (docs/release.md).
 """
@@ -391,97 +393,34 @@ What is here
   (64 MB), mounted on `/usr/src`.
 - `86box.cfg` and `nvr/`: the machine for 86Box.
 
-Running it in 86Box
--------------------
+Beside the zip:
 
-1. Install 86Box 6.0 or later, with its ROM set.
-2. Unzip this directory, `{dir}`, where 86Box keeps its machines, and
-   add it as a machine (or run `86Box -P {dir}`).
-3. Start it. The system comes up multi-user with `login:` on the
-   screen. Log in as `root`.
-4. Set root's password: `passwd root`. Until then root has no
-   password and can log in over telnet, and 86Box accepts connections
-   to port {telnet} from other machines too.
-5. From the host, `telnet localhost {telnet}` gives another login.
-6. Before switching the machine off, type `halt` and wait for
-   `halting`.
+- `{mini144}` and `{mini12}`: diskettes, of 1.44 MB and 1.2 MB, that
+  install the system over the network on a machine with nothing on its
+  disk.
+- `{sums}`: the SHA-256 of the zip and of each diskette, for
+  `shasum -a 256 -c`.
 
-The machine is a GW-286CT GEAR, an AT clone: a 25 MHz 286 with a 287
-and 16 MB of memory, VGA, an Adaptec AHA-1542CF with the disk at SCSI
-id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP. There the
-system's address is {address} and the host's is {gateway}. The system
-asks 86Box's name server, {dns}, for names, and looks in `/etc/hosts`
-for a name it does not find, such as `{name}`.
+Installing
+----------
 
-Installing software and fixes
------------------------------
+How to run it in 86Box, put it on a SCSI disk or a ZuluSCSI or
+BlueSCSI card, or install it over the network, and what to do after:
 
-`pkg` installs software from packages, which it fetches from the
-project's package server over the network. `pkg update` fetches the
-list of packages, `pkg search NAME` finds one, `pkg install NAME`
-installs it, and `pkg upgrade` brings what is installed up to date,
-`pkg` itself first. Its commands follow FreeBSD's; `man pkg` describes
-them.
+{install}
 
-The system itself is packages too: `base-root`, `base-kernel`,
-`base-usr-bin` and the others, and its sources, `src-bin`, `src-sys`
-and the others, all {pkgversion} here. So `pkg upgrade` also installs
-fixes to the system as they come out. A settings file you have changed
-is kept, and the new one goes beside it as `FILE.pkgnew`. A new kernel
-runs once the system is started again; the one before it stays as
-`/unix.old`.
-
-On a real machine
------------------
-
-It needs an AT-compatible 286 with a 287, at least 1 MB of memory (2 MB
-or more for several users), and an Adaptec AHA-1540 or 1542 (model B, C,
-CF or CP).
-
-1. Write `{disk}` to a SCSI disk at id 0, or copy it as it is
-   to the card of a ZuluSCSI or BlueSCSI.
-2. Start the machine and log in as `root`.
-3. Set root's password: `passwd root`.
-4. Set the machine's name and address in `/etc/rc.conf`, its name in
-   `/etc/hosts`, and your network's name server in `/etc/resolv.conf`.
-5. Start the system again with the new settings: `reboot`.
-
-Installing over the network
----------------------------
-
-`{mini144}` and `{mini12}` are diskettes, of 1.44 MB and 1.2 MB, that
-install the system on a machine with nothing on its disk, from the
-package server, in about an hour on a 10 MHz 286. The machine needs
-memory above 1 MB for the diskette's root (it has been tried with
-4 MB), and an NE1000 or NE2000 card, or a clone of one. Write the
-diskette (`dd`, or
-copy it to a Gotek's stick), start the machine from it, and at the `#`
-type, for the first SCSI disk (`wd0` for the first IDE disk):
-
-1. `disklabel sd0 > label`, then `ed label` to give the disk a root,
-   `a`, of 32 MB or more, and swap, `b`. Then
-   `disklabel -W sd0; disklabel -R -r sd0 label; disklabel -N sd0`.
-2. `newfs sd0a; mount /dev/sd0a /mnt`
-3. With your network's addresses:
-   `ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up`,
-   `route add default 192.168.1.1 1` and
-   `echo nameserver 192.168.1.1 > /etc/resolv.conf`
-4. `pkg -r /mnt install -x '^base-' '^pkg$'`
-5. `chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"`
-6. The new `/etc/fstab` names `wd0`. For a SCSI disk:
-   `sed s/wd0/sd0/ /mnt/etc/fstab > /tmp/f; cp /tmp/f /mnt/etc/fstab`
-7. `umount /mnt; fsck /dev/rsd0a; disklabel -B sd0; reboot`
-
-`docs/self-hosting.md` in the repository says more, and how to install
-the sources too.
-
-More
-----
-
-The documentation is in the repository's `docs` directory.
-`docs/self-hosting.md` says how the system rebuilds itself from
-`/usr/src`.
+The rest of the documentation is in the repository's `docs` directory.
 """
+
+
+def web():
+    """The repository's address on the web, from git's origin: an
+    https URL as it is, and a host:path one as https://host/path."""
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=TOP,
+                         text=True, capture_output=True,
+                         check=True).stdout.strip()
+    url = re.sub(r"^(?:ssh://)?git@([^:/]+)[:/]", r"https://\1/", url)
+    return re.sub(r"\.git$", "", url)
 
 
 def unwrap(text):
@@ -515,11 +454,10 @@ def package(version, image, disks):
                     os.path.join(d, "nvr", NVR))
     os.replace(image, os.path.join(d, DISK))
     title = "2.11BSD for the 286, " + version
+    install = "%s/blob/%s/docs/install.md" % (web(), version)
     readme = README.format(version=version, rule="=" * len(title),
-                           disk=DISK, dir=name, telnet=TELNET,
-                           address=ADDRESS, gateway=GATEWAY,
-                           name=NAME, dns=DNS,
-                           pkgversion=pkg_version(version),
+                           disk=DISK, install=install,
+                           sums=name + ".sha256",
                            mini144=minis["install-1.44.img"],
                            mini12=minis["install-1.2.img"])
     with open(os.path.join(d, "README.txt"), "w") as f:

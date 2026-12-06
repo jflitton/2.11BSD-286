@@ -370,9 +370,8 @@ Upstream's RX02 driver had a device for each density instead.
 
 A diskette that holds a file system with `/boot` and a kernel, and has
 the boot block `/mdec/fluboot` in its first sector, can boot the system
-([booting](boot.md#from-a-diskette-with-a-file-system),
-[the system makes itself](self-hosting.md#a-diskette)). The root file
-system is then on a hard disk: a diskette has no room for a root and a
+([booting](boot.md#from-a-diskette-with-a-file-system)). The root
+file system is then on a hard disk: a diskette has no room for a root and a
 swap area, as upstream's documentation says of its own diskettes.
 
 On a real machine the system has formatted 1.44 MB and 720K diskettes,
@@ -397,7 +396,7 @@ next boot `/etc/rc` runs `savecore` to save the dump
   it booted from, if that disk's driver can write a dump. The driver's
   `d_dump` entry in `bdevsw` says whether it can
   (`sys/sys/init_main.c`). The RAM disk driver cannot, so the system on
-  the installation diskette takes no dump.
+  the [install diskette](install.md#over-the-network) takes no dump.
 - The dump holds memory from address 0 to the end, including the hole
   from 640K to 1M, so that a byte's offset in the dump is its address.
   That is 4,587,520 bytes on the emulator's 4 MB machine. Whatever does
@@ -438,7 +437,7 @@ system or list its contents. The tests use it to see what the kernel
 left on a disk.
 On the running system, a bootable disk is made the way upstream makes
 one, with `disklabel`, `newfs`, `dump`, `restor` and `tar`
-([the system makes itself](self-hosting.md#a-disk)).
+([installing](install.md#another-disk)).
 
 ## Tested, and not
 
@@ -493,6 +492,41 @@ through Plug and Play. The machine's BIOS does not do that, and neither
 does this kernel. According to its installation guide, a real CP in
 such a machine uses the settings on its switches, and it takes the same
 commands as a CF. No real CP has been tried.
+
+`tests/disk/run.sh` has the system make
+[another disk](install.md#another-disk), on a blank second drive with
+no label. `tools/fsck.py` must find nothing wrong with the new disk's
+two file systems, and lists each one (`-l`). The root must have what
+the system's own root has, name for name: each file's contents, mode
+and owner, and each other name, link and device, except what a running
+system writes. The sources must be what `/usr/src` has. Then the
+machine boots from that disk alone, and must come up and build `/boot`
+and the boot block from its sources, identical to the ones it booted
+from. Last, the machine boots from the first disk with both disks
+attached, and the second disk's system is booted from `/boot`'s prompt
+with `wd(1)` ([another system's disk](boot.md#another-systems-disk)).
+Only the second disk then has the kernel that is loaded, and that
+kernel comes up on the first disk's root.
+
+`tests/floppy/run.sh` has the system format a 1.44 MB diskette that
+was never formatted, in the second drive, and make it a
+[boot diskette](boot.md#from-a-diskette-with-a-file-system). `tools/fsck.py` must find
+nothing wrong with it. It must hold `/boot` and `/unix` identical to
+the root's, begin with the boot block, and have no sector left as it
+was. The machine then boots from it, with a hard disk that the BIOS
+finds nothing to boot on, and from there makes a 1.2 MB boot diskette
+the same way in a 5.25 inch drive. Booted from that diskette, it
+formats a 720K diskette, writes the kernel and the boot programs to it
+with `tar`, reads them back unchanged, and makes a file system on it.
+
+`tests/install/run.sh` has the system make the install diskette, and
+dump its root to a second disk as it would to a tape. A machine with
+that diskette and a blank disk is then booted. It must come up on the
+miniroot, and there label the disk, make the file system, restore the
+dump, check it and write the boot block. The disk must have nothing
+wrong with it and must hold what the system's root has, compared as
+`tests/disk` compares a root, and the machine must boot from that disk
+alone.
 
 Not done, or not tested:
 

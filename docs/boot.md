@@ -107,12 +107,34 @@ partition as its root unless another device is typed. `tests/floppy`
 boots the system this way from 1.44 MB and 1.2 MB diskettes that the
 system made.
 
+To make one, on a 1.44 MB or 1.2 MB diskette:
+
+```
+flformat /dev/rfl0
+newfs /dev/rfl0
+mount /dev/fl0 /mnt
+cp /boot /unix /mnt
+umount /mnt
+dd if=/mdec/fluboot of=/dev/rfl0 count=1
+```
+
 If the diskette has a file `miniroot` in its root directory, `/boot`
 loads it too, one block at a time through the BIOS, to 1M and up. It
 puts the file's size in sectors in the table, with no first sector. The
 kernel then uses the file as its RAM disk and its root, as it does with
-an image that it loads itself
-([the system makes itself](self-hosting.md#a-machine-with-nothing-on-its-disk)).
+an image that it loads itself.
+
+The miniroot is an 800K root with the programs that install the system
+([installing](install.md#over-the-network)), made by
+`sys/i286stand/buildmini` as 4.3BSD's is made. They are the system's
+own programs, on the kernel's drivers, where 2.11BSD ran standalone
+programs from tape with drivers of their own (`sys/pdpstand`). The
+device files are made by `/dev/MAKEDEV`, upstream's with the 286's
+devices in place of the PDP-11's (`usr/src/etc/MAKEDEV`), which also
+makes the root's when `etc`'s `distribution` runs it. Its swap area is
+256K of memory (`rdswap`, `sys/i286/rd.c`). When that fills with the
+texts of programs run before, the kernel says `lo swap`, frees them and
+goes on, as 2.11BSD does.
 
 Memory while the boot programs run:
 

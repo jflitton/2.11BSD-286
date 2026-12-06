@@ -73,9 +73,9 @@ These similarities make 2.11BSD much easier to port to the 286 than its
 ## Running it
 
 Each [release](../../releases) is a disk image and an 86Box machine that
-runs it. Unzip it, open it in 86Box 6.0 or later, and log in as `root`.
-The same image boots a real machine from a SCSI disk, or from a ZuluSCSI
-or BlueSCSI card ([releases](docs/release.md)).
+runs it, and diskettes that install the system over the network.
+[Installing](docs/install.md) says which to use on which machine, and
+how.
 
 ## Building
 
@@ -105,6 +105,8 @@ does.
 
 ## Documentation
 
+- [Installing](docs/install.md): in 86Box, on a SCSI disk, over the
+  network, from a dump, and what to do after.
 - [Building and testing](docs/development.md): the layout, the
   toolchain, the tools and the tests.
 - [The system makes itself](docs/self-hosting.md): building it on the

@@ -240,7 +240,7 @@ root's proto (`obj/nbuild/root.proto`) into packages by path:
 A release's image has the packages of its version installed: its
 `/var/db/pkg/installed` has their records (`pkg-base.py records`). The
 same diskette that restores a dump installs them over the network
-([self-hosting](self-hosting.md#over-the-network)).
+([installing](install.md#over-the-network)).
 
 ### Settings and the kernel
 
@@ -309,5 +309,13 @@ the sources, installs them all, and checks that they give back the
 root and the sources, file for file; and it upgrades them with a fix.
 `tests/programs` has `pkg` install, upgrade, check and remove packages
 on the 286, a file of 64K among them, and checks the record of `pkg`
-itself. `tests/netinstall` installs the system on a blank disk from its
-packages, over 86Box's network ([self-hosting](self-hosting.md#over-the-network)).
+itself.
+
+`tests/netinstall` has the system make the install diskette. A
+machine with it, a blank disk and an NE2000 on 86Box's network is
+booted, and installs [over the network](install.md#over-the-network),
+from the system's packages made from the build's root and served from
+the host with a key of the test's own. The disk must have nothing
+wrong with it, and must hold what the build's root has, but for
+`pkg`'s records. Started from that disk alone, `pkg check -a` must find
+every file as it was installed.

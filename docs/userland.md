@@ -1426,8 +1426,8 @@ the kernel refuses a label that moves or shrinks one of its open partitions.
 A disk with no label gets its first label with `-r`, after `-W`. `-r` writes
 the sector directly, because the kernel writes a label only over an existing
 one. `-W` is needed because the one partition such a disk has is open by
-`disklabel` itself, and the new label makes that partition smaller ([the
-system makes itself](self-hosting.md#a-disk)).
+`disklabel` itself, and the new label makes that partition smaller. `-N`
+turns that off again ([installing](install.md#partitioning-a-disk)).
 
 `/etc/disktab` describes DEC's disks and the PC's diskettes, but no PC
 hard disk, so `disklabel -w` has no use on one. The kernel refuses a

@@ -9,7 +9,7 @@
 # programs to label a disk, make a file system there and restore a
 # dump of a root to it.  Or, over the network, to install the system's
 # packages there: ifconfig, route, pkg and the gunzip pkg runs, and
-# chroot, to run the installed system's MAKEDEV (docs/self-hosting.md).
+# chroot, to run the installed system's MAKEDEV (docs/install.md).
 #
 #	buildmini [ device ]
 #

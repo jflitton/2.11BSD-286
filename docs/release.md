@@ -16,13 +16,13 @@ which 86Box opens as a machine:
 | `HD0_2.11BSD-286.hda` | a 128 MB SCSI disk: the root on `sd0a` (48 MB), swap on `sd0b` (16 MB), and the sources on `sd0d` (64 MB), mounted on `/usr/src` |
 | `86box.cfg` | the machine: a GW-286CT GEAR, an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB, VGA, an Adaptec AHA-1542CF with the disk at SCSI id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP, with the host's port 2323 forwarded to the machine's telnet port |
 | `nvr/gw286ct.nvr` | the machine's CMOS memory, as the BIOS's setup left it; without it the BIOS stops and asks for its setup |
-| `README.txt` | how to run it in 86Box and on a real machine, and install it over the network; the release's notes say the same |
+| `README.txt` | what the release holds, and a link to [installing](install.md), which says how to run and install it; the release's notes say the same |
 
 Beside the zip:
 
 | file | what it is |
 |---|---|
-| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system on a machine with nothing on its disk ([self-hosting](self-hosting.md#over-the-network)) |
+| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system on a machine with nothing on its disk ([installing](install.md#over-the-network)) |
 | `2.11BSD-286-VERSION-install-1.2.img` | the same, for a 5.25 inch drive |
 | `2.11BSD-286-VERSION.sha256` | the SHA-256 of the zip and of each diskette: `shasum -a 256 -c 2.11BSD-286-VERSION.sha256` checks them |
 
@@ -61,8 +61,8 @@ for a name the server does not find
 ([named](userland.md#named-identd-and-rdist)). So `pc286` and
 `localhost` come from `/etc/hosts`, and other names from the host's
 own name server, through SLiRP. SLiRP answers at 10.0.2.3 from 86Box
-6.0 on, so the README asks for 6.0 or later. On a real machine,
-`resolv.conf` names that network's server instead.
+6.0 on, so [installing](install.md#in-86box) asks for 6.0 or later. On
+a real machine, `resolv.conf` names that network's server instead.
 
 The first four are config files of the system's packages, which an
 upgrade does not overwrite and `pkg check` passes over: `release.py`
@@ -70,8 +70,8 @@ fails if one of the files it changes is not.
 
 Root has no password, and the pseudo-terminals are marked `secure`, so
 root can log in over telnet. 86Box accepts connections on the forwarded
-port from other machines too. In the README, the step after the first
-login is `passwd root`, for 86Box and for a real machine.
+port from other machines too. The first step
+[after installing](install.md#after-installing) is `passwd root`.
 
 ## Making one
 
