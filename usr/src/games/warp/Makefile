@@ -54,13 +54,15 @@ warp: $(OBJS)
 warp.0: warp.man
 	/usr/man/manroff warp.man > warp.0
 
+# 80286: warp.0 is root's and staff's, as man6's Makefile installs it
+# too, so the page is the same whichever of the two runs last.
 install: all
 	-mkdir -p $(privlib)
 	chown bin $(privlib)
 	chmod 755 $(privlib)
 	install -s -o bin -m 4711 warp /usr/games/warp
 	install -c -o bin -m 644 $(util) warp.doc warp.news $(privlib)
-	install -c -o bin -g bin -m 444 warp.0 ${DESTDIR}/usr/man/cat6
+	install -c -o root -g staff -m 444 warp.0 ${DESTDIR}/usr/man/cat6
 
 clean:
 	rm -f warp $(OBJS) $(util) sm warp.0

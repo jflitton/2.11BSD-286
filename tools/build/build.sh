@@ -27,7 +27,7 @@
 #			controller.  Or sd0, the first SCSI disk, or
 #			another.
 #	ROOTSIZE	the root file system's size in 1K blocks.  By
-#			default 24000, which leaves room for what a system
+#			default 28000, which leaves room for what a system
 #			in use writes there.
 #	STRIP		no, to keep the symbols in the root's programs
 #	JOBS		how many commands make may run at once.  By
@@ -111,7 +111,7 @@ esac
 kernel=${KERNEL:-$top/obj/$k/unix}
 stand=${STAND:-$top/obj/$s}
 ROOTDISK=${ROOTDISK:-wd0}
-ROOTSIZE=${ROOTSIZE:-24000}
+ROOTSIZE=${ROOTSIZE:-28000}
 export STRIP
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 case $JOBS in

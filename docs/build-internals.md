@@ -316,7 +316,7 @@ symbols, because `ps` and the rest look them up there
 system's own `strip` makes the same file from a program as
 `tools/strip.py` does, which `tests/programs` checks on the kernel.
 
-The file system is 24000 blocks of 1K unless it is given another size
+The file system is 28000 blocks of 1K unless it is given another size
 (`make root ROOTSIZE=...`, or `tools/mkfs.py -s`). A machine's own disk
 is given as many blocks as it has room for.
 
