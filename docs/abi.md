@@ -1,10 +1,10 @@
 # Calling convention and kernel interface
 
-Tests cover the calling convention and the helper routines: `tests/crt`
-in real mode with near calls, and `tests/pm` in protected mode with far
-calls. The system call entry and the user address type are used in the
-kernel itself, and `tests/kernel` tests them there. [Processes](processes.md)
-describes them as they are built.
+For anyone writing assembly that C calls, or changing the kernel's C:
+the calling convention both compilers follow, the routines their code
+calls, and what to watch for with far pointers in the kernel.
+`tests/crt` (real mode, near calls) and `tests/pm` (protected mode, far
+calls) test the convention and the routines.
 
 ## C calling convention
 
@@ -63,18 +63,11 @@ address to its caller finds the caller's caller instead.
 
 ## System calls
 
-A program enters the kernel with a software interrupt, `INT 30h`. The call
-number is in AX, and the arguments are in BX, CX, DX, SI, DI and BP; a
-call with more than six words of arguments passes the far address of all
-of them instead. A pointer argument is always passed as an offset and a
-selector. The result comes back in AX or DX:AX with the carry flag clear.
-On an error, AX holds the error number and the carry flag is set.
-`usr/src/lib/libc/i286/sys/mkstubs.c` writes the C library's side, and
-[processes](processes.md) has the kernel's.
-
-Registers replace the PDP-11's arguments on the program's stack. The
-arguments arrive in the frame the kernel saves, so nothing is fetched from
-the process, and the kernel need not know a program's memory model to find
+A program enters the kernel with `INT 30h`, its arguments in registers
+([processes](processes.md#system-calls) has the details). Registers
+replace the PDP-11's arguments on the program's stack. The arguments
+arrive in the frame the kernel saves, so nothing is fetched from the
+process, and the kernel need not know a program's memory model to find
 them or to widen a 16-bit pointer. A 286 call gate was rejected: copying
 arguments to the kernel stack gains nothing when they are in registers,
 and an interrupt frame is simpler for signals and restarted calls.
@@ -99,31 +92,15 @@ executable format, and how the kernel reaches memory outside its data
 segment. Where shared code assumes the PDP-11's design, that code is
 changed.
 
-## User addresses in the kernel
-
-The kernel's own pointers are 16 bits. An address in a process is 32: a
-selector and an offset. The PDP-11 code uses one type, `caddr_t`, for both
-kinds of address. Here an address in user memory is a far pointer,
-`char __far *`, which `machine/seg.h` names `uaddr_t`. It is used
-everywhere such an address is passed: system call argument structures,
-`copyin` and `copyout` and their relatives, `struct uio` and
-`struct iovec`, and the pathname argument to `namei`.
-
-A small- or medium-model program's data pointers are 16 bits. Its system
-call stubs pass each such pointer together with the data segment's
-selector, so the kernel sees only one form.
-
-The kernel does not dereference a user address; `copyin` and `copyout`
-do, with the process's privilege.
-
 ## Far pointers in the kernel, and what the compiler does not check
 
 The kernel is compiled with near data pointers, and far pointers are the
-exception. They are used for an address in a process, for a buffer's data
-(`mapin(bp)` is a far pointer kept in the buffer's header; nothing is
-mapped), and for a table that was moved out of the kernel's data segment.
-Old-style C gives the compiler little information to check such a mix of
-pointers, and four things turned out to matter.
+exception. They are used for an address in a process (`uaddr_t`,
+[processes](processes.md#the-processs-memory-from-the-kernel)), for a
+buffer's data (`mapin(bp)` is a far pointer kept in the buffer's header;
+nothing is mapped), and for a table that was moved out of the kernel's
+data segment. Old-style C gives the compiler little information to check
+such a mix of pointers, and four things turned out to matter.
 
 - A function that takes a far pointer must be declared with a prototype
   wherever it is called. Without one, the caller pushes a near pointer as

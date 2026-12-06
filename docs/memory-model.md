@@ -1,7 +1,8 @@
 # Memory model
 
-How programs and the kernel use the 286's segments. The clock counts
-are from Intel's *80286 and 80287 Programmer's Reference Manual*;
+For anyone reading the kernel or the compilers: how programs and the
+kernel use the 286's segments, and why. The clock counts are from
+Intel's *80286 and 80287 Programmer's Reference Manual*;
 [performance](performance.md) has what the system measures.
 
 ## What the 286 charges for
@@ -54,13 +55,9 @@ Rules:
 
 ### The large model as it is built
 
-`tools/cc -ml` builds a large-model program, and `obj/lib/l` has the C
-library and the other libraries for the large model. The system's own
-compiler supports the model too: `cc -ml` on the system, with the
-libraries in `/lib/l` and `/usr/lib/l`, and `tools/cc -ccom -ml` on the
-machine where the system is built, with the libraries in `obj/nlib/l`
-([the compiler](toolchain.md#models)). The two compilers lay out a
-program the same way, and their libraries' assembly code is the same.
+Both compilers build the large model, each with its own libraries
+([the compiler](toolchain.md#models)), and lay out a program the same
+way:
 
 - **The program's own data is one segment still**, the one that holds
   its stack, and SS always names it. DS does not always name it: DS is
@@ -147,11 +144,5 @@ system call entry, context switch, and copies between kernel and user.
 Machine-independent code goes to assembly only where a profile shows the
 need, with its C version kept as the reference, because a file rewritten
 in assembly stops receiving upstream's patches, which are diffs to the C.
-So far that is the Internet checksum, `namei`'s scan of a path name
-component, `scanc` for terminal output, and the network card's packet
-transfer with `rep insw` and `rep outsw`
-([performance](performance.md#what-was-done-and-why)).
-
-An idea not yet tried: joining a socket to a pseudo-terminal inside the
-kernel, which would take `telnetd` and its two context switches per
-character out of the path.
+[Performance](performance.md#what-was-done-and-why) lists those
+done so far.

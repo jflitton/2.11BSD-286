@@ -1,5 +1,9 @@
 # The compiler, the assembler and the linker
 
+For anyone using or changing the compilers: what the system's own C
+compiler, assembler and linker are, where they come from, and how they
+differ from the cross compiler.
+
 The system has its own C compiler and the tools that go with it: `cc`,
 `/lib/cpp`, the compiler's passes, `as`, `ld`, `ar`, `ranlib`, `nm`,
 `size`, `strip` and `lorder`, plus `/usr/include` and the libraries.
@@ -121,7 +125,7 @@ variable is not in the program's data segment. It is in a segment that
 belongs to its file, `FILE_FAR`, of class `FAR_DATA`. (In the small
 model that segment is `FAR_DATA`, and every file shares it.) The linker
 combines these segments with others as they fit
-([below](#the-linker)). Anything added to its address, such as an index
+([object files](#object-files)). Anything added to its address, such as an index
 or a member's offset, is added to the near part. A far variable with no
 initial value is defined, not common.
 
@@ -198,179 +202,53 @@ written with `#pragma aux`.
 ## The assembler
 
 `as` reads NASM syntax: as much of it as the compiler writes and the C
-library's own assembly files use. Those files were written for NASM
-before the system had an assembler, and both NASM and `as` still
-assemble them. That is how the assembler is tested: `tests/as` gives
-both the same files and compares the output.
-
-```
-as [-o object] [-b] [-Dname[=text]] [-Idir] [-ms|-mm|-ml] file.s
-```
-
-What it supports:
-
-- Every instruction of the 8086, the 186 and the 286, including the
-  protected-mode instructions, and every instruction of the 287.
-- Operands as NASM writes them: `word [bp-4]`, `byte [es:bx+_tab+2]`,
-  `far [bx]`, `seg _name`, `st1`.
-- `db`, `dw`, `dd`, `incbin`, `resb`, `resw`, `resd`, `times`, `align`,
-  `alignb`, `equ`, `global`, `extern` (with NASM's `:wrt GROUP`, which
-  has no effect here), `common`, `segment`, `group`.
-- Local labels (`.loop`), which belong to the last label without a
-  dot; `$` and `$$`; and a far jump or call to a numeric segment,
-  `jmp 0:go`.
-- Expressions with `+ - * / % << >> & ^ |`, and comparisons with `= == != <>
-  < <= > >=`, `&&`, `||` and `!`.
-- `%include`; `%define`, with or without arguments in brackets, and
-  `%assign`; `%if` and `%elif` with a value, `%ifdef`, `%ifndef`,
-  `%else`, `%endif`; `%rep` and `%endrep`; `%+`, which joins two words
-  into one; and `%macro` with `%1` to `%9`, where one macro can use
-  another.
-
-Three of a file's segments are the text, the data and the bss. Every
-`segment` of class `CODE` goes into the text, every one of class `BSS`
-into the bss, and every one of class `DATA` into the data, in the order
-the file has them. A segment of any other class, such as `FAR_DATA`,
-becomes a named segment in the object file ([below](#object-files)), as
-the kernel's network data does. `bits` and `cpu` are accepted and
-ignored. A group's name stands for the selector of the segment the
-linker makes from the group, and a named segment's name stands for its
-selector too. `DGROUP` stands for the program's data segment, as `seg`
-of anything in it does. The large model's start-up code uses `DGROUP`
-this way.
+library's own assembly files use ([`as(1)`](../usr/src/bin/as/i286/as.1)).
+Those files were written for NASM before the system had an assembler,
+and both NASM and `as` still assemble them. That is how the assembler
+is tested: `tests/as` gives both the same files and compares the
+output.
 
 A word alone on a line, with no colon, that is not an instruction the
 assembler knows is an error. NASM would take it for a label. This is
 how an instruction missing from the assembler's table is found.
 
-A jump to a label uses the short form if the target is in range, and
-the long form if not. A conditional jump whose target is out of range
-becomes the opposite condition jumping round a jump, as the 286
-requires. The compiler leaves this to the assembler, as the PDP-11
-compiler does. The assembler works it out between its two passes: it
-starts with every jump short and lengthens the ones that do not reach
-until none is left, so the code is as short as it can be.
-
-With `-b` it writes a flat image, the bytes and nothing else, as NASM's
-`-f bin` does: a boot block. Its addresses are those of the place where
-it will be loaded, which `org` gives. It is all text, with nothing from
-another file and no selectors. A `times` whose count is computed from
-`$`, such as `times 510-($-$$) db 0`, is taken as padding up to a fixed
-offset, and that offset stays where it is when the jumps before it
-become long. Each boot block is one file, so `as` builds them, as NASM
-did. `/boot` is linked, so `ld -b` builds it ([below](#the-linker)).
-
-A name that is not defined in the file must be declared `extern`; the
-compiler does this. Labels the compiler made (`L12`) and local labels
-are not put in the object file's symbol table. The other symbols are
-written in the order of the assembler's own symbol table. That order is
+The compiler leaves the choice of a short or a long jump to the
+assembler, as the PDP-11 compiler does. The assembler starts with every
+jump short and lengthens those that do not reach until none is left, so
+the code is as short as it can be. The order of its symbol table is
 computed in 16 bits whatever the size of `int` on the machine running
-the assembler, so an object file is identical byte for byte wherever it
-is assembled.
+it, so an object file is identical byte for byte wherever it is
+assembled. Each boot block is one file, so `as -b` builds them, as NASM
+did.
 
 ## Object files
 
 An object file uses the [executable format](executable-format.md), with
-a different magic number (`A_OBJECT`, `sys/exec.h`), with the three
-segments always present, and with relocation (`a.out.h`):
-
-| | |
-|---|---|
-| header | the same as a program's; holds the model, or 0 if the assembler was not given one |
-| segment entries | text, data, bss, and any named segments; each with its number of relocation entries |
-| text, data, named segments | each padded to an even length; the bss takes no space in the file, and a named segment is stored up to the last byte that has contents |
-| relocation | each segment's entries in turn; 6 bytes per entry, in address order |
-| symbol table, string table | the same as a program's |
-
-A relocation entry names a word in its segment, and either a symbol, by
-its number in the symbol table, or one of the file's own three
-segments:
-
-| type | what the linker does to the word |
-|---|---|
-| `R_OFF` | adds the offset of the symbol, or of this file's part of the segment, within its segment |
-| `R_SEG` | stores the selector of the segment that the symbol or segment part is in |
-| `R_PCREL` | adds the target's distance from the start of this file's part of the word's own segment: for a near call or jump |
-
-A symbol's type says which of the three segments it is in (text, data
-or bss), and its value is its offset in that segment. (`n_ovly` is 0
-for these symbols in an object file; in a program it is the number of
-the symbol's segment.) An undefined symbol with a value is common
-storage of that size, as on the PDP-11.
-
-Any segments after the three are named segments. Each holds data that
-is not in the program's data segment, such as a far variable. A symbol
-of type `N_SEGNAME`, with the segment's number in `n_ovly`, gives the
-segment's name. A symbol of type `N_GRPNAME` with the same `n_ovly`
-gives the name of the segment's group, if it has one. These symbols
-come first in the symbol table. A symbol in a named segment is
-`N_DATA`, with the segment's number in `n_ovly`. Relocation refers to a
-named segment by its number, as it does to the three. `nm` shows
-segment names as `s` and group names as `g`.
-
-A library is an `ar` archive with a `ranlib` table of contents, both in
+the magic number `A_OBJECT`, three segments always present (the text,
+the data and the bss), any named segments after them, and relocation;
+[`a.out.h`](../usr/include/a.out.h) describes each part. A named
+segment holds data that is not in the program's data segment, such as a
+far variable. `nm` shows segment names as `s` and group names as `g`. A
+library is an `ar` archive with a `ranlib` table of contents, both in
 upstream's format.
 
 ## The linker
 
-```
-ld [-o out] [-ms|-mm|-ml] [-b] [-s] [-x] [-stack n] [-packcode n] [-gdt n]
-   [-real n] [-e sym] [-u sym] [-L dir] [-M] [-t] file ... -lx ...
-```
+`ld` ([`ld(1)`](../usr/src/bin/ld/i286/ld.1)) reads its arguments
+twice, as upstream's does. The first time it collects the symbols and
+the sizes, and takes from each library the members that define symbols
+still undefined. The second time it copies the text and the data and
+relocates them.
 
-Like upstream's linker, it reads its arguments twice. The first time
-it collects the symbols and the sizes, and takes from each library the
-members that define symbols still undefined. The second time it copies
-the text and the data and relocates them. A library is searched until
-nothing more is needed from it, and libraries are searched in the order
-given.
-
-A program's data, followed by the bss and then the common storage, is
-the segment after its text. In the small model the text is one segment.
-In the medium model each file's text stays whole in one segment. Files
-share a segment, in the order they are linked, until the next would not
-fit; `-packcode n` makes the segments smaller than 64K. The large
-model's text is laid out as in the medium model, and its data is also
-one segment: anything else its far pointers point at, the program gets
-while it runs. A near call or jump from one file to another file that
-has ended up in a different segment is an error. For that reason the
-library's system call stubs reach their common error path with a far
-jump.
-
-The named segments come after the data. Each file's part of a named
-segment is combined, in the order the files are linked. The segments of
-a group become one segment of the program, in the order the linker
-finds them. Other named segments share program segments, as files share
-the text, until the next would not fit. A program may have 31 segments
-in all.
-
-A segment's selector follows from its number, so the linker fills in
-the selectors and the program is loaded unchanged. With `-gdt n` the
-selectors are the kernel's, in the global descriptor table from slot
-`n` on ([booting](boot.md)), not a process's own. With `-real n` they
-are real-mode segment addresses: the first at `n` and each one 64K
-after the one before, as the tests' own programs are loaded. `-packcode
-n` puts no more than `n` bytes of text in a segment; a file with more
-than that gets a segment of its own. `-stack n` sets the size of the
-stack (8192 without it), which is the bottom of the data segment, below
-the data ([executable format](executable-format.md)); the kernel and a
-`-real` program have none there. `tools/stackuse.py` estimates how much
-of it a program's calls use. The entry point is the symbol
-`..start`, which the start-up code defines, or the symbol given with
-`-e`. `_etext`, `_edata` and `_end` are defined if something refers to
-them.
-
-With `-b` the program is a flat image, as `/boot` is. Its text, its
-data, and then its bss and common storage are in one small-model
-segment. The file holds the bytes of the text and the data and nothing
-else, as the cross linker's "DOS .COM" format does. Addresses are
-counted from the first byte, which is the entry point, and CS, DS and SS
-all hold the same segment. Nothing in the image may be a selector. It
-is a PDP-11 program without separate text and data, minus the header.
-
-The PDP-11 options `-i`, `-n` and `-z` are accepted and ignored. Its
-overlay options `-Z` and `-Y`, and `-r`, are not supported. `-L` names
-a directory of libraries, not an overlay.
+In the medium and large models each file's text stays whole in one
+segment, and files share a segment, in the order they are linked, until
+the next would not fit. A near call or jump from one file to another
+that has ended up in a different segment is an error, so the library's
+system call stubs reach their common error path with a far jump. A
+segment's selector follows from its number, so the linker fills in the
+selectors and the program is loaded unchanged. With `-b` the program is
+a flat image, as `/boot` is: a PDP-11 program without separate text and
+data, minus the header.
 
 ## Where the system is built
 
@@ -447,29 +325,9 @@ upstream's. What they needed:
   the assembler without the PDP-11's `-V` and `-u`. In the large model
   it defines `__LARGE__` for the preprocessor, and `NULL` as `0L`; in
   the medium model, `__MEDIUM__`.
-- `/lib/cpp` defines `i286`, `unix`, `BSD2_11`, `__BSD2_11__` and
-  `__STDC__`, where the PDP-11's defined `pdp11` and `__pdp11__` in
-  place of `i286`.
-  For the cross compiler, the build defines the same names
-  (`tools/build/cc.py`). It keeps its macros in memory, not in a file
-  through `libvmf` as on the PDP-11. `#if` arithmetic is done in a
-  `long`, as it is when the PDP-11's compiler compiles `cpp`; the cross
-  compiler would make it 64 bits and call routines the library does not
-  have. A macro's kind,
-  a number up to 9, is kept in a four-bit field declared unsigned,
-  because to the cross compiler a plain bit field is signed. `cpp`
-  reads the lines it writes to say where it is, such as `# 12 "file"`,
-  as `#line`. hack's Makefile needs this, because it compiles the output
-  of `cc -E`.
-- `/lib/cpp` is a small-model program. It keeps the text and names of
-  its macros in two segments it gets from the system (`segalloc`). Each
-  segment grows 4K at a time up to 64K; going past that is an error.
-  Its own data segment holds a hash table of the names, its buffers,
-  and its list of macros that must not be expanded again. Upstream's
-  `cpp` kept all of this in its data segment, and ran out of memory on
-  tcsh's files. `cpp` reads a file 1K at a time and writes 2K at a
-  time. Given on the 286 the same files and flags as on the machine the
-  system is built on, it writes the same output, byte for byte.
+- `/lib/cpp` defines `i286` where the PDP-11's defined `pdp11`, and
+  keeps its macros in segments from `segalloc`, where upstream's ran
+  out of memory on tcsh's files ([its notes](../usr/src/lib/cpp/README.286)).
 - `size` adds up the segments. The text is the sum of the code
   segments, the data is the part of the last segment that is in the
   file, and the bss is the rest of that segment. For a medium-model
@@ -548,20 +406,8 @@ The tests that boot the system boot it with this kernel, or with the
 cross compiler's kernel when given `TOOLS_KERNEL=cross` or
 `TOOLS=cross` ([tests](../tests/README.md#the-suites)).
 
-In the directory it writes under `usr/src/sys`, `config` puts a header file
-for each count, `param.c` from `conf/param.c`, and the Makefile. The
-Makefile holds the options, followed by `conf/Make.nsunix`. Beside the
-Makefile, `config` puts `Make.sys`, `Make.net`, `Make.i286`, `Make.i286at`
-and `Make.i286net`, which compile the object files of their own source
-directories there. It also puts `conf/Make.host` there as `GNUmakefile`,
-which GNU make reads before the Makefile. The `GNUmakefile` builds the same
-kernel on this machine, in `obj`, in a directory with the kernel directory's
-name (with `n` in front for the system's own tools). It first runs `config`
-again, in `obj`, and stops if the output differs from what the kernel
-directory holds. That means the configuration file has changed and `config`
-must be run. The PDP-11 files in `conf` (its `GENERIC` and its templates)
-are unchanged from upstream, and `config` refuses a PDP-11 configuration
-file.
+`config` writes the kernel's Makefile and its `GNUmakefile` for this
+build ([how the build works](build-internals.md)).
 
 ## Fortran
 

@@ -1,0 +1,29 @@
+cpp
+===
+
+/lib/cpp defines i286, unix, BSD2_11, __BSD2_11__ and __STDC__, where
+the PDP-11's defined pdp11 and __pdp11__ in place of i286. For the
+cross compiler, the build defines the same names (tools/build/cc.py).
+
+It is a small-model program. It keeps the text and names of its macros
+in two segments it gets from the system (segalloc), not in a file
+through libvmf as on the PDP-11. Each segment grows 4K at a time up to
+64K; going past that is an error. Its own data segment holds a hash
+table of the names, its buffers, and its list of macros that must not
+be expanded again. Upstream's cpp kept all of this in its data segment,
+and ran out of memory on tcsh's files. It reads a file 1K at a time and
+writes 2K at a time.
+
+#if arithmetic is done in a long, as it is when the PDP-11's compiler
+compiles cpp; the cross compiler would make it 64 bits and call
+routines the library does not have. A macro's kind, a number up to 9,
+is kept in a four-bit field declared unsigned, because to the cross
+compiler a plain bit field is signed.
+
+cpp reads the lines it writes to say where it is, such as # 12 "file",
+as #line. hack's Makefile needs this, because it compiles the output of
+cc -E.
+
+Given on the 286 the same files and flags as on the machine the system
+is built on, it writes the same output, byte for byte (toolchain,
+docs/toolchain.md).

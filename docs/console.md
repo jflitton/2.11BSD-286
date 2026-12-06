@@ -1,7 +1,8 @@
 # The console and the terminals
 
-The system has four terminals on the display and keyboard, chosen with
-Alt-F1 to Alt-F4, and the two serial ports.
+For anyone changing the console, keyboard, serial or printer drivers:
+what each does, and why. Setting up terminals is in
+[configuring](configuring.md#terminals).
 
 | device | major, minor | what |
 |--------|--------------|------|
@@ -12,10 +13,7 @@ Alt-F1 to Alt-F4, and the two serial ports.
 
 The screens are minor devices of the console driver, as on the PDP-11
 the console driver also handles the extra DL-11s (`ttyl1` to `ttyl7` in
-upstream's `MAKEDEV`). `/etc/ttys` runs `getty` on the four screens and
-on `tty00`. `TERM` is `pccons` on the screens and `vt100` on the serial
-port. `tty01` is off. It is the line that `tip` uses: the `com2` entry
-in `/etc/remote`, and the modem entries there.
+upstream's `MAKEDEV`).
 
 The kernel prints its messages on the first screen and on COM1 without
 using interrupts, so that they get out whatever state the kernel is in.
@@ -23,12 +21,9 @@ A panic switches the display to the first screen.
 
 On a machine with no display, the kernel finds no display memory and
 there are no screens: opening one fails with `ENXIO`. Such a machine is
-used through a serial port. Making `/dev/console` that port's device
-node (`mknod /dev/console c 10 0`) makes the port the console. `init`
-puts the single-user shell there, and `/etc/rc` writes there. In that
-case turn `tty00` off in `/etc/ttys`, or two `getty`s will share the
-port. `tests/kernel` and `tests/libc` make their `/dev/console` this
-way, because the harness reads what a system writes on COM1.
+used through a serial port, made the console by making `/dev/console`
+that port's device node. `tests/kernel` and `tests/libc` make theirs
+COM1 this way, because the harness reads what a system writes there.
 
 ## The screens
 
@@ -58,8 +53,8 @@ bell is the speaker, driven by channel 2 of the timer, for an eighth of
 a second.
 
 The display goes off after `machdep.screen_off` seconds with no key
-pressed or released; 0 keeps it on. `/etc/rc` sets it from `screen_off`
-in `/etc/rc.conf`, 600 as shipped. Off is the picture and the sync
+pressed or released ([configuring](configuring.md#terminals)). Off is
+the picture and the sync
 together. A monitor that knows VESA power saving sleeps without sync;
 an older one shows black. Any key turns the display on again, and is
 typed as usual: Shift wakes it without typing anything. A kernel message
@@ -72,37 +67,12 @@ and would poll from a process of its own.
 
 ## The terminal
 
-`usr/src/sys/i286at/vt.c` draws on a screen what a DEC VT102 would. It
-takes the VT102's user guide as the reference, and DEC's later manuals
-where the user guide leaves a case open. Linux's console served as the
-checklist of what a PC console must get right, but the code is written
-from DEC's manuals. `vt.c` touches no hardware. It is given a screen's
-memory and the characters written to it, and it calls back to ring the
-bell and to send answers.
-
-It has these features of the VT102:
-
-- cursor movement and addressing, origin mode and the scrolling region;
-- index, reverse index and next line;
-- inserting and deleting lines and characters, and insert mode;
-- erasing in the line and in the display;
-- tab stops, and saving and restoring the cursor;
-- the character sets G0 and G1 with the DEC special graphics, and SO
-  and SI;
-- the graphic renditions (bold, underline, blink, reverse), and reverse
-  screen;
-- autowrap, newline mode, and the cursor key and keypad modes;
-- the answers to DA, DECID, DSR, CPR and DECREQTPARM;
-- the screen alignment pattern, reset, and VT52 mode.
-
-It leaves out what a PC display cannot show (double-width and
-double-height lines, 132 columns and smooth scrolling), and the printer
-port.
-
-It also has these features of later terminals, as Linux's console does,
-because programs written for PC consoles expect them: colours (SGR 30
-to 49), ICH, ECH, CHA, VPA, CNL, CPL, HPR, VPR, the SCO cursor save and
-restore (CSI s and u), and hiding the cursor (DECTCEM).
+[`usr/src/sys/i286at/vt.c`](../usr/src/sys/i286at/vt.c) draws on a
+screen what a DEC VT102 would, with the few features of later terminals
+that programs written for PC consoles expect; its opening comment lists
+them. It is written from DEC's manuals, with Linux's console as the
+checklist of what a PC console must get right. It touches no hardware,
+so `tests/vt` runs it on the machine the system is built on.
 
 Where a choice was made:
 
@@ -166,15 +136,13 @@ held down repeats unless the program has turned that off (DECARM).
 Whether Backspace erases depends on the terminal modes. 2.11BSD's
 terminal driver, `getty`, `login`, `stty` and `tset` come from 4.3BSD,
 and as in 4.3BSD the system sets nothing up for a CRT. The kernel's
-erase character is DEL. `login` sets every line's erase character back
-to DEL, with none of the CRT modes, whatever `getty` set for the line.
-A user's `.profile` or `.login` does the rest: `stty dec` or `stty crt`
-for erasing that backs up over the character, and `erase ^H`. Root's
-files (`usr/src/etc/root`) do both. Upstream's versions set `erase ^H`
-on every terminal; these set it only where `TERM` is `pccons`. A
-terminal emulator that logs in with `telnet` sends DEL for Backspace,
-as a VT100's DELETE key does on a serial port. On a screen, a login
-without such files sees Backspace echoed as `^H` and not acted on.
+erase character is DEL, and `login` sets every line's erase character
+back to DEL, with none of the CRT modes, whatever `getty` set. A user's
+`.profile` or `.login` does the rest ([configuring](configuring.md#terminals)).
+Root's, and those `adduser` gives, set `erase ^H` only where `TERM` is
+`pccons`, where upstream's set it on every terminal: a terminal
+emulator that logs in with `telnet` sends DEL for Backspace, as a
+VT100's DELETE key does.
 
 ## The serial ports
 
@@ -186,58 +154,21 @@ port always sends eight bits with no parity. The tty layer generates
 parity in software when asked for it, as before. The port's lines are
 not watched: an open port is assumed to have a terminal on it. Closing
 a port with `hupcl` set drops DTR. The driver moves one character at a
-time; it does not use a 16550's FIFO.
-
-The driver writes the speed's divisor only when the speed changes.
-Every `TIOCSETP` and `TIOCSETN` gives a speed, and `tcsh`'s line editor
-sends one at each prompt. An 8250 whose divisor is written while a
-character is going out can send that character wrongly. While the
-divisor is being written, the port's data register is the divisor's
-low byte, so interrupts are off during the write. Otherwise `comintr`,
-finding the port still ready, would put the output queue into the
-divisor.
+time; it does not use a 16550's FIFO. Its comments say why it writes a
+speed's divisor only when the speed changes.
 
 ## The parallel port
 
-`usr/src/sys/i286at/lp.c` is upstream's LP-11 driver, changed to drive
-a PC printer port in place of the LP-11. It provides `/dev/lp0` to
-`lp2`, as many as `NLP` in `sys/conf/PC` (1). Their minor numbers are 8
-apart, as upstream's are, and the low bit selects upstream's handling
-for printers that print only capitals. The ports are found as the
-system starts, at 0x3BC, 0x378 and 0x278, in the order the BIOS checks
-them. A port is taken to be present if its data register keeps what is
-written to it, and a line such as `lp0 at 0x3BC irq 7` reports it. The
-interrupt is 7, or 5 at 0x278, as on a PC/AT. A PS/2's own port uses 7
-at any of the three addresses. The driver claims the interrupt when the
-port is first opened, as the serial driver does. So if a network card
-already has that interrupt, the card keeps it, and opening the port
-fails with `EBUSY`.
-
-It does everything upstream's driver does:
-
-- At close, a page is ejected if anything was printed.
-- A tab is sent as spaces.
-- A backspace or a carriage return overstrikes by returning the
-  carriage.
-- The rest of a line past `LP_MAXCOL` (132) is not sent.
-- Opening a printer that is off line, out of paper or in error fails
-  with `EIO`. `lpd` then waits and tries again
-  ([printers](configuring.md#printers)).
-
-The handshake is the PC's. The LP-11 reported busy as soon as it was
-given a character, and was given characters as long as it reported
-ready. A PC printer is given a character on the data lines and a
-strobe. It reports busy only after it has seen the strobe, and it
-acknowledges the character when it has taken it. The driver sends one
-character, and the acknowledge, which raises an interrupt, sends the
-next. As in upstream's driver, the clock checks the port every 10
-seconds, or every 2 while characters are being sent. A lost acknowledge
-costs that long, and a printer that was off line continues once it is
-put right. A PS/2's port holds its interrupt until its status is read,
-which the handler does each time. A PC printer moves the paper at a
-line feed and leaves the carriage where it is, so a carriage return is
-sent before a line feed or a form feed when the carriage is not at the
-left.
+[`usr/src/sys/i286at/lp.c`](../usr/src/sys/i286at/lp.c) is upstream's
+LP-11 driver, changed to drive a PC printer port; its opening comment
+says how it finds the ports and the PC's handshake. It provides
+`/dev/lp0` to `lp2`, as many as `NLP` in `sys/conf/PC` (1), with minor
+numbers 8 apart as upstream's are. Everything upstream's driver does to
+the text it still does. Opening a printer that is off line, out of
+paper or in error fails with `EIO`, and `lpd` waits and tries again.
+The driver claims its interrupt when the port is first opened, so if a
+network card already has that interrupt, opening the port fails with
+`EBUSY`.
 
 It fixes three bugs in upstream's:
 
@@ -249,37 +180,10 @@ It fixes three bugs in upstream's:
 
 ## Tests
 
-- `tests/vt` builds `vt.c` with the C compiler of the machine the
-  system is built on, and runs it there. It checks what a sequence
-  leaves on the screen, where it leaves the cursor and what the terminal
-  answers. Then it sends random bytes, weighted towards escape
-  sequences. Guard cells before and after the screen show that nothing
-  writes outside it.
-- `tests/system` logs in on COM1. It then logs in on the first screen
-  with the keyboard. There it erases a character with Backspace, runs
-  `vi`, opens a line above the first line (which the terminal does by
-  inserting a line), moves with the cursor keys and deletes a line. It
-  switches to the second screen with Alt-F2, logs in there, erases a
-  line with ^U and types every shifted character. Then it goes back with
-  Alt-F1. Finally it checks what the screens showed, including all 25
-  lines of `vi`'s screen, and that `who` lists the three logins. It also
-  checks that `/etc/rc` set `machdep.screen_off` to 600. It sets it to 2
-  and checks, in the VGA's registers, that the display goes off, and
-  that Shift turns it on.
-- `tests/lp` boots the system with 86Box's generic text printer on the
-  parallel port (`runtest.py --lpt`). That printer saves what it prints
-  as text. As root, the test prints straight to `/dev/lp0`: more than a
-  page, and a file containing a tab, a carriage return, spaces at the
-  end of a line and a form feed. It then prints three lines and that
-  file with `lpr`. What the printer printed must match
-  `tests/lp/printed`. The printer acknowledges every character, and the
-  printing finishes only if the acknowledges raise interrupts. The
-  printer is never busy, so the driver's waiting for a busy printer, or
-  for one that is off line, is not tested.
-
-The harness reads the screen through the VGA's own registers and
-memory. 86Box's `text` request relies on the BIOS data area, which is
-out of date once the kernel shows screens of its own.
+`tests/vt`, `tests/system` and `tests/lp` test these ([what each suite
+checks](../tests/README.md#what-each-suite-checks)). The test printer is
+never busy, so the driver's waiting for a busy printer, or for one that
+is off line, is not tested.
 
 ## Not done
 

@@ -30,7 +30,17 @@ the one in `pdpstand`. Beside each Makefile is a `GNUmakefile` for the
 host build, which GNU make reads first.
 
 `config` is needed only when `sys/conf/PC` has changed: `sys/PC`
-already holds what `config` writes from that file. Once `make depend`
+already holds what `config` writes from that file. That is a header
+for each count, `param.c` from `conf/param.c`, the Makefile (the
+options, then `conf/Make.nsunix`), a `Make.sys`, `Make.net`,
+`Make.i286`, `Make.i286at` and `Make.i286net` for each source
+directory's objects, and `conf/Make.host` as the `GNUmakefile`. The
+`GNUmakefile` builds the kernel in `obj`, in a directory of the same
+name (with `n` in front for the system's own tools). It first runs
+`config` again there, and stops if the output differs from what
+`sys/PC` holds, since that means `config` must be run. The PDP-11's
+files in `conf` are upstream's, and `config` refuses a PDP-11
+configuration file. Once `make depend`
 has recorded which headers each of the kernel's object files uses, the
 objects are rebuilt when a header changes, as upstream's are. The C
 library's system call stubs are generated as the library is built: one

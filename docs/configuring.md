@@ -18,6 +18,30 @@ setup. `date` sets the time only until the next boot.
 
 A user can choose another zone: `setenv TZ US/Eastern` in `.cshrc`.
 
+## Terminals
+
+The display and keyboard are four terminals: Alt-F1 to Alt-F4 choose
+one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
+
+- **A terminal on COM2.** COM2 (`/dev/tty01`) is off as shipped, for
+  `tip` to call out on. To log in on it, change `off` to `on` in its
+  line in `/etc/ttys`, then run `kill -HUP 1`.
+- **A machine with no display.** Make COM1 the console, so the kernel's
+  messages and the single-user shell go there, and turn `tty00` off in
+  `/etc/ttys` so two logins do not share the port:
+
+  ```sh
+  rm /dev/console; mknod /dev/console c 10 0
+  ```
+
+- **The display going off.** It goes off after `screen_off` seconds
+  with no key pressed, 600 as shipped, set in `/etc/rc.conf`; 0 keeps
+  it on. Shift turns it on without typing anything.
+- **Backspace.** It erases only if the user's `.login` or `.profile`
+  says so, as root's and those made by `adduser` do: `stty dec` and,
+  on the screens, `stty erase ^H`. A terminal emulator over `telnet`
+  sends DEL, which erases already.
+
 ## Mail
 
 Mail between users on this machine works as installed.
@@ -79,6 +103,22 @@ These start at boot when `/etc/rc.conf` sets them to `YES`:
 | `routed` | routes, from the network's other routers |
 | `timed`, `ntpd` | the clock, from other machines |
 | `sendmail` | mail from other machines ([mail](#mail)) |
+
+## SLIP
+
+To carry IP over a serial line to one other machine, set these in
+`/etc/rc.conf`, set the port `off` in `/etc/ttys`, and reboot:
+
+```sh
+slline=tty01            # the port: COM2
+slspeed=9600
+sladdress=192.168.1.1   # this end
+sldest=192.168.1.2      # the other end
+```
+
+The other end can be any SLIP of the period, without header
+compression. Above 9600, a port without a FIFO loses characters
+([the network](network.md#slip)).
 
 ## UUCP
 
@@ -157,6 +197,24 @@ At the next boot `savecore` saves the dump and the kernel there
 ([debugging](debugging.md#crash-dumps)). A dump is as large as memory
 plus 384K. To keep space free, put a number of kilobytes in
 `/usr/crash/minfree`; `savecore` then saves nothing when less is free.
+
+## A boot diskette
+
+A diskette that starts the system on the hard disk, when the disk will
+not start it itself. On a 1.44 MB or 1.2 MB diskette:
+
+```sh
+flformat /dev/rfl0
+newfs /dev/rfl0
+mount /dev/fl0 /mnt
+cp /boot /unix /mnt
+umount /mnt
+dd if=/mdec/fluboot of=/dev/rfl0 count=1
+```
+
+At its `:` prompt, Enter starts the diskette's kernel with its root on
+the first IDE disk, `wd(0,0)`. For a SCSI disk, type `sd(0,0)unix`
+([booting](boot.md#from-a-diskette-with-a-file-system)).
 
 ## What runs by itself
 

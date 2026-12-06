@@ -1,0 +1,10 @@
+ansitape
+========
+
+ansitape writes and reads tapes with ANSI labels, as VMS uses them, and
+vmsprep lists files for it to write. Their records have variable
+lengths, which a fixed-block tape drive such as QIC cannot read; a DAT
+drive can (disks, docs/disks.md).
+
+ansitape writes a label's year as two digits after the character ANSI
+uses for the century: 0 for 20xx, and a space for 19xx.

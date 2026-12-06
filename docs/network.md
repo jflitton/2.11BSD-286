@@ -1,14 +1,14 @@
 # The network
 
-2.11BSD's networking is compiled into the kernel. It includes sockets,
-the Internet protocols (IP, ICMP, UDP and TCP), ARP, raw sockets, the
-routing table and Unix-domain sockets. Along with them come the loopback
-interface, SLIP on a serial port, eight pseudo-terminals, and a driver
-for NE1000 and NE2000 Ethernet cards and their many clones.
-`tests/system` configures the loopback interface, pings it, and logs in
-over it with `telnet` to `telnetd`, which `inetd` starts. Then it sets
-up the Ethernet interface, pings the network's gateway, logs in from the
-host with `telnet`, and sends a file each way.
+For anyone changing the network code or its drivers: how 2.11BSD's
+networking, which runs in a separate address space on the PDP-11, runs
+beside the 286's kernel, and what the Ethernet and SLIP drivers do.
+
+The networking is compiled into the kernel: sockets, the Internet
+protocols (IP, ICMP, UDP and TCP), ARP, raw sockets, the routing table
+and Unix-domain sockets. Along with them come the loopback interface,
+SLIP on a serial port, eight pseudo-terminals, and a driver for NE1000
+and NE2000 Ethernet cards and their many clones.
 
 The code is upstream's, as the PDP-11 runs it, with changes where it
 assumed the PDP-11's address spaces. The 286-specific support it needs
@@ -164,36 +164,12 @@ runs `netintr` at `splnet`, as it runs `softclock`
 ## What the compiler does not see: netcheck
 
 `tools/netcheck.py` runs every time the kernel is linked, with either
-compiler, and checks the kernel's object files. It reads the cross
-compiler's objects through `wdis`, and the system's own compiler's
-objects through their symbols and relocation. It fails the build if it
-finds:
-
-- the network calling a kernel routine directly that is not on its list
-  of routines that do not depend on DS, or referring to a kernel
-  variable;
-- the kernel calling a network routine directly, or referring to a
-  network variable;
-- a network function that forms a near address on its stack, with
-  nothing about SS beside it, a different number of times from the
-  count in the script's `BARE` table. The places that remain are
-  `KSPACE` pointers on purpose, and near pointers handed to the kernel;
-  each was read and found correct. When a count changes, the code is to
-  be read again before the table is changed.
-
-The last check applies to the cross compiler. The system's own compiler
-makes the address of a local a near `__ss` pointer, which is what
-`KSPACE` is with that compiler. So the address is formed the same way
-whether it stays an `__ss` pointer or a cast makes it an ordinary
-pointer, and only the compiler knows which. When SS is not DS, the
-compiler prints "pointer into SS made near, in FUNC" for each such
-pointer that a cast, an assignment or an argument makes near, or that is
-passed to a function with no prototype. The kernel's Makefile saves
-these messages for each file beside its object file. netcheck counts
-them by function against its `SSNEAR` table. That table holds the casts
-above, and the `KSPACE` pointers that reach a function through one of
-upstream's function pointers, which have no prototype, such as the hash
-routine and the protocols' option and sysctl routines.
+compiler, and fails the build on a call or a variable that crosses
+between the kernel and the network without `KScall` or `SKcall`. It
+also counts, by function, the places that make the address of a local
+near, and fails when a count changes; each counted place was read and
+found correct. Its opening comment says how it sees each mistake in
+either compiler's objects.
 
 Three more mistakes of the same kind came up during the work, and
 netcheck does not catch them:
@@ -216,23 +192,10 @@ as 127.0.0.1 and starts `inetd`, which answers `telnet`, `ftp`,
 `usr/src/etc/inetd.conf`. `/etc/hosts` names only
 `localhost`. The pseudo-terminals are `/dev/ptyp0` to `ptyp7` and
 `/dev/ttyp0` to `ttyp7`. `/etc/ttys` lists the `ttyp` devices, marked
-off, so that `who` shows who is logged in on one. The network's
-programs are described [below](#the-networks-programs).
-
-`telnetd` asks the client for its terminal type and window size. It
-gives the pseudo-terminal that size and sets `TERM` to that type. A
-terminal type that the termcap lacks is often a newer name for a type it
-has, made by adding to the name: `xterm-256color` and `xterm-ghostty`
-are xterms. So `telnetd` shortens such a name one part at a time, at
-each `-`, until the termcap knows it. If the termcap never does,
-`telnetd` leaves the name as it came. The erase and kill characters are
-`gettytab`'s, DEL and ^U; a terminal emulator's Backspace key sends DEL.
-`telnetd` sets the modes that echoing needs before it starts `login`,
-because setting a pseudo-terminal's modes from the server side discards
-whatever is waiting to be read from it, such as `login`'s prompt.
-Root's `.profile` and `.login` make ^H the erase character only on the
-console screens, whose Backspace key sends ^H ([the
-console](console.md)).
+off, so that `who` shows who is logged in on one. `telnetd` gives a
+login the client's terminal type and window size
+([telnetd](../usr/src/libexec/telnetd/README.286)), and the network's
+other programs are [below](#the-networks-programs).
 
 ## The Ethernet card
 
@@ -244,67 +207,14 @@ remote DMA. The driver is compiled with the network and runs as part of
 it, as the PDP-11's interface drivers do.
 
 Cards sold as NE2000-compatible differ from each other and from the
-NE2000. So at boot the driver tests what the card does instead of going
-by its name:
-
-- Its I/O address: the first card that answers at 0x300, 0x280, 0x320,
-  0x340 or 0x360 (`neport`). Before writing anything that matters, the
-  driver checks that a DP8390 is there: its tally counters must read
-  zero after they have been read once. Then the card is reset.
-- Its station address, read a byte at a time from the PROM at the start
-  of the card's memory. A card with a 16-bit data path gives each byte
-  twice, and an 8-bit card gives it once; the driver accepts either.
-- The width of its data port. The driver uses 16-bit transfers only if
-  the PROM bytes came doubled and a check passes: 64 bytes written 16
-  bits at a time are read back a byte at a time, and the other way
-  round. A card that is 8 bits wide behind a 16-bit interface would pass
-  a check made 16 bits both ways, but would lay out its memory wrongly,
-  with a byte in every other location. An NE2000 emulated on an 8-bit
-  card is such a card, and so is 86Box's 8-bit NE2000. Otherwise the
-  driver transfers a byte at a time, with the 286's `rep insb` and
-  `rep outsb` if a check of those instructions passes, and with a loop
-  if not.
-- How much buffer memory there is, and where: 32K at 0x4000, as some
-  emulations have; 16K at the same address, as the NE2000 has; 8K at
-  0x2000, as the NE1000 has; or memory starting at 0x100, as on
-  Cabletron's cards. For each size, every 8K is written before any of it
-  is read back, so that memory that repeats is not mistaken for more
-  memory.
-- Its interrupt request line, unless `neirq` sets it. The driver makes
-  the card request an interrupt by completing a remote write. The line
-  that shows as requesting in the 8259s' request registers at that
-  moment, and not before or after, is the card's. The line is still
-  masked, because it has no handler yet. (The usual method, a remote
-  read of zero bytes, makes some emulations only pulse the line, which
-  leaves nothing in the register.) If no line is found, the driver uses
-  3.
-
-The driver prints what it found:
+NE2000, so the driver tests what the card does instead of going by its
+name, and drives the controller as National's later data sheets say,
+which the clones follow. [`if_ne.c`](../usr/src/sys/i286if/if_ne.c)'s
+opening comment says how. It looks for the card at 0x300, 0x280, 0x320,
+0x340 and 0x360 (`neport`), and finds its interrupt line unless `neirq`
+sets it, using 3 if it finds none. It prints what it found:
 
     ne0 at 0x300 irq 3: 00:86:b0:12:34:56, 16K, 8-bit
-
-The driver runs the controller as National's later data sheets say,
-which the clones follow:
-
-- When the receive ring overflows, the driver recovers as the data
-  sheets prescribe. It stops the controller, waits for any frame going
-  out to stop too, takes the frames in the ring with the transmitter in
-  loopback, and sends again whatever the stop cut off. Nothing new is
-  sent meanwhile.
-- A frame header that cannot be valid, which some clones write now and
-  then, makes the driver drop everything the ring holds.
-- The card's interrupt request to the 8259 is edge-triggered. If the
-  card still needs service when the handler is done, the card's
-  interrupt mask is cleared and set again, which makes a new edge.
-- A watchdog runs once a second. It does the work of any lost interrupt,
-  reports this if it keeps happening (the interrupt line is most likely
-  wrong), and restarts a card whose frame has not gone out within three
-  seconds.
-
-Frames are copied directly between the card and mbufs, into clusters
-when they are long, and one frame is sent at a time. A received ARP
-frame goes to `arpinput` at once, at `splimp`, as on the PDP-11, and an
-IP frame goes to IP's queue.
 
 The card's interrupt handler is in the network, so the kernel calls it
 through `KScall`. The driver gives `setirq` the handler marked with
@@ -318,12 +228,10 @@ A card at 0x320 uses ports up to 0x33f, which overlap the AHA-1542's
 0x330 and 0x334. The two cannot be in one machine, and the SCSI driver's
 probe goes wrong on such a card.
 
-`/etc/rc.conf` sets the machine's name and the interface's address,
-netmask and gateway. `/etc/rc` reads it and runs `/etc/netstart`, which
-sets the interface up with `ifconfig` and adds the default route with
-`route`. As shipped, `/etc/rc.conf` has no address, and only the
-loopback interface runs ([the root file
-system](build-internals.md#the-root-file-system)).
+`/etc/rc` runs `/etc/netstart`, which sets the interface up with the
+address, netmask and gateway in `/etc/rc.conf`
+([installing](install.md#after-installing)). As shipped, `/etc/rc.conf`
+has no address, and only the loopback interface runs.
 
 The driver has run on five kinds of 86Box NE1000 and NE2000, which
 between them are 8 and 16 bits wide and have 8K or 16K of memory. It has
@@ -340,21 +248,12 @@ set. The driver has also run on a real machine.
 upstream's driver, `usr/src/sys/net/if_sl.c` (`NSL` is 1 in
 `sys/conf/PC`). `slattach` attaches the port to it: it sets the port's
 speed, switches the line to SLIP's line discipline, and then waits,
-keeping the port open. `/etc/rc.conf` gives the port, its speed and the
-addresses of the two ends. `/etc/netstart` runs `ifconfig` and
-`slattach` with them, as the comment in upstream's `/etc/netstart`
-describes:
-
-    slline=tty01
-    slspeed=9600
-    sladdress=192.168.1.1
-    sldest=192.168.1.2
-
-`/etc/ttys` must have the port marked off. The far end can be any SLIP
-implementation of the period: a frame ends with 0300, 0300 and 0333
-inside a frame are escaped with 0333, headers are not compressed, and a
-frame holds at most 1006 bytes, with IP fragmenting a longer packet to
-fit.
+keeping the port open. `/etc/netstart` runs `ifconfig` and `slattach`
+with the settings in `/etc/rc.conf` ([configuring](configuring.md#slip)).
+The far end can be any SLIP implementation of the period: a frame ends
+with 0300, 0300 and 0333 inside a frame are escaped with 0333, headers
+are not compressed, and a frame holds at most 1006 bytes, with IP
+fragmenting a longer packet to fit.
 
 The SLIP driver is in the network, and the terminal belongs to the
 kernel. The driver reaches the terminal's structure through SS, with
@@ -407,15 +306,9 @@ process into its slot
 A 16550's FIFO holds 16 characters. The serial driver does not use it
 yet.
 
-`tests/slip` boots the system with `sl0` on COM2 at 9600, and the test
-harness at the other end of the line. The harness sends back each
-packet with its source and destination addresses swapped, which leaves
-the checksums valid. So whatever the system sends to the far end's
-address comes back as if from that address, and the system talks to
-itself across the line. The system pings the far end, with packets that
-fit in a frame and packets that IP fragments in two, and copies `sh`
-there and back with `rcp`. Neither the interface nor IP may count an
-error.
+`tests/slip` runs the line at 9600 against the test harness, which
+sends each packet back to the system ([what each suite
+checks](../tests/README.md#what-each-suite-checks)).
 
 ## The network's programs
 

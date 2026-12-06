@@ -1,0 +1,20 @@
+telnetd
+=======
+
+telnetd asks the client for its terminal type and window size. It gives
+the pseudo-terminal that size and sets TERM to that type. A terminal
+type that the termcap lacks is often a newer name for a type it has,
+made by adding to the name: xterm-256color and xterm-ghostty are
+xterms. So telnetd shortens such a name one part at a time, at each -,
+until the termcap knows it. If the termcap never does, telnetd leaves
+the name as it came.
+
+The erase and kill characters are gettytab's, DEL and ^U; a terminal
+emulator's Backspace key sends DEL. telnetd sets the modes that echoing
+needs before it starts login, because setting a pseudo-terminal's modes
+from the server side discards whatever is waiting to be read from it,
+such as login's prompt.
+
+It sends what it has without asking select first, since neither side
+blocks, and copies a terminal's output to the network a run at a time
+(performance, docs/performance.md).

@@ -620,7 +620,9 @@ These may surprise a user, and are as upstream has them:
 | [`bin/tcsh`](../usr/src/bin/tcsh/README.286) | `tcsh` |
 | [`games`](../usr/src/games/README.286) | the games |
 | [`libexec/acctd`](../usr/src/libexec/acctd/README.286) | `acctd`, process accounting |
+| [`lib/cpp`](../usr/src/lib/cpp/README.286) | `/lib/cpp` |
 | [`libexec/identd`](../usr/src/libexec/identd/README.286) | `identd` |
+| [`libexec/telnetd`](../usr/src/libexec/telnetd/README.286) | `telnetd` |
 | [`local`](../usr/src/local/README.286) | `afio`, `cxref`, `ddd`, `qterm`, `welcome`, `sz`, `rz` |
 | [`local/adduser`](../usr/src/local/adduser/README.286) | `adduser` |
 | [`local/bench`](../usr/src/local/bench/README.286) | `bench` |
@@ -629,6 +631,7 @@ These may surprise a user, and are as upstream has them:
 | [`local/mtools`](../usr/src/local/mtools/README.286) | `mtools` |
 | [`local/ve`](../usr/src/local/ve/README.286) | `ve` |
 | [`man`](../usr/src/man/README.286) | the manual, `man`, `whatis` |
+| [`new/ansi`](../usr/src/new/ansi/README.286) | `ansitape`, `vmsprep` |
 | [`new/jove`](../usr/src/new/jove/README.286) | `jove` |
 | [`new/kermit5.188`](../usr/src/new/kermit5.188/README.286) | `kermit` |
 | [`new/nntp`](../usr/src/new/nntp/README.286) | `nntpd` |
