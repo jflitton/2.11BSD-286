@@ -68,10 +68,12 @@ static int	making;			/* oname is to be removed on a signal */
 /*
  * The CRC-32 of the output, in two halves.  A long shifted here is
  * shifted one bit at a time, and an int is 16 bits, so the table and
- * the CRC are kept as their high and low words.
+ * the CRC are kept as their low and high words.  crcblock.s adds a
+ * block to it.
  */
-static unsigned	crclo[256], crchi[256];
-static unsigned	clo, chi;
+unsigned	crclo[256], crchi[256];
+static unsigned	crc[2];
+void	crcblock(unsigned *, unsigned char *, unsigned);
 
 static void	mkcrc(void);
 static int	dofile(char *);
@@ -399,7 +401,7 @@ expand(void)
 				goto eof;
 
 		/* The data. */
-		clo = chi = 0xffff;
+		crc[0] = crc[1] = 0xffff;
 		len = nout;
 		strm.next_in = next;
 		strm.avail_in = have;
@@ -433,8 +435,8 @@ expand(void)
 				goto eof;
 			t[n] = c;
 		}
-		if ((unsigned)(t[1] << 8 | t[0]) != (clo ^ 0xffff)
-		    || (unsigned)(t[3] << 8 | t[2]) != (chi ^ 0xffff)) {
+		if ((unsigned)(t[1] << 8 | t[0]) != (crc[0] ^ 0xffff)
+		    || (unsigned)(t[3] << 8 | t[2]) != (crc[1] ^ 0xffff)) {
 			fprintf(stderr, "%s: %s: invalid compressed data--crc error\n",
 			    prog, iname);
 			r = ERROR;
@@ -507,19 +509,9 @@ static int
 flush(void *desc, unsigned char *buf, unsigned len)
 {
 	register unsigned char *p;
-	register unsigned i, lo, hi;
-	unsigned n;
 	int w;
 
-	lo = clo;
-	hi = chi;
-	for (p = buf, n = len; n > 0; n--) {
-		i = (lo ^ *p++) & 0xff;
-		lo = (lo >> 8 | hi << 8) ^ crclo[i];
-		hi = hi >> 8 ^ crchi[i];
-	}
-	clo = lo;
-	chi = hi;
+	crcblock(crc, buf, len);
 	nout += len;
 	if (ofd < 0)
 		return (0);
