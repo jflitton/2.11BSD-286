@@ -1,93 +1,231 @@
 # Releases
 
-A release is a disk image of the system and an 86Box machine that runs
-it, in one zip file on the project's GitHub releases page. It is for
-people who want the system running without building it.
+How to make and publish a release, or a fix between releases, and what
+a release holds.
+
+## Making a release
+
+The packages are one rolling stream for every release: once a version
+is published, every system gets it with `pkg upgrade`, whatever release
+it came from. A release is a snapshot of that stream, with an image and
+diskettes.
+
+The examples are for v0.6. The host needs the Internet throughout.
+
+1. Commit everything, and tag it: `git tag v0.6`.
+2. If `pkg` itself has a new version, publish it first: the release
+   checks that the server has the image's `pkg`.
+
+   ```sh
+   make -C usr/src root
+   tools/pkg-self.py package obj/nbuild/dest obj/pkg-self
+   tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+       http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/pkg-self/pkg-*.pkg
+   ```
+
+3. Make the release: `tools/release.py v0.6`. It writes to
+   `obj/release`: the zip, the two diskettes, their checksums, the
+   system's packages in `packages/`, and the release's notes,
+   `2.11BSD-286-v0.6.notes.md`.
+4. At the top of the notes, list what changed since the last release,
+   under `Changes since v0.5`, each item on one line.
+5. Publish the system's packages. Those already on the server are
+   skipped:
+
+   ```sh
+   tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+       http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ \
+       obj/release/packages/*.pkg
+   ```
+
+6. Push the tag: `git push origin v0.6`.
+7. Publish the release:
+
+   ```sh
+   gh release create v0.6 \
+       obj/release/2.11BSD-286-v0.6.zip \
+       obj/release/2.11BSD-286-v0.6-install-1.44.img \
+       obj/release/2.11BSD-286-v0.6-install-1.2.img \
+       obj/release/2.11BSD-286-v0.6.sha256 \
+       --title "2.11BSD for the 286, v0.6" \
+       --notes-file obj/release/2.11BSD-286-v0.6.notes.md
+   ```
+
+The order matters:
+
+- Step 5 is the point of no return. A published package can't be
+  replaced, so a mistake found after it is fixed with a new version,
+  such as `0.6p1`.
+- Publish the packages before the GitHub release. Otherwise the new
+  diskettes can install the previous release's packages.
+- Push the tag before `gh release create`, which otherwise makes the
+  tag itself, from the default branch.
+
+`release.py` runs only when `HEAD` is the tag and the tree has no
+changes. `tools/release.py --snapshot NAME` skips that check, to try
+the script out.
+
+What `release.py` does, in order:
+
+- Builds the system with its own tools.
+- Fetches the newest system packages from the server, checked against
+  its signed list (`pkg-base.py previous`), and makes this version's
+  packages. A package whose files are unchanged stays the server's
+  version.
+- Makes the image, with the packages' records.
+- Boots a copy of the image on the release's machine. It logs in as
+  root on the serial port and over telnet, and checks the name,
+  address, route and `/usr/src`. It looks up `pc286`, `localhost` and
+  `example.com`, runs `pkg update`, checks that the server has the
+  image's `pkg`, runs `pkg check` on every package, looks up
+  `resolv.conf` with `find`, and halts.
+- Boots copies of the image on the test harness's PS/2, which has
+  diskette drives, and has the system make the install diskettes with
+  `buildmini`. They must check clean.
+- Writes the zip, the diskettes, the checksums and the notes. The
+  notes are `README.txt` with each paragraph on one line, because
+  GitHub breaks a release's notes where the text breaks.
+
+## A fix between releases
+
+A fix is a new version of only the packages it changes, such as
+`0.6p1`. Commit it, tag it `v0.6p1`, then:
+
+```sh
+tools/release.py --packages v0.6p1
+tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+    http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/release/packages/*.pkg
+```
+
+- `--packages` builds the system and makes the packages again. A
+  package whose files are all the same as the server's, but for their
+  times, stays the server's, so only the changed packages get the new
+  version, and `pkg-publish.py` lists and uploads only those.
+- A changed file gets the time now, and the others keep theirs, so
+  `make` on the system sees a changed source as new.
+- Versions compare as Debian's: `0.6` < `0.6p1` < `0.6p10` < `0.7`.
 
 ## What a release holds
 
 `2.11BSD-286-VERSION.zip` holds one directory, `2.11BSD-286-VERSION`,
 which 86Box opens as a machine:
 
-| file | what it is |
+| File | What it is |
 |---|---|
 | `HD0_2.11BSD-286.hda` | a 128 MB SCSI disk: the root on `sd0a` (48 MB), swap on `sd0b` (16 MB), and the sources on `sd0d` (64 MB), mounted on `/usr/src` |
-| `86box.cfg` | the machine: a GW-286CT GEAR, an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB, VGA, an Adaptec AHA-1542CF with the disk at SCSI id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP, with the host's port 2323 forwarded to the machine's telnet port |
+| `86box.cfg` | the machine (below) |
 | `nvr/gw286ct.nvr` | the machine's CMOS memory, as the BIOS's setup left it; without it the BIOS stops and asks for its setup |
-| `README.txt` | how to run it in 86Box and on a real machine; the release's notes say the same |
+| `README.txt` | what the release holds, and a link to [Installing](install.md); the release's notes say the same |
 
-The machine is the test harness's machine with `CPU=at`
-(`tests/harness/86box-at.cfg`). `86box.cfg` is written by the same
-function that writes the tests' machines (`tests/harness/runtest.py`,
-`machine_config`), so the machine that ships is the one the release was
-booted on. It is a fast, ordinary AT rather than the PS/2 Model 30 286
-that the other tests use, which is there to match one real machine.
+Beside the zip:
 
-The disk's name is the one ZuluSCSI and BlueSCSI give SCSI id 0, so it
-can be copied to such a card as it is. A SCSI image suits any AHA-1540
-or 1542, whatever the size of the disk, because the adapter's BIOS
-always presents 64 heads and 32 sectors per track
-([disks](disks.md#the-adaptec-scsi-adapter-sysi286atahac-sdc)). An IDE
-image would depend on the drive type that each machine's CMOS memory
-sets, so there is none.
+| File | What it is |
+|---|---|
+| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system over the network ([Installing](install.md#over-the-network)) |
+| `2.11BSD-286-VERSION-install-1.2.img` | the same, for a 5.25 inch drive |
+| `2.11BSD-286-VERSION.sha256` | the SHA-256 of the zip and of each diskette, for `shasum -a 256 -c` |
 
-The root is the one the build makes (`TOOLS=native`), with these
-changes:
+The system's files are also packages on `pkg`'s server
+([how pkg works](pkg-internals.md#the-systems-packages)).
 
-- `/etc/fstab` names `sd0` and mounts `/usr/src`;
-- `/etc/rc.conf` names the machine `pc286` and gives it the address
-  that 86Box's SLiRP expects, 10.0.2.15, with 10.0.2.2 as the gateway;
-- `/etc/hosts` names `pc286`, in the domain `home.arpa`, the domain set
-  aside for home networks;
-- `/var/db/find.codes`, which `find` *name* searches, lists the names
-  on the disk, as `updatedb` would when the weekly run makes it
-  (`tools/findcodes.py`). The build's is empty, as upstream's is;
-- `/etc/resolv.conf` is added, naming SLiRP's name server, 10.0.2.3.
+### The machine
 
-The C library asks that server for each name, and looks in `/etc/hosts`
-for a name the server does not find
-([named](userland.md#named-identd-and-rdist)). So `pc286` and
-`localhost` come from `/etc/hosts`, and other names from the host's
-own name server, through SLiRP. SLiRP answers at 10.0.2.3 from 86Box
-6.0 on, so the README asks for 6.0 or later. On a real machine,
-`resolv.conf` names that network's server instead.
+A GW-286CT GEAR, an AT clone with the C&T SCAT chipset, at 25 MHz with
+a 287 and 16 MB, VGA, an Adaptec AHA-1542CF with the disk at SCSI ID 0,
+and an 8-bit NE2000 on 86Box's own network, SLiRP. The host's port 2323
+is forwarded to the machine's telnet port, and 86Box accepts
+connections to it from other machines too.
+
+It is the test harness's machine with `CPU=at`
+(`tests/harness/86box-at.cfg`), written by the same function
+(`runtest.py`, `machine_config`), so the machine that ships is the one
+the release was booted on.
+
+### The disk
+
+The image's name is the one ZuluSCSI and BlueSCSI give SCSI ID 0, so
+it can be copied to such a card as it is. A SCSI image suits any
+AHA-1540 or 1542, whatever the size of the disk, because the adapter's
+BIOS always presents 64 heads and 32 sectors per track
+([disks](disks.md#the-adaptec-scsi-adapter-sysi286atahac-sdc)). There
+is no IDE image: it would depend on the drive type that each machine's
+CMOS memory sets.
+
+The root is the build's, with these changes:
+
+- `/etc/fstab` names `sd0` and mounts `/usr/src`.
+- `/etc/rc.conf` names the machine `pc286`, with SLiRP's address for
+  it, 10.0.2.15, and 10.0.2.2 as the gateway.
+- `/etc/hosts` names `pc286`, in `home.arpa`, the domain set aside for
+  home networks.
+- `/var/db/find.codes`, which `find` *name* searches, lists the disk's
+  files, as the weekly `updatedb` would (`tools/findcodes.py`). The
+  build's is empty, as upstream's is.
+- `/etc/resolv.conf` names SLiRP's DNS server, 10.0.2.3. SLiRP answers
+  there from 86Box 6.0 on, so [Installing](install.md#in-86box) asks
+  for 6.0 or later. Names it doesn't know, such as `pc286`, come from
+  `/etc/hosts` ([named](../usr/src/usr.sbin/named/README.286)).
+- `/var/db/pkg/installed` has a record of each system package, so
+  `pkg upgrade` installs fixes to them.
+
+The first four are config files of the system's packages, which an
+upgrade leaves alone and `pkg check` skips. `release.py` fails if it
+changes a file that is not.
 
 Root has no password, and the pseudo-terminals are marked `secure`, so
-root can log in over telnet. 86Box accepts connections on the forwarded
-port from other machines too. In the README, the step after the first
-login is `passwd root`, for 86Box and for a real machine.
+root can log in over telnet until the user runs `passwd root`, the
+first step [after installing](install.md#after-installing).
 
-## Making one
+## The package server
 
-1. Commit everything, and tag the commit: `git tag v0.1`.
-2. Run `tools/release.py v0.1`. It builds the system, makes the image,
-   boots a copy of it on the release's machine, logs in as root on the
-   serial port and over telnet, checks the name, address, route and
-   `/usr/src`, looks up `pc286`, `localhost` and `example.com`, runs
-   `pkg update` and checks that the package server has the image's
-   `pkg`, looks up `resolv.conf` in `find`'s database, and halts. The
-   lookup of `example.com` and `pkg update` need the host to reach the
-   Internet, and a new `pkg` must be published ([pkg](pkg.md)) before
-   its release. Then it
-   writes
-   `obj/release/2.11BSD-286-v0.1.zip`,
-   `obj/release/2.11BSD-286-v0.1.zip.sha256`, and the release's notes,
-   `obj/release/2.11BSD-286-v0.1.notes.md`. The notes are `README.txt`
-   with each paragraph and list item on one line: GitHub breaks the
-   lines of a release's notes where the text breaks them.
-3. At the top of the notes, list what changed since the last release,
-   under `Changes since v0.0`, each item on one line.
-4. Push the tag: `git push origin v0.1`.
-5. Publish the release:
+An S3 bucket behind CloudFront, answering plain HTTP. The tools are in
+`tools/` and run from the top of the tree.
 
-   ```sh
-   gh release create v0.1 \
-       obj/release/2.11BSD-286-v0.1.zip \
-       obj/release/2.11BSD-286-v0.1.zip.sha256 \
-       --title "2.11BSD for the 286, v0.1" \
-       --notes-file obj/release/2.11BSD-286-v0.1.notes.md
-   ```
+### The signing key
 
-`tools/release.py` will not run unless `HEAD` is the tag and the tree
-has no changes. `tools/release.py --snapshot NAME` skips that check and
-releases whatever the tree holds, to try the script out.
+Keep a copy of `.env` somewhere safe. It holds the secret key, as
+`PKG_KEY=ed25519-secret ...`; without it, no new package list can be
+signed that the `pkg`s already out there will accept. Git ignores
+`.env`. The public key is in `usr/src/local/pkg/defaults.h`.
+
+`tools/pkg-repo.py keygen FILE` makes a key. To change keys, either add
+the new public key to `defaults.h` beside the old one and release that
+`pkg`, or put the new key in `.env` as `PKG_KEY` and the old as
+`PKG_OLD_KEY`: the tools then sign with both until no one needs the
+old one.
+
+### Uploading
+
+```sh
+tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+    http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ PACKAGE...
+```
+
+`pkg-publish.py` fetches the server's list and checks its signature,
+checks every package already there against it, adds the new packages
+under `All/`, signs a new list, and runs `tools/pkg-upload.sh`. `-n`
+stops before uploading, leaving the result in `obj/pkg/site`. A package
+already on the server is skipped if it is the same file, and refused if
+not: a new build needs a new version.
+
+`pkg-upload.sh` uploads the new packages, reads each back through the
+server, then uploads `index.sig` and `index`. It needs the AWS CLI,
+signed in.
+
+A new server's first list is made by hand: build the packages into
+`SITE/All`, run `tools/pkg-repo.py index SITE .env`, then
+`tools/pkg-upload.sh SITE s3://BUCKET/DIR http://SERVER/DIR/`.
+
+### What a server needs
+
+- Plain HTTP, without a redirect to HTTPS: `pkg` cannot use HTTPS. The
+  lists are signed and give each package's hash, so HTTP is enough.
+- `index` and `index.sig` not cached, or only briefly: `pkg` reads them
+  as a pair. `pkg-upload.sh` uploads them with `no-cache`.
+- Packages may be cached forever: a package never changes once it is
+  up. `pkg-upload.sh` gives them a year.
+- A missing file must be a 404, not a 403: a missing `index.sig` means
+  the list is not signed.
+
+A mirror is a copy of every file at the same paths, updated with
+`index` and `index.sig` together. It needs no key of its own.

@@ -1,0 +1,35 @@
+disklabel
+=========
+
+disklabel prints a disk's label, either the kernel's copy or, with -r,
+the copy on the disk. It also writes a label: from a description in the
+form it prints (-R), from that description after an editor has changed
+it (-e), or with the boot block (-B). On the system itself, disklabel is
+how a partition is marked as a file system, because the kernel mounts
+only partitions that the label marks as file systems (disks,
+docs/disks.md).
+
+Like upstream's, disklabel writes through the raw device of the disk's
+partition a. In multi-user mode the kernel does not open a disk's raw
+device for writing while the block device is mounted (securelevel 1,
+sys_inode.c). The root file system is partition a of its disk, so that
+disk's label can be written only in single-user mode, where init sets
+the securelevel back to 0. Another disk's label can be written at any
+time, but the kernel refuses a label that moves or shrinks one of its
+open partitions. A disk with no label gets its first label with -r,
+after -W. -r writes the sector directly, because the kernel writes a
+label only over an existing one. -W is needed because the one partition
+such a disk has is open by disklabel itself, and the new label makes
+that partition smaller. -N turns that off again (installing,
+docs/install.md).
+
+/etc/disktab describes DEC's disks and the PC's diskettes, but no PC
+hard disk, so disklabel -w has no use on one. The kernel refuses a label
+in which a partition runs past the end of the system's PC partition
+(disks, docs/disks.md), and disklabel then says "No space left on
+device".
+
+-B writes /mdec/wduboot (for an IDE disk) or sduboot (for a SCSI disk),
+both made from hdboot.s, to the first sector of partition a, which is
+the first sector of the system's PC partition. So a disk can be made
+bootable from the system itself; /boot is a file to copy onto it.

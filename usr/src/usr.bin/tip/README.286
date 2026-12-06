@@ -1,0 +1,13 @@
+tip and cu
+==========
+
+tip and cu are one program with two names. As upstream installs them,
+they are set-user-id uucp, which owns their lock files in
+/usr/spool/uucp. /etc/remote is this port's own. In it, com2 is the
+second serial port, tty01, which /etc/ttys leaves free for it, at 9600
+baud; com1 is the first; and tip -9600 number dials with a Hayes modem
+on the second (the console, docs/console.md). /etc/phones is upstream's,
+and dialling is logged in /usr/adm/aculog. /etc/rc removes the lock
+files left behind when the system went down.
+
+tests/programs has tip take the second serial port and release it.

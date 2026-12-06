@@ -1,0 +1,9 @@
+window
+======
+
+window divides a terminal into windows, each with a shell on its own
+pty. It is upstream's, and a large-model program (docs/porting.md): its
+screen and its windows take about 15 bytes for each character position
+on the screen, which 64K of data held at 80 by 24 but not at 100 by 30.
+It runs on a terminal of 160 by 60. One line of a window must still fit
+in a segment.

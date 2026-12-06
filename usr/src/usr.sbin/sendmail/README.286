@@ -1,0 +1,110 @@
+sendmail, and mail
+==================
+
+The mail programs are sendmail, /bin/mail and Mail, with comsat and
+biff, from, msgs, vacation and popper. sendmail is medium-model, and the
+rest are small-model.
+
+Every letter goes to sendmail, whoever sends it: /bin/mail given names,
+Mail, cron, at's atrun, expreserve through /bin/mail, or another machine
+by SMTP. sendmail works out from /etc/sendmail.cf whom the letter is for
+and hands it on:
+
+- for a user here, to /bin/mail -d, which adds it to the user's mailbox
+  in /usr/spool/mail and tells comsat; comsat tells the user at each
+  terminal where biff y was given;
+- to a program, for an alias such as msgs's;
+- or by SMTP to another machine.
+
+sendmail.cf is upstream's: mail for a user here is delivered here, and
+the rest goes to a relay it calls RELAY.EXAMPLE.COM, which is to be set
+for the machine's network. /etc/aliases is upstream's too. sendmail.cf
+has one fix: the rule of its TCP mailer that writes an address of this
+host with this host's name, R$+<@$=w>, is applied once ($:), as
+upstream's cf files write such rules. Otherwise it matches its own
+result again when the name has no dots.
+
+sendmail looks an alias up in a database, aliases.dir and aliases.pag,
+which newaliases makes. Until the database is there and has its last
+key, every sendmail waits for someone to finish making it, for as long
+as sendmail.cf's option a says: ten minutes. So the root file system has
+the database, made by tools/mkaliases.py with tools/mkpasswd.py's copy
+of ndbm, as the password database is. The system's own newaliases makes
+the same bytes, which tests/network checks. A user may forward mail with
+a .forward file, which is also how vacation is set to answer mail.
+
+On the PDP-11, sendmail had three overlays. Here its code is in two
+segments, and its data segment has 15K of data and 16K of stack, which
+leaves about 33K for its heap. It takes the PDP-11's sizes for its
+tables (conf.h): lines of 256 bytes, and ten jobs to a run of the queue.
+On the PDP-11 it is linked with libstubs, which has another process,
+ctimed, do localtime and the like for it, to save room in its code. Here
+it is linked without libstubs, and has the library's own functions. Its
+Makefile takes its messages out into /usr/share/misc/sendmail.sr with
+mkstr and xstr, as ex's are, and so they are here too.
+
+sendmail -bz freezes its configuration. It writes the memory it read
+sendmail.cf into, from edata to the break, to /etc/sendmail.fc. A later
+sendmail reads that back in place of sendmail.cf, which is quicker. On
+the 286 the arguments and environment lie between end and the heap. So
+the BSS and the heap are written separately, and the heap is read back
+to where it was. That place is above the later sendmail's own arguments
+only if they and its environment take no more clicks than those of the
+sendmail that froze it. Otherwise it reads sendmail.cf, as it also does
+when the frozen file is empty. The frozen file is shipped empty, as
+upstream ships it. tests/network freezes the configuration, moves
+sendmail.cf away and has a letter delivered.
+
+sendmail's daemon (sendmail -bd -q1h) takes mail from other machines by
+SMTP, and every hour tries again to deliver what is in its queue.
+Upstream's rc.conf starts it. This port's rc.conf leaves it off, because
+while it waits it holds over 100K of code and data, about a sixth of
+what a machine of 1 MB has for programs, and mail sent here is delivered
+without it. Instead, /etc/crontab has sendmail -q try the queue each
+hour. sendmail=YES in rc.conf starts the daemon, as upstream's rc.local
+does.
+
+Upstream behaviour that the test's author did not expect, left as it is:
+
+- A letter that root sends is postmarked "From daemon" in the mailbox.
+  sendmail runs no mailer as root, but as daemon, and gives /bin/mail
+  the sender's name only when it was given one, by -f or SMTP. The From:
+  line in the letter is root's.
+- If a client sends its SMTP commands without waiting for each answer,
+  as nc reading from a file does, what it sent after a letter's MAIL is
+  read again. sendmail takes each letter in a child, which reads ahead
+  from the connection and ends when the letter is taken. The parent then
+  reads from its own buffer what came before the child did.
+- comsat, while it runs, reads who is logged in every 15 seconds, so it
+  does not tell someone who logged in since. It rings the bell after the
+  address in "New mail for".
+- Mail notes each letter it sends (the sender, the number of recipients
+  and the size) in /usr/spool/mqueue/syslog, where sendmail's log goes
+  too.
+- popper leaves an empty .user.pop in /usr/spool/mail. It marks a letter
+  that it has listed but not given with Status: U.
+- vacation has no message of its own to send: the tree has no
+  /usr/share/misc/vacation.def, so a user writes .vacation.msg.
+
+popper is on the system but not started: upstream's inetd.conf does not
+name it, and upstream's services has no pop3. This system's inetd.conf
+has the line, commented out, and says what services needs. comsat is
+started by inetd, as upstream has it.
+
+After the other checks, tests/network checks mail:
+
+- newaliases;
+- /bin/mail and Mail sending to a user, and Mail and from reading;
+- sendmail's SMTP server, from a client that waits for each answer;
+- an alias;
+- msgs and vacation, which get letters through an alias and a .forward;
+- popper, once inetd is told of it;
+- a frozen configuration;
+- ex's preserve, which mails the user;
+- cron, which mails a job's owner what the job printed;
+- rmail, which delivers a letter that came by UUCP;
+- sendbug, which mails a bug report.
+
+Then a user logged in from the host with telnet runs biff y, and comsat
+must tell that terminal about the letter root sends, from where the
+letter begins.

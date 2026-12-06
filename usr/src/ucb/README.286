@@ -1,0 +1,12 @@
+gcore
+=====
+
+gcore
+-----
+
+gcore writes a core file of a running process without stopping it, or,
+with -s, stops the process while it writes. It writes what the kernel's
+own core does: the user structure and kernel stack, the process's
+segment table, and each of the process's own segments, but not the
+shared code. It runs with the group kmem. Like upstream's, it will not
+write a process that is swapped out.

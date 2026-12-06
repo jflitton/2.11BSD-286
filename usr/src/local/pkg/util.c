@@ -166,6 +166,96 @@ writefile(const char *path, const char *data, size_t n)
 	return 0;
 }
 
+int
+openreader(struct reader *r, const char *path)
+{
+	r->len = r->pos = 0;
+	return (r->fd = open(path, O_RDONLY)) < 0 ? -1 : 0;
+}
+
+int
+readline(struct reader *r, char *line, int max)
+{
+	int n = 0, c, toolong = 0;
+
+	for (;;) {
+		if (r->pos == r->len) {
+			r->pos = 0;
+			if ((r->len = read(r->fd, r->buf, sizeof(r->buf))) <= 0) {
+				r->len = 0;
+				if (n == 0 && !toolong)
+					return -1;
+				break;
+			}
+		}
+		if ((c = r->buf[r->pos++]) == '\n')
+			break;
+		if (n < max - 1)
+			line[n++] = c;
+		else
+			toolong = 1;
+	}
+	line[n] = 0;
+	return toolong ? -2 : n;
+}
+
+void
+closereader(struct reader *r)
+{
+	close(r->fd);
+}
+
+int
+openwriter(struct writer *w, const char *path)
+{
+	w->path = xstrdup(path);
+	w->tmp = xsprintf("%s.tmp%d", path, (int)getpid());
+	w->len = w->bad = 0;
+	if ((w->fd = open(w->tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
+		free(w->path);
+		free(w->tmp);
+		return -1;
+	}
+	return 0;
+}
+
+static void
+flushwriter(struct writer *w)
+{
+	if (w->len && !w->bad && write(w->fd, w->buf, w->len) != w->len)
+		w->bad = errno ? errno : EIO;
+	w->len = 0;
+}
+
+void
+wputs(struct writer *w, const char *s)
+{
+	while (*s) {
+		if (w->len == (int)sizeof(w->buf))
+			flushwriter(w);
+		w->buf[w->len++] = *s++;
+	}
+}
+
+int
+closewriter(struct writer *w)
+{
+	int r = 0;
+
+	flushwriter(w);
+	if (close(w->fd) < 0 && !w->bad)
+		w->bad = errno;
+	if (w->bad || rename(w->tmp, w->path) < 0) {
+		r = w->bad ? w->bad : errno;
+		unlink(w->tmp);
+		errno = r;
+		r = -1;
+	}
+	free(w->tmp);
+	free(w->path);
+	return r;
+}
+
 char *
 nextline(char **p)
 {

@@ -76,7 +76,7 @@ tar_feed(void *arg, const unsigned char *p, size_t n)
 		size_t take;
 
 		if (t->left > 0) {
-			take = (size_t)t->left < n ? (size_t)t->left : n;
+			take = t->left < (long)n ? (size_t)t->left : n;	/* (left may be 64K or more) */
 			if ((r = t->data(t->arg, p, take)))
 				return r;
 			t->left -= take;

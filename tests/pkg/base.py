@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""The system's own packages (tools/pkg-base.py), installed and upgraded by
+pkg on the host.
+
+  base.py PKG PROTO SRCPROTO
+
+PROTO is the root the build made (obj/nbuild/root.proto), and SRCPROTO
+the sources tools/srcmk.py lists for /usr/src.  Its packages
+are made, and pkg installs every one into an empty root (pkg -r).  That
+root must then be the proto's, entry for entry: each file's contents
+and mode, the owner and group each record gives it (pkg runs as a user
+here, and gives no file away), each other name of a file, each link and
+each directory, with nothing more but pkg's own records, and nothing
+less but what pkg-base.py leaves out.  The records must be the ones
+pkg-base.py writes for an image, and pkg check must pass.
+
+Then a patch: the same root with a program, a config file and the
+kernel changed.  Only the packages that have them are made again, at
+the patch's version; pkg upgrades those, keeps the config file the
+system changed with the new one beside it, and keeps the old kernel.
+
+The sources' packages are installed into another empty root, which must
+then have the sources under /usr/src.  A patch to one source file makes
+only its package again, with that file's time now and the others' as
+they were.
+"""
+import importlib.util, os, shutil, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.join(HERE, '..', '..', 'tools')
+PKG = os.path.abspath(sys.argv[1])
+PROTO = os.path.abspath(sys.argv[2])
+SRCPROTO = os.path.abspath(sys.argv[3])
+# on the repository's volume, which tells names apart by case (/usr/ucb/Mail
+# and mail), where the host's temporary directory may not
+WORK = os.path.join(HERE, '..', '..', 'obj', 'tests', 'pkg-base')
+ROOT = os.path.join(WORK, 'root')
+SRCROOT = os.path.join(WORK, 'srcroot')
+passed = failed = 0
+
+spec = importlib.util.spec_from_file_location('pkg_base', os.path.join(TOOLS, 'pkg-base.py'))
+pkg_base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pkg_base)
+
+
+def check(ok, what, detail=''):
+    global passed, failed
+    if ok:
+        passed += 1
+        print('ok   %s' % what)
+    else:
+        failed += 1
+        print('FAIL %s\n%s' % (what, ''.join('     | %s\n' % l for l in str(detail)
+                                                  .splitlines()[:40])))
+
+
+def pkg(*args, root=None):
+    p = subprocess.run([PKG, '-r', root or ROOT] + list(args), capture_output=True,
+                       text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def tool(*args):
+    return subprocess.run([sys.executable, '-I', os.path.join(TOOLS, 'pkg-base.py')] +
+                          list(args), check=True, capture_output=True, text=True).stdout
+
+
+def install(paths, root=None):
+    """pkg add each package; what went wrong"""
+    bad = []
+    for path in paths:
+        code, out = pkg('add', path, root=root)
+        if code:
+            bad.append(out)
+    return bad
+
+
+def contents(path):
+    """A file's contents, though its mode may not let its owner read it"""
+    mode = os.lstat(path).st_mode & 0o7777
+    if not mode & 0o400:
+        os.chmod(path, mode | 0o400)
+    try:
+        return open(path, 'rb').read()
+    finally:
+        if not mode & 0o400:
+            os.chmod(path, mode)
+
+
+def remove(top):
+    for dirpath, dirs, files in os.walk(top):
+        for d in dirs:
+            os.chmod(os.path.join(dirpath, d), 0o755)
+    shutil.rmtree(top)
+
+
+def compare(proto, root=None, prefix=''):
+    """How the root differs from proto, as lines"""
+    ROOT = root or globals()['ROOT']
+    members = pkg_base.read_proto(proto, prefix)
+    if prefix:
+        members = [pkg_base.pkg_build.Member(d, 'd', 0o755) for d in ('usr', 'usr/src')] + \
+            members
+    want = {}
+    for m in members:
+        if not pkg_base.under(m.rel, pkg_base.LEFT_OUT):
+            want[m.rel] = m
+    records = {}
+    for name in os.listdir(os.path.join(ROOT, 'var', 'db', 'pkg', 'installed')):
+        for line in open(os.path.join(ROOT, 'var', 'db', 'pkg', 'installed', name)):
+            f = line.rstrip('\n').split('\t')
+            if f[0] == 'f':
+                records[f[1]] = (int(f[2], 8), int(f[3]), int(f[4]))
+    out = []
+    seen = set()
+    for dirpath, dirs, files in os.walk(ROOT):
+        for n in dirs + files:
+            rel = os.path.relpath(os.path.join(dirpath, n), ROOT)
+            if rel == 'var/db/pkg' or rel.startswith('var/db/pkg/') or \
+                    (rel in ('var', 'var/db') and rel not in want):
+                continue        # pkg's own
+            seen.add(rel)
+            if rel not in want:
+                out.append('/%s: not in the proto' % rel)
+    for rel, m in want.items():
+        full = os.path.join(ROOT, rel)
+        if rel not in seen:
+            out.append('/%s: missing' % rel)
+        elif m.kind == 'd':
+            if not os.path.isdir(full) or os.path.islink(full):
+                out.append('/%s: not a directory' % rel)
+            elif os.stat(full).st_mode & 0o7777 != m.mode:
+                out.append('/%s: mode %o, not %o' % (rel, os.stat(full).st_mode & 0o7777,
+                                                     m.mode))
+        elif m.kind == 'l':
+            if not os.path.islink(full) or os.readlink(full) != m.target:
+                out.append('/%s: not a link to %s' % (rel, m.target))
+        elif m.kind == 'h':
+            if not os.path.samefile(full, os.path.join(ROOT, m.target)):
+                out.append('/%s: not another name of /%s' % (rel, m.target))
+        else:
+            st = os.lstat(full)
+            if contents(full) != open(m.src, 'rb').read():
+                out.append('/%s: different contents' % rel)
+            if st.st_mode & 0o7777 != m.mode:
+                out.append('/%s: mode %o, not %o' % (rel, st.st_mode & 0o7777, m.mode))
+            if records.get(rel) != (m.mode, m.uid, m.gid):
+                out.append('/%s: recorded as %s, not %s' % (rel, records.get(rel),
+                                                            (m.mode, m.uid, m.gid)))
+    return out
+
+
+def recorded(top):
+    """The f, l and h lines of each record under top"""
+    out = {}
+    for name in os.listdir(top):
+        out[name] = sorted(l for l in open(os.path.join(top, name))
+                           if l[:2] in ('f\t', 'l\t', 'h\t'))
+    return out
+
+
+def unreadable(proto):
+    """What pkg check, run by a user here, says of the files the proto's
+    modes give no one to read: root, on the system, reads them"""
+    return sorted('%s-1: can\'t read /%s\n' % (name, m.rel)
+                  for name, ms in pkg_base.cut(pkg_base.read_proto(proto)).items()
+                  for m in ms if m.kind == 'f' and not m.mode & 0o400)
+
+
+def main():
+    if os.path.exists(WORK):
+        remove(WORK)
+    os.makedirs(WORK)
+    v1 = os.path.join(WORK, 'v1')
+    made = tool('packages', PROTO, '1', v1).split()
+    check(len(made) == len(pkg_base.PACKAGES), 'a package for each of the system\'s', made)
+    os.makedirs(ROOT)
+    bad = install(made)
+    check(not bad, 'pkg installs them all', '\n'.join(bad))
+    diffs = compare(PROTO)
+    check(not diffs, 'the root is the proto\'s', '\n'.join(diffs))
+    code, out = pkg('check', '-a')
+    want = unreadable(PROTO)
+    check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,
+          'pkg check passes, but for what only root can read', out)
+    code, out = pkg('info')
+    check(code == 0 and out.count('\n') == len(made) and 'base-runtime-1 ' in out,
+          'pkg info lists them', out)
+    images = os.path.join(WORK, 'records')
+    tool('records', v1, images)
+    check(recorded(images) == recorded(os.path.join(ROOT, 'var', 'db', 'pkg', 'installed')),
+          'the records for an image are the ones pkg keeps', sorted(os.listdir(images)))
+    for f in sorted(os.listdir(images)):
+        text = open(os.path.join(images, f)).read()
+        if 'server main\n' not in text or 'from http' not in text:
+            check(False, 'the records for an image say where the packages came from', text)
+            break
+    else:
+        check(True, 'the records for an image say where the packages came from')
+
+    # a patch: ls, rc.conf and the kernel changed
+    src = {}
+    for m in pkg_base.read_proto(PROTO):
+        if m.kind == 'f':
+            src[m.rel] = m.src
+    patch = os.path.join(WORK, 'patch')
+    os.makedirs(patch)
+    changed = {'bin/ls': b'\x86\x02a new ls\n', 'etc/rc.conf': b'# a new rc.conf\n',
+               'unix': b'\x86\x02a new kernel\n'}
+    lines = []
+    for line in open(PROTO):
+        w = line.split()
+        if len(w) >= 4 and w[0] == 'f' and w[1][1:] in changed:
+            f = os.path.join(patch, w[1][1:].replace('/', '_'))
+            with open(f, 'wb') as fh:
+                fh.write(changed[w[1][1:]])
+            w[3] = f
+            line = ' '.join(w) + '\n'
+        lines.append(line)
+    proto2 = os.path.join(WORK, 'root2.proto')
+    with open(proto2, 'w') as f:
+        f.writelines(lines)
+    v2 = os.path.join(WORK, 'v2')
+    made2 = [os.path.basename(p) for p in tool('packages', proto2, '1p1', v2, v1).split()]
+    new = sorted(p for p in made2 if p.endswith('-1p1.pkg'))
+    check(new == ['base-kernel-1p1.pkg', 'base-runtime-1p1.pkg'] and
+          len(made2) == len(made), 'a patch makes again only what changed', made2)
+    mine = 'my own rc.conf\n'
+    with open(os.path.join(ROOT, 'etc', 'rc.conf'), 'w') as f:
+        f.write(mine)
+    with open(os.path.join(ROOT, 'etc', 'hosts'), 'a') as f:
+        f.write('10.0.0.1 mine\n')
+    hosts = open(os.path.join(ROOT, 'etc', 'hosts')).read()
+    outs = []
+    for p in new:
+        code, out = pkg('add', os.path.join(v2, p))
+        outs.append(out)
+        check(code == 0, 'pkg upgrades to %s' % p, out)
+    out = ''.join(outs)
+    root = lambda p: os.path.join(ROOT, p)
+    check(open(root('bin/ls'), 'rb').read() == changed['bin/ls'], 'the new ls is in place')
+    check(open(root('etc/rc.conf')).read() == mine and
+          open(root('etc/rc.conf.pkgnew'), 'rb').read() == changed['etc/rc.conf'] and
+          '/etc/rc.conf was changed here, so it is kept' in out,
+          'a config file changed here is kept, the new one beside it', out)
+    check(open(root('etc/hosts')).read() == hosts and not os.path.exists(
+        root('etc/hosts.pkgnew')), 'one the patch did not change is left as it is')
+    check(open(root('unix'), 'rb').read() == changed['unix'] and
+          open(root('unix.old'), 'rb').read() == open(src['unix'], 'rb').read() and
+          'The new kernel, /unix, runs once the system is started again' in out,
+          'the new kernel is in place, the one before it /unix.old', out)
+    code, out = pkg('check', '-a')
+    check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,
+          'pkg check passes after the patch', out)
+
+    # the sources
+    s1 = os.path.join(WORK, 's1')
+    made = tool('packages', '--src', SRCPROTO, '1', s1).split()
+    check(len(made) == len(pkg_base.SRC_PACKAGES), 'a package for each of the sources\'',
+          made)
+    os.makedirs(SRCROOT)
+    bad = install(made, SRCROOT)
+    check(not bad, 'pkg installs them all', '\n'.join(bad))
+    diffs = compare(SRCPROTO, SRCROOT, 'usr/src/')
+    check(not diffs, 'the root has the sources under /usr/src', '\n'.join(diffs))
+    code, out = pkg('check', '-a', root=SRCROOT)
+    check(code == 0 and out == '', 'pkg check passes', out)
+    lines = []
+    for line in open(SRCPROTO):
+        w = line.split()
+        if len(w) >= 4 and w[1] == '/bin/cat.c':
+            f = os.path.join(patch, 'cat.c')
+            with open(f, 'w') as fh:
+                fh.write('/* a new cat */\n')
+            w[3] = f
+            line = ' '.join(w) + '\n'
+        lines.append(line)
+    src2 = os.path.join(WORK, 'src2.proto')
+    with open(src2, 'w') as f:
+        f.writelines(lines)
+    s2 = os.path.join(WORK, 's2')
+    before = int(time.time())
+    made2 = [os.path.basename(p) for p in tool('packages', '--src', src2, '1p1', s2, s1).split()]
+    new = [p for p in made2 if p.endswith('-1p1.pkg')]
+    check(new == ['src-runtime-1p1.pkg'], 'a patch makes again only the package it is in',
+          made2)
+    was = pkg_base.times(os.path.join(s1, 'src-runtime-1.pkg'))
+    now = pkg_base.times(os.path.join(s2, 'src-runtime-1p1.pkg'))
+    check(now['usr/src/bin/cat.c'][1] >= before and
+          all(now[k][1] == was[k][1] for k in now if k != 'usr/src/bin/cat.c'),
+          'the file it changed has the time now, the others theirs',
+          (now['usr/src/bin/cat.c'], before))
+    code, out = pkg('add', os.path.join(s2, new[0]), root=SRCROOT)
+    check(code == 0 and open(os.path.join(SRCROOT, 'usr/src/bin/cat.c')).read() ==
+          '/* a new cat */\n' and os.path.getmtime(os.path.join(
+              SRCROOT, 'usr/src/bin/cat.c')) >= before, 'pkg upgrades the sources', out)
+
+    print('base.py: %d passed, %d failed' % (passed, failed))
+    if not failed:
+        remove(WORK)
+    else:
+        print('base.py: left %s' % WORK)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

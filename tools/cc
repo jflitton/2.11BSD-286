@@ -14,7 +14,7 @@ start-up code first and the C library last, and the result made into
 the system's executable format (tools/ne2aout.py,
 docs/executable-format.md).
 
-The C is compiled the way the tree's C expects (docs/userland.md).
+The C is compiled the way the tree's C expects (docs/porting.md).
 Each variable a file defines without a value gets common storage
 (tools/commonize.py).  The compiler's own keywords that old programs
 use as names, such as inline, far and interrupt, are made ordinary

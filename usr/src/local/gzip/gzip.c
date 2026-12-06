@@ -2,7 +2,7 @@
  * gzip [-cdfkntv] [-1 ... -9] [file ...]: compress files in gzip's
  * format.
  *
- * This port's own program (docs/userland.md), beside gunzip, which
+ * This port's own program (README.286), beside gunzip, which
  * gzip -d and gzip -t run.  zlib's deflate compresses the data; this
  * file writes the gzip header and trailer (RFC 1952), with the CRC
  * and the length.  deflate's window and three tables are 64K each.  So

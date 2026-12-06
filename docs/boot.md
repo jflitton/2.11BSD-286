@@ -1,8 +1,9 @@
 # Booting, and the kernel's first instructions
 
-How the kernel gets into memory and into protected mode, from a
-diskette or from the hard disk that has the root file system. This runs
-under `tests/pm`, `tests/kernel` and every test that boots the system.
+For anyone changing the boot programs or the kernel's start: how the
+kernel gets into memory and into protected mode, from a diskette or a
+hard disk. `tests/pm`, `tests/kernel` and every test that boots the
+system run this.
 
 The boot programs are in `sys/i286stand`.
 `make -C usr/src/sys/i286stand` builds them with the system's own
@@ -17,40 +18,15 @@ boot sectors from the two builds are the same to the byte. Each build's
 A boot program loads each segment of the kernel
 ([executable format](executable-format.md)) somewhere below 640K, and
 clears the part of each segment that the file does not fill. It then
-jumps to the entry point in real mode with:
-
-| | |
-|---|---|
-| CS:IP | the entry point, where its segment was loaded |
-| DS | where the kernel's data segment was loaded |
-| ES:SI | a table of where every segment was loaded (below) |
-| DL | the BIOS drive number of the drive booted from |
-| SS:SP | a small stack belonging to the boot program; interrupts on |
+jumps to the entry point in real mode, with DS at the kernel's data
+segment, DL the BIOS drive booted from, and ES:SI at a table of where
+each segment was loaded and of any RAM disk image (`struct bootinfo`,
+[`sys/i286/boot.h`](../usr/src/sys/i286/boot.h)).
 
 The BIOS is still usable at that point. The kernel uses it to find out
 how much memory there is and, if the table names a RAM disk image, to
 load that image. If there is a RAM disk image, it is the root file
 system. If not, the root is on a hard disk ([disks](disks.md)).
-
-The table is `struct bootinfo` in `sys/i286/boot.h`. Every field is a
-16-bit word:
-
-| offset | |
-|--------|---|
-| 0 | magic number, 0x0286 |
-| 2 | number of segments, at most 16 |
-| 4 | entry point: segment number, counting from 1 |
-| 6 | entry point: offset |
-| 8 | the data segment's number, counting from 1 |
-| 10 | the BIOS drive number |
-| 12 | first sector of a RAM disk image on that drive, |
-| 14 | and its size in sectors; 0 if there is none |
-| 16 | the device the kernel was loaded from, in the kernel's device numbering; 0 if the boot program cannot tell |
-| 18 | then for each segment, 8 bytes: |
-| +0 | where it was loaded, as a real-mode segment |
-| +2 | sectors read from the diskette |
-| +4 | its size in memory, minus one |
-| +6 | 1 for code, 2 for data |
 
 ### The diskette boot sector
 
@@ -105,14 +81,25 @@ then prompts as it does from a hard disk, and shows `wd(0,0)`: the
 kernel it loads from the diskette uses the first hard disk's first
 partition as its root unless another device is typed. `tests/floppy`
 boots the system this way from 1.44 MB and 1.2 MB diskettes that the
-system made.
+system made ([making one](configuring.md#a-boot-diskette)).
 
 If the diskette has a file `miniroot` in its root directory, `/boot`
 loads it too, one block at a time through the BIOS, to 1M and up. It
 puts the file's size in sectors in the table, with no first sector. The
 kernel then uses the file as its RAM disk and its root, as it does with
-an image that it loads itself
-([the system makes itself](self-hosting.md#a-machine-with-nothing-on-its-disk)).
+an image that it loads itself.
+
+The miniroot is an 800K root with the programs that install the system
+([installing](install.md#over-the-network)), made by
+`sys/i286stand/buildmini` as 4.3BSD's is made. They are the system's
+own programs, on the kernel's drivers, where 2.11BSD ran standalone
+programs from tape with drivers of their own (`sys/pdpstand`). The
+device files are made by `/dev/MAKEDEV`, upstream's with the 286's
+devices in place of the PDP-11's (`usr/src/etc/MAKEDEV`), which also
+makes the root's when `etc`'s `distribution` runs it. Its swap area is
+256K of memory (`rdswap`, `sys/i286/rd.c`). When that fills with the
+texts of programs run before, the kernel says `lo swap`, frees them and
+goes on, as 2.11BSD does.
 
 Memory while the boot programs run:
 
@@ -215,70 +202,24 @@ order. That order follows the SCSI IDs, not the BIOS numbers. Such a
 system's kernel must be told, or must find out, that its root is on its
 second disk.
 
-## The kernel's start (`sys/i286/mch_start.s`)
+## The kernel's start
 
-1. Copy the boot program's table into the kernel's data. From here on
-   the boot program's memory is not needed, except its stack, which is
-   used until step 4.
-2. Ask the BIOS for the size of memory below 640K (interrupt 12h) and
-   above 1M (interrupt 15h, function 88h).
-3. If the table names a RAM disk image, read it from the boot drive one
-   track at a time into a buffer at 512K, and have the BIOS copy each
-   track to 1M and up (interrupt 15h, function 87h), because real mode
-   cannot reach that memory itself. Then stop the diskette drive's
-   motor. The BIOS would have done this from its clock interrupt.
-4. Turn interrupts off until the kernel has its clock running. Move to
-   the kernel stack of the first slot ([processes](processes.md)),
-   which becomes the swapper's.
-5. Enable address line 20. A PS/2 does this with bit 1 of port 92h, and
-   an AT through the keyboard controller. Each method is tried in turn
-   until memory at 1M stops being the same memory as at 0. The test
-   writes a word 7DFEh past 1M, which is the end of the boot sector
-   when the line is off, and then puts back what was there. With the
-   line on, that word belongs to the RAM disk.
-6. Write a descriptor for each kernel segment into the global
-   descriptor table, using the table of where the segments were loaded:
-   base, limit, and ring 0 code or data.
-7. Reinitialise the two interrupt controllers with their vectors at 32
-   to 47 and every request masked. The BIOS puts the first controller
-   at 8 to 15, which on a 286 are exceptions.
-8. Load the descriptor table registers, set the protected-mode bit, and
-   make a far jump, which loads CS with a selector for the first time.
-9. Load DS, ES and SS with the data segment's selector, load the task
-   register, put the 287 into protected mode, and call `main`.
+[`sys/i286/mch_start.s`](../usr/src/sys/i286/mch_start.s) runs in real
+mode until it has asked the BIOS for the memory size, loaded any RAM
+disk image above 1M, enabled address line 20 and moved the interrupt
+controllers' vectors clear of the processor's exceptions. Then it
+enters protected mode and calls `main`, which creates the first process
+and becomes the swapper. Its comments go through each step.
 
-The kernel's `main` does not return: it creates the first process and
-becomes the swapper. Some tests link their own `main` with this
-start-up code. Their `main` makes a frame at the top of the stack and
-returns, and the start-up code resumes that frame.
-
-Everything up to step 8 is written with near jumps and calls only. Far
-addresses inside the kernel are protected-mode selectors, filled in
-when the kernel was linked, and mean nothing in real mode.
-
-## The global descriptor table (`sys/i286/seg.h`)
-
-| slot | selector | |
-|------|----------|---|
-| 0 | | empty, as the processor requires |
-| 1 | 0x08 | the task state segment |
-| 2 | 0x10 | the running process's local descriptor table |
-| 3, 4 | 0x18, 0x20 | set to point at whatever memory is being copied or cleared by physical address |
-| 5 | 0x28 | set to point at the memory a disk driver is moving sectors to or from |
-| 6 to 15 | | reserved for later use |
-| 16 to 31 | 0x80 up | the kernel's segments, in the executable's order |
-| 32 to 63 | 0x100 up | allocated as the kernel starts (`gdtalloc`): the display's memory, and one for each 64K of the buffer pool's data |
-
-The kernel's segments have fixed slots because `ne2aout.py --gdt 16`
-writes their selectors into the kernel when it is linked. For the
-kernel that the system's own tools build, `ld -gdt 16` does this. A
+The global descriptor table's slots are in
+[`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own
+segments have fixed slots, from `GDT_KERNEL`, because the linker writes
+their selectors into the kernel (`ld -gdt 16`, `ne2aout.py --gdt 16`).
+The slots above those are handed out as the kernel starts (`gdtalloc`):
+the display's memory, and one for each 64K of the buffer pool's data. A
 descriptor's limit is the segment's exact size, so the kernel faults if
 it reads or writes past the end of its data or jumps past the end of a
 code segment.
-
-There is one task state segment. The kernel never uses it to switch
-tasks. The processor reads the kernel stack pointer from it when a
-process traps into the kernel.
 
 ## Exceptions and interrupts (`sys/i286/mch_trap.s`)
 

@@ -1,0 +1,35 @@
+The printer spooler
+===================
+
+lpr, lpq and lprm queue, list and remove jobs, and lpd prints them. As
+upstream installs them, they are set-user-id root and set-group-id
+daemon, which owns /usr/spool/lpd. lpc stops and starts the queues, pac
+adds up what each user printed, and lptest writes the ripple pattern of
+characters that a printer is tested with. The text filters, lpf and
+necf, are in /usr/libexec/lpr. The filters' Makefile installs the
+filters for Versatec and Varian plotters only when asked (installv).
+
+/etc/printcap is upstream's. Its lp entry writes to /dev/lp0, the first
+parallel port (the console, docs/console.md). A printer on a serial line
+is set up like the file's second entry, which is commented out. A
+printer on another machine is one whose entry names that machine with
+rm, and lpd sends the job there. /etc/rc always starts lpd, as
+upstream's does. First it removes /dev/printer, the socket through which
+lpr tells lpd about a job, which an lpd that died leaves behind.
+
+lpd logs through syslogd to /usr/adm/lpd-errs, which the distribution
+creates. Each printer's daemon writes its filters' error messages to the
+file that the printer's lf names; the lp entry names lpd-errs too.
+
+lpr will not print a program or an object file, which it knows by the
+286's magic numbers (lp.local.h). When lpd takes a job from another
+machine, it opens the block device of the spool's file system to see how
+much room it has. As in upstream, the kernel refuses that while the file
+system is mounted and the security level is 1. lpd says so in lpd-errs
+and takes the job without checking. Accounting (af) goes to a file that
+must be created first, owned by daemon, the user the filters run as.
+
+tests/network prints to a file through a local printer and through the
+same printer reached over the network (rm=localhost, which the test lets
+in with /etc/hosts.lpd), and runs lpq, lprm, lpc and pac. tests/programs
+runs lptest. tests/lp prints on 86Box's printer.

@@ -1,0 +1,10 @@
+rdist
+=====
+
+rdist brings files on other machines up to date with this machine's. It
+has rdist -Server run on each of them through rsh's daemon. It is
+set-user-id root, because rcmd must bind a reserved port. Upstream links
+it with libstubs, whose ctime and the rest asked ctimed for what the
+PDP-11's program had no room for. Here the library's own functions are
+linked. tests/network has a user install a directory with rdist on the
+same machine, and then bring a file there up to date.

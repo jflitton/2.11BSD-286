@@ -1,0 +1,42 @@
+kermit
+======
+
+Upstream's new lists kermit, rn and inews as optional (OPTDIR), so its
+Makefile does not build them. Here new's Makefile builds and installs
+them after everything else (OPTINST).
+
+kermit is C-Kermit 5A(188), from new/kermit5.188. It is built with the
+makefile's bsd211 target, which leaves out the help text, the script
+language, UUCP login scripts, character set translation, raw
+(unprotocolled) send, and network connections. Without the script
+language there is no -C option: kermit reads its commands from the
+terminal, a file or a pipe.
+
+It is installed as /usr/new/kermit, set-user-id uucp, like tip. It locks
+a serial line the way tip and UUCP do: with a file such as LCK..tty01 in
+/usr/spool/uucp (uucp.h's LOCKDIR), which /etc/rc removes after a crash.
+
+Its data is limited to 64K, as on the PDP-11, so it keeps the PDP-11's
+space savings (#if defined(pdp11) || defined(i286)). Its messages are in
+a separate file, /usr/new/lib/kermit5.sr, which mkstr and xstr take out
+of the C source during the build (ckustr.sed). A wildcard matches at
+most 50 files, not 1000, and the connect input buffer is 1.5K, not 4K.
+
+Its licence allows using, changing and giving it away, but not selling
+it or including it in a product sold for profit without Columbia
+University's permission.
+
+Tests
+-----
+
+- tests/programs checks that kermit prints its version, which it reads
+  from its message file, and that it locks the second serial port while
+  using it and removes the lock after.
+- tests/programs also runs two kermits across a pty, as tests/uucp does
+  with two uucicos. The client sends /bin/sh as binary and a text file
+  as text to a kermit server, gets the text file back, and tells the
+  server to finish. Every copy must match its original byte for byte and
+  keep its date.
+
+- On the system, tests/self/progs.sh new builds and installs all three
+  with new's Makefiles and checks that they match the root.

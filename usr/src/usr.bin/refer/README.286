@@ -1,0 +1,31 @@
+refer
+=====
+
+refer's hunt is /usr/libexec/refer/hunt, separate from the game.
+
+refer finds a reference through an index of its keys: mkey extracts the
+keys and inv hashes them. The hash is computed in an int, which
+overflows, and is shifted by a count that is negative when the sum is
+negative. Each machine handles that in its own way, so each machine
+makes its own index, and the PDP-11's index of /usr/dict/papers, on
+upstream's tape, was left out of the import with the lists. So
+tools/runinv.py makes the index the way mkey and inv do on the 286,
+identical byte for byte to the one the system makes. Upstream's Makefile
+instead has runinv make it when it installs refer.
+
+refer reads a reference into 4.5K of its stack, below the 1K used by its
+main and by the parts of hunt's code that it runs. sortbib reads a
+record into 9K of its stack. Each of these two has a 16K stack.
+
+inv writes the offset of each reference in the index's .ic file as a
+four-byte long from 32K on, and inv and hunt read them that way.
+Upstream's wrote them with putw and read them with getw, as ints, a bug
+on the PDP-11 too.
+
+tests/programs has the system:
+
+- index /usr/dict/papers with runinv, cite two of its references with
+  refer in a document for -ms, and look one up with lookbib;
+- index references of its own with indxbib, then 4000 more, whose
+  index's .ic file is 43K, and find and cite the last one;
+- sort references with sortbib and print them with roffbib;

@@ -1,0 +1,28 @@
+cron
+====
+
+cron and crontab are upstream's (Paul Vixie's), unchanged. cron makes
+/var/cron/tabs, where crontab keeps each user's table, and it also runs
+/etc/crontab, which is this port's own. /etc/crontab has upstream's
+lines: atrun every quarter of an hour, and /usr/adm/daily, weekly and
+monthly (what runs by itself, docs/configuring.md), each piped to mail
+root. It adds sendmail -q each hour, to deliver what is in the mail
+queue; upstream leaves that to sendmail's daemon (mail,
+usr/src/usr.sbin/sendmail/README.286). cron mails what a job prints to
+the job's owner, through sendmail. The times in the table are local
+(time zone, docs/configuring.md).
+
+The scripts are the port's own, based on upstream's, and are in the
+tree's usr/adm in place of the tape's. daily cleans up after UUCP
+itself; upstream's has su run the script as uucp, and that never ran it.
+weekly leaves out UUCP's report, whose script upstream's tree lacks
+(UUCP, usr/src/usr.bin/uucp/README.286). They move only the older copies
+of a log that exist, so a new system mails root no errors.
+
+cron reads the tables again when /etc/crontab or the directory of tables
+has a later modification time than it last saw. So it does not notice a
+new table while either is dated in the future. The kernel takes the
+clock chip's time to be universal time, so the test harness's 86Box
+keeps universal time there (time_sync in tests/harness/86box.cfg). With
+local time, a root file system built west of Greenwich would be dated in
+the future.

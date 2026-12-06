@@ -1,4 +1,4 @@
-; blake2s_compress (NASM), for pkg's BLAKE2s, in the small model: the
+; blake2s_compress (NASM), for pkg's BLAKE2s, in the large model: the
 ; compression function of blake2s.c in the 286's instructions.  (The
 ; file is not blake2s.s, as both would make blake2s.o.)  It takes
 ; one 64-byte block into c->h.
@@ -13,18 +13,22 @@
 ; time.  SI walks SIG.
 ;
 ; blake2s.c calls this as void blake2s_compress(blake2s_ctx *c, const
-; unsigned char *p, int last).  c->h, eight 32-bit words, comes first in
-; blake2s_ctx, and the count of bytes, c->t, after it.
+; unsigned char *p, int last), with a far call.  c->h, eight 32-bit
+; words, comes first in blake2s_ctx, and the count of bytes, c->t, after
+; it.  c and p are far pointers.  V, M and the tables are in the
+; program's data, which SS names (docs/memory-model.md): DS is set to it
+; for the rounds.  DS need not be kept in the large model, but it is
+; kept, as in the C library's assembly.
 
         bits    16
         cpu     286
 
-C       equ     4               ; the arguments, from BP: the context,
-P       equ     6               ; the block,
-LAST    equ     8               ; and whether it is the last
+C       equ     6               ; the arguments, from BP: the context,
+P       equ     10              ; the block,
+LAST    equ     14              ; and whether it is the last
 T       equ     32              ; c->t, in the context
 
-        segment _TEXT public align=2 class=CODE
+        segment b2s_TEXT public align=2 class=CODE
         segment _DATA public align=2 class=DATA
         segment _BSS public align=2 class=BSS
         group   DGROUP _DATA _BSS
@@ -116,7 +120,7 @@ M:      resw    32              ; m[0..15]
         mov     [V+4*%2+2], dx
 %endmacro
 
-        segment _TEXT
+        segment b2s_TEXT
         global  _blake2s_compress
 _blake2s_compress:
         push    bp
@@ -124,24 +128,26 @@ _blake2s_compress:
         push    si
         push    di
         push    ds
+        push    ss                      ; ES: the program's data
         pop     es
         cld
-        mov     si, [bp+P]              ; M = the block
+        lds     si, [bp+P]              ; M = the block
         mov     di, M
         mov     cx, 32
         rep movsw
-        mov     si, [bp+C]              ; v[0..7] = c->h
+        lds     si, [bp+C]              ; v[0..7] = c->h
         mov     di, V
         mov     cx, 16
         rep movsw
+        mov     ax, [si+T-32]           ; c->t, which follows c->h
+        mov     dx, [si+T-30]
+        push    ss                      ; DS: the program's data, from here
+        pop     ds
         mov     si, IV                  ; v[8..15] = the IV
         mov     cx, 16
         rep movsw
-        mov     bx, [bp+C]              ; v[12] ^= c->t
-        mov     ax, [bx+T]
-        xor     [V+48], ax
-        mov     ax, [bx+T+2]
-        xor     [V+50], ax
+        xor     [V+48], ax              ; v[12] ^= c->t
+        xor     [V+50], dx
         cmp     word [bp+LAST], 0       ; the last block: v[14] = ~v[14]
         je      .rounds
         not     word [V+56]
@@ -163,15 +169,16 @@ _blake2s_compress:
 
 ; c->h[i] ^= v[i] ^ v[i + 8]
 
-.out:   mov     bx, [bp+C]
+.out:   les     bx, [bp+C]
 %assign i 0
 %rep 16
         mov     ax, [V+2*i]
         xor     ax, [V+2*i+32]
-        xor     [bx+2*i], ax
+        xor     [es:bx+2*i], ax
 %assign i i+1
 %endrep
+        pop     ds
         pop     di
         pop     si
         pop     bp
-        ret
+        retf

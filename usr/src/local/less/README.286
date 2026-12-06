@@ -1,0 +1,13 @@
+less
+====
+
+less is from upstream's local, so it is installed in /usr/local, as the
+port's own programs are (docs/porting.md). Its help file is
+/usr/local/lib/less.help. Its h command shows the file by running
+another less by name, so it needs /usr/local on the path, as root's
+.profile and /usr/skel's have it. It is version 61, from 1986. Its
+notice (version.c) lets it be used and changed freely, but not sold for
+profit without its author's written consent.
+
+tests/programs has less copy files through, as it does when it is not at
+a terminal, and, at the terminal, find a line and show its help.

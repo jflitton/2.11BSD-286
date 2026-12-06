@@ -1937,6 +1937,7 @@
 /usr/man/cat3f/xor.0 f 444 0.10 = /usr/man/cat3f/and.0
 /usr/man/cat4 d 755 0.0
 /usr/man/cat4/arp.0 f 444 0.10
+/usr/man/cat4/cons.0 f 444 0.10
 /usr/man/cat4/fl.0 f 444 0.10
 /usr/man/cat4/icmp.0 f 444 0.10
 /usr/man/cat4/inet.0 f 444 0.10

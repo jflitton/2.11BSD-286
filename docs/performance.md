@@ -1,15 +1,15 @@
 # Performance
 
-This page describes how the system's speed is measured, how to find where
-its time goes, how much memory it needs, and what has been done about
-what the measurements showed.
+For anyone measuring the system or making it faster: how its speed is
+measured, where its time goes, how much memory it needs, and what the
+measurements led to.
 
 ## What upstream has
 
 Upstream has no benchmark. For watching a running system it has `time`,
 `vmstat`, `iostat`, `pstat`, `netstat`, `ps`, `w` and the accounting
-programs (`sa`, `lastcomm`). The system has all of them ([the C library
-and programs](userland.md)), and also:
+programs (`sa`, `lastcomm`). The system has all of them ([programs that read the
+kernel](porting.md#programs-that-read-the-kernel)), and also:
 
 - `top` shows the processes that are using the processor, with totals
   above them.
@@ -19,78 +19,25 @@ and programs](userland.md)), and also:
 - `sysctl` prints and sets the kernel values that the `sysctl` system
   call offers.
 
-The kernel has an option to profile itself, `PROFILE` in
-`sys/conf/GENERIC`. It is specific to the PDP-11. It needs a second,
-programmable clock (the KW11-P) that interrupts at a higher priority than
-everything else, and it keeps its counts in the supervisor address space.
-Upstream's own comment says it does not work and will not be fixed, and
-the tree has no program that reads the counts out. The port has none of
-it.
-
-The kernel's counters are included: the kernel is built with `UCB_METER`,
-which provides the counts that `vmstat`, `iostat`, `top` and `tracebuf`
-read.
+The kernel keeps upstream's counters (`UCB_METER`,
+[processes](processes.md#counting)), which `vmstat`, `iostat`, `top`
+and `tracebuf` read. Upstream's kernel profiling (`PROFILE`) needs a
+PDP-11 clock board and, by upstream's own comment, does not work; the
+port leaves it out and samples from the emulator instead
+([kprof](#where-the-time-goes-kprof)).
 
 Profiling a program works. The kernel has `profil`, and the C library
 has `mcrt0`, `monitor` and `mcount`, so `cc -p` and `prof` work for
-small-model programs ([profiling](userland.md#profiling)).
+small-model programs ([profiling](debugging.md#profiling)).
 
 ## bench
 
-`bench` is a program written for this port (`usr/src/local/bench`,
-installed as `/usr/local/bench`). Each test does a fixed amount of one
-kind of work and prints:
-
-- how long it took by the system's clock;
-- how much of that was processor time in the program and its children,
-  and how much was in the kernel on their behalf;
-- how many units of work it did;
-- the result for one unit.
-
-| test | the work | counted in |
-|---|---|---|
-| `sieve` | the primes below 16384, using the sieve that BYTE published in 1981: processor time in the program's own code | µs per pass |
-| `long` | a 32-bit multiply, divide and remainder, done by the compiler's library routines | µs per round |
-| `getpid` | the system call that does the least: entering the kernel and leaving it | µs |
-| `write` | a byte written to `/dev/null`: a system call that goes through a file | µs |
-| `stat` | `stat` of `/usr/libexec/telnetd`: a name looked up three directories deep | µs |
-| `pipe` | a byte sent to another process through one pipe and back through another: two context switches | µs per round |
-| `pipeio` | data sent through a pipe to another process, 4K at a time | K/s |
-| `fork` | `fork`, `exit` and `wait` | µs |
-| `exec` | `fork`, then `exec` of a program that does nothing, `exit` and `wait` | µs |
-| `shell` | `sh -c "ls /bin \| wc -l"`: a command like one a user types | µs |
-| `creat` | a file created in `/tmp` and removed | µs |
-| `fswrite` | a file written 4K at a time, until it is on the disk | K/s |
-| `fsread` | a file read from start to end, just after it was written | K/s |
-| `pty` | lines written to a pseudo-terminal and read from its other side, as the telnet server reads what a user's program writes | K/s |
-| `tcp` | data sent over TCP to a process on the same machine | K/s |
-| `tcprr` | a byte sent over TCP to a process on the same machine and one sent back: like a keystroke and its echo | µs per round |
-| `telkey` | 4 users logged in by telnet at once, each typing lines one key at a time and waiting for each echo; the path is TCP, `telnetd`, the pseudo-terminal, and back | µs per key |
-| `telcmd` | the same 4 users each running `cat` on a screenful of 24 lines of 80 characters: the shell, a program, and its output through the terminal, `telnetd` and TCP | µs per command |
-
-`bench` with no arguments runs every test, and `bench stat pipe` runs
-only the tests named. `-s N` does N times the work, for a machine too fast
-for a clock that ticks 60 times a second. The work is the same on every
-run, so two runs differ only when the system or the machine behaves
-differently. On a real machine, `bench` needs nothing but itself.
-
-The last two tests act as users on the network. Each user is a `bench`
-process that connects to the machine's own telnet server, logs in, and
-types as fast as the system answers. So:
-
-- `inetd` must be running;
-- the machine also does the work that the users' own machines would
-  have done;
-- nothing goes through a network interface.
-
-`-u N` sets the number of users to N, from 1 to 8; the default is 4.
-`-l NAME` logs them in as NAME; the default is root. The account must
-have no password, and its shell must be `sh`.
-
-`-m` is for a test harness. Each test writes `@@` when its work begins and
-again when it ends. It first waits until the terminal has sent everything
-written earlier, so that each mark leaves the machine as soon as it is
-written.
+`bench` (`/usr/local/bench`) is this port's benchmark. Its 18 tests
+each time a fixed amount of one kind of work, from the cheapest system
+call to four users typing over telnet
+([the tests](../usr/src/local/bench/README.286)). The work is the same
+on every run, so two runs differ only when the system or the machine
+behaves differently.
 
 ## tests/bench
 
@@ -119,22 +66,11 @@ Meanwhile the harness (`tests/harness/runtest.py`) does two things:
 - `--profile KERNEL[:MS]` samples where the processor is, every MS
   milliseconds on average (see below).
 
-By default the test boots the system built by the system's own tools, as
-the other tests that boot the system do ([tests](development.md#tests)).
-`TOOLS=cross` selects the system built by the cross compiler instead. The
-figures below are for the cross compiler's system unless they say
-otherwise. Other settings:
-
-- `TOOLS_KERNEL=native` boots the kernel that the system's own compiler,
-  assembler and linker build (`obj/nPC/unix`).
-- `TOOLS_PROGRAMS=native` boots a root of the programs and libraries that
-  they build (`obj/nbuild`).
-- `TOOLS=native` uses both, and the boot programs they build too.
-
-The profile is read against that kernel and those programs.
-
-The output goes in `obj/tests/bench`, or in `bench-nk`, `bench-np`,
-`bench-nkp` or `bench-n` for the other cases:
+`TOOLS` and the rest choose which build it boots, as for the other
+suites ([tests](../tests/README.md#the-suites)), and the profile is read
+against that build. The figures below are for the cross compiler's
+system unless they say otherwise. The output goes in `obj/tests/bench`,
+or `bench-n` and the like for the other builds:
 
 - `results.txt`: the table of results, which is also printed;
 - `kprof.txt`: where each test's time went;
@@ -228,11 +164,8 @@ Its limits:
   Work that the system does at every tick and that takes less than a
   third of a millisecond, above all the clock's own interrupt handler, is
   seen too often or too seldom in any part of a run shorter than half a
-  minute. Samples at even intervals were far worse: 5 ms apart, they fell
-  at one of only 10 offsets, and an idle system showed 10% of its time in
-  the clock interrupt. So samples are taken at uneven intervals, 1 to
-  2 MS - 1 milliseconds apart, chosen by a random number generator that
-  starts the same way on each run.
+  minute. Samples at even intervals were far worse, so they are taken
+  at uneven ones (`tests/harness/runtest.py`).
 - A program is identified by its name, so two programs with the same name
   count as one.
 
@@ -426,30 +359,11 @@ compiler, all with the emulator's wait state:
 - `and programs`: the system's compiler's kernel and programs
   (`TOOLS_PROGRAMS=native` as well).
 
-Beside each figure is its ratio to the first column; above 1 means
-slower:
-
-```
-test         cross          own kernel     and programs
-sieve       124175 us     124600  1.00     132075  1.06
-long           100 us        100  1.00         82  0.82
-getpid         174 us        182  1.05        185  1.06
-write          388 us        415  1.07        418  1.08
-stat          1325 us       1383  1.04       1383  1.04
-pipe          3600 us       3768  1.05       3768  1.05
-pipeio         643 K/s       627  1.03        627  1.03
-fork         12890 us      13886  1.08      13890  1.08
-exec         32160 us      33000  1.03      33330  1.04
-shell       321700 us     320000  0.99     343300  1.07
-creat        26330 us      24670  0.94      24660  0.94
-fswrite        315 K/s       307  1.03        307  1.03
-fsread         353 K/s       326  1.08        326  1.08
-pty             43 K/s        41  1.05         38  1.13
-tcp            219 K/s       210  1.04        207  1.06
-tcprr         7200 us       7566  1.05       7600  1.06
-telkey       13464 us      14243  1.06      14296  1.06
-telcmd      183750 us     187075  1.02     188350  1.03
-```
+With the system's own compiler's kernel, most tests take 2 to 8%
+longer than with the cross compiler's, and `creat` 6% less. Its
+programs add little more, except to `sieve` (6%), `shell` (7%) and
+`pty` (13% in all). `long` takes 18% less, since this compiler
+multiplies two words with one instruction.
 
 The system's compiler's kernel was at first up to a fifth slower, most of
 it in the spl routines and the byte swaps, which were function calls, and
@@ -496,36 +410,14 @@ with an int.
 
 ### On the real machine
 
-The real machine's figures of 19 November ([above](#on-a-real-machine))
-are of the cross compiler's kernel and programs. Those of 27 November
-are of the system's own, kernel and programs. Beside them are the same
-two builds in the emulator on 2 December, from a SCSI disk, with 4 MB:
-
-```
-              real machine               emulator
-test        cross     own   ratio     cross     own   ratio
-sieve      127075  139175   1.10     124600  132500   1.06
-long           96      85   0.89        100      83   0.83
-getpid        200     213   1.07        175     187   1.07
-write         433     471   1.09        391     420   1.07
-stat         1417    1591   1.12       1342    1417   1.06
-pipe         3834    4200   1.10       3868    3800   0.98
-fork        17166   17886   1.04      13166   13886   1.05
-exec        34500   37000   1.07      33000   33830   1.03
-tcprr        7766    8366   1.08       7232    7634   1.06
-```
-
-The card image of 19 November, booted in the same emulator, gives the
-cross build's figures of 2 December, within 1% or better, in each test
-above except `pipe`. `pipe` varies by 5% from one run to the next: in
-one boot, the cross kernel gave 3868 µs with one build of `bench` and
-3666 µs with the other, and `pipe` spends almost no time in the program.
-So nothing but the compiler made the real machine slower that week. `long` is quicker with the system's
-compiler, which multiplies two words with one instruction.
-
-The real machine is slowed more than the emulator. `sieve` takes 1.02
-times as long there as in the emulator with the cross compiler's code,
-and 1.05 times as long with the system's own.
+On the real machine on 27 November, the system's own build took 4 to
+12% longer than the cross build of 19 November in each test but `long`,
+against at most 7% in the emulator. The card image of 19 November,
+booted in the emulator, gives the cross build's figures of 2 December
+within 1%, but for `pipe`, which varies 5% from run to run; so nothing
+but the compiler changed. The real machine is
+slowed more than the emulator: `sieve` takes 1.02 times as long there
+with the cross compiler's code, and 1.05 times with the system's own.
 
 ## What is left
 

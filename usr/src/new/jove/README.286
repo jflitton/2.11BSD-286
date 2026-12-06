@@ -1,0 +1,8 @@
+jove
+====
+
+jove, from upstream's new, is in /usr/new, with teachjove beside it. Its
+help, the system's .joverc, recover, which finds what jove was editing
+when the system went down, and portsrv are in /usr/new/lib/jove.
+
+tests/programs gives jove a line and has it write the file.

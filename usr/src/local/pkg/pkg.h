@@ -1,4 +1,4 @@
-/* What pkg's parts share. The formats are in docs/formats.md. */
+/* What pkg's parts share. The formats are in docs/pkg-internals.md. */
 #ifndef PKG_H
 #define PKG_H
 
@@ -6,9 +6,9 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.7"
-#define FORMAT		1	/* of packages and records this pkg reads */
-#define INDEX_FORMAT	1	/* of package lists */
+#define PKG_VERSION	"0.8"
+#define FORMAT		2	/* of packages and records this pkg reads */
+#define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
 
 /* under root */
@@ -16,10 +16,11 @@
 #define CONFFILE	"/etc/pkg.conf"
 
 /*
- * The most of a text file pkg reads whole: a package list, a record, /etc/passwd. The
- * 286's data segment is 64K, so it must be well under that.
+ * The most of a text file pkg reads whole: a package list, /etc/passwd. A record is read
+ * a line at a time, as it grows with the package.
  */
 #define TEXTMAX		((size_t)32000)
+#define LINEMAX		4100	/* the longest line of a record: +PKG is at most 4096 */
 
 #define MAINSERVER	"main"	/* the built-in server's name, or pkg.conf's server line's */
 
@@ -44,6 +45,22 @@ char *xsprintf(const char *fmt, ...);
 char *rootpath(const char *path);	/* root + path, path starting with / */
 char *readfile(const char *path, size_t *len, size_t max);	/* NUL-terminated */
 int writefile(const char *path, const char *data, size_t n);	/* via a temporary */
+struct reader {
+	int fd, len, pos;
+	char buf[512];
+};
+int openreader(struct reader *r, const char *path);	/* -1 if it can't be opened */
+int readline(struct reader *r, char *line, int max);	/* the next line's length, without
+						   its newline; -1 at the end, -2 if longer than max - 1 */
+void closereader(struct reader *r);
+struct writer {
+	int fd, len, bad;
+	char *path, *tmp;
+	char buf[512];
+};
+int openwriter(struct writer *w, const char *path);	/* to a temporary beside path */
+void wputs(struct writer *w, const char *s);
+int closewriter(struct writer *w);	/* renames it to path; -1, with errno, if anything failed */
 char *nextline(char **p);		/* splits a buffer into lines, in place */
 int splittab(char *line, char **f, int max);	/* number of fields */
 int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
@@ -71,11 +88,15 @@ struct meta {
 int parsemeta(char *text, struct meta *m, const char **err);
 void freemeta(struct meta *m);
 char **metavalues(struct meta *m, const char *key);	/* key's values in extra, NULL-ended */
+int metahas(struct meta *m, const char *key, const char *path);	/* a "key /path" line for
+							   path (without its /)? */
+int ofsystem(struct meta *m);	/* made by the system's build: its origin is system/... */
 
-/* What a package installed (docs/formats.md, "On the Mac") */
+/* What a package installed (docs/pkg-internals.md, "What pkg keeps") */
 struct entry {
-	char type;		/* 'f', 'l' or 'd' */
-	char *path, *target;	/* target for 'l' */
+	char type;		/* 'f', 'l', 'h' or 'd' */
+	char *path, *target;	/* for 'l', what it points to; for 'h', the file it is
+				   another name of, as a path in the package */
 	mode_t mode;
 	int uid, gid;
 	long size;
@@ -95,6 +116,7 @@ int writerecord(struct record *r);
 void freerecord(struct record *r);
 void addentry(struct record *r, struct entry *e);
 struct entry *findentry(struct record *r, const char *path);
+void dropentry(struct record *r, const char *path);	/* takes path out, if it's there */
 int listinstalled(char ***names);	/* sorted, NULL-ended; returns how many */
 char *owner(const char *path, int dirs);	/* the installed package that has path (or
 					   made it, if dirs and it's a directory), or NULL */

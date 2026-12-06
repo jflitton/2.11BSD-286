@@ -61,7 +61,7 @@
  *
  * mkstubs runs both on the machine where the system is built, compiled
  * for that machine, and on the system when it builds itself
- * (docs/self-hosting.md).  Its output is the same in both, byte for
+ * (docs/building-on-the-286.md).  Its output is the same in both, byte for
  * byte.
  */
 #include <stdio.h>

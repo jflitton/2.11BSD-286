@@ -1,0 +1,33 @@
+gzip
+====
+
+gzip, with gunzip and gzcat, is for the .gz files that other systems
+make and read. 2.11BSD has only compress
+(usr/src/ucb/compress/README.286).
+
+gzip compresses files to .gz files, and gunzip and gzcat expand them.
+The parts of zlib 1.4 that they use are in usr/src/local/gzip unchanged,
+with zlib's licence. gzip.c and gunzip.c write and read the gzip header
+and trailer, with the name, the time and the CRC. zlib is built with
+Z_SOLO, its switch for a system without the standard C library's
+headers. This one has no stddef.h, and its cpp cannot read the 64-bit
+constants in zutil.h.
+
+gzip is a large-model program. deflate's window and its three tables are
+64K each, 256K in four segments of their own (segalloc(2)). When the
+system has not that much to give, gzip takes 64K, with an 8K window, and
+compresses less well. deflate's search for matches, longest_match, is in
+assembly (match.s): the compiled C keeps its far pointers in memory and
+loads ES again for every byte it compares. The assembly finds the same
+matches, so gzip writes the same bytes as zlib on any other system. zlib
+copies with the C library's memcpy (HAVE_MEMCPY), a word at a time,
+where its own copies a byte at a time. On the emulated 286, gzip
+compresses the 937K of the kernel's C source to 268K in 211 seconds,
+where it took 394 with zlib's C alone. gzip -1 makes 328K in 140 seconds
+and gzip -9 267K in 250. compress makes 383K in 124 seconds.
+
+gunzip is a small-model program. zlib's inflateBack uses its 32K window
+as its output buffer, so everything fits in the program's own data: 43K
+of data and BSS with the window, zlib's 7K of tables, and the 8K stack.
+On the emulated 286, gunzip expands the 937K in 50 seconds, and zcat in
+56.

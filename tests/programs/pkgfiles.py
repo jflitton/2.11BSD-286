@@ -4,7 +4,8 @@
 usage: pkgfiles.py DIR
 
 DIR gets hello-1.0.pkg and hello-1.1.pkg, a script and its files, and
-pdp11.pkg, a package for another system.
+pdp11.pkg, a package for another system.  hello-1.1 has a file of more
+than 64K, which pkg 0.7 could not install.
 """
 import os
 import subprocess
@@ -39,7 +40,8 @@ def main():
             "usr/local/share/hello/README": (b"Says hello.\n", 0o644)})
         build(work, out, "hello", "1.1", {
             "usr/local/bin/hello": (b"#!/bin/sh\necho hello again\n", 0o755),
-            "usr/local/share/hello/NEWS": (b"Says it again.\n", 0o644)})
+            "usr/local/share/hello/NEWS": (b"Says it again.\n", 0o644),
+            "usr/local/share/hello/big": (b"x" * 69999 + b"\n", 0o644)})
         build(work, out, "pdp11", "1", {"usr/x": (b"x\n", 0o644)},
               abi="2.11BSD:1:pdp11")
 

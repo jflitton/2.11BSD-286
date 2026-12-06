@@ -82,7 +82,7 @@ static struct nlist nl[] = {
  * own.  /dev/kmem reaches it with the segment's number in the high 16
  * bits of the offset, and the network's pointers are offsets in that
  * segment.  The segment number is the one the symbol table gives for the
- * network's variables (docs/userland.md, "Programs that read the
+ * network's variables (docs/porting.md, "Programs that read the
  * kernel").
  */
 #ifdef i286

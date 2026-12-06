@@ -1,0 +1,56 @@
+bench
+=====
+
+bench is a benchmark; 2.11BSD has none. Each test does a fixed amount
+of one kind of work, timed by the system's clock. bench.c's opening
+comment gives its options, and bench with a bad option lists the
+tests. How it is used to measure the system is in performance
+(docs/performance.md).
+
+The tests
+---------
+
+    sieve    the primes below 16384, by the sieve that BYTE published
+             in 1981: processor time in the program's own code; us
+             per pass
+    long     a 32-bit multiply, divide and remainder, done by the
+             compiler's library routines; us per round
+    getpid   the system call that does the least: entering the kernel
+             and leaving it; us
+    write    a byte written to /dev/null: a system call that goes
+             through a file; us
+    stat     stat of /usr/libexec/telnetd: a name looked up three
+             directories deep; us
+    pipe     a byte sent to another process through one pipe and back
+             through another: two context switches; us per round
+    pipeio   data sent through a pipe to another process, 4K at a
+             time; K/s
+    fork     fork, exit and wait; us
+    exec     fork, then exec of a program that does nothing, exit and
+             wait; us
+    shell    sh -c "ls /bin | wc -l": a command like one a user types;
+             us
+    creat    a file created in /tmp and removed; us
+    fswrite  a file written 4K at a time, until it is on the disk; K/s
+    fsread   a file read from start to end, just after it was
+             written; K/s
+    pty      lines written to a pseudo-terminal and read from its
+             other side, as the telnet server reads what a user's
+             program writes; K/s
+    tcp      data sent over TCP to a process on the same machine; K/s
+    tcprr    a byte sent over TCP to a process on the same machine and
+             one sent back: like a keystroke and its echo; us per round
+    telkey   4 users logged in by telnet at once, each typing lines one
+             key at a time and waiting for each echo; the path is TCP,
+             telnetd, the pseudo-terminal, and back; us per key
+    telcmd   the same 4 users each running cat on a screenful of 24
+             lines of 80 characters: the shell, a program, and its
+             output through the terminal, telnetd and TCP; us per
+             command
+
+The last two act as users on the network. Each user is a bench process
+that connects to the machine's own telnet server, logs in, and types as
+fast as the system answers. So inetd must be running, the machine also
+does the work that the users' own machines would have done, and nothing
+goes through a network interface. Otherwise bench needs nothing but
+itself, on a real machine as in the emulator.

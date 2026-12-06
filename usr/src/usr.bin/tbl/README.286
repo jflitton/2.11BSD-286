@@ -1,0 +1,16 @@
+tbl
+===
+
+tbl keeps the PDP-11's limit of 30 format lines in a table (#if
+defined(pdp11) || defined(i286)), where the VAX has 100. Its tables of
+each line's columns take 10K at 30 lines and 32K at 100.
+
+Upstream behaviour that is left as it is:
+
+- nroff with no -T does not move up the page, so the sides of a box that
+  tbl draws come out below the table. nroff -T37 | col draws them.
+- tbl's page has its table formatted without tbl, as upstream's Makefile
+  has it. (eqn's page goes through eqn first, as upstream's Makefile
+  says; the build machine's eqn is built for that, tools/build/host.mk.)
+
+tests/programs lays out a boxed table with tbl.

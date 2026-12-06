@@ -8,10 +8,11 @@ scratch root (pkg -r).
 The server answers under a few prefixes, for the ways a server or network
 can behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a
 302 to /plain/), /https/ (a redirect to HTTPS), /tampered/ (the list changed
-after signing), /unsigned/ (no index.sig), /damaged/ (packages changed after
-the list was made).  /second/ is another repository, with its own key.
+after signing), /unsigned/ (no index.sig), /future/ (no index.sig, and a list of a format
+pkg doesn't read yet), /damaged/ (packages changed after the list was made).  /second/ is another repository, with its own key.
 """
-import gzip, http.server, io, os, re, shutil, subprocess, sys, tarfile, tempfile
+import gzip, http.server, importlib.util, io, os, re, shutil, subprocess, sys
+import tarfile, tempfile
 import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,7 +56,8 @@ def tool(*args):
 
 
 def make_tree(top, meta, files, desc=None):
-    """files: path -> bytes (a file, mode 644), (bytes, mode), or ('link', target)"""
+    """files: path -> bytes (a file, mode 644), (bytes, mode), ('link', target), or
+    ('hard', path): another name of the file at path, made before it"""
     os.makedirs(top)
     with open(os.path.join(top, '+PKG'), 'w') as f:
         f.write(''.join('%s %s\n' % kv for kv in meta))
@@ -67,6 +69,9 @@ def make_tree(top, meta, files, desc=None):
         os.makedirs(os.path.dirname(full), exist_ok=True)
         if isinstance(what, tuple) and what[0] == 'link':
             os.symlink(what[1], full)
+            continue
+        if isinstance(what, tuple) and what[0] == 'hard':
+            os.link(os.path.join(top, what[1]), full)
             continue
         data, mode = what if isinstance(what, tuple) else (what, 0o644)
         with open(full, 'wb') as f:
@@ -80,6 +85,23 @@ def build(name, version, files, comment='A test package', extra=(), repo=REPO, d
               list(extra), files, desc)
     os.makedirs(os.path.join(repo, 'All'), exist_ok=True)
     return tool(os.path.join(TOOLS, 'pkg-build.py'), top, os.path.join(repo, 'All')).strip()
+
+
+def package_members(path):
+    """A package's +PKG, as text, and its other members, by name"""
+    with gzip.open(path) as z, tarfile.open(fileobj=z, mode='r|') as tar:
+        meta, members = '', {}
+        for m in tar:
+            if m.name == '+PKG':
+                meta = tar.extractfile(m).read().decode('ascii')
+            else:
+                members[m.name] = m
+    return meta, members
+
+
+def record(name):
+    path = os.path.join(DB, 'installed', name)
+    return open(path).read() if os.path.exists(path) else ''
 
 
 def raw_package(path, members):
@@ -143,9 +165,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         full = os.path.join(REPO2 if mode == 'second' else REPO, rel)
         if '..' in rel or not os.path.isfile(full):
             return self.send(404, b'not here')
-        if mode == 'unsigned' and rel == 'index.sig':
+        if mode in ('unsigned', 'future') and rel == 'index.sig':
             return self.send(404)
         body = open(full, 'rb').read()
+        if mode == 'future' and rel == 'index':
+            body = re.sub(rb'^pkg-index \d+', b'pkg-index 3', body)
         if mode == 'tampered' and rel == 'index':
             body = body.replace(b'A test package', b'A test pAckage')
         if mode == 'damaged' and rel.endswith('.pkg'):
@@ -191,7 +215,7 @@ def main():
     raw_package(os.path.join(bad, 'nopkg.pkg'), [('usr/x', b'x')])
     raw_package(os.path.join(bad, 'dotdot.pkg'), [('+PKG', META), ('../etc/x', b'x')])
     raw_package(os.path.join(bad, 'future.pkg'), [('+PKG', META.replace(b'format 1',
-                                                                        b'format 2'))])
+                                                                        b'format 3'))])
     raw_package(os.path.join(bad, 'noshell.pkg'), [('+PKG', META + b'shell /usr/x\n'),
                                                    ('usr/y', b'1')])
     raw_package(os.path.join(bad, 'relshell.pkg'), [('+PKG', META + b'shell usr/y\n'),
@@ -238,6 +262,13 @@ def main():
     check(code == 0 and "wasn't signed: installing odd unchecked" in out,
           '...and what is installed from it is marked', out)
     pkg('delete', '-y', 'odd')
+    check(open(os.path.join(REPO, 'index')).read().startswith('pkg-index 2\n'),
+          'the tools make lists of format 2', open(os.path.join(REPO, 'index')).read())
+    conf('server %s' % (base + '/future/'), 'key %s' % pub, 'unsigned')
+    code, out = pkg('update')
+    check(code == 1 and 'is for a newer pkg; upgrade pkg' in out,
+          'a list of a newer format refused', out)
+    conf('server %s' % (base + '/unsigned/'), 'key %s' % pub, 'unsigned')
     conf('server %s' % url, 'key %s' % pub)
     pkg('update')
 
@@ -706,13 +737,169 @@ def main():
         check(code == 0 and out.startswith('usage: pkg') and '  which     which' in out and
               err == '', 'pkg %s' % ' '.join(args), out + err)
     code, out = pkg('help', 'install')
-    check(code == 0 and out.startswith('usage: pkg install [-fnUy] [-r repo] package ...\n\n'
+    check(code == 0 and out.startswith('usage: pkg install [-fnUxy] [-r repo] package ...\n\n'
                                        'Install packages from the repositories.\n') and
           "-U       don't update" in out, 'pkg help install', out)
     code, out = pkg('-v')
     check(code == 0 and re.match(r'\d+\.\d+\n$', out), 'pkg -v', out)
     code, out = pkg('delete', '-y', '--', '-x')
     check(code == 1 and "-x isn't installed" in out, '-- ends the options', out)
+
+    # format 2: hard links, owners, config files and kernels, and records of any size
+    check(package_members(hello10)[0].startswith('format 1\n'),
+          'a package with none of them is format 1', package_members(hello10)[0])
+    a = os.path.join(ROOT, 'usr', 'local', 'bin', 'a')
+    b = os.path.join(ROOT, 'usr', 'local', 'bin', 'b')
+    c = os.path.join(ROOT, 'usr', 'local', 'bin', 'c')
+    links1 = build('links', '1', {'usr/local/bin/a': (b'one\n', 0o755),
+                                  'usr/local/bin/b': ('hard', 'usr/local/bin/a')}, repo=local)
+    meta, members = package_members(links1)
+    check(meta.startswith('format 2\n') and members['usr/local/bin/b'].islnk() and
+          members['usr/local/bin/b'].linkname == 'usr/local/bin/a',
+          'a file with two names is one file and a link, in format 2', meta)
+    code, out = pkg('add', links1)
+    check(code == 0 and os.path.samefile(a, b) and
+          'h\tusr/local/bin/b\tusr/local/bin/a\n' in record('links'),
+          'add makes the link', out + record('links'))
+    code, out = pkg('check', 'links')
+    check(code == 0 and out == '', 'check passes the link', out)
+    os.unlink(b)
+    shutil.copy(a, b)
+    code, out = pkg('check', 'links')
+    check(code == 1 and 'links-1: not another name of its file: /usr/local/bin/b' in out,
+          'check finds the link broken', out)
+    links2 = build('links', '2', {'usr/local/bin/a': (b'two\n', 0o755),
+                                  'usr/local/bin/c': ('hard', 'usr/local/bin/a')}, repo=local)
+    code, out = pkg('add', links2)
+    check(code == 0 and not os.path.exists(b) and os.path.samefile(a, c) and
+          open(c).read() == 'two\n' and pkg('check', 'links')[0] == 0,
+          'upgrade moves the link and drops the old one', out)
+    code, out = pkg('delete', '-y', 'links')
+    check(code == 0 and not os.path.exists(a) and not os.path.exists(c), 'delete takes both',
+          out)
+
+    spec = importlib.util.spec_from_file_location('pkg_build',
+                                                  os.path.join(TOOLS, 'pkg-build.py'))
+    pkg_build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_build)
+    src = os.path.join(WORK, 'owned')
+    with open(src, 'wb') as f:
+        f.write(b'game\n')
+    owned = pkg_build.write([('name', 'owned'), ('version', '1'), ('comment', 'x')], [],
+                            [pkg_build.Member('usr', 'd', 0o755),
+                             pkg_build.Member('usr/games', 'd', 0o755),
+                             pkg_build.Member('usr/games/g', 'f', 0o2755, 3, 7, src=src,
+                                              uname='bin', gname='games')], local)
+    meta, members = package_members(owned)
+    g = members['usr/games/g']
+    check(meta.startswith('format 1\n') and (g.uid, g.gid, g.mode) == (3, 7, 0o2755),
+          'a member keeps its owner, group and mode', (meta, g.uid, g.gid, oct(g.mode)))
+    code, out = pkg('add', owned)
+    check(code == 0 and 'f\tusr/games/g\t2755\t3\t7\t5\t' in record('owned') and
+          pkg('check', 'owned')[0] == 0, '...and the record has them', out + record('owned'))
+    pkg('delete', '-y', 'owned')
+
+    many = {'usr/local/share/many/%04d-%s' % (i, 'x' * 40): b'%d\n' % i for i in range(700)}
+    big1 = build('many', '1', many, repo=local)
+    code, out = pkg('add', big1)
+    size = os.path.getsize(os.path.join(DB, 'installed', 'many'))
+    check(code == 0 and size > 40000 and pkg('check', 'many')[0] == 0 and
+          pkg('info', '-l', 'many')[1].count('\n') == 701,
+          'a record of more than 32000 bytes', '%d bytes\n%s' % (size, out))
+    del many['usr/local/share/many/0000-' + 'x' * 40]
+    big2 = build('many', '2', many, repo=local)
+    code, out = pkg('add', big2)
+    check(code == 0 and 'Upgrading many from 1 to 2' in out and pkg('check', 'many')[0] == 0
+          and len(os.listdir(os.path.join(ROOT, 'usr', 'local', 'share', 'many'))) == 699,
+          '...is read back for an upgrade', out)
+    pkg('delete', '-y', 'many')
+
+    cfgfile = os.path.join(ROOT, 'etc', 'cfg.conf')
+    pkgnew = cfgfile + '.pkgnew'
+
+    def cfg(version, text):
+        return build('cfg', version, {'etc/cfg.conf': text.encode()}, repo=local,
+                     extra=[('config', '/etc/cfg.conf')])
+
+    def write(text):
+        with open(cfgfile, 'w') as f:
+            f.write(text)
+
+    def text():
+        return open(cfgfile).read() if os.path.exists(cfgfile) else None
+
+    c1, c2, c3, c4, c5 = (cfg('1', 'one\n'), cfg('2', 'two\n'), cfg('3', 'two\n'),
+                          cfg('4', 'four\n'), cfg('5', 'five\n'))
+    check(package_members(c1)[0].startswith('format 2\n'), 'a config file makes format 2',
+          package_members(c1)[0])
+    code, out = pkg('add', c1)
+    check(code == 0 and text() == 'one\n', 'a config file is installed', out)
+    code, out = pkg('add', c2)
+    check(code == 0 and text() == 'two\n' and not os.path.exists(pkgnew),
+          'one not changed here is upgraded', out)
+    write('mine\n')
+    code, out = pkg('check', 'cfg')
+    check(code == 0 and out == '', 'check leaves a changed config file be', out)
+    code, out = pkg('add', c3)
+    check(code == 0 and text() == 'mine\n' and not os.path.exists(pkgnew) and
+          'changed' not in out, 'one changed here stays, if the package\'s is the same', out)
+    code, out = pkg('add', c4)
+    check(code == 0 and text() == 'mine\n' and open(pkgnew).read() == 'four\n' and
+          '/etc/cfg.conf was changed here, so it is kept: the package\'s new one is '
+          '/etc/cfg.conf.pkgnew\n' in out, '...and if not, the new one is FILE.pkgnew', out)
+    os.unlink(pkgnew)
+    write('five\n')
+    code, out = pkg('add', c5)
+    check(code == 0 and text() == 'five\n' and not os.path.exists(pkgnew),
+          'one changed here to the new one stays', out)
+    write('mine again\n')
+    code, out = pkg('delete', '-y', 'cfg')
+    check(code == 0 and text() == 'mine again\n' and
+          '/etc/cfg.conf was changed here, so it is kept\n' in out,
+          'delete leaves a changed config file', out)
+    code, out = pkg('add', c1)
+    check(code == 0 and text() == 'mine again\n' and open(pkgnew).read() == 'one\n',
+          'one there before the package goes beside it', out)
+    os.unlink(pkgnew)
+    code, out = pkg('delete', '-y', 'cfg')
+    write('one\n')
+    code, out = pkg('add', c1)
+    check(code == 0 and not os.path.exists(pkgnew) and pkg('delete', '-y', 'cfg')[0] == 0
+          and text() is None, '...unless it\'s the same, and then it\'s the package\'s', out)
+    try:
+        build('cfglink', '1', {'etc/x': b'x', 'etc/y': ('hard', 'etc/x')}, repo=local,
+              extra=[('config', '/etc/x')])
+        out = 'built'
+    except subprocess.CalledProcessError as e:
+        out = e.stderr
+    check("a config file can't have another name" in out,
+          'pkg-build refuses a config file with two names', out)
+
+    unix = os.path.join(ROOT, 'unix')
+    k1 = build('kern', '1', {'unix': (b'kernel one\n', 0o744)}, repo=local,
+               extra=[('kernel', '/unix')])
+    k2 = build('kern', '2', {'unix': (b'kernel two\n', 0o744)}, repo=local,
+               extra=[('kernel', '/unix')])
+    code, out = pkg('add', k1)
+    check(code == 0 and open(unix).read() == 'kernel one\n' and
+          not os.path.exists(unix + '.old') and 'kernel' not in out,
+          'a first kernel is just installed', out)
+    code, out = pkg('add', k2)
+    check(code == 0 and open(unix).read() == 'kernel two\n' and
+          open(unix + '.old').read() == 'kernel one\n' and
+          'The new kernel, /unix, runs once the system is started again. The one before '
+          'it is /unix.old.\n' in out and pkg('check', 'kern')[0] == 0,
+          'a new kernel keeps the one before as /unix.old', out)
+    pkg('delete', '-y', 'kern')
+    os.unlink(unix + '.old')
+
+    # install -x: the names are patterns
+    code, out = pkg('install', '-n', '-x', '^hel', '^OD')
+    check(code == 0 and '\thello: ' in out and '\todd: ' in out and 'clash' not in out,
+          'install -x takes every package a pattern matches', out)
+    code, out = pkg('install', '-n', '-x', '^hel', 'nothing.*here')
+    check(code == 1 and "matching 'nothing.*here'" in out and 'hello' not in out,
+          '...and refuses a pattern that matches none', out)
 
     # pkg upgrades itself first. With -r it carries on itself, as the pkg running isn't
     # the one it upgraded.
@@ -739,6 +926,54 @@ def main():
           out.index('Upgrading hello from 3.0 to 3.1'), '...even when it is named last', out)
     code, out = pkg('delete', '-yf', 'pkg', 'hello')
     check(code == 0 and 'Deinstalling pkg-1.2' in out, 'delete -f takes pkg', out)
+
+    # The system's packages, base- and src-, go together, and files move between them
+    def system(name, version, files, more=()):
+        return build(name, version, files, extra=[('origin', 'system/' + name)] + list(more))
+    system('base-a', '1', {'bin/a': (b'a 1\n', 0o755), 'bin/moves': (b'moves\n', 0o755),
+                           'etc/a.conf': b'a\n'}, [('config', '/etc/a.conf')])
+    system('base-b', '1', {'bin/b': (b'b 1\n', 0o755)})
+    system('base-c', '1', {'bin/c': (b'c 1\n', 0o755)})
+    system('src-a', '1', {'usr/src/a.c': b'a 1\n'})
+    system('src-b', '1', {'usr/src/b.c': b'b 1\n'})
+    index()
+    code, out = pkg('install', '-y', 'base-a', 'src-a')
+    check(code == 0 and all(record(n) for n in ('base-a', 'base-b', 'base-c', 'src-a')) and
+          not record('src-b') and "The system's packages go together" in out,
+          'installing one of the system\'s packages installs the rest, but no sources', out)
+    conf_a = os.path.join(ROOT, 'etc/a.conf')
+    with open(conf_a, 'w') as f:
+        f.write('mine\n')
+    system('base-a', '2', {'bin/a': (b'a 2\n', 0o755)})
+    system('base-b', '2', {'bin/b': (b'b 2\n', 0o755), 'bin/moves': (b'moves\n', 0o755),
+                           'etc/a.conf': b'a\n'}, [('config', '/etc/a.conf')])
+    system('base-d', '1', {'bin/d': (b'd 1\n', 0o755)})
+    system('src-a', '2', {'usr/src/a.c': b'a 2\n'})
+    os.unlink(os.path.join(REPO, 'All', 'base-c-1.pkg'))
+    index()
+    code, out = pkg('upgrade', '-y', 'base-b')
+    check(code == 0 and 'Upgrading base-a from 1 to 2' in out and 'Installing base-d-1' in out
+          and 'Upgrading src-a from 1 to 2' in out and not record('src-b') and
+          out.index('Installing base-d-1') < out.index('Deinstalling base-c-1') and
+          not os.path.exists(os.path.join(ROOT, 'bin/c')),
+          'upgrading one upgrades the rest, adds the new and removes the dropped, last', out)
+    check("base-b took 2 of base-a's files over" in out and 'bin/moves' in record('base-b')
+          and 'bin/moves' not in record('base-a') and 'etc/a.conf' in record('base-b') and
+          open(os.path.join(ROOT, 'bin/moves')).read() == 'moves\n' and
+          open(conf_a).read() == 'mine\n' and not os.path.exists(conf_a + '.pkgnew') and
+          pkg('check', 'base-a', 'base-b')[0] == 0,
+          'files move between them, a config file kept as it was changed', out)
+    code, out = pkg('delete', '-y', 'base-a')
+    check(code == 1 and 'base-a is part of the system: pkg delete -f base-a removes it anyway'
+          in out and record('base-a'), "delete won't take one of the system's packages", out)
+    pkg('add', hello10)
+    taker = system('base-x', '1', {'usr/local/bin/hello': b'mine\n'})
+    code, out = pkg('add', os.path.join(REPO, 'All', taker))
+    check(code == 1 and 'already there, from package hello' in out and not record('base-x'),
+          "nor take a file over from a package that isn't the system's", out)
+    os.unlink(os.path.join(REPO, 'All', taker))
+    code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'base-d', 'src-a', 'hello')
+    check(code == 0 and 'Deinstalling base-a-2' in out, 'delete -f takes them', out)
 
     check(not temporaries(), 'no temporaries left', temporaries())
     server.shutdown()

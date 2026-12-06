@@ -1,0 +1,6 @@
+dcheck
+======
+
+dcheck lists inode 1, as the Seventh Edition's did: mkfs makes inode 1,
+"a historical hack", an allocated file with no links, and such files are
+what dcheck lists.

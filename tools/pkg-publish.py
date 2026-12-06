@@ -16,7 +16,7 @@ A package already on the server is fine if it's the same file, and refused if it
 new build needs a new version. If every PACKAGE is up already, nothing is uploaded. With
 -n, it stops before uploading and leaves obj/pkg/site/ to look at.
 
-A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/pkg.md).
+A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
 import hashlib, importlib.util, os, shutil, subprocess, sys, tarfile, urllib.error, urllib.request
 
@@ -65,8 +65,9 @@ def signed_by(index, sig, pubs):
 def entries(index):
     """the list's date, and its packages as (name, version, size, hash, path)"""
     lines = index.decode('ascii').splitlines()
-    if len(lines) < 2 or lines[0] != 'pkg-index 1' or not lines[1].startswith('date '):
-        die('the server\'s index isn\'t a package list (pkg-index 1)')
+    if len(lines) < 2 or lines[0] not in ('pkg-index 1', 'pkg-index 2') or \
+            not lines[1].startswith('date '):
+        die('the server\'s index isn\'t a package list (pkg-index 1 or 2)')
     out = []
     for line in lines[2:]:
         if not line or line.startswith('#'):

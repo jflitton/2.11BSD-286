@@ -1,0 +1,61 @@
+The NNTP server
+===============
+
+nntpd is the server of NNTP 1.5, from new/nntp. With it come mkgrdates,
+nntpxmit and nntpxfer. It serves the news that a news system keeps, to
+readers such as rn and to other servers. Upstream's tree has no news
+system, neither B news nor C news. So nntpd serves whatever is in
+/usr/spool/news, however it got there. It hands the articles that are
+posted or offered to it to B news's programs, which must be installed
+for that.
+
+What is installed:
+
+- /usr/new/lib/nntpd, which inetd runs. /etc/inetd.conf does not list
+  it, as upstream's does not. A machine that serves news adds:
+
+      nntp stream tcp nowait root /usr/new/lib/nntpd nntpd
+
+- In /usr/new/lib/news: nntpxmit, which offers a server the articles
+  named in a queue file, with shlock; nntpxfer, which asks a server for
+  its new articles and fetches the ones it does not have; and mkgrdates,
+  which writes the dates of the groups that nntpd reads for NEWGROUPS.
+  Its manual page says that version 1.4 stopped using it, but 1.5's
+  server reads the file.
+- The manual pages of nntpd, mkgrdates, nntpxmit and rn's getactive, in
+  /usr/new/man.
+
+What nntpd reads and runs, all of it B news's (nntp/common/conf.h):
+
+- /usr/lib/news/active, the groups, and /usr/spool/news, the articles.
+- /usr/lib/news/history, with its database, history.dir and history.pag,
+  for message-ids: ARTICLE with one, NEWNEWS, and whether it already has
+  what IHAVE offers.
+- /usr/lib/news/nntp_access: who may read and who may post. With no
+  file, no one may. nntp/support/access_file is an example.
+- /usr/lib/news/inews for POST, and /usr/bin/rnews for IHAVE. It runs
+  them as the user news, and will not post if there is no such user.
+
+nntpxfer is built as upstream left it, saying what it does as it goes
+(DEBUG). The manual pages are made from the .dst files by doc/config.sh,
+which has this system's paths, and are kept in doc; make pages there
+makes them again.
+
+Dates after 1999
+----------------
+
+NNTP's dates have two digits for the year: NEWNEWS and NEWGROUPS take
+YYMMDD. nntpd takes a year under 70 to be in the 2000s, and writes a
+date's year as its last two digits. B news's history file has two digits
+for the year too, and NEWNEWS compares its dates as text, so it cannot
+order dates from both sides of 2000. That is the file's format, and is
+left.
+
+Tests
+-----
+
+tests/network gives nntpd news as B news would keep it, with stand-ins
+for B news's inews and rnews. It runs a reader's session over most of
+the commands, with dates after 1999. nntpxmit offers the server two
+articles from a queue file, and nntpxfer fetches from the news server on
+the host (tests/network/nntpd.py).

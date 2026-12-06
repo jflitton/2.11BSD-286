@@ -1,10 +1,9 @@
 # Disks and tapes
 
-This document covers how the kernel sees a disk on a PC, the two drivers
-for real disks, and the driver for SCSI tapes. The disk drivers run in
-the emulator under `tests/kernel`, which boots the kernel from a hard
-disk that also holds its root file system and swap area
-([booting](boot.md)). The tape driver runs under `tests/tape`.
+For anyone changing the disk, diskette or tape drivers: how the kernel
+sees a disk on a PC, and what each driver does. `tests/kernel` runs the
+disk drivers, booting from a hard disk that holds the root and the swap
+area; `tests/tape` runs the tape driver.
 
 ## Devices
 
@@ -31,7 +30,12 @@ does nothing (`itrunc`), as in 4.4BSD, so `dd` with `seek` and an open
 with `O_TRUNC`, which is how `mkfs` opens a disk, leave its device number
 alone. `tests/programs` checks this.
 
-## Whose disk it is
+The disk devices belong to the group `operator`, as upstream's `MAKEDEV`
+makes them. `disklabel` and `quot` run with that group, as upstream installs
+them, so that an operator may run them. The swap areas' block devices belong
+to the group `kmem`, for `ps`.
+
+## PC partitions
 
 A PC hard disk can be shared between operating systems through the
 partition table at the end of its first sector. The table gives each of
@@ -138,19 +142,13 @@ the same way, and none of them is copied on the way.
 
 The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
 `aha.c` drives the adapter, `sd.c` the disks on it, and `st.c` the tapes
-([below](#scsi-tapes-sysi286atstc)).
+([below](#scsi-tapes-sysi286atstc)). [`aha.c`](../usr/src/sys/i286at/aha.c)'s
+opening comment says how it finds the adapter, which needs no settings
+in the kernel, and why no data is copied.
 
-- The driver probes each of the six I/O addresses the adapter can be set
-  to. It reads the adapter's interrupt request and DMA channel from the
-  adapter, so nothing about the adapter is configured in the kernel.
 - A C, CF or CP whose BIOS is set for disks over 1 GB locks its
   mailboxes against drivers that do not know about that setting. The
   driver unlocks them.
-- The adapter is an AT bus master: it moves the data itself, between the
-  SCSI bus and any memory whose physical address it is given. The driver
-  gives it the address of the buffer, of the process's memory, or of the
-  segment being swapped, so nothing is copied. The adapter uses the DMA
-  channel only to request the bus.
 - The driver scans the SCSI bus when a disk is first opened. Each disk
   it finds, in order of SCSI ID, becomes the next drive: `sd0`, `sd1`,
   up to four. Only logical unit 0 of each target is used, and only disks
@@ -232,52 +230,20 @@ The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
 
 ## SCSI tapes (`sys/i286at/st.c`)
 
-The tape driver supports any SCSI tape drive on the Adaptec, alongside
-the disks (`st(4)`). It asks a drive what it can do, not what model it
-is. It uses upstream's tape interface, `mtio.h`: a read or a write is
-one record, a file ends at a tape mark, and `ioctl` moves the tape.
+The tape driver runs any SCSI tape drive on the Adaptec, alongside the
+disks, through upstream's tape interface (`mtio.h`). It asks a drive
+what it can do, not what model it is. [`st(4)`](../usr/src/man/man4/st.4)
+says how a program sees it: the device names, the two kinds of record,
+the tape marks and the `ioctl` calls. Behind that:
 
-- The driver scans the bus when a tape is first opened. Each tape drive
-  it finds, in order of SCSI ID, becomes the next drive: `st0`, `st1`,
-  up to `NST` (2 in `sys/conf/PC`, at most 4). Only logical unit 0 of
-  each target is used. The driver prints what it found, as `sd.c` does:
-
-  ```
-  st0: ARCHIVE VIPER 150 21247 2.10, id 2, async
-  st1: ARCHIVE Python 04687-XXX 4.CM, id 3, async
-  ```
-
-- The device names are upstream's (`MAKEDEV st0`). `rmt0` rewinds when
-  it is closed, and `nrmt0`, minor 4, does not. `rmt8` and `nrmt8` are
-  the same pair again. On upstream's drives they select the higher of
-  two densities, and they are the tape that programs open when not given
-  one. Here the drive sets the density: it writes at the density it
-  chooses for the tape and reads whatever it finds, and bit 8 of the
-  minor number does nothing. There is no block device. Upstream's block
-  device was for 1K blocks through the buffer cache, and nothing here
-  reads a tape that way.
-- A drive whose smallest record is one byte, such as a DAT drive, is set
-  to variable-length records (`MODE SELECT`, with a block length of 0).
-  A write is one record, and a read takes one record, which must be no
-  longer than the length the read asked for.
-  Any other drive, such as a QIC drive, has fixed-size blocks: the size
-  it is set to, or its smallest size if that setting is not within its
-  limits. A read or a write is of whole blocks, as many as it asks for,
-  so a write of 10K is twenty blocks. A read or write that is not of
-  whole blocks is refused (`EINVAL`).
-  Each transfer goes straight to or from the process's memory, as a raw
-  disk transfer does.
-- A read can stop short in three ways. At a tape mark it returns 0, and
-  the next read reads the next file. At the end of the written data it
-  also returns 0. At a record shorter than the read, it returns the
-  record. A read of a fixed-block tape that reaches a mark after some
-  blocks returns those blocks, and the next read returns 0. The drive
-  reports in its sense data how much it did not transfer, and the
-  driver uses that. A drive that returns a short record with no error,
-  as 86Box's drives do, leaves only the adapter's count to go by. A C,
-  CF or CP gives that count when the command asks for it (CCB opcode
-  3). The driver uses the adapter's count only when there is no sense
-  data, because 86Box's adapter leaves 0 in the count when there is.
+- A read can stop short at a tape mark, at the end of the written data,
+  or at a shorter record. The drive reports in its sense data how much
+  it did not transfer, and the driver uses that. A drive that returns a
+  short record with no error, as 86Box's drives do, leaves only the
+  adapter's count to go by. A C, CF or CP gives that count when the
+  command asks for it (CCB opcode 3). The driver uses the adapter's
+  count only when there is no sense data, because 86Box's adapter leaves
+  0 in the count when there is.
 - 86Box's tape drives differ from real ones in two ways that
   `tests/tape` works around. First, a fixed-block read that reaches a
   mark after some blocks reports that it read the whole length, so the
@@ -285,32 +251,16 @@ one record, a file ends at a tape mark, and `ioctl` moves the tape.
   of 512 bytes to 32K, so here it is a drive with 512-byte blocks. The
   test's DAT drive is the Archive Python, which takes variable-length
   records, as a real DAT drive does.
-- When a tape that was written is closed, the driver writes one tape
-  mark. Upstream's drivers write two, which marks the end of a
-  nine-track tape, and then back up over the second. A QIC drive writes
-  only at the end of the data on the tape, so a mark there could not be
-  written over. The end of the written data reads as an end of file
-  anyway, so a tape still ends with two ends of file. Then the tape is
-  rewound, unless the minor number says not to, and close waits for the
-  rewind. Closing a disk does not wait.
-- `open` waits up to a minute for a drive that is loading a tape. It
-  prints a message on the terminal of the process that opened the drive
-  if there is no tape, or if the tape is write-protected and was opened
-  for writing. An error on a read or a write is reported there and in
-  the log, with the drive's sense key and code.
+- A tape that was written gets one tape mark when it is closed.
+  Upstream's drivers write two, which marks the end of a nine-track
+  tape, and then back up over the second. A QIC drive writes only at
+  the end of the data on the tape, so a mark there could not be written
+  over. Close waits for the rewind; closing a disk does not wait.
 - A read or a write may take 15 minutes before the adapter is reset. A
   command that may move the whole tape (a rewind, a skip over files, or
-  writing a tape mark) may take 4 hours. Near the end of the tape the
-  drive gives an early warning. After that, writes are refused
-  (`ENOSPC`, unless `MTIOCIEOT`), which leaves room for the tape mark.
-- `mt status` shows `SCSI tape drive` (`MT_ISST`). It also shows whether
-  the tape is write-protected (`WRTLCK`), past the early warning
-  (`EOM`), or last written (`WRITTEN`). It shows the third byte of the
-  last sense data, which has the sense key in the bits below `MARK`,
-  `EOM` and `ILI`, with the additional sense code in the bits above
-  that byte.
-- `lseek` does not move the tape. Upstream's raw tape drivers use the
-  offset only as the point the next block is counted from.
+  writing a tape mark) may take 4 hours.
+- There is no block device. Upstream's was for 1K blocks through the
+  buffer cache, and nothing here reads a tape that way.
 
 On a real machine the driver has run an HP C1533A, a DDS-2 DAT drive, on
 a 1542CF. `tar` wrote two archives on one tape, `mt fsf 1` moved over the
@@ -320,58 +270,46 @@ variable-length records, as a DAT drive does. `dump` wrote the 34 MB
 file system of `/usr/src` to the tape, and `restor x` took two files back
 from it, which `cmp` found the same as the originals.
 
+### The tape programs
+
+`mt`, `tcopy`, `ansitape`, `vmsprep` and `vmsbackup` work with any of
+these drives, under upstream's device names for drive 0: `tar` and
+`dump` write `/dev/rmt8`, and `mt` and `ansitape` use `/dev/nrmt8` and
+`/dev/rmt12`. `ansitape`'s tapes, as VMS writes them, have records of
+variable length, which a fixed-block drive such as QIC cannot read
+([its notes](../usr/src/new/ansi/README.286)).
+
 ## The diskette controller (`sys/i286at/fl.c`)
 
 The PC/AT's diskette controller is an NEC 765 at 0x3F0, with interrupt
 request 6, DMA channel 2 and two drives. The driver offers what
-upstream's RX02 driver offers ([rx(4)](../usr/src/man/man4/rx.4),
-[fl(4)](../usr/src/man/man4/fl.4)): a diskette has no label of its own
-and no partitions. There is one device for each drive, `fl0` and `fl1`,
-and the driver detects the format of the diskette in the drive.
-Upstream's RX02 driver had a device for each density instead.
+upstream's RX02 driver offers: one device for each drive, `fl0` and
+`fl1`, with no label or partitions of its own
+([`fl(4)`](../usr/src/man/man4/fl.4) has the formats and `flformat`).
+Where the RX02 driver had a device for each density, this one finds the
+format of the diskette in the drive:
 
-| drive | sectors per track | sectors | `disktab` |
-|---|---|---|---|
-| 3.5 inch, either density | 9 | 1440 (720K) | `fl720` |
-| 3.5 inch, high density | 18 | 2880 (1.44 MB) | `fl1440` |
-| 5.25 inch, high density | 15 | 2400 (1.2 MB) | `fl1200` |
+- It reads the drive types from the clock chip's CMOS memory, where the
+  machine's setup program stored them. 360K diskettes are not
+  supported.
+- At the first transfer after the drive was last closed, it reads the
+  header of whichever sector passes under the head (the 765's READ ID),
+  at the data rate of each format the drive takes, largest first. A
+  720K diskette read at the 1.44 MB rate has no readable header, so the
+  next rate is tried.
 
-- When a diskette device is first opened, the driver reads the drive
-  types from the clock chip's CMOS memory, where the machine's setup
-  program stored them. 360K diskettes are not supported.
-- The driver detects the diskette's format at the first read or write
-  after the drive was last closed. It reads the header of whichever
-  sector passes under the head (the 765's READ ID), trying the data rate
-  of each format the drive takes in turn, largest first. A 720K diskette
-  read at the 1.44 MB rate has no readable header, so the next rate is
-  tried. An unformatted diskette has no readable header at either rate:
-  the driver prints `fl0: format unknown`, and the transfer fails.
-- `flformat /dev/rfl0` formats a diskette to the largest format the
-  drive takes, and `flformat -f 720 /dev/rfl0` formats it as 720K. This
-  works as `rxformat` does for an RX02, with the same driver request
-  (`FLIOC_FORMAT`, `i286at/flreg.h`), to which `flformat` passes the
-  size. `flformat` does not read back what it wrote.
-- Asked for a label (`DIOCGDINFO`), the driver makes one for the format
-  it found, with one partition covering the whole diskette, so
-  `newfs /dev/rfl0` needs no disk type. `tar` and `dump` write to the
-  raw device, and `mtools` reads and writes MS-DOS diskettes through
-  it: `mdir a:`, `mcopy file b:` ([printers, and the rest of
-  upstream's](userland.md#printers-and-the-rest-of-upstreams)).
-- DMA cannot cross a 64K boundary in memory. A transfer is split at the
-  boundary, and a sector that straddles one goes through a 512-byte
-  kernel buffer that does not cross one.
-- A transfer is tried five times, and the head is sent back to cylinder
-  0 before every second try. If an interrupt has not come within three
-  seconds, it will not come, as happens when there is no diskette: the
-  controller is reset and the transfer fails (`fl0: not ready`). The
-  motor is stopped three seconds after the last transfer.
-- The driver does not notice a diskette that is changed while its file
-  system is mounted, or while the drive is otherwise open.
+DMA cannot cross a 64K boundary in memory. A transfer is split at the
+boundary, and a sector that straddles one goes through a 512-byte
+kernel buffer that does not cross one. An interrupt that has not come
+within three seconds will not come, as happens when there is no
+diskette: the controller is reset and the transfer fails. The motor is
+stopped three seconds after the last transfer.
 
-A diskette that holds a file system with `/boot` and a kernel, and has
-the boot block `/mdec/fluboot` in its first sector, can boot the system
-([booting](boot.md#from-a-diskette-with-a-file-system),
-[the system makes itself](self-hosting.md#a-diskette)). The root file
+`mtools` reads and writes MS-DOS diskettes through the raw device
+([mtools](../usr/src/local/mtools/README.286)). A diskette that holds a
+file system with `/boot` and a kernel, and has the boot block
+`/mdec/fluboot` in its first sector, can boot the system
+([booting](boot.md#from-a-diskette-with-a-file-system)). The root file
 system is then on a hard disk: a diskette has no room for a root and a
 swap area, as upstream's documentation says of its own diskettes.
 
@@ -387,7 +325,7 @@ After a panic the kernel syncs the disks, writes its memory to the swap
 area and restarts the machine, as upstream's kernel does (`dumpsys`,
 `sys/i286/machdep.c`). `reboot -d` does the same without a panic. At the
 next boot `/etc/rc` runs `savecore` to save the dump
-([crash dumps](userland.md#crash-dumps)).
+([crash dumps](debugging.md#crash-dumps)).
 
 - The dump starts 512 sectors into the swap area (`dumplo`,
   `sys/i286/conf.c`), so that processes swapped out as the system
@@ -397,21 +335,16 @@ next boot `/etc/rc` runs `savecore` to save the dump
   it booted from, if that disk's driver can write a dump. The driver's
   `d_dump` entry in `bdevsw` says whether it can
   (`sys/sys/init_main.c`). The RAM disk driver cannot, so the system on
-  the installation diskette takes no dump.
+  the [install diskette](install.md#over-the-network) takes no dump.
 - The dump holds memory from address 0 to the end, including the hole
   from 640K to 1M, so that a byte's offset in the dump is its address.
   That is 4,587,520 bytes on the emulator's 4 MB machine. Whatever does
   not fit in the swap area is left out; the kernel is in the first 640K.
-- Before dumping, the kernel writes a header (`struct dumphdr`,
-  `machine/seg.h`) into the first bytes of memory, which hold the
-  real-mode interrupt vectors that the kernel does not use. The PDP-11
-  kernel likewise puts its registers in low memory for a dump. The
-  header holds:
-  - the address of the global descriptor table, through which `savecore`
-    and `adb` find the kernel's segments;
-  - how much memory was dumped;
-  - the registers at the point where the dump was taken, from which
-    `adb`'s `$c` starts.
+- Before dumping, the kernel writes a header into the first bytes of
+  memory, where the real-mode interrupt vectors were, as the PDP-11
+  kernel puts its registers in low memory for a dump. It gives
+  `savecore` and `adb` the descriptor table, the size and the registers
+  (`struct dumphdr`, [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h)).
 - The driver writes the dump 32K at a time, driven by the processor,
   with interrupts off and the controller in whatever state the panic
   left it. `wd` first resets the controller, sets the drive's geometry
@@ -426,6 +359,21 @@ next boot `/etc/rc` runs `savecore` to save the dump
   level so they can come in ([interrupts and their
   priority](processes.md#interrupts-and-their-priority)).
 
+## Quotas
+
+How to set quotas up is in [configuring](configuring.md#disk-quotas).
+
+The kernel keeps the quota tables in far data (`param.c`), linked by
+far pointers. As on the PDP-11, sizes are in bytes, and each inode's
+quota is in `ix_dquot` beside the inode table rather than in it. `QUOTA`
+in `conf/PC` is on as shipped. A kernel without it fails the quota calls
+with EINVAL, as upstream's does, and `login` checks for that.
+
+The `quota` call passes kilobytes both ways, but the kernel and the
+quota file count bytes. So when `edquota` sets the usage back, whatever
+is over a whole kilobyte is lost until `quotacheck` next counts, as on
+the PDP-11.
+
 ## Tools
 
 `tools/mkdisk.py` makes a disk image. It sets the geometry, writes a
@@ -438,7 +386,7 @@ system or list its contents. The tests use it to see what the kernel
 left on a disk.
 On the running system, a bootable disk is made the way upstream makes
 one, with `disklabel`, `newfs`, `dump`, `restor` and `tar`
-([the system makes itself](self-hosting.md#a-disk)).
+([installing](install.md#copying-to-a-second-disk)).
 
 ## Tested, and not
 
@@ -494,6 +442,59 @@ does this kernel. According to its installation guide, a real CP in
 such a machine uses the settings on its switches, and it takes the same
 commands as a CF. No real CP has been tried.
 
+`tests/disk/run.sh` has the system make [another
+disk](install.md#copying-to-a-second-disk), on a blank second drive with
+no label. `tools/fsck.py` must find nothing wrong with the new disk's
+two file systems, and lists each one (`-l`). The root must have what the
+system's own root has, name for name: each file's contents, mode and
+owner, and each other name, link and device, except what a running
+system writes. The sources must be what `/usr/src` has. Then the machine
+boots from that disk alone, and must come up and build `/boot` and the
+boot block from its sources, identical to the ones it booted from. Last,
+the machine boots from the first disk with both disks attached, and the
+second disk's system is booted from `/boot`'s prompt with `wd(1)`
+([another system's disk](boot.md#another-systems-disk)). Only the second
+disk then has the kernel that is loaded, and that kernel comes up on the
+first disk's root.
+
+`tests/floppy/run.sh` has the system format a 1.44 MB diskette that
+was never formatted, in the second drive, and make it a
+[boot diskette](boot.md#from-a-diskette-with-a-file-system).
+`tools/fsck.py` must find
+nothing wrong with it. It must hold `/boot` and `/unix` identical to
+the root's, begin with the boot block, and have no sector left as it
+was. The machine then boots from it, with a hard disk that the BIOS
+finds nothing to boot on, and from there makes a 1.2 MB boot diskette
+the same way in a 5.25 inch drive. Booted from that diskette, it
+formats a 720K diskette, writes the kernel and the boot programs to it
+with `tar`, reads them back unchanged, and makes a file system on it.
+
+`tests/install/run.sh` has the system make the install diskette, and
+dump its root to a second disk as it would to a tape. A machine with
+that diskette and a blank disk is then booted. It must come up on the
+miniroot, and there label the disk, make the file system, restore the
+dump, check it and write the boot block. The disk must have nothing
+wrong with it and must hold what the system's root has, compared as
+`tests/disk` compares a root, and the machine must boot from that disk
+alone.
+
+`tests/programs` gives the system a second disk, labels it with
+`disklabel`, and checks `newfs`, `mount`, `badsect`, `icheck`, `ncheck`,
+`dcheck`, `clri`, `quot`, `fsck` and `fstat` on it. `tools/fsck.py` then
+checks its file systems from the build machine.
+
+`tests/programs` makes a file system with an indirect block, a hole,
+links, a device and another user's file. It checks that `dump`, `rdump`,
+`restor` and `dumpdir` copy it, in full and level by level, inode for
+inode. It also checks `nodump`, `chflags uchg`, `gcore` against the
+kernel's own core, and `la`. At the terminal it runs a command in
+`window`.
+
+`tests/tape` has the system read a tape the harness wrote, write tapes with
+`tar`, `dump` and `ansitape` on a QIC drive and a DAT drive in 86Box, and
+read them back and move over them with `mt` ([building and
+testing](../tests/README.md#what-each-suite-checks)).
+
 Not done, or not tested:
 
 - No test makes a transfer fail with an error, so the retries after an
@@ -516,8 +517,8 @@ Not done, or not tested:
   its partition table and `mbr.s`. `tests/disk` and `tests/install`
   boot from a disk after `disklabel -B`.
 - The kernel mounts only a partition that the label marks as a 2.11BSD
-  file system. `disklabel` changes the label ([the C library and
-  programs](userland.md#disks-and-file-systems)). `tests/programs` has
+  file system. `disklabel` changes the label ([its
+  notes](../usr/src/bin/disklabel/README.286)). `tests/programs` has
   `disklabel` mark a partition as a 2.11BSD file system, and checks that
   `disklabel` is refused a partition that runs past the system's PC
   partition. These checks have run on an IDE disk only.

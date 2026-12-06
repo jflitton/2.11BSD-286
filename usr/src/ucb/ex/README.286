@@ -1,0 +1,45 @@
+ex and vi
+=========
+
+On the PDP-11, ex, which is also vi, had two overlays. Its code is in
+two segments, and its data segment has 35K of data and 8K of stack. That
+leaves about 21K for the table of lines, at two bytes a line: room for
+10,000 lines. Of the data, 16K is vi's copy of the screen, three times
+the PDP-11's 5,600 bytes, because a window that telnet logs in from is
+often far bigger than a terminal was. The copy has room for 200 columns
+by 80 lines, and the widest window vi takes is 256 columns. vi refuses a
+bigger window, as upstream's does, with "Screen too large for internal
+buffer".
+
+As on the PDP-11, ex's error messages are kept in
+/usr/share/misc/exstrings, not in its data. As its Makefile directs,
+mkstr takes each message out of a copy of the C source and puts the
+message's offset in that file in its place, and xstr gathers the other
+strings into one array. /usr/share/misc/termcap is upstream's, with the
+commonest terminals moved to the front. The termcap's Makefile has ex
+move them, and tools/mktermcap.py runs the same editor commands.
+
+cerror, which reports a bad regular expression, had a bug on the PDP-11
+too. It took the message as a string, but mkstr gives it the message's
+offset in the file of messages. It printed that offset with "%s", which
+printed whatever was at that address in its data. It now passes the
+offset on to error, as the other callers do.
+
+vi learns the arrow keys and Home from the termcap, and maps Home to H,
+the top of the screen. Upstream's xterm entry did not give Home; it does
+now. Root's .exrc (usr/src/etc/root) uses vi's own map to map these
+keys, with the sequences that an xterm and the console's screens send:
+
+- End to L, the bottom of the screen;
+- Page Up and Page Down to ^B and ^F;
+- Delete to x;
+- Insert to i.
+
+Without such maps, those keys' escape sequences are read as commands to
+vi: Home and End open a line, and Delete and the page keys change the
+case of a character.
+
+ex saves what is being edited when its terminal hangs up, and the
+preserve command does the same. The preserve command runs expreserve,
+which copies the editor's buffer to /usr/preserve and mails the user
+that it has done so.

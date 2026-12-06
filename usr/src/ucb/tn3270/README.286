@@ -1,0 +1,11 @@
+tn3270
+======
+
+tn3270 is a telnet that acts as a 3270 terminal to an IBM host, and mset
+prints the keyboard map for MAP3270. tn3270 is built with genbsubs.c,
+the C version that its Makefile has beside the PDP-11 assembly. Its
+notice asks that the documentation say that copying and distribution are
+by permission of the University of California and of Gregory Glenn
+Minshall (COPYRIGHT).
+
+tests/programs has mset print a map.

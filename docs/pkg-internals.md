@@ -1,0 +1,287 @@
+# How pkg works
+
+For anyone changing `pkg` or the tools that make its packages: the
+formats, what `pkg` keeps, and the system's packages. Using `pkg` is in
+[Installing software with pkg](pkg.md), and publishing packages in
+[Releases](release.md#the-package-server). Its manual page is
+`pkg(8)`; its source is in `usr/src/local/pkg`.
+
+`pkg` began as the package manager of the A/UX port aux-3-forge (pkg
+0.6). The port to the 286 changed its cryptography for a 16-bit machine,
+its commands and formats for FreeBSD's, and its server.
+
+## Packages
+
+A package is a tar archive compressed by gzip, named
+`NAME-VERSION.pkg`. Its first file is `+PKG`, which describes it; the
+rest are its files, by their paths from `/`, without the leading `/`.
+
+`+PKG` is lines of a key, a space and a value. Lines starting with `#`
+are comments. `tools/pkg-build.py` writes the first six:
+
+| key | |
+|---|---|
+| `format` | 1, or 2 for a package with a hard link, a `config` line or a `kernel` line, which `pkg` 0.8 first reads |
+| `name` | lower-case letters, digits and `+ - . _`, starting with a letter or digit, at most 64; not ending in `.pkg` |
+| `version` | letters, digits and `+ - . _ ~`, at most 64. Versions compare as Debian's do: `1.10` is after `1.9`, and `1.0~rc1` before `1.0` |
+| `comment` | one line saying what it is |
+| `abi` | the system it is for: `2.11BSD:1:i286`. `pkg` refuses any other |
+| `flatsize` | the bytes its files take |
+| `origin` | where it comes from, shown by `pkg info`. `system/NAME` makes it one of the system's ([below](#the-system-as-one)) |
+| `www`, `maintainer`, `licenses`, `prefix` | shown by `pkg info` |
+| `desc` | a line of the description, as many as it has |
+| `shell` | a program in the package that is a login shell, as a path from `/`, as many as it has |
+| `config` | a file of the package that the system may change, its settings, as a path from `/`, as many as it has ([below](#settings-and-the-kernel)) |
+| `kernel` | a file of the package that is a kernel ([below](#settings-and-the-kernel)) |
+
+`pkg` keeps keys it does not know, and shows them nowhere. It adds each
+`shell` to `/etc/shells` when it installs the package, and takes it out
+when it removes it. It refuses to remove a shell, or upgrade to a
+version without it, while it is someone's login shell.
+
+A file must be a regular file, a directory, a symbolic link, or another
+name for a file before it in the package (a hard link). A path
+must not have `.` or `..` in it, or anything in `/var/db/pkg`, or start
+with `+`. `pkg` will not install a file where there is one already,
+unless an older version of the same package put it there. It writes
+each file under a temporary name in its own directory, and renames them
+into place only once the whole package has been read and checked: a
+package that fails leaves nothing behind.
+
+### Making one
+
+```sh
+tools/pkg-build.py DIR OUTDIR
+```
+
+`DIR` holds `+PKG`, with at least `name`, `version` and `comment`, and
+the files laid out as they are installed: `DIR/usr/local/hello` becomes
+`/usr/local/hello`. A `+DESC` file there is the description. Files keep
+their modes and times, and are owned by root. A file with several names
+goes in once, with the other names as links to it. The output is the same
+each time for the same `DIR`. A name in a path may be 63 bytes at most,
+as on 2.11BSD, and a whole path 255.
+
+## The package list
+
+A repository is a directory of files: the packages, `index` listing them
+and `index.sig` signing it. `tools/pkg-repo.py index DIR KEY` writes
+both:
+
+```
+pkg-index 2
+date 1796490349
+hello	1.0	304	36	f96429ac...	All/hello-1.0.pkg	Prints a greeting
+```
+
+After the first two lines, each line is a package: its name, version,
+size, `flatsize`, BLAKE2s-256 hash, path in the repository and comment,
+separated by tabs. The date is when the list was made, in seconds since
+1970. The first line says the list's format: 2, which `pkg` 0.8 reads,
+as it does 1. `pkg` 0.7 refuses a list of format 2 ("for a newer pkg;
+upgrade pkg") rather than fetch a package it cannot install: 0.7
+fails on any file of 64K or more. `pkg` refuses a list older than the one it has
+from the same address (`update -f` takes it), so no one can keep
+updates from a machine by sending it an old list.
+
+`index.sig` has a line for each key that signs the list: `ed25519`, the
+public key and the signature, in hex, separated by tabs. What is signed
+is the BLAKE2s-256 hash of `index`. A list is taken if one line is a
+good signature by a key `pkg` trusts for that repository. A list that
+has not changed since the last update is not checked again.
+
+On a 10 MHz 286, checking a signature takes 4.8 seconds, and BLAKE2s
+hashes 16 KB a second. Ed25519 there works in 16-bit limbs, with the
+field multiplication in assembly (`fe.s`), as is BLAKE2s's compression
+function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes.
+
+## What pkg keeps
+
+In `/var/db/pkg`:
+
+- `installed/NAME`, a record of each installed package: its `+PKG`
+  lines, when it was installed, from where, and a line for each file
+  and directory it made. A file's line has its mode, owner, group, size
+  and CRC-32, which `check -s` compares.
+- `lists/NAME`, each repository's list, and `servers`, which says whose
+  lists those are, their key and their date.
+- `download`, where packages are fetched to, and removed once
+  installed.
+- `lock`, while a `pkg` changes things.
+
+## pkg itself
+
+`pkg` is a package too, made from the build by `tools/pkg-self.py`:
+`/usr/local/pkg` and its manual page. The build records it in each root
+it makes as installed from main (`tools/build/build.sh`), so a system
+from a release or a card upgrades `pkg` with `pkg upgrade`. `pkg`
+upgrades itself before anything else, then runs the new `pkg` to do the
+rest.
+
+```sh
+tools/pkg-self.py package obj/nbuild/dest DIR   # DIR/pkg-VERSION.pkg
+```
+
+## The system's packages
+
+The system's own files are packages too, as FreeBSD's are with
+pkgbase. A fix to the system goes out as a new version of the packages
+it changes, and `pkg upgrade` installs it.
+[`tools/pkg-base.py`](../tools/pkg-base.py) cuts a root's proto
+(`obj/nbuild/root.proto`) into packages by its rules, and puts each
+manual page with its program. The system is the `base-` packages:
+
+| package | what it has |
+|---|---|
+| `base-kernel` | The kernel, and the programs that load it |
+| `base-runtime` | init, sh, login, mount, ls and the rest of the core commands, and /etc |
+| `base-ufs` | File systems, disks and tapes: fsck, newfs, disklabel, dump, restor and quotas |
+| `base-csh` | The C shells: csh and tcsh |
+| `base-vi` | The editor vi, with ex |
+| `base-zoneinfo` | The time zones, with zic and zdump |
+| `base-net` | The network: ifconfig, route, ping, netstat, inetd, finger, talk, nslookup |
+| `base-telnet` | telnet, and its server |
+| `base-rcmds` | rlogin, rsh, rcp and rdist, and their servers |
+| `base-ftp` | ftp and tftp, and their servers |
+| `base-mail` | sendmail, Mail and the rest of the mail system |
+| `base-lp` | The printer spooler: lpr, lpd, lpq, lprm and lpc |
+| `base-cron` | cron, which runs commands at set times, and crontab |
+| `base-at` | at, which runs a command once at a set time |
+| `base-acct` | Accounting: accton, sa, ac, last and lastcomm |
+| `base-syslog` | syslogd, the system's log |
+| `base-cc` | The C compiler, as, ld, make, adb, lex, yacc, lint, the headers, and the manual's sections 2 and 3 |
+| `base-clibs` | The libraries, for each memory model |
+| `base-text` | nroff, troff, tbl, eqn and their macros |
+| `base-man` | The manual, and man |
+| `base-utilities` | sort, find, more, tip, top, window and the rest of the commands |
+
+The parts a system can do without are packages of their own:
+
+| package | what it has |
+|---|---|
+| `games` | The games |
+| `fortune` | fortune, and its sayings |
+| `learn` | learn, and its lessons on the shell, the editors, eqn and C |
+| `fortran` | Fortran 77: f77, ratfor, efl, struct and their libraries |
+| `pascal` | Pascal: pi, px, pix and pxp |
+| `plot` | plot and its filters for each device, graph and spline |
+| `named` | named, the name server |
+| `ntp` | ntpd, which sets the clock from other machines |
+| `uucp` | UUCP: uucp, uux, uucico and the rest |
+| `writing` | spell, style, diction, and refer with its bibliographies |
+| `jove` | jove, an editor like Emacs |
+| `kermit` | kermit, file transfer over a serial line |
+| `news` | rn, the news reader, and NNTP |
+| `rcs` | RCS, the revision control system |
+| `gzip` | gzip and gunzip |
+| `less` | less, the pager |
+| `ve` | ve, a screen editor in the manner of vim |
+| `mtools` | mtools, for DOS diskettes |
+| `zmodem` | rb and sb, XMODEM and YMODEM file transfer, and crc |
+| `afio` | afio, an archiver |
+| `cxref` | cxref, a C cross-reference |
+| `qterm` | qterm, which asks a terminal its type |
+| `ddd` | ddd, a double-speed dd |
+| `bench` | bench, the system's benchmarks |
+| `welcome` | welcome, a banner for logging in |
+
+The sources are a package for each of these, named `src-` and the name
+without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s.
+
+`pkg install -x '^base-'` installs the system without the rest or its
+sources. `pkg` stays a package of its own. Left out are the devices,
+which `MAKEDEV` makes, and `/var/db/pkg`.
+
+A package's version changes only when its files do. The kernel's date
+is the day its sources last changed in git, the programs that stamp a
+time take `SOURCE_DATE_EPOCH`, and `strfile` shuffles the fortunes with
+a fixed seed. So a fix to `ls` makes a new `base-runtime` and nothing
+else.
+
+### The system as one
+
+The `base-` packages are built together, and a program in one can need
+a change in another. So when `install` or `upgrade` installs or
+upgrades a `base-` package, it also
+([`unit`](../usr/src/local/pkg/main.c)):
+
+- upgrades every other `base-` package that is behind;
+- installs the `base-` packages new on that server;
+- removes those the server no longer has, last;
+- upgrades the `src-` packages installed, and removes those dropped, but
+  installs no new ones.
+
+`delete` refuses a `base-` package without `-f`. One deleted with `-f`
+comes back with the next upgrade of the system: `pkg` cannot tell it
+from one new on the server.
+
+A file can move from one of the system's packages to another. The one
+that now has it takes it over
+([`maytake`](../usr/src/local/pkg/install.c)) if both have an `origin`
+of `system/NAME` and come from the same server. The old owner's record
+drops it, and a config file it had changed stays as it is. A directory
+moves only when it is empty.
+
+A release's image has the packages of its version installed: its
+`/var/db/pkg/installed` has their records (`pkg-base.py records`). So
+does a card that `tools/card.py` makes, with the version of the release
+the build is or follows, as `git describe` names it: `0.5-12-gabc1234`,
+twelve commits after v0.5, comes after v0.5's fixes and before v0.6. The
+same diskette that restores a dump installs them over the network
+([installing](install.md#over-the-network)).
+
+### Settings and the kernel
+
+A system's settings are its own, and an upgrade must not undo them.
+`+PKG` names those files in `config` lines: in `/etc` every file but a
+program, and `.profile`, `/root`, `/var`, `/usr/adm`, `/usr/spool`, the
+`whatis` files and the games' scores. For each, an upgrade:
+
+- replaces it if it is as the last version installed it;
+- leaves it if it is already the new version's, or if the new version
+  has not changed it;
+- otherwise leaves it, and writes the new version's beside it as
+  `FILE.pkgnew`, saying so: `/etc/rc.conf was changed here, so it is
+  kept: the package's new one is /etc/rc.conf.pkgnew`.
+
+`delete` keeps a config file that was changed, and `check` passes over
+them all.
+
+`base-kernel`'s `kernel /unix` line makes `pkg` keep the kernel it
+replaces as `/unix.old`, as the kernel's Makefile does, and say that
+the new one runs once the system is started again.
+
+## On the 286
+
+`pkg` is a large-model program ([memory model](memory-model.md)): what
+it holds of a package grows with the package, and the system's packages
+have hundreds of files. A record is read and written a line at a time,
+so it may be any size. A package list is read whole, and may be 32,000
+bytes, some 300 packages. `+PKG` may be 4K. `fe.s` and `b2s.s` take far
+pointers and return far. Packages are unpacked by `/usr/local/gunzip`,
+in a process of its own.
+
+On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
+and 0.2 when it has not, and installing a small package a second.
+
+## Tests
+
+`tests/pkg` builds `pkg` for the host, and runs it against repositories
+made by the tools and served on the host: over 180 checks of every
+command, the formats, the signatures and old lists, servers that
+misbehave, files in the way, login shells, hard links, config files and
+kernels. Then it makes the system's packages from the build's root and
+the sources, installs them all, and checks that they give back the
+root and the sources, file for file; and it upgrades them with a fix.
+`tests/programs` has `pkg` install, upgrade, check and remove packages
+on the 286, a file of 64K among them, and checks the record of `pkg`
+itself.
+
+`tests/netinstall` has the system make the install diskette. A
+machine with it, a blank disk and an NE2000 on 86Box's network is
+booted, and installs [over the network](install.md#over-the-network),
+from the system's packages made from the build's root and served from
+the host with a key of the test's own. The disk must have nothing
+wrong with it, and must hold what the build's root has, but for
+`pkg`'s records. Started from that disk alone, `pkg check -a` must find
+every file as it was installed.

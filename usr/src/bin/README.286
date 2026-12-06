@@ -1,0 +1,18 @@
+mail and rmail
+==============
+
+mail
+----
+
+/bin/mail passes letters to send to sendmail, and delivers what sendmail
+gives it with -d. It takes the size of a mailbox before a letter from
+the descriptor. Upstream's used ftell, which the tree's stdio answers
+with the start of a stream opened to append until it has written: a bug
+on the PDP-11 too.
+
+rmail
+-----
+
+rmail hands sendmail a mail message that came by UUCP, with the address
+it came by (UUCP, usr/src/usr.bin/uucp/README.286). tests/network runs
+it.

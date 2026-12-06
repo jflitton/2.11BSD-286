@@ -1,6 +1,6 @@
 .\"	pkg.8: the 286 port's own
 .\"
-.TH PKG 8 "December 5, 2026"
+.TH PKG 8 "December 6, 2026"
 .UC 4
 .SH NAME
 pkg \- install software from packages
@@ -61,8 +61,15 @@ to keep updates from the machine.
 .B \-f
 checks the lists anyway, and takes an older one.
 .TP
-.B install \fR[\fP\-fnUy\fR] [\fP\-r \fIrepo\fR]\fP \fIpackage \&...\fP
+.B install \fR[\fP\-fnUxy\fR] [\fP\-r \fIrepo\fR]\fP \fIpackage \&...\fP
 Install packages from the repositories.
+With
+.BR \-x ,
+each
+.I package
+is a pattern, as for
+.BR search ,
+and every package whose name it matches is installed.
 .I Pkg
 updates the lists first, unless
 .BR \-U .
@@ -105,8 +112,12 @@ and
 are as for
 .BR install .
 .I Pkg
-removes itself only with
+removes itself, and the system's
+.B base\-
+packages, only with
 .BR \-f .
+Such a package comes back with the next upgrade of the system.
+A settings file that was changed since it was installed is kept.
 .B remove
 is the same.
 .TP
@@ -154,7 +165,8 @@ a whole path from / without . or .. in it.
 .B check \fR[\fP\-s\fR] [\fP\-a \fR|\fP \fIpackage \&...\fP\fR]\fP
 Check that the files of the packages named, or of every package,
 are as they were installed: there, of the same size and checksum,
-with the same mode.
+with the same mode, and, when root runs it, the same owner and group.
+Settings files are not checked.
 Says what has changed.
 .TP
 .B help \fR[\fP\fIcommand\fP\fR]\fP
@@ -217,11 +229,69 @@ adds those to
 and takes them out again,
 and will not remove a shell that is someone's login shell.
 .PP
+A file may be a regular file, a directory, a symbolic link,
+or another name for a file before it in the package (a hard link).
+.PP
+A
+.B config
+line names a settings file, which is the system's to change.
+An upgrade replaces it only if it is as it was installed.
+If it was changed, and the new version changes it too,
+the new version's is written beside it as
+.IB file .pkgnew ,
+and
+.I pkg
+says so.
+A
+.B kernel
+line names a kernel.
+The one it replaces is kept as
+.IB path .old ,
+and
+.I pkg
+says that the new one runs once the system is started again.
+.PP
 .I Pkg
 will not install a file where there is one already,
-unless an older version of the same package put it there.
+unless an older version of the same package put it there,
+or another of the system's packages from the same repository.
+Then the package takes the file over.
 It writes each file under a temporary name,
 and puts them in place only once the whole package has been read.
+.SH THE SYSTEM'S PACKAGES
+The system's own files are packages, named
+.BR base\- :
+.BR base\-kernel ,
+.BR base\-runtime ,
+.B base\-cc
+and the others.
+Its sources are packages named
+.BR src\- .
+Parts that a system can do without, such as
+.BR games ,
+.B news
+and
+.BR uucp ,
+are packages of their own.
+A package is the system's if its
+.B origin
+is
+.BI system/ name\fR.
+.PP
+The system's packages go together.
+When
+.B install
+or
+.B upgrade
+installs one, it also upgrades the others,
+installs those new to that repository,
+and removes those it no longer has, last.
+It does the same for the sources installed,
+but installs none that are not.
+.B pkg upgrade
+installs the fixes to them.
+.B "pkg install \-x '^base\-'"
+installs the system without its sources.
 .SH FILES
 .ta \w'/var/db/pkg/installed/*\ \ 'u
 /etc/pkg.conf	the repositories
@@ -247,14 +317,17 @@ pkg install gzip
 pkg upgrade
 pkg info \-l gzip
 pkg which /usr/local/gzip
+pkg \-r /mnt install \-x '^base\-' '^pkg$'
 .ft R
 .fi
 .SH SEE ALSO
 gzip(1)
 .PP
 The source's
-.I docs/pkg.md
-says how to make packages and run a repository.
+.I docs/pkg-internals.md
+says how packages are made, and
+.I docs/release.md
+how they are published.
 .SH HISTORY
 .I Pkg
 began as the package manager of the A/UX port aux-3-forge,

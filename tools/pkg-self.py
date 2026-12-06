@@ -51,22 +51,43 @@ def server():
     return ''.join(re.findall(r'"([^"]*)"', s.replace('ABI', '"%s"' % abi)))
 
 
-def modes(dest):
-    """The mode install gave each file under dest, from the build's meta
-    (tools/build/proto.py): the file's own is the build machine's."""
+def numbers(name, field):
+    """name -> number, from usr/src/etc's master.passwd or group"""
+    out = {}
+    for line in open(os.path.join(SRC, '..', '..', 'etc', name)):
+        w = line.split(':')
+        if len(w) > field and w[field].isdigit():
+            out[w[0]] = int(w[field])
+    return out
+
+
+def installed(dest):
+    """The mode, owner and group install gave each file under dest, from
+    the build's meta (tools/build/proto.py): the file's own mode is the
+    build machine's.  - is whoever runs make, which is root, and = is no
+    change."""
     out = {}
     meta = os.path.join(os.path.dirname(os.path.abspath(dest)), 'meta')
     if os.path.exists(meta):
         for line in open(meta):
             w = line.split()
-            if len(w) > 1 and w[1].isdigit():
-                out[w[0].lstrip('/')] = int(w[1], 8)
+            if len(w) < 4:
+                continue
+            mode, owner, group = out.get(w[0].lstrip('/'), (None, 'root', 'wheel'))
+            if w[1].isdigit():
+                mode = int(w[1], 8)
+            if w[2] != '=':
+                owner = 'root' if w[2] == '-' else w[2]
+            if w[3] != '=':
+                group = 'wheel' if w[3] == '-' else w[3]
+            out[w[0].lstrip('/')] = (mode, owner, group)
     return out
 
 
 def package(dest, outdir):
     top = tempfile.mkdtemp(prefix='pkg-self.')
-    mode = modes(dest)
+    how = installed(dest)
+    users, groups = numbers('master.passwd', 2), numbers('group', 2)
     try:
         tree = os.path.join(top, 'pkg-' + version())
         for rel in FILES:
@@ -75,14 +96,20 @@ def package(dest, outdir):
                 die('%s isn\'t there: build the system first' % full)
             os.makedirs(os.path.dirname(os.path.join(tree, rel)), exist_ok=True)
             shutil.copy2(full, os.path.join(tree, rel))
-            if rel in mode:
-                os.chmod(os.path.join(tree, rel), mode[rel])
         with open(os.path.join(tree, '+PKG'), 'w') as f:
             f.write('name pkg\nversion %s\ncomment %s\norigin local/pkg\n'
                     % (version(), COMMENT))
         with open(os.path.join(tree, '+DESC'), 'w') as f:
             f.write(DESC)
-        return pkg_build.build(tree, outdir)
+        lines, desc = pkg_build.read_meta(tree)
+        members = pkg_build.members_of(tree)
+        for m in members:
+            if m.rel in how:
+                mode, m.uname, m.gname = how[m.rel]
+                if mode is not None:
+                    m.mode = mode
+                m.uid, m.gid = users[m.uname], groups[m.gname]
+        return pkg_build.write(lines, desc, members, outdir)
     finally:
         shutil.rmtree(top)
 

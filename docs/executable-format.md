@@ -1,7 +1,8 @@
 # Executable format
 
-This is the format of programs and of the kernel image. The system's
-linker writes it (`usr/src/bin/ld/i286`). For code built with the cross
+For anyone changing the linker, `execve` or a tool that reads programs:
+the format of programs and of the kernel image, and why it is so. The
+system's linker writes it (`usr/src/bin/ld/i286`). For code built with the cross
 compiler, `tools/ne2aout.py` writes it. The kernel's `execve` reads it
 (`sys/h/exec.h`, `sys/sys/kern_exec.c`). `tools/mkfd.py` reads it too,
 to make a diskette that the boot sector can load ([booting](boot.md)).
@@ -57,31 +58,11 @@ every process that runs it, both in memory and on the swap device.
 
 ## Layout
 
-All fields are little-endian.
-
-Header, 24 bytes:
-
-| offset | size | |
-|--------|------|---|
-| 0 | 2 | magic, 0x0286 |
-| 2 | 2 | memory model: 1 small, 2 medium, 3 large |
-| 4 | 2 | number of segments |
-| 6 | 2 | entry point: segment |
-| 8 | 2 | entry point: offset |
-| 10 | 2 | the data segment that DS and SS hold when the program starts |
-| 12 | 2 | stack size: in a program, the first this many bytes of that segment are the stack, and the segment's contents go above it |
-| 14 | 2 | flags: 1, `A_LOWSTACK`, in a program; 0 in the kernel and in a real-mode test program |
-| 16 | 4 | size of the symbol table in bytes |
-| 20 | 4 | size of the string table in bytes |
-
-Then one 12-byte entry per segment:
-
-| offset | size | |
-|--------|------|---|
-| 0 | 2 | type: 1 code, 2 data |
-| 2 | 2 | zero; in an object file, the number of relocation entries for the segment |
-| 4 | 4 | number of bytes in the file |
-| 8 | 4 | number of bytes in memory; the bytes beyond those in the file are filled with zeros |
+[`sys/h/exec.h`](../usr/src/sys/h/exec.h) defines it: a 24-byte header
+(`struct exec`), a 12-byte entry per segment (`struct exseg`), each
+segment's contents padded to an even length, the symbol table and the
+string table. All fields are little-endian. The segment table takes the
+place of 2.11BSD's table of overlay sizes.
 
 The sizes are 32 bits because a full segment is 65,536 bytes, one more
 than 16 bits can hold. A data segment's uninitialized data is left out
@@ -102,12 +83,6 @@ start-up code to reserve it, and `ne2aout.py` leaves it out of the file.
 The kernel does not run a program without `A_LOWSTACK`, which was made
 before the stack moved there.
 
-Next come the contents of each segment in order, each padded to an even
-length, then the symbol table, then the string table.
-
-In 2.11BSD, the header is followed by a table of up to 15 overlay sizes
-(`struct ovlhdr`). The segment table generalises that idea.
-
 ## Symbols
 
 Each entry is the tree's existing `struct nlist`, unchanged, 8 bytes: a
@@ -120,7 +95,7 @@ table begins with its own length in 4 bytes.
 and the segment table as a `struct xexec` (`sys/exec.h`). `/dev/kmem`
 accepts a kernel symbol's segment and offset as its file offset, with
 the segment in the high 16 bits ([programs that read the
-kernel](userland.md#programs-that-read-the-kernel)).
+kernel](porting.md#programs-that-read-the-kernel)).
 
 ## Not settled
 

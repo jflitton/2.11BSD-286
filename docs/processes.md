@@ -1,10 +1,10 @@
 # Processes and the kernel
 
-How a process is confined to ring 3, how it enters the kernel, what its
-memory is, and how the kernel switches between processes. All of this
-runs in the emulator under `tests/kernel`, which boots the kernel with a
-test program as `/etc/init`. `tests/user` checks a process's protection
-more closely, under a stand-in for the kernel.
+For anyone reading the kernel: how a process is confined to ring 3, how
+it enters the kernel, what its memory is, and how the kernel switches
+between processes. `tests/kernel` runs all of this, with a test program
+as `/etc/init`. `tests/user` checks a process's protection more closely,
+under a stand-in for the kernel.
 
 ## A process's segments
 
@@ -50,20 +50,9 @@ program whose deepest calls may need more stack than it has
 (`tools/stackuse.py`).
 
 A process can ask for more segments than its program started with
-(`segalloc(2)`, `<segment.h>`):
-
-| call | does |
-|---|---|
-| `segalloc(size)` | allocates a piece of `size` bytes, filled with zeros, in the first free slots, and returns the far address of its first byte |
-| `segsize(seg, size)` | makes the piece larger, with the new part zeroed, or smaller |
-| `segfree(seg)` | frees the piece |
-
-A piece of more than 64K takes as many segments as it needs, in
-consecutive slots. Their selectors are therefore 8 apart, and every
-segment but the last is full. Byte `n` is in selector
-`seg + 8 * (n >> 16)` at offset `n & 0xFFFF`. This is what a `__huge`
-pointer's arithmetic works out to. `SEGADDR` in `<segment.h>` computes
-the same thing for a program that has no `__huge` pointers.
+([`segalloc(2)`](../usr/src/man/man2/segalloc.2)). A piece of more than
+64K takes consecutive slots, so its selectors are 8 apart, which is what
+a `__huge` pointer's arithmetic and `SEGADDR` (`<segment.h>`) expect.
 
 The kernel marks each slot of a piece (`PS_ALLOC`, plus `PS_MORE` on all
 but the last slot). This way `segsize` and `segfree` accept only an
@@ -81,7 +70,7 @@ piece that holds the stack is not freed (`EBUSY`).
 This lets a small-model or medium-model program keep a large amount of
 data behind `__far` pointers without being converted. `ve` keeps the
 part of the file it edits that is in memory this way
-([userland](userland.md)). The large model's `malloc` also gets its
+([ve](../usr/src/local/ve/README.286)). The large model's `malloc` also gets its
 memory this way ([memory model](memory-model.md)).
 
 The global descriptor table has one slot, `GDT_LDT`, that points to the
@@ -222,7 +211,10 @@ string pointer reads as `""`.
 An address in a process is a selector and an offset, 32 bits in all,
 while the kernel's own pointers are 16 bits. Its type is `uaddr_t`
 (`sys/i286/seg.h`), a far pointer that the kernel never dereferences
-directly.
+directly. It is used wherever such an address is passed: system call
+argument structures, `copyin`, `copyout` and their relatives, `struct
+uio` and `struct iovec`, and `namei`'s path name. The PDP-11 uses
+`caddr_t` for both kinds of address.
 
 `copyin` and `copyout` (`sys/i286/mch_copy.s`) do the copying. They do
 no checking themselves:
@@ -247,8 +239,9 @@ all are refused.
 
 The kernel's side of a copy is a far pointer too, so the same routines
 work for the kernel's data segment and for memory outside it. The
-arguments of `bcopy`, `bzero` and `bcmp` are far pointers as well.
-[The ABI notes](abi.md) describe the care this requires.
+arguments of `bcopy`, `bzero` and `bcmp` are far pointers as well ([what
+that
+needs](abi.md#far-pointers-in-the-kernel-and-what-the-compiler-does-not-check)).
 
 ## Slots: the user structure and kernel stack
 
@@ -298,22 +291,11 @@ only one that writes to that word.
 When the kernel starts, it fills the stacks with `STKGUARD` too. The
 deepest word that holds something else shows how far a stack has
 reached. `tools/kstack.py` reads this from the emulator at the end of a
-test's run ([development](development.md)). On 2 December the suites
-`kernel`, `system`, `network`, `slip`, `uucp`, `tape`, `programs` and
-`self` used at most:
-
-| Stack | Used | Of | Where |
-|---|---|---|---|
-| a process's kernel stack | 1,662 bytes | 2,706 | `tests/kernel`'s system calls |
-| | 1,618 | | `tests/programs` |
-| | 1,556 | | `tests/self`, the system making its kernel; `tests/network` |
-| the interrupt stack | 740 | 2,048 | `tests/slip`: the serial line and the network |
-| | 616 | | `tests/system` |
-| | 536 | | `tests/network` |
-
-A slot's figure is the most that any of the processes given it used.
-The figures change a little from one run to the next, with when the
-interrupts come.
+test's run ([`tools/kstack.py`](../tools/README.md)). On 2 December
+the suites used at most 1,662 of a process's 2,706 bytes
+(`tests/kernel`'s system calls) and 740 of the interrupt stack's 2,048
+(`tests/slip`). The figures change a little from run to run, with when
+the interrupts come.
 
 The interrupt stack is larger than the tests need because interrupts
 nest on it. The network's software interrupt can be interrupted by a
@@ -386,7 +368,7 @@ another process should run, the kernel switches to it at that point.
 
 The kernel keeps upstream's statistics (`UCB_METER`), which `vmstat` and
 `iostat` read ([programs that read the
-kernel](userland.md#programs-that-read-the-kernel)). Each clock tick is
+kernel](porting.md#programs-that-read-the-kernel)). Each clock tick is
 charged to user time, nice time, system time or idle time
 (`gatherstats` in `sys/kern_clock.c`):
 
@@ -454,6 +436,5 @@ the interrupt came, loading them again raises the error again.
 ## Not settled
 
 - How large the kernel stacks need to be. The tests use at most 61% of
-  a process's kernel stack and 36% of the interrupt stack
-  ([slots](#slots-the-user-structure-and-kernel-stack)), but a path that
-  no test takes may use more.
+  a process's kernel stack and 36% of the interrupt stack (above), but a
+  path that no test takes may use more.

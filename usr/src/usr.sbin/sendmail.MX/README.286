@@ -1,0 +1,21 @@
+sendmail.MX
+===========
+
+sendmail.MX is a later sendmail, 5.59. It asks a name server for the MX
+records of where a letter goes, and sends the letter to the most
+preferred mail exchanger that answers. Upstream has it but does not make
+it: usr.sbin's Makefile leaves it out, and named's README points to it.
+Here the build makes it but does not install it either; tests/mx
+installs it on the system it tests. Its Makefile installs it in place of
+sendmail, and it reads the same /etc/sendmail.cf:
+
+    cd /usr/src/usr.sbin/sendmail.MX
+    make
+    make install
+
+It is ported as sendmail is: it is medium-model with a 16K stack and
+linked without libstubs; its functions that pass on a message's
+arguments are variadic; and its frozen configuration is written and read
+in two parts. Upstream never built it, so it needed fixes upstream's
+sendmail did not, among them the order in which its Makefile makes
+xstr's table of strings and the arguments deliver.c gives getmxrr.

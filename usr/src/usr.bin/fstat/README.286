@@ -1,0 +1,6 @@
+fstat
+=====
+
+fstat lists the files each process has open, its working directory and
+its program's text, as upstream's does. It finds them as ps and netstat
+do (programs that read the kernel, docs/porting.md).

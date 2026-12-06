@@ -1,0 +1,29 @@
+/*
+ * time(), for the programs a build runs on this machine that write the
+ * time into what they make: pi's version, and the Fortran libraries'
+ * mkvers (tools/build/sh.py).  It is SOURCE_DATE_EPOCH if that is set,
+ * as reproducible builds have it, and the time now if not.  sh.py sets
+ * it to when the program's directory last changed in git, so the same
+ * sources build the same pi and the same libraries.
+ */
+#include <stdlib.h>
+#include <sys/time.h>
+#include <time.h>
+
+time_t
+time(time_t *t)
+{
+	const char *e = getenv("SOURCE_DATE_EPOCH");
+	struct timeval tv;
+	time_t now;
+
+	if (e && *e)
+		now = (time_t)strtoll(e, NULL, 10);
+	else {
+		gettimeofday(&tv, NULL);
+		now = tv.tv_sec;
+	}
+	if (t)
+		*t = now;
+	return now;
+}

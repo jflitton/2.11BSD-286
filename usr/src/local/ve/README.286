@@ -1,0 +1,98 @@
+ve
+==
+
+ve is an editor in the style of vim, installed beside vi. It differs
+from vi in these ways:
+
+- ve fills a window of any size. vi refuses a window bigger than its
+  copy of the screen ("Screen too large for internal buffer").
+- ve edits files that are megabytes long. vi has room for 10,000 lines.
+- In ve, Home and End go to the start and end of the line. vi's Home
+  goes to the top of the screen, and vi does not know End.
+- In ve, Page Up, Page Down, Delete and Insert work without a .exrc.
+- ve knows the cursor keys in insert mode too.
+
+ve is a screen editor with the modes and the most used commands of vim
+(ve(1) has the list): counts, registers, operators with motions and text
+objects, the visual modes, ., undo and redo of the last 40 changes,
+searches with patterns, and colon commands, among them :s, :g, filters
+and reading from a command. It is this port's own program, in
+usr/src/local/ve, and compiles with either compiler.
+
+- The file is not in its data segment, nor all in memory. The text is in
+  4K blocks, each holding whole lines one after another. A table records
+  what is known of each block: how full it is, how many lines it holds,
+  and its neighbours. To look at or change a line, ve copies it to a
+  buffer in the program's own data (text.c). The blocks in memory, and
+  the table, are in segments that ve asks the system for (segalloc(2)).
+  ve is a medium-model program; fmem.s has its routines for far memory.
+  ve keeps as many blocks in memory as the cache holds: 128K unless :set
+  cache says otherwise, from 32K to 960K. When there are more blocks,
+  those not used recently go to a file in /tmp, which is unlinked once
+  it is open, and are read again when they are needed. So ve is no
+  larger with a file of several megabytes than with one of 128K. That
+  matters where the kernel swaps whole processes and several people are
+  editing. For a file that fits in the cache, as most do, the file in
+  /tmp is never made. The text can be up to 16 MB in total: the file,
+  the registers and what undo keeps.
+- A full /tmp is caught where something can be done about it. A new
+  block gets its memory when it is made, moving another block to /tmp if
+  needed. When that block cannot be written, the text does not grow: a
+  file being read is kept as far as it was read and marked read-only, so
+  that it is not written back cut short; a change is made without being
+  kept for undo; and ve says so. Reading a block back never needs room:
+  one place in memory is kept free for it, and the block that then goes
+  out takes the place in the file of the block that came in, if it has
+  no place of its own.
+- A file is read as it is needed. Enough of it to fill the window is
+  read before the window is shown, and the rest while nothing is being
+  typed. Movement over the part already read happens at once; a search
+  reads as far as it goes; anything else, such as G or a change, waits
+  for the rest, and ^C ends the wait. :q, :e and :n do not wait.
+- Undo keeps lines, not commands. A command's change is recorded as one
+  run of lines: where it starts, how many lines it is now, and the lines
+  it was before. To undo it, the current lines and the saved lines are
+  exchanged, a line at a time so that no memory is needed, and the
+  record then serves to make the change again (edit.c). When there is no
+  memory to keep a change, the change is made all the same, and ve says
+  that it cannot be undone.
+- The screen is its copy of the terminal, a byte for each character and
+  one for whether it is in standout, in two more segments, so a window
+  can have up to 65,000 character positions. Each row is built as it
+  should look and compared with the copy, and only what differs is
+  written. A line inserted or deleted, or the window moving over the
+  file by up to half its height, is done with the terminal's scrolling
+  region or its insert line and delete line, all the lines in one
+  command where the terminal can (screen.c, term.c). A longer move, such
+  as a page, is drawn again. It uses termcap, and knows the usual
+  sequences of the cursor keys, Home, End, Insert, Delete, Page Up and
+  Page Down, whatever the terminal's entry says. A long line is not
+  folded: the window moves sideways.
+- It reads $HOME/.verc for :set commands, and on a hangup writes what
+  was being edited to *file*.save.
+
+Timings on the emulated 286, with a file of 20,000 lines and 960K, and
+the cache at its default of 128K, so that seven eighths of the file is
+in /tmp:
+
+- The window appears at once, and :q takes half a second.
+- Reading the whole file takes 13 seconds: 8 for the file and 5 to put
+  most of it in /tmp. Writing it takes 13.
+- Deleting half its lines and undoing that takes 40 seconds.
+- A search that goes through the whole file and finds nothing until the
+  end takes up to 25 seconds, when every line begins as the pattern
+  does.
+- :%s/abc/X/g takes 74 seconds.
+- A :g that deletes every third line takes 110 seconds.
+
+Each pass over the file reads a megabyte from /tmp and writes back what
+it changed. A file that fits in the cache has none of that. The editor's
+own time for work on such a file is about a tenth more than when all the
+text was in memory; that tenth is what finding a block in the cache
+costs.
+
+tests/ve tests ve on the machine the system is built on. There ve is
+built from the same sources, with tests/ve/host in place of the 286's
+segments and terminal. Each of its checks types keys at ve and compares
+the file it wrote, or the screen it drew as a terminal would show it.
+tests/programs runs ve on the system.

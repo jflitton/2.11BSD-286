@@ -3,7 +3,7 @@
 
   pkg-build.py DIR [OUTDIR]
 
-DIR holds the package's +PKG (docs/pkg.md) and its files laid out as they
+DIR holds the package's +PKG (docs/pkg-internals.md) and its files laid out as they
 are installed, from /: DIR/usr/local/hello becomes /usr/local/hello.  A
 +DESC file there, if there is one, is the package's description.  Writes
 OUTDIR/NAME-VERSION.pkg (OUTDIR is the current directory if not given) and
@@ -13,9 +13,15 @@ The +PKG in the package has format, name, version, comment, abi (the
 system's, unless DIR's +PKG names another) and flatsize (the bytes of its
 files) first, then DIR's other lines, then the description as desc lines.
 Files keep their modes and modification times and are owned by root.
-Symbolic links stay links; a file with several names becomes separate
-copies.  macOS's clutter (.DS_Store, ._ files) is left out.  The output is
-the same each time for the same DIR.
+Symbolic links stay links.  A file with several names is one file, with
+its other names as links to it (hard links).  macOS's clutter (.DS_Store,
+._ files) is left out.  The output is the same each time for the same DIR.
+
+The format is 1, which every pkg reads, unless the package has a hard
+link, or a config or kernel line, which pkg 0.8 first understood: then 2.
+
+write() makes a package from a list of members instead, each with its
+owner, group and mode (tools/pkg-base.py).
 """
 import gzip, io, os, re, stat, sys, tarfile
 
@@ -23,7 +29,8 @@ NAME = re.compile(r'[a-z0-9][a-z0-9+._-]{0,63}$')
 VERSION = re.compile(r'[A-Za-z0-9+._~-]{1,64}$')
 KEY = re.compile(r'[a-z][a-z0-9_]*$')
 ABI = '2.11BSD:1:i286'
-FORMAT = '1'
+FORMAT = '1'            # what pkg 0.7 and before read
+FORMAT2 = '2'           # hard links, and config and kernel lines: pkg 0.8
 PKGDIR = 'var/db/pkg'
 METAMAX = 4096          # the most of a +PKG pkg reads
 MAXNAMLEN = 63          # of a name in a directory, on 2.11BSD
@@ -50,22 +57,20 @@ def read_meta(top):
             die('%s line %d has no value' % (path, n))
         if not KEY.match(key):
             die('%s line %d: %r isn\'t a key' % (path, n, key))
-        if key in ('installed', 'from', 'server', 'flatsize', 'desc'):
+        if key in ('format', 'installed', 'from', 'server', 'flatsize', 'desc'):
             die('%s: pkg-build or pkg writes %s, not +PKG' % (path, key))
         lines.append((key, value))
     meta = dict(lines)
     for key in ('name', 'version', 'comment'):
         if key not in meta:
             die('%s has no %s line' % (path, key))
-    for key in ('format', 'name', 'version', 'comment', 'abi'):
+    for key in ('name', 'version', 'comment', 'abi'):
         if sum(k == key for k, v in lines) > 1:
             die('%s has two %s lines' % (path, key))
-    if meta.get('format', FORMAT) != FORMAT:
-        die('%s: this pkg-build makes format %s' % (path, FORMAT))
     if not NAME.match(meta['name']) or meta['name'].endswith('.pkg'):
-        die('%s: name %r isn\'t allowed (docs/pkg.md)' % (path, meta['name']))
+        die('%s: name %r isn\'t allowed (docs/pkg-internals.md)' % (path, meta['name']))
     if not VERSION.match(meta['version']):
-        die('%s: version %r isn\'t allowed (docs/pkg.md)' % (path, meta['version']))
+        die('%s: version %r isn\'t allowed (docs/pkg-internals.md)' % (path, meta['version']))
     if '\t' in meta['comment']:
         die('%s: the comment has a tab in it' % path)
     desc = []
@@ -107,28 +112,77 @@ def walk(top):
     return sorted(out)
 
 
-def build(top, outdir):
-    lines, desc = read_meta(top)
-    meta = dict(lines)
-    members = walk(top)
-    flatsize = 0
-    for rel, full in members:
+class Member:
+    """What goes in a package: rel, its path from /; kind, 'f' (a file,
+    whose contents are in the file src), 'd', 'l' (a symbolic link to
+    target) or 'h' (another name of the file target, a path in the
+    package that comes before it); mode, uid, gid and mtime."""
+    def __init__(self, rel, kind, mode=0o644, uid=0, gid=0, mtime=0, src=None,
+                 target=None, uname='root', gname='root'):
+        self.rel, self.kind, self.mode, self.uid, self.gid = rel, kind, mode, uid, gid
+        self.mtime, self.src, self.target = mtime, src, target
+        self.uname, self.gname = uname, gname
+
+
+def members_of(top):
+    """DIR's members, in the order walk() gives them"""
+    out, seen = [], {}
+    for rel, full in walk(top):
         check_path(rel)
         st = os.lstat(full)
-        if stat.S_ISREG(st.st_mode):
-            flatsize += st.st_size
-        elif not (stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode)):
+        m = Member(rel, None, stat.S_IMODE(st.st_mode), mtime=int(st.st_mtime), src=full)
+        if stat.S_ISLNK(st.st_mode):
+            m.kind, m.target = 'l', os.readlink(full)
+        elif stat.S_ISDIR(st.st_mode):
+            m.kind = 'd'
+        elif stat.S_ISREG(st.st_mode):
+            key = (st.st_dev, st.st_ino)
+            if st.st_nlink > 1 and key in seen:
+                m.kind, m.target = 'h', seen[key]
+            else:
+                m.kind = 'f'
+                seen[key] = rel
+        else:
             die('%s: only files, directories and symbolic links can go in a package' % rel)
-    for key, shell in lines:
-        if key != 'shell':
+        out.append(m)
+    return out
+
+
+def build(top, outdir):
+    lines, desc = read_meta(top)
+    return write(lines, desc, members_of(top), outdir)
+
+
+def write(lines, desc, members, outdir):
+    """The package of +PKG's lines (key, value) and description lines, with
+    members, written to OUTDIR/NAME-VERSION.pkg: its path"""
+    meta = dict(lines)
+    flatsize = 0
+    names = {}
+    for m in members:
+        check_path(m.rel)
+        if m.rel in names:
+            die('%s: in the package twice' % m.rel)
+        if m.kind == 'h' and names.get(m.target) != 'f':
+            die('%s: another name of %s, which isn\'t a file before it' % (m.rel, m.target))
+        names[m.rel] = m.kind
+        if m.kind == 'f':
+            flatsize += os.path.getsize(m.src)
+    for key, path in lines:
+        if key not in ('shell', 'config', 'kernel'):
             continue
-        full = os.path.join(top, shell[1:])
-        if not shell.startswith('/') or set(shell[1:].split('/')) & {'', '.', '..'} or \
-                not (os.path.islink(full) or os.path.isfile(full)):
-            die('shell %s: should be a path from /, of a file in the package' % shell)
-    head = [('format', FORMAT), ('name', meta['name']), ('version', meta['version']),
-            ('comment', meta['comment']), ('abi', meta.get('abi', ABI)),
-            ('flatsize', str(flatsize))]
+        if not path.startswith('/') or set(path[1:].split('/')) & {'', '.', '..'} or \
+                names.get(path[1:]) not in (('f', 'l', 'h') if key == 'shell' else ('f',)):
+            die('%s %s: should be a path from /, of a file in the package' % (key, path))
+    config = {path[1:] for key, path in lines if key == 'config'}
+    for m in members:
+        if m.kind == 'h' and (m.rel in config or m.target in config):
+            die('%s: a config file can\'t have another name' % m.rel)
+    new = any(m.kind == 'h' for m in members) or \
+        any(key in ('config', 'kernel') for key, v in lines)
+    head = [('format', FORMAT2 if new else FORMAT), ('name', meta['name']),
+            ('version', meta['version']), ('comment', meta['comment']),
+            ('abi', meta.get('abi', ABI)), ('flatsize', str(flatsize))]
     rest = [(k, v) for k, v in lines if k not in dict(head)]
     text = ''.join('%s %s\n' % kv for kv in head + rest)
     text += ''.join('desc %s\n' % line for line in desc)
@@ -142,23 +196,22 @@ def build(top, outdir):
         info = tarfile.TarInfo('+PKG')
         info.size, info.mode, info.mtime = len(pkg), 0o644, 0
         tar.addfile(info, io.BytesIO(pkg))
-        for rel, full in members:
-            st = os.lstat(full)
-            info = tarfile.TarInfo(rel)
-            info.mode = stat.S_IMODE(st.st_mode)
-            info.mtime = int(st.st_mtime)
-            info.uid = info.gid = 0
-            info.uname = info.gname = 'root'
-            if stat.S_ISLNK(st.st_mode):
-                info.type = tarfile.SYMTYPE
-                info.linkname = os.readlink(full)
+        for m in members:
+            info = tarfile.TarInfo(m.rel)
+            info.mode, info.mtime = m.mode, m.mtime
+            info.uid, info.gid, info.uname, info.gname = m.uid, m.gid, m.uname, m.gname
+            if m.kind == 'l':
+                info.type, info.linkname = tarfile.SYMTYPE, m.target
                 tar.addfile(info)
-            elif stat.S_ISDIR(st.st_mode):
+            elif m.kind == 'h':
+                info.type, info.linkname = tarfile.LNKTYPE, m.target
+                tar.addfile(info)
+            elif m.kind == 'd':
                 info.type = tarfile.DIRTYPE
                 tar.addfile(info)
             else:
-                info.size = st.st_size
-                with open(full, 'rb') as f:
+                info.size = os.path.getsize(m.src)
+                with open(m.src, 'rb') as f:
                     tar.addfile(info, f)
     out = os.path.join(outdir, '%s-%s.pkg' % (meta['name'], meta['version']))
     with open(out, 'wb') as f:

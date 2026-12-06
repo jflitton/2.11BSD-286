@@ -1,0 +1,15 @@
+fsck
+====
+
+fsck is 4.3BSD's, adapted for 2.11BSD's file system. Its pass 5 also
+corrects the superblock's count of free inodes, which upstream's left
+wrong ("FREE INODE COUNT WRONG IN SUPERBLOCK").
+
+fsck's tables are an eighth of a byte for each block and two and a half
+bytes for each inode: 48K for a 64 MB file system with newfs's default
+of an inode for each 4K. On the PDP-11 they had what was left of 56K of
+data, and a file system of more than about 24 MB needed a scratch file
+(-t). Here they are in segments of their own (segalloc(2)), so a file
+system of up to about 7 GB is checked in memory, within what a process
+may have. A bigger one, or any file system when the system has no memory
+to give, needs the scratch file.

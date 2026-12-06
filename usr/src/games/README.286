@@ -1,0 +1,72 @@
+The games
+=========
+
+The system has all of upstream's games in usr/src/games, except pdp,
+which is written in PDP-11 assembly (what main leaves out,
+docs/upstream.md).
+
+/usr/dict is not in upstream's source tree. It is on upstream's /usr
+tape, and was imported from there unchanged as usr/dict (the upstream
+branch, docs/upstream.md). The root file system has words, connectives
+and the README, with the modes and owners they have on the tape. It does
+not have web2 and web2a, Webster's Second and its phrases, 3.4 MB
+together: no program reads them unless asked to, and the root file
+system on the tests' disks has no room for them.
+
+Each game, and each of its score files and logs, is installed as its
+Makefile installs it. /usr/games/lib belongs to the group staff, as on
+upstream's tape, and so do the files put in it, because a new file takes
+its directory's group.
+
+atc's Makefile is 4.3BSD's, and 2.11BSD's games Makefile leaves atc out.
+atc's Makefile installs atc as /usr/games/hide/atc for dm, the program
+that decides when games may be played, which 2.11BSD does not have. Here
+atc is /usr/games/atc itself, set-user-id games with mode 4711, and its
+games and scores are in /usr/games/lib/atc, mode 700, as the Makefile
+has them.
+
+The files that the games' Makefiles make with programs of their own are
+made on the build machine. Where such a file is not text, a tool of the
+port's own writes it as the 286 lays it out: tools/strfile.py for
+fortune's fortunes.dat, tools/initdeck.py for monop's cards.pck, and
+tools/setfiles.py for phantasia's files. fortunes.dat keeps each
+section's fortunes in a random order, which fortune follows;
+tools/strfile.py shuffles as strfile -r does, but from the start of the
+C library's rand() sequence, so that each build makes the same file.
+
+adventure is made on the system, by its users, as it was on the PDP-11.
+Its first run reads the game's text, glorkz, into its tables and saves
+itself with them as a new program, advent, with the messages after the
+program. The root file system has that first program as
+/usr/games/lib/adventure/a.out, with glorkz and a Makefile of this
+port's own (tools/build/adventure.mk). So the game is there once root
+has typed
+
+    cd /usr/games/lib/adventure; make install
+
+and answered nothing: the Makefile answers "y" to "got the data. save as
+"advent"?". A player suspends a game with the same save, which writes
+the game as a program that takes it up again. On the 286 the arguments
+and environment lie between the BSS and the heap, so save writes the
+heap after the segments, and the saved program reads it back to where it
+was (#ifdef i286). The stack is below the data, so save writes the data
+from the top of the stack, as the program file has it. monop saves a
+game the same way, from _sdata, and only the same monop can read a saved
+game back.
+
+What upstream does that is left as it is:
+
+- hack says "xprncd": its Makefile shortens words in its messages, to
+  save room on the PDP-11.
+- In its turn, fortune reaches the empty string after the last fortune
+  of scene, and after the last of obscene, and prints nothing.
+- rogue locks its scores by creating /usr/games/lib/rogue.lock. Running
+  as daemon, it cannot, because the directory belongs to root, as on
+  upstream's tape. It tries five times, says "cannot lock score file"
+  each time, waits for a space after the first, and then goes on without
+  the lock.
+
+tests/programs plays the games that can be played from a file, and
+makes, plays and suspends adventure. At the terminal it plays
+battlestar, hack, backgammon, rogue, robots and hangman. tests/network
+has hunt look for a game on the Ethernet, and find none.

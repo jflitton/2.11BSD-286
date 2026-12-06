@@ -2,11 +2,13 @@
 """Make a release: a disk image of the system, and an 86Box machine that
 runs it.
 
-usage: release.py [--snapshot] VERSION
+usage: release.py [--snapshot] [--packages] VERSION
 
 VERSION is the release's git tag, such as v0.1.  HEAD must be that tag,
 with nothing changed or added, unless --snapshot is given, which is for
-trying the script out.  The steps:
+trying the script out.  With --packages, only steps 1 and 2's packages
+are made: for a fix between releases, such as v0.1p1 (docs/release.md).
+The steps:
 
 1. Build the system with its own tools (TOOLS=native), as tools/card.py
    and the tests do.
@@ -25,21 +27,43 @@ trying the script out.  The steps:
    - /var/db/find.codes, which find NAME searches, lists the names on
      the disk, as updatedb would when /usr/adm/weekly runs it
      (tools/findcodes.py).  The build's is empty, as upstream's is.
+   - /var/db/pkg/installed has a record of each of the system's
+     packages, as if pkg had installed them from its server.
+   The system's packages, for the VERSION without its v, are made from
+   the build's root and the sources, into obj/release/packages
+   (tools/pkg-base.py).  A package whose files are the same as in its
+   newest version on pkg's server is that one, as it was.  Each of the
+   files the release's root changes must be one the packages leave to
+   the system to change (a config file), or pkg check would find it
+   changed.
 3. Boot a copy of the image on the machine the release describes, log in
    as root on the serial port and over telnet, look up names, fetch the
    package list from pkg's server and check that it has the image's pkg,
-   look up a file in find's database, and halt.
+   check the files of every package installed (pkg check), look up a
+   file in find's database, and halt.
    The machine is the test harness's with CPU=at (tests/harness/
    86box-at.cfg, written by runtest.py's machine_config): a GW-286CT
    GEAR, an AT clone at 25 MHz with a 287 and 16 MB, with an Adaptec
    AHA-1542CF with the disk at SCSI id 0 and an 8-bit NE2000 on SLiRP.
-4. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
+4. Make the diskettes that install the system on a machine with nothing
+   on its disk (docs/install.md): boot a copy of the image on the
+   test harness's PS/2 with CPU=fast, once with a never-formatted
+   1.2 MB diskette in its second drive and once with a 1.44 MB one, and
+   have the system format each and make it with buildmini.  They must
+   check clean and begin with the boot block, and so must the miniroot
+   on each.
+5. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
    2.11BSD-286-VERSION, which 86Box opens as a machine: 86box.cfg, the
    machine's CMOS memory in nvr/, the disk image as it was before step 3,
-   and README.txt.  The zip's SHA-256 goes in
-   obj/release/2.11BSD-286-VERSION.zip.sha256.  The release's notes,
+   and README.txt.  The diskettes are
+   obj/release/2.11BSD-286-VERSION-install-1.2.img and -1.44.img.  The
+   SHA-256 of the zip and of each diskette go in
+   obj/release/2.11BSD-286-VERSION.sha256, which shasum -a 256 -c
+   checks.  The release's notes,
    obj/release/2.11BSD-286-VERSION.notes.md, are README.txt with each
    paragraph and list item on one line, as GitHub shows them.
+   README.txt links to docs/install.md at the tag, on the web, at the
+   address of git's origin.
 
 Publishing the release is a separate step (docs/release.md).
 """
@@ -66,6 +90,7 @@ def load(name, path):
 card = load("card", os.path.join(TOP, "tools", "card.py"))
 card.say = lambda text: print("release: " + text, flush=True)
 runtest = load("runtest", os.path.join(TOP, "tests", "harness", "runtest.py"))
+pkg_base = load("pkg_base", os.path.join(TOP, "tools", "pkg-base.py"))
 
 OUT = os.path.join(TOP, "obj", "release")
 WORK = os.path.join(OUT, "work")
@@ -77,6 +102,7 @@ TELNET = 2323                           # the host's port for telnet
 ADDRESS, GATEWAY, NAME = "10.0.2.15", "10.0.2.2", "pc286"
 DOMAIN, DNS = "home.arpa", "10.0.2.3"   # SLiRP's name server
 CPU = "at"                              # runtest.py's machine
+DISKETTES = (("1.2", 1228800), ("1.44", 1474560))   # the install diskettes
 NVR = "gw286ct.nvr"                     # that machine's CMOS memory
 
 
@@ -143,25 +169,58 @@ def release_files(made):
     return write(files), write(new)
 
 
-def make_image(image):
+def pkg_version(version):
+    """The system's packages' version for the release VERSION: v0.6 is
+    0.6."""
+    return version[1:] if re.match(r"v[0-9]", version) else version
+
+
+def packages(version, src):
+    """Make the system's packages for VERSION into OUT/packages, from
+    the build's root and the sources' proto SRC, and their records into
+    WORK/records.  Returns {path on the system: record}."""
+    card.say("fetching the system's packages from pkg's server")
+    previous = os.path.join(WORK, "previous")
+    pkg_base.previous(previous)
+    card.say("making the system's packages")
+    out = os.path.join(OUT, "packages")
+    shutil.rmtree(out, ignore_errors=True)
+    pkg_base.packages(card.PROTO, pkg_version(version), out, previous)
+    pkg_base.packages(src, pkg_version(version), out, previous, src=True)
+    records = os.path.join(WORK, "records")
+    pkg_base.records(out, records)
+    return {"/var/db/pkg/installed/" + n: os.path.join(records, n)
+            for n in sorted(os.listdir(records))}
+
+
+def make_image(image, version):
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
+    src = os.path.join(WORK, "src")
+    card.run(card.PY + [card.tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
     made, new = release_files(WORK)
     codes = os.path.join(WORK, "find.codes")
     open(codes, "wb").close()
     made["/var/db/find.codes"] = codes
+    records = packages(version, os.path.join(src, "proto"))
     lines = []
     for line in open(card.PROTO).read().splitlines():
         w = line.split()
-        if len(w) >= 2 and w[1] in new:
+        if len(w) >= 2 and (w[1] in new or w[1] in records):
             card.fail("the root already has " + w[1])
         if len(w) >= 4 and w[0] == "f" and w[1] in made:
+            if not pkg_base.is_config(pkg_base.pkg_build.Member(
+                    w[1].lstrip("/"), "f", src=w[3])):
+                card.fail("%s is not a config file of the system's "
+                          "packages (tools/pkg-base.py): pkg check would "
+                          "find it changed" % w[1])
             w[3] = made.pop(w[1])
             line = " ".join(w)
         lines.append(line)
     if made:
         card.fail("the root has no " + ", ".join(sorted(made)))
     lines += ["f %s 644 %s" % (path, f) for path, f in sorted(new.items())]
+    lines += ["f %s 644 %s" % (path, f) for path, f in records.items()]
     proto = os.path.join(WORK, "root.proto")
     with open(proto, "w") as f:
         f.write("\n".join(lines) + "\n")
@@ -174,8 +233,6 @@ def make_image(image):
                             "-i", card.ROOT_INODES, proto, root],
                  stdout=subprocess.DEVNULL)
     make_root()
-    src = os.path.join(WORK, "src")
-    card.run(card.PY + [card.tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
     card.run(card.PY + [card.tool("mkfs.py"), "-s", card.SRC_BLOCKS,
                         "-t", str(int(time.time()) - 2 * 86400),
                         os.path.join(src, "proto"),
@@ -207,7 +264,7 @@ def boot(version, image):
     shutil.copyfile(image, copy)
     hd = "%s,%d,%d,%d,%s" % ((copy,) + GEOMETRY + (SCSI,))
     net = "%s:%x:%d" % NET
-    env = dict(os.environ, CPU=CPU, TIMEOUT=os.environ.get("TIMEOUT", "900"))
+    env = dict(os.environ, CPU=CPU, TIMEOUT=os.environ.get("TIMEOUT", "3600"))
     # The resolver waits a few seconds for the name server's answer.  The
     # harness runs the machine several times faster than real time, so a
     # slow answer from the host's name server can take longer than that
@@ -224,6 +281,7 @@ def boot(version, image):
         # pkg's own package on the server is the image's pkg: version
         # marks it =.
         "--type", "# ", 'pkg update || pkg update; pkg info; pkg version',
+        "--type", "# ", 'pkg check -a; echo "pkg-""check $?"',
         "--type", "# ", 'hostname; ifconfig ne0; netstat -rn; df; '
                         'find resolv.conf; echo "@ex""it 00"; sync; halt',
         "--boot", "release"], env=env, cwd=TOP)
@@ -240,6 +298,9 @@ def boot(version, image):
                             r"main repository update completed\. \d+ "
                             r"packages? processed\.",
                             r"^pkg-\S+ +Installs software from packages\r?$",
+                            r"^base-runtime-%s +" % re.escape(
+                                pkg_version(version)),
+                            r"^pkg-check 0\r?$",
                             r"^pkg-\S+ +=\r?$",
                             r"^/etc/resolv\.conf\r?$", "halting")),
             ("telnet.txt", ("^over-telnet %s" % NAME,))):
@@ -248,6 +309,52 @@ def boot(version, image):
             if not re.search(want, text, re.M):
                 card.fail("no %r in what the system wrote (obj/tests/"
                           "release/%s)" % (want, name))
+
+
+def diskettes(image):
+    """Have the system on a copy of IMAGE make the diskettes that install
+    it, in WORK.  Returns their names there."""
+    copy = os.path.join(WORK, "mini.hda")
+    hd = "%s,%d,%d,%d,%s" % ((copy,) + GEOMETRY + (SCSI,))
+    env = dict(os.environ, CPU="fast",
+               TIMEOUT=os.environ.get("TIMEOUT", "1800"))
+    made = []
+    for name, size in DISKETTES:
+        card.say("making the %s MB diskette that installs the system" % name)
+        shutil.copyfile(image, copy)
+        disk = os.path.join(WORK, "install-%s.img" % name)
+        with open(disk, "wb") as f:
+            f.write(b"\xa5" * size)
+        boot = "release-mini" + name
+        card.run(card.PY + [
+            os.path.join(TOP, "tests", "harness", "runtest.py"),
+            "--hd", hd, "--fdb", disk, "--until", "halting",
+            "--type", "login: ", "root",
+            "--type", "# ", '{ /usr/sbin/flformat /dev/rfl1 && sh '
+                            '/usr/src/sys/i286stand/buildmini fl1; } '
+                            '< /dev/null > /tmp/out 2>&1; '
+                            'echo "mini: ma""de $?"',
+            "--type", "mini: made", 'sed "s/^#/:/" /tmp/out; '
+                                    'echo "@ex""it 00"; sync; halt',
+            "--boot", boot], env=env, cwd=TOP)
+        serial = os.path.join(TOP, "obj", "tests", boot, "serial.txt")
+        if not re.search(r"(?m)^mini: made 0",
+                         open(serial, errors="replace").read()):
+            card.fail("the system did not make the %s MB diskette (%s)"
+                      % (name, os.path.relpath(serial, TOP)))
+        card.run(card.PY + [card.tool("fsck.py"), disk])
+        with open(disk, "rb") as f, open(os.path.join(
+                card.STAND, "flboot.bin"), "rb") as b:
+            if f.read(512) != b.read():
+                card.fail("the %s MB diskette does not begin with the boot "
+                          "block" % name)
+        mini = os.path.join(WORK, "miniroot.fs")
+        with open(mini, "wb") as f:
+            card.run(card.PY + [card.tool("fsck.py"), "-x", "/miniroot",
+                                disk], stdout=f)
+        card.run(card.PY + [card.tool("fsck.py"), mini])
+        made.append(disk)
+    return made
 
 
 def machine(version):
@@ -286,60 +393,34 @@ What is here
   (64 MB), mounted on `/usr/src`.
 - `86box.cfg` and `nvr/`: the machine for 86Box.
 
-Running it in 86Box
--------------------
+Beside the zip:
 
-1. Install 86Box 6.0 or later, with its ROM set.
-2. Unzip this directory, `{dir}`, where 86Box keeps its machines, and
-   add it as a machine (or run `86Box -P {dir}`).
-3. Start it. The system comes up multi-user with `login:` on the
-   screen. Log in as `root`.
-4. Set root's password: `passwd root`. Until then root has no
-   password and can log in over telnet, and 86Box accepts connections
-   to port {telnet} from other machines too.
-5. From the host, `telnet localhost {telnet}` gives another login.
-6. Before switching the machine off, type `halt` and wait for
-   `halting`.
+- `{mini144}` and `{mini12}`: diskettes, of 1.44 MB and 1.2 MB, that
+  install the system over the network on a machine with nothing on its
+  disk.
+- `{sums}`: the SHA-256 of the zip and of each diskette, for
+  `shasum -a 256 -c`.
 
-The machine is a GW-286CT GEAR, an AT clone: a 25 MHz 286 with a 287
-and 16 MB of memory, VGA, an Adaptec AHA-1542CF with the disk at SCSI
-id 0, and an 8-bit NE2000 on 86Box's own network, SLiRP. There the
-system's address is {address} and the host's is {gateway}. The system
-asks 86Box's name server, {dns}, for names, and looks in `/etc/hosts`
-for a name it does not find, such as `{name}`.
+Installing
+----------
 
-Installing software
--------------------
+How to run it in 86Box, put it on a SCSI disk or a ZuluSCSI or
+BlueSCSI card, or install it over the network, and what to do after:
 
-`pkg` installs software from packages, which it fetches from the
-project's package server over the network. `pkg update` fetches the
-list of packages, `pkg search NAME` finds one, `pkg install NAME`
-installs it, and `pkg upgrade` brings what is installed up to date,
-`pkg` itself first. Its commands follow FreeBSD's; `man pkg` describes
-them.
+{install}
 
-On a real machine
------------------
-
-It needs an AT-compatible 286 with a 287, at least 1 MB of memory (2 MB
-or more for several users), and an Adaptec AHA-1540 or 1542 (model B, C,
-CF or CP).
-
-1. Write `{disk}` to a SCSI disk at id 0, or copy it as it is
-   to the card of a ZuluSCSI or BlueSCSI.
-2. Start the machine and log in as `root`.
-3. Set root's password: `passwd root`.
-4. Set the machine's name and address in `/etc/rc.conf`, its name in
-   `/etc/hosts`, and your network's name server in `/etc/resolv.conf`.
-5. Start the system again with the new settings: `reboot`.
-
-More
-----
-
-The documentation is in the repository's `docs` directory.
-`docs/self-hosting.md` says how the system rebuilds itself from
-`/usr/src`.
+The rest of the documentation is in the repository's `docs` directory.
 """
+
+
+def web():
+    """The repository's address on the web, from git's origin: an
+    https URL as it is, and a host:path one as https://host/path."""
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=TOP,
+                         text=True, capture_output=True,
+                         check=True).stdout.strip()
+    url = re.sub(r"^(?:ssh://)?git@([^:/]+)[:/]", r"https://\1/", url)
+    return re.sub(r"\.git$", "", url)
 
 
 def unwrap(text):
@@ -357,8 +438,13 @@ def unwrap(text):
     return "\n".join(out)
 
 
-def package(version, image):
+def package(version, image, disks):
     name = "2.11BSD-286-" + version
+    minis = {}
+    for disk in disks:
+        mini = "%s-%s" % (name, os.path.basename(disk))
+        os.replace(disk, os.path.join(OUT, mini))
+        minis[os.path.basename(disk)] = mini
     d = os.path.join(OUT, name)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "nvr"))
@@ -368,10 +454,12 @@ def package(version, image):
                     os.path.join(d, "nvr", NVR))
     os.replace(image, os.path.join(d, DISK))
     title = "2.11BSD for the 286, " + version
+    install = "%s/blob/%s/docs/install.md" % (web(), version)
     readme = README.format(version=version, rule="=" * len(title),
-                           disk=DISK, dir=name, telnet=TELNET,
-                           address=ADDRESS, gateway=GATEWAY,
-                           name=NAME, dns=DNS)
+                           disk=DISK, install=install,
+                           sums=name + ".sha256",
+                           mini144=minis["install-1.44.img"],
+                           mini12=minis["install-1.2.img"])
     with open(os.path.join(d, "README.txt"), "w") as f:
         f.write(readme)
     with open(os.path.join(OUT, name + ".notes.md"), "w") as f:
@@ -383,33 +471,62 @@ def package(version, image):
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for sub in ("README.txt", "86box.cfg", "nvr/" + NVR, DISK):
             zf.write(os.path.join(d, sub), name + "/" + sub)
+    old = z + ".sha256"         # the zip's own, as releases to v0.5 had
+    if os.path.exists(old):
+        os.remove(old)
+    files = [z] + [os.path.join(OUT, m) for m in sorted(minis.values())]
+    with open(os.path.join(OUT, name + ".sha256"), "w") as f:
+        for path in files:
+            f.write("%s  %s\n" % (sha256(path), os.path.basename(path)))
+    return z
+
+
+def sha256(path):
     h = hashlib.sha256()
-    with open(z, "rb") as f:
+    with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
-    with open(z + ".sha256", "w") as f:
-        f.write("%s  %s\n" % (h.hexdigest(), name + ".zip"))
-    return z
+    return h.hexdigest()
+
+
+def fix(version):
+    """Make the system's packages alone, for a fix between releases."""
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(WORK)
+    src = os.path.join(WORK, "src")
+    card.run(card.PY + [card.tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
+    packages(version, os.path.join(src, "proto"))
+    out = os.path.join(OUT, "packages")
+    new = sorted(f for f in os.listdir(out)
+                 if f.endswith("-%s.pkg" % pkg_version(version)))
+    print("%d of the system's packages are new, in %s:" % (
+        len(new), os.path.relpath(out, TOP)))
+    for f in new:
+        print("    " + f)
 
 
 def main():
     args = sys.argv[1:]
-    snapshot = bool(args) and args[0] == "--snapshot"
-    if snapshot:
-        del args[0]
+    flags = []
+    while args and args[0] in ("--snapshot", "--packages"):
+        flags.append(args.pop(0))
     if len(args) != 1 or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", args[0]):
         sys.exit(__doc__)
     version = args[0]
-    if not snapshot:
+    if "--snapshot" not in flags:
         check_tree(version)
     card.take_lock()
     try:
         card.build()
         os.makedirs(OUT, exist_ok=True)
+        if "--packages" in flags:
+            fix(version)
+            return
         image = os.path.join(OUT, DISK)
-        make_image(image)
+        make_image(image, version)
         boot(version, image)
-        z = package(version, image)
+        disks = diskettes(image)
+        z = package(version, image, disks)
     finally:
         shutil.rmtree(card.LOCK, ignore_errors=True)
     shutil.rmtree(WORK, ignore_errors=True)

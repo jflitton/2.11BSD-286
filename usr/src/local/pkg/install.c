@@ -6,7 +6,19 @@
  * whole package has been read, its checksum matched and no file found in the way; until
  * then nothing visible changes, and on any failure the temporaries, and directories made
  * for them, are removed again. A file in the way is one that exists and doesn't belong to
- * an older version of the same package: docs/decisions.md says why there's no --force.
+ * an older version of the same package. There is no --force.
+ *
+ * The system's packages (origin system/...) are cut from one build, and a later build may
+ * move a file from one to another. So one of them takes over what another of them from the
+ * same server has: a file, a link, a config file, or a directory that is empty. Once it is
+ * installed, the other's record no longer has the path, and removing or upgrading that
+ * one leaves it.
+ *
+ * A config file (a "config /path" line in +PKG) is the system's to change. Where it has
+ * been changed, the package's is put beside it as FILE.pkgnew if the package changed it,
+ * and nothing is done if not; removing the package leaves it. A package's kernel (a
+ * "kernel /path" line) keeps the one it replaces as PATH.old, as the kernel's Makefile
+ * does, and runs only once the system is started again.
  */
 #include "pkg.h"
 #include "tar.h"
@@ -14,7 +26,8 @@
 #define METAMAX	4096
 
 struct pending {
-	char *tmp, *target;
+	char *tmp, *target;	/* target NULL: the file is not to be put in place */
+	int pkgnew;		/* target is a config file's FILE.pkgnew */
 };
 
 struct inst {
@@ -33,6 +46,13 @@ struct inst {
 	char **made;		/* directories made, in order */
 	int nmade, capmade;
 	int counter, root_user;
+	int cfgdisk;		/* the config file being read is on the disk: */
+	long cfgsize;		/* its size, */
+	uint32_t cfgcrc;	/* and its checksum */
+	struct entry cfgwas;	/* as the package it was taken from installed it */
+	int cfgtook;
+	char **took, **whose;	/* the paths taken over, and the package each was in */
+	int ntook, captook;
 	char err[600];
 };
 
@@ -85,6 +105,92 @@ parents(struct inst *s, const char *target)
 	return r;
 }
 
+/*
+ * Whether the package may take a path over from who, which has it: both are the system's,
+ * from the same server. If so, and e isn't NULL, *e is who's entry for it.
+ */
+static int
+maytake(struct inst *s, const char *who, const char *path, struct entry *e)
+{
+	struct record r;
+	struct entry *f;
+	int ok;
+
+	if (!ofsystem(&s->new.m) || readrecord(who, &r) < 0)
+		return 0;
+	ok = ofsystem(&r.m) && (r.server && s->server ? !strcmp(r.server, s->server) :
+	    r.server == s->server);
+	if (ok && e && (f = findentry(&r, path))) {
+		*e = *f;
+		e->path = e->target = NULL;	/* they go with r */
+	}
+	freerecord(&r);
+	return ok;
+}
+
+/* path is taken over from who (freed in the end) */
+static void
+take(struct inst *s, const char *path, char *who)
+{
+	if (s->ntook == s->captook) {
+		s->captook = s->captook ? 2 * s->captook : 16;
+		s->took = xrealloc(s->took, s->captook * sizeof(char *));
+		s->whose = xrealloc(s->whose, s->captook * sizeof(char *));
+	}
+	s->took[s->ntook] = xstrdup(path);
+	s->whose[s->ntook++] = who;
+}
+
+/* Whether who, if it isn't NULL, gives path up to the package: frees who if not */
+static int
+taken(struct inst *s, const char *path, char *who, struct entry *e)
+{
+	if (!who)
+		return 0;
+	if (maytake(s, who, path, e)) {
+		take(s, path, who);
+		return 1;
+	}
+	free(who);
+	return 0;
+}
+
+/* listdir's: there's something in the directory */
+/*ARGSUSED*/
+static int
+some(const char *name, void *arg)
+{
+	return 1;
+}
+
+/* Once it's installed: the paths taken over out of the records of the packages they were
+   in */
+static void
+handover(struct inst *s)
+{
+	int i, j, n;
+
+	for (i = 0; i < s->ntook; i++) {
+		struct record r;
+
+		if (!s->whose[i] || readrecord(s->whose[i], &r) < 0)
+			continue;
+		for (n = 0, j = i; j < s->ntook; j++)
+			if (s->whose[j] && !strcmp(s->whose[j], s->whose[i])) {
+				dropentry(&r, s->took[j]);
+				n++;
+				if (j > i) {
+					free(s->whose[j]);
+					s->whose[j] = NULL;
+				}
+			}
+		if (writerecord(&r) == 0)
+			say("%s%s took %d of %s's files over\n", s->prefix, s->new.m.name, n,
+				s->whose[i]);
+		freerecord(&r);
+	}
+}
+
 /* fail with a description of what's at target, if anything is */
 static int
 in_the_way(struct inst *s, const char *path, const char *target)
@@ -101,11 +207,54 @@ in_the_way(struct inst *s, const char *path, const char *target)
 	if (S_ISDIR(st.st_mode))
 		fail(s, "/%s is already there, as a directory", path);
 	else if ((who = owner(path, 0))) {
+		if (maytake(s, who, path, NULL)) {
+			take(s, path, who);
+			return 0;
+		}
 		fail(s, "/%s is already there, from package %s", path, who);
 		free(who);
 	} else
 		fail(s, "/%s is already there, and no package installed it", path);
 	return -1;
+}
+
+/* s->tmp: the name of a temporary beside s->target */
+static void
+newtmp(struct inst *s)
+{
+	char *dir = xstrdup(s->target);
+
+	*strrchr(dir, '/') = 0;
+	s->tmp = xsprintf("%s/.pkg-%d-%d", dir, (int)getpid(), s->counter++);
+	free(dir);
+}
+
+/* s->tmp and s->target as the next to be put in place */
+static void
+pend(struct inst *s)
+{
+	if (s->npend == s->cappend) {
+		s->cappend = s->cappend ? 2 * s->cappend : 64;
+		s->pend = xrealloc(s->pend, s->cappend * sizeof(*s->pend));
+	}
+	s->pend[s->npend].tmp = s->tmp;
+	s->pend[s->npend].target = s->target;
+	s->pend[s->npend].pkgnew = 0;
+	s->npend++;
+	s->tmp = s->target = NULL;
+}
+
+/* The temporary of the file path in the package, read before: NULL if there's none */
+static char *
+tmpof(struct inst *s, const char *path)
+{
+	size_t n = strlen(root) + 1;
+	int i;
+
+	for (i = 0; i < s->npend; i++)
+		if (s->pend[i].target && !strcmp(s->pend[i].target + n, path))
+			return s->pend[i].tmp;
+	return NULL;
 }
 
 static int
@@ -147,9 +296,14 @@ begin(void *arg, struct tarentry *e)
 		if (lstat(s->target, &st) == 0) {
 			if (!S_ISDIR(st.st_mode))
 				return in_the_way(s, e->name, s->target);
-			/* there already: ours only if the old version made it */
-			if (s->have_old && findentry(&s->old, e->name) &&
-			    !findentry(&s->new, e->name))
+			/* there already: ours only if the old version made it, or it's empty
+			   and we take it over */
+			if (findentry(&s->new, e->name))
+				;
+			else if (s->have_old && findentry(&s->old, e->name))
+				addentry(&s->new, &s->cur);
+			else if (listdir(s->target, some, NULL) == 0 &&
+			    taken(s, e->name, owner(e->name, 1), NULL))
 				addentry(&s->new, &s->cur);
 		} else if (mkdirs(s->target, 0755, made, s) < 0) {
 			fail(s, "can't make %s: %s", s->target, strerror(errno));
@@ -160,19 +314,53 @@ begin(void *arg, struct tarentry *e)
 				chown(s->target, s->cur.uid, s->cur.gid);
 		}
 		return 0;
+	case '1':
+		s->cur.type = 'h';
+		{
+			struct entry *to = e->linkname[0] && !validpath(e->linkname) ?
+			    findentry(&s->new, e->linkname) : NULL;
+			char *from = to && to->type == 'f' ? tmpof(s, e->linkname) : NULL;
+
+			if (!from) {
+				fail(s, "%s is another name of %s, which isn't a file before it",
+					e->name, e->linkname);
+				return -1;
+			}
+			if (metahas(&s->new.m, "config", e->name) ||
+			    metahas(&s->new.m, "config", e->linkname)) {
+				fail(s, "%s and %s are one config file: not allowed", e->name,
+					e->linkname);
+				return -1;
+			}
+			if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0)
+				return -1;
+			s->cur.target = e->linkname;
+			newtmp(s);
+			if (link(from, s->tmp) < 0) {
+				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
+				return -1;
+			}
+		}
+		pend(s);
+		return 0;
 	case '0':
 	case '2':
 		s->cur.type = e->type == '0' ? 'f' : 'l';
-		if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0)
+		if (parents(s, s->target) < 0)
 			return -1;
-		s->tmp = xstrdup(s->target);
-		*strrchr(s->tmp, '/') = 0;
-		{
-			char *t = xsprintf("%s/.pkg-%d-%d", s->tmp, (int)getpid(), s->counter++);
-
-			free(s->tmp);
-			s->tmp = t;
-		}
+		s->cfgdisk = s->cfgtook = 0;
+		if (s->cur.type == 'f' && metahas(&s->new.m, "config", e->name) &&
+		    lstat(s->target, &st) == 0 && S_ISREG(st.st_mode)) {
+			s->cfgdisk = 1;
+			if (!(s->have_old && findentry(&s->old, e->name)) &&
+			    taken(s, e->name, owner(e->name, 0), &s->cfgwas))
+				s->cfgtook = 1;
+			s->cfgsize = st.st_size;
+			if (crcfile(s->target, &s->cfgcrc) < 0)
+				s->cfgsize = -1;	/* unreadable: as if changed */
+		} else if (in_the_way(s, e->name, s->target) < 0)
+			return -1;
+		newtmp(s);
 		if (s->cur.type == 'l') {
 			if (!e->linkname[0]) {
 				fail(s, "%s is a link to nothing", e->name);
@@ -191,14 +379,7 @@ begin(void *arg, struct tarentry *e)
 			}
 			s->crc = 0;
 		}
-		if (s->npend == s->cappend) {
-			s->cappend = s->cappend ? 2 * s->cappend : 64;
-			s->pend = xrealloc(s->pend, s->cappend * sizeof(*s->pend));
-		}
-		s->pend[s->npend].tmp = s->tmp;
-		s->pend[s->npend].target = s->target;
-		s->npend++;
-		s->tmp = s->target = NULL;
+		pend(s);
 		return 0;
 	default:
 		fail(s, "%s is a kind of file pkg can't install (type %c)", e->name, e->type);
@@ -246,6 +427,35 @@ announce(struct inst *s)
 	else
 		say("%s%s %s from %s to %s...\n", s->prefix, c > 0 ? "Upgrading" : "Downgrading",
 			n, was, v);
+}
+
+/*
+ * A config file that is on the disk: replaced if it's as the version before installed it;
+ * left if it's the same as the package's, or if the package's hasn't changed; otherwise
+ * the package's goes beside it as FILE.pkgnew.
+ */
+static void
+config(struct inst *s, struct pending *pd)
+{
+	struct entry *was = s->have_old ? findentry(&s->old, s->cur.path) : NULL;
+
+	if (!was && s->cfgtook)
+		was = &s->cfgwas;
+	if (was && was->type != 'f')
+		was = NULL;
+	if (was && s->cfgsize == was->size && s->cfgcrc == was->crc)
+		return;
+	if ((s->cfgsize == s->cur.size && s->cfgcrc == s->cur.crc) ||
+	    (was && was->size == s->cur.size && was->crc == s->cur.crc)) {
+		free(pd->target);
+		pd->target = NULL;
+	} else {
+		char *t = xsprintf("%s.pkgnew", pd->target);
+
+		free(pd->target);
+		pd->target = t;
+		pd->pkgnew = 1;
+	}
 }
 
 static int
@@ -304,6 +514,8 @@ end(void *arg)
 		tv[0].tv_sec = tv[1].tv_sec = s->mtime;
 		tv[0].tv_usec = tv[1].tv_usec = 0;
 		utimes(pd->tmp, tv);
+		if (s->cfgdisk)
+			config(s, pd);
 	}
 	addentry(&s->new, &s->cur);
 	return 0;
@@ -338,6 +550,40 @@ undo(struct inst *s)
 	rmdirs(s->made, s->nmade);
 }
 
+/* Whether the file e installed is as it was installed */
+static int
+as_installed(struct entry *e)
+{
+	char *p = xsprintf("%s/%s", root, e->path);
+	struct stat st;
+	uint32_t crc;
+	int same;
+
+	same = lstat(p, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == e->size &&
+	    crcfile(p, &crc) == 0 && crc == e->crc;
+	free(p);
+	return same;
+}
+
+/* Removes the file (not a directory) that e of m's package installed at p, but leaves a
+   config file that has been changed: -1 if it can't */
+static int
+remove_entry(struct meta *m, struct entry *e, const char *p)
+{
+	struct stat st;
+
+	if (e->type == 'f' && metahas(m, "config", e->path) && lstat(p, &st) == 0 &&
+	    !as_installed(e)) {
+		say("/%s was changed here, so it is kept\n", e->path);
+		return 0;
+	}
+	if (unlink(p) < 0 && errno != ENOENT) {
+		warn("can't remove %s: %s", p, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
+
 /* What an upgrade leaves behind: the old version's files that the new one doesn't
    have. */
 static void
@@ -356,8 +602,7 @@ remove_leftovers(struct inst *s)
 		if (e->type == 'd')
 			dirs[nd++] = p;
 		else {
-			if (unlink(p) < 0 && errno != ENOENT)
-				warn("can't remove %s: %s", p, strerror(errno));
+			remove_entry(&s->old.m, e, p);
 			free(p);
 		}
 	}
@@ -498,19 +743,24 @@ drop_shells(struct meta *old, struct meta *keep)
 	freev(k);
 }
 
-/* Before anything is put in place: the package's shells are in it, and the old version's
-   that it drops aren't in use */
+/* Before anything is put in place: the package's shells, config files and kernel are
+   in it, and the old version's shells that it drops aren't in use */
 static void
-check_shells(struct inst *s)
+check_paths(struct inst *s)
 {
-	char **sh = shells(&s->new.m), *why;
+	static const char *const keys[] = { "shell", "config", "kernel" };
+	char **v, *why;
 	struct entry *e;
-	int i;
+	int i, k;
 
-	for (i = 0; sh[i]; i++)
-		if (!(e = findentry(&s->new, sh[i] + 1)) || e->type == 'd')
-			fail(s, "its shell %s isn't a file in it", sh[i]);
-	freev(sh);
+	for (k = 0; k < 3; k++) {
+		v = metavalues(&s->new.m, keys[k]);
+		for (i = 0; v[i]; i++)
+			if (!(e = findentry(&s->new, v[i] + 1)) || e->type == 'd' ||
+			    (k > 0 && e->type != 'f'))
+				fail(s, "its %s %s isn't a file in it", keys[k], v[i]);
+		freev(v);
+	}
 	if (s->have_old && (why = shells_in_use(&s->old.m, &s->new.m))) {
 		fail(s, "%s", why);
 		free(why);
@@ -573,6 +823,36 @@ unpack(const char *file, struct tar *t, const char **err)
 	return -1;
 }
 
+/*
+ * If target is one of the package's kernels, and there is one there already, keeps that
+ * as TARGET.old, as the kernel's Makefile does (sys/conf): 1 if it did.
+ */
+static int
+keepkernel(char **kern, const char *target)
+{
+	char *old, *tmp;
+	struct stat st;
+	int i, r = 0;
+
+	for (i = 0; kern[i]; i++)
+		if (!strcmp(target + strlen(root), kern[i]))
+			break;
+	if (!kern[i] || lstat(target, &st) < 0 || !S_ISREG(st.st_mode))
+		return 0;
+	old = xsprintf("%s.old", target);
+	tmp = xsprintf("%s.old.pkg-%d", target, (int)getpid());
+	unlink(tmp);
+	if (link(target, tmp) == 0 && rename(tmp, old) == 0)
+		r = 1;
+	else {
+		warn("can't keep the kernel there as %s: %s", old, strerror(errno));
+		unlink(tmp);
+	}
+	free(old);
+	free(tmp);
+	return r;
+}
+
 int
 install_file(const char *file, const char *from, const char *server, const char *expect,
 	const char *prefix, int force)
@@ -609,7 +889,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 	if (r == -1 && !s->err[0])
 		fail(s, "%s", t.err ? t.err : gzerr ? gzerr : "unreadable");
 	if (r == 0 && !s->err[0] && !s->same)
-		check_shells(s);
+		check_paths(s);
 
 	ok = !s->err[0] && (r == 0 || s->same);
 	if (!ok || s->same) {
@@ -621,15 +901,40 @@ install_file(const char *file, const char *from, const char *server, const char 
 			warn("can't install %s: %s", file, s->err);
 	} else {
 		/* everything's read and checked: put it in place */
-		for (i = 0; i < s->npend; i++)
-			if (rename(s->pend[i].tmp, s->pend[i].target) < 0) {
+		char **kern = metavalues(&s->new.m, "kernel");
+		int kept = 0;
+
+		for (i = 0; i < s->npend; i++) {
+			struct pending *pd = &s->pend[i];
+
+			if (!pd->target) {
+				unlink(pd->tmp);
+				continue;
+			}
+			if (!pd->pkgnew && keepkernel(kern, pd->target))
+				kept = 1;
+			if (rename(pd->tmp, pd->target) < 0) {
 				warn("can't put %s in place: %s; %s is only partly installed",
-					s->pend[i].target, strerror(errno), s->new.m.name);
+					pd->target, strerror(errno), s->new.m.name);
 				for (; i < s->npend; i++)
 					unlink(s->pend[i].tmp);
 				ok = 0;
 				break;
 			}
+			if (pd->pkgnew) {
+				char *was = xstrdup(pd->target + strlen(root));
+
+				was[strlen(was) - 7] = 0;
+				say("%s was changed here, so it is kept: the package's new one is "
+					"%s.pkgnew\n", was, was);
+				free(was);
+			}
+		}
+		if (ok && kept)
+			for (i = 0; kern[i]; i++)
+				say("The new kernel, %s, runs once the system is started again. The "
+					"one before it is %s.old.\n", kern[i], kern[i]);
+		freev(kern);
 		if (s->have_old)
 			remove_leftovers(s);
 		s->new.installed = time(NULL);
@@ -645,8 +950,15 @@ install_file(const char *file, const char *from, const char *server, const char 
 			for (i = 0; sh[i]; i++)
 				etcshells(sh[i], 1);
 			freev(sh);
+			handover(s);
 		}
 	}
+	for (i = 0; i < s->ntook; i++) {
+		free(s->took[i]);
+		free(s->whose[i]);
+	}
+	free(s->took);
+	free(s->whose);
 	for (i = 0; i < s->npend; i++) {
 		free(s->pend[i].tmp);
 		free(s->pend[i].target);
@@ -762,10 +1074,8 @@ remove_package(const char *name, const char *prefix)
 			dirs[nd++] = p;
 			continue;
 		}
-		if (unlink(p) < 0 && errno != ENOENT) {
-			warn("can't remove %s: %s", p, strerror(errno));
+		if (remove_entry(&r.m, e, p) < 0)
 			ret = -1;
-		}
 		free(p);
 	}
 	rmdirs(dirs, nd);
@@ -783,22 +1093,35 @@ remove_package(const char *name, const char *prefix)
 	return ret;
 }
 
+/*
+ * Says what has changed. A config file is only looked for: it's the system's to change.
+ * Owners are looked at only when root checks, as only root installs files as theirs.
+ */
 int
 check_package(struct record *r)
 {
 	char **sh;
-	int i, bad = 0;
+	int i, bad = 0, root_user = getuid() == 0;
 
 	for (i = 0; i < r->n; i++) {
 		struct entry *e = &r->e[i];
-		char *p = xsprintf("%s/%s", root, e->path), link[256];
+		char *p = xsprintf("%s/%s", root, e->path), link[256], *q;
 		uint32_t crc;
 		const char *problem = NULL;
-		struct stat st;
+		struct stat st, to;
 		ssize_t n;
+		int cfg = e->type == 'f' && metahas(&r->m, "config", e->path);
 
 		if (lstat(p, &st) < 0)
 			problem = "missing file";
+		else if (cfg)
+			;
+		else if (e->type == 'h') {
+			q = xsprintf("%s/%s", root, e->target);
+			if (lstat(q, &to) < 0 || to.st_ino != st.st_ino || to.st_dev != st.st_dev)
+				problem = "not another name of its file:";
+			free(q);
+		}
 		else if (e->type == 'd' && !S_ISDIR(st.st_mode))
 			problem = "not a directory:";
 		else if (e->type == 'l' && (!S_ISLNK(st.st_mode) ||
@@ -807,11 +1130,16 @@ check_package(struct record *r)
 			problem = "not the link it was:";
 		else if (e->type == 'f' && !S_ISREG(st.st_mode))
 			problem = "not a file:";
-		else if (e->type == 'f' && (st.st_size != e->size || crcfile(p, &crc) < 0 ||
-		    crc != e->crc))
+		else if (e->type == 'f' && st.st_size != e->size)
+			problem = "checksum mismatch for";
+		else if (e->type == 'f' && crcfile(p, &crc) < 0)
+			problem = "can't read";
+		else if (e->type == 'f' && crc != e->crc)
 			problem = "checksum mismatch for";
 		else if (e->type == 'f' && (st.st_mode & 07777) != e->mode)
 			problem = "permissions changed for";
+		else if (e->type == 'f' && root_user && (st.st_uid != e->uid || st.st_gid != e->gid))
+			problem = "owner changed for";
 		if (problem) {
 			say("%s-%s: %s /%s\n", r->m.name, r->m.version, problem, e->path);
 			bad++;

@@ -29,9 +29,9 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.\"	@(#)sysctl.8	8.1.6 (2.11BSD) 2026/6/3
+.\"	@(#)sysctl.8	8.1.7 (2.11BSD) 2026/12/6
 .\"
-.TH SYSCTL 8 "June 3, 2026"
+.TH SYSCTL 8 "December 6, 2026"
 .UC 4
 .SH NAME
 sysctl \- get or set kernel state
@@ -129,10 +129,10 @@ privilege can change the value.
 	kern.job_control	integer	no
 	kern.saved_ids	integer	no
 	kern.boottime	struct	no
-	kern.maxtext	integer	no
+	kern.maxtexts	integer	no
 	kern.text	struct	no
 	kern.acctthresh	int	yes
-	kern.linehz	int	yes
+	kern.linehz	int	no
 	vm.vmmeter	struct	no
 	vm.loadavg	struct	no
 	vm.swapmap	struct	no
@@ -141,9 +141,10 @@ privilege can change the value.
 	vm.swapdev	integer	no
 	vm.cp_time	struct	no
 	machdep.console_device	dev_t	no
-	machdep.mscp.printf	integer	yes
-	machdep.tmscp.cache	integer	yes
-	machdep.tmscp.printf	integer	yes
+	machdep.aha_buson	integer	yes
+	machdep.aha_busoff	integer	yes
+	machdep.aha_speed	integer	yes
+	machdep.screen_off	integer	yes
 	net.inet.ip.forwarding	integer	yes
 	net.inet.ip.redirect	integer	yes
 	net.inet.ip.ttl	integer	yes
@@ -213,12 +214,13 @@ sysctl -w kern.acctthresh=20
 .in -1.0i
 .br
 .PP
-The system clock frequency can be modified. This is useful if the kernel
-was compiled with a different LINEHZ value than the local power grid.
-Only values 50 and 60 are allowed.  Set the kernel \fBhz\fP value with:
+The display goes off after the seconds that
+.I /etc/rc.conf
+sets, with no key pressed.
+To keep it on:
 .sp
 .in +1.0i
-sysctl -w kern.linehz=50
+sysctl -w machdep.screen_off=0
 .br
 .in -1.0i
 .PP

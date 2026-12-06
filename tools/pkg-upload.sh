@@ -3,7 +3,7 @@
 #
 #     tools/pkg-upload.sh SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/
 #
-# SITE is a directory tools/pkg-repo.py has listed and signed (docs/pkg.md). Its files go
+# SITE is a directory tools/pkg-repo.py has listed and signed (docs/release.md). Its files go
 # into the bucket (under DIR, if given), and each is fetched back from the server's URL to check
 # it: the URL pkg uses, wherever it serves the bucket from over plain HTTP.
 #

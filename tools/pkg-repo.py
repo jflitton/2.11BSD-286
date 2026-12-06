@@ -11,7 +11,7 @@
 
 KEYFILE may also be a .env file holding the key as PKG_KEY=ed25519-secret ...
 (this repository's .env is ignored by git).  While keys are being changed,
-the .env's PKG_OLD_KEY signs the list too (docs/pkg.md).  Keep the secret
+the .env's PKG_OLD_KEY signs the list too (docs/release.md).  Keep the secret
 safe and private.
 
 The list is dated now, or DATE (seconds since 1970): pkg refuses a list older
@@ -25,7 +25,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ed25519  # noqa: E402
 
 PREFIX = 'ed25519-secret '
-FORMAT = 1
+# The list's format: 2 since pkg 0.8, which reads 1 and 2.  pkg 0.7 refuses
+# it, and so does not try to install a package it cannot: it can't
+# install a file of 64K or more (docs/pkg-internals.md).
+FORMAT = 2
 
 
 def die(msg):

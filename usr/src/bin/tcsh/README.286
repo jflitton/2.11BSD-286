@@ -1,0 +1,12 @@
+tcsh
+====
+
+On the PDP-11, tcsh had seven overlays. Its code is in three segments.
+Its data segment has 27K of data and 8K of stack, which leaves about 29K
+for its heap. tcsh's own mkprstr moves the format of each xprintf out of
+the C source into /etc/tcsh6.00strgs (5.8K), and turns the call into a
+call to mkprintf, which reads the format from that file. As its Makefile
+directs, xstr takes its other strings. The Makefile also makes three of
+its headers from its C source. One of them, sh.err.h, holds the 16-bit
+flags of its error numbers, which the Makefile selects with unifdef, now
+with -Di286 where it had -Dpdp11.

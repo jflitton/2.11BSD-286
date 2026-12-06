@@ -1,0 +1,49 @@
+UUCP
+====
+
+UUCP is upstream's: 4.3BSD's with 2.11BSD's changes. It is installed as
+upstream installs it, most of its programs set-user-id uucp and
+set-group-id daemon. acucntrl, which switches a DZ11 or DH11 line
+between dial-in and dial-out, is left out (what main leaves out,
+docs/upstream.md).
+
+How to set it up is in docs/configuring.md.
+
+Without -r, uucp and uux start a uucico to call at once. The spool,
+/usr/spool/uucp, keeps what this system sends in two directories, D.name
+and D.nameX, named from the first seven characters of the system's name
+as uuname -l gives it. uucp's Makefile makes them when it installs, for
+uucp's default name, example, which is the system's name until
+/etc/rc.conf gives it one. /etc/rc makes the two directories for
+whatever name the system has when it starts. sendmail.cf is upstream's,
+which has no mailer for UUCP. rmail accepts a letter that arrives by
+UUCP, and a site that sends mail by UUCP makes a .cf with the mailer
+from upstream's cf.hosttable/uucpm.m4.
+
+/usr/adm/daily cleans the spool with /etc/uucp/clean.daily and shows the
+queue with uusnap, as upstream's does. It runs the script itself, not
+through su uucp, which would run uucp's shell, uucico; the uucp programs
+switch to the user uucp when root runs them. weekly does not have
+upstream's report of the week's calls, because upstream's tree does not
+have its awk script, /etc/uucp/sys_awk.
+
+Not fixed: a uucico that answers a call by TCP is meant to look up the
+caller's address and refuse a system that is not where L.sys says it is.
+But it treats every call as coming in on a terminal, because the test is
+isatty(0) < 0, which is never true. So it does not check the address,
+and neither does upstream's.
+
+tests/uucp has the system call itself both ways:
+
+- by TCP, to uucpd, where the two uucicos talk the t protocol;
+- by a direct line that is a pty, ptyp7, with a uucico at ttyp7, where
+  they talk g, the protocol for serial lines.
+
+By TCP it sends a file, copied to the spool first, a program, and a
+letter by uux, which uuxqt passes to rmail and sendmail delivers. By the
+pty it sends a program and fetches a file. Then clean.daily archives the
+logs, as daily runs it, and uucp writes a new log. By TCP /bin/sh, 19K,
+takes a fraction of a second. By the pty /bin/csh, 80K, takes 75
+seconds, as on a line at 9600 baud, the speed L.sys gives it, because g
+waits before each read for as long as the data would take to arrive at
+that speed.
