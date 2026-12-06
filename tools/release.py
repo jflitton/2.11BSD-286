@@ -55,10 +55,11 @@ The steps:
 5. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
    2.11BSD-286-VERSION, which 86Box opens as a machine: 86box.cfg, the
    machine's CMOS memory in nvr/, the disk image as it was before step 3,
-   and README.txt.  The zip's SHA-256 goes in
-   obj/release/2.11BSD-286-VERSION.zip.sha256.  The diskettes are
-   obj/release/2.11BSD-286-VERSION-install-1.2.img and -1.44.img, each
-   with its .sha256 too.  The release's notes,
+   and README.txt.  The diskettes are
+   obj/release/2.11BSD-286-VERSION-install-1.2.img and -1.44.img.  The
+   SHA-256 of the zip and of each diskette go in
+   obj/release/2.11BSD-286-VERSION.sha256, which shasum -a 256 -c
+   checks.  The release's notes,
    obj/release/2.11BSD-286-VERSION.notes.md, are README.txt with each
    paragraph and list item on one line, as GitHub shows them.
 
@@ -327,9 +328,10 @@ def diskettes(image):
             os.path.join(TOP, "tests", "harness", "runtest.py"),
             "--hd", hd, "--fdb", disk, "--until", "halting",
             "--type", "login: ", "root",
-            "--type", "# ", '{ /usr/sbin/flformat /dev/rfl1 && sh /usr/src/'
-                            'sys/i286stand/buildmini fl1; } < /dev/null > /tmp/out '
-                            '2>&1; echo "mini: ma""de $?"',
+            "--type", "# ", '{ /usr/sbin/flformat /dev/rfl1 && sh '
+                            '/usr/src/sys/i286stand/buildmini fl1; } '
+                            '< /dev/null > /tmp/out 2>&1; '
+                            'echo "mini: ma""de $?"',
             "--type", "mini: made", 'sed "s/^#/:/" /tmp/out; '
                                     'echo "@ex""it 00"; sync; halt',
             "--boot", boot], env=env, cwd=TOP)
@@ -503,7 +505,6 @@ def package(version, image, disks):
     for disk in disks:
         mini = "%s-%s" % (name, os.path.basename(disk))
         os.replace(disk, os.path.join(OUT, mini))
-        checksum(os.path.join(OUT, mini))
         minis[os.path.basename(disk)] = mini
     d = os.path.join(OUT, name)
     shutil.rmtree(d, ignore_errors=True)
@@ -532,18 +533,22 @@ def package(version, image, disks):
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for sub in ("README.txt", "86box.cfg", "nvr/" + NVR, DISK):
             zf.write(os.path.join(d, sub), name + "/" + sub)
-    checksum(z)
+    old = z + ".sha256"         # the zip's own, as releases to v0.5 had
+    if os.path.exists(old):
+        os.remove(old)
+    files = [z] + [os.path.join(OUT, m) for m in sorted(minis.values())]
+    with open(os.path.join(OUT, name + ".sha256"), "w") as f:
+        for path in files:
+            f.write("%s  %s\n" % (sha256(path), os.path.basename(path)))
     return z
 
 
-def checksum(path):
-    """Write PATH.sha256, as sha256sum -c reads it."""
+def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
-    with open(path + ".sha256", "w") as f:
-        f.write("%s  %s\n" % (h.hexdigest(), os.path.basename(path)))
+    return h.hexdigest()
 
 
 def fix(version):

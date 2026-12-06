@@ -18,12 +18,13 @@ which 86Box opens as a machine:
 | `nvr/gw286ct.nvr` | the machine's CMOS memory, as the BIOS's setup left it; without it the BIOS stops and asks for its setup |
 | `README.txt` | how to run it in 86Box and on a real machine, and install it over the network; the release's notes say the same |
 
-Beside the zip, each with a `.sha256` file:
+Beside the zip:
 
 | file | what it is |
 |---|---|
 | `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system on a machine with nothing on its disk ([self-hosting](self-hosting.md#over-the-network)) |
 | `2.11BSD-286-VERSION-install-1.2.img` | the same, for a 5.25 inch drive |
+| `2.11BSD-286-VERSION.sha256` | the SHA-256 of the zip and of each diskette: `shasum -a 256 -c 2.11BSD-286-VERSION.sha256` checks them |
 
 The machine is the test harness's machine with `CPU=at`
 (`tests/harness/86box-at.cfg`). `86box.cfg` is written by the same
@@ -92,8 +93,8 @@ login is `passwd root`, for 86Box and for a real machine.
    copies of the image on the test harness's PS/2, which has diskette
    drives, and has the system make the install diskettes with
    `buildmini`. Last it writes
-   `obj/release/2.11BSD-286-v0.1.zip`, the diskettes, a `.sha256` for
-   each, and the release's notes,
+   `obj/release/2.11BSD-286-v0.1.zip`, the diskettes, their checksums
+   in `obj/release/2.11BSD-286-v0.1.sha256`, and the release's notes,
    `obj/release/2.11BSD-286-v0.1.notes.md`. The notes are `README.txt`
    with each paragraph and list item on one line: GitHub breaks the
    lines of a release's notes where the text breaks them.
@@ -114,11 +115,9 @@ login is `passwd root`, for 86Box and for a real machine.
    ```sh
    gh release create v0.1 \
        obj/release/2.11BSD-286-v0.1.zip \
-       obj/release/2.11BSD-286-v0.1.zip.sha256 \
        obj/release/2.11BSD-286-v0.1-install-1.44.img \
-       obj/release/2.11BSD-286-v0.1-install-1.44.img.sha256 \
        obj/release/2.11BSD-286-v0.1-install-1.2.img \
-       obj/release/2.11BSD-286-v0.1-install-1.2.img.sha256 \
+       obj/release/2.11BSD-286-v0.1.sha256 \
        --title "2.11BSD for the 286, v0.1" \
        --notes-file obj/release/2.11BSD-286-v0.1.notes.md
    ```
