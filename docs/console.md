@@ -2,7 +2,10 @@
 
 For anyone changing the console, keyboard, serial or printer drivers:
 what each does, and why. Setting up terminals is in
-[configuring](configuring.md#terminals).
+[configuring](configuring.md#terminals). What the screens, the keyboard
+and the printer port do for a user is in their manual pages,
+[cons(4)](../usr/src/man/man4/cons.4) and
+[lp(4)](../usr/src/man/man4/lp.4).
 
 | device | major, minor | what |
 |--------|--------------|------|
@@ -53,17 +56,12 @@ bell is the speaker, driven by channel 2 of the timer, for an eighth of
 a second.
 
 The display goes off after `machdep.screen_off` seconds with no key
-pressed or released ([configuring](configuring.md#terminals)). Off is
-the picture and the sync
-together. A monitor that knows VESA power saving sleeps without sync;
-an older one shows black. Any key turns the display on again, and is
-typed as usual: Shift wakes it without typing anything. A kernel message
-also turns it on, and so does a panic. A program's output does not. The
-time is counted by the kernel once a second, apart from the time of day,
-so setting the clock does not turn the display off. 4.3BSD and 4.4BSD
-had nothing like this; the timer is in the kernel, as in FreeBSD's
-syscons and OpenBSD's wscons, because a daemon could not see Shift alone
-and would poll from a process of its own.
+pressed or released; cons(4) says what turns it on. The kernel counts
+the seconds itself, apart from the time of day, so setting the clock
+does not turn the display off. 4.3BSD and 4.4BSD had nothing like this;
+the timer is in the kernel, as in FreeBSD's syscons and OpenBSD's
+wscons, because a daemon could not see Shift alone and would poll from
+a process of its own.
 
 ## The terminal
 
@@ -74,64 +72,22 @@ them. It is written from DEC's manuals, with Linux's console as the
 checklist of what a PC console must get right. It touches no hardware,
 so `tests/vt` runs it on the machine the system is built on.
 
-Where a choice was made:
+What it does where the VT102 leaves a choice is in cons(4), with the
+reason for each.
 
-- A character in the last column leaves the cursor there, and the next
-  character goes on the next line, as on a VT100. A carriage return or
-  line feed in between cancels the wrap. Backspace from there moves to
-  the previous column.
-- Inserting or deleting lines moves the cursor to the first column, as
-  DEC's later terminals and xterm do. The VT102's guide does not say.
-- Erasing leaves the background colour in the erased cells, as Linux
-  and xterm do. The VT102 had no background colour.
-- A colour display cannot underline, so underlined text is cyan, unless
-  the text has a colour of its own. On a monochrome display it is
-  underlined.
-- The DEC special graphics are drawn with the line drawing characters
-  of the PC font (code page 437). The few symbols the font lacks are
-  drawn as a small square.
-- Codes from 0200 up show the font's own characters.
-- The kernel's messages appear on the screen as plain text, whatever
-  modes a program has set, and without disturbing an escape sequence
-  that the program has half written.
-- Anything malformed or unknown is ignored entirely. This includes a
-  sequence with an intermediate character or a private marker that the
-  emulator does not know, a sequence with too many parameters (16 are
-  kept), and a parameter over 9999.
-
-The terminal's capabilities are in the termcap entry `pccons`, also
-called `vt102-25`, in `usr/src/share/termcap/termcap.local`. Upstream's
-`reorder` script moves the entry to the front of the file, where
-`tgetent`, which reads from the beginning, finds it first. The entry
-describes a VT102 with 25 lines and no padding. Its `ks` sets only the
-cursor key mode, not the keypad mode, so that the keypad's digits stay
-digits in `vi`.
+The terminal's capabilities are the termcap entry `pccons`, also
+called `vt102-25`, in
+[`termcap.local`](../usr/src/share/termcap/termcap.local), whose
+comment describes it. Upstream's `reorder` script moves the entry to
+the front of the file, where `tgetent`, which reads from the beginning,
+finds it first.
 
 ## The keyboard
 
-`usr/src/sys/i286at/kbd.c` uses the PS/2's keyboard controller, which
-translates the keyboard's scan codes into the PC/XT's (set 1). The
-layout is the US one. What a key sends depends on the modes set by the
-program on the screen being shown:
-
-| key | sends |
-|-----|-------|
-| letters, digits, punctuation | the character; Caps Lock changes the case of letters |
-| Ctrl with a letter or `@[\]^_` | the control character; Ctrl-Space and Ctrl-2 send NUL, Ctrl-6 sends `^^`, Ctrl-- and Ctrl-/ send `^_`, Ctrl-? sends DEL |
-| Alt with a key | ESC, then what the key sends |
-| Backspace | BS (^H), as the VT102's does |
-| Enter | CR, or CR LF in newline mode |
-| cursor keys | `ESC [ A` to `D`; `ESC O A` to `D` in cursor key mode; `ESC A` to `D` in VT52 mode |
-| F1 to F4 | `ESC O P` to `S`, the VT102's PF1 to PF4 (`ESC P` to `S` in VT52 mode) |
-| F5 to F12 | `ESC [ 15 ~` to `ESC [ 24 ~`: xterm's F5, then the VT220's F6 to F12 |
-| Home, Insert, Delete, End, Page Up, Page Down | `ESC [ 1 ~` to `ESC [ 6 ~`, the VT220's editing keys |
-| keypad, Num Lock off | the cursor and editing keys printed on it |
-| keypad, Num Lock on | its characters; in keypad mode, `ESC O p` to `y` for the digits, and for `.` `-` `+` `*` `/` Enter, `ESC O` followed by `n` `m` `k` `j` `o` `M`, as xterm sends them (`ESC ?` for a VT52) |
-| Alt-F1 to Alt-F4 | show that screen, and send what is typed to it |
-| Scroll Lock | the stop or the start character, whichever the output needs, like the VT102's NO SCROLL key |
-
-Caps Lock and Num Lock have their lights. Num Lock starts on. A key
-held down repeats unless the program has turned that off (DECARM).
+[`usr/src/sys/i286at/kbd.c`](../usr/src/sys/i286at/kbd.c) sends what
+a VT102's keyboard would, in the modes that the program on the screen
+being shown has set. Its opening comment says what the keys a VT102
+lacks send, and cons(4) lists every key.
 
 Whether Backspace erases depends on the terminal modes. 2.11BSD's
 terminal driver, `getty`, `login`, `stty` and `tset` come from 4.3BSD,
@@ -187,13 +143,8 @@ is off line, is not tested.
 
 ## Not done
 
-- Other keyboard layouts, loadable key maps, and Ctrl-Alt-Del, which
-  does nothing.
-- Scrollback, fonts, more than 25 lines, a mouse.
+- What the screens and the keyboard lack is in cons(4), under BUGS.
 - Modem control on the serial ports, and a 16550's FIFO.
-- A kernel message printed from an interrupt while a program's output
-  to the first screen is being drawn can appear in the middle of that
-  output on the screen.
 - The screens, the keyboard and the display going off have run on a
   real machine, but no test can hear the bell, and no printer has been
   on a real parallel port.

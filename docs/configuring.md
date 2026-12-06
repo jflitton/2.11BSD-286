@@ -22,6 +22,7 @@ A user can choose another zone: `setenv TZ US/Eastern` in `.cshrc`.
 
 The display and keyboard are four terminals: Alt-F1 to Alt-F4 choose
 one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
+`man 4 cons` says what each key sends.
 
 - **A terminal on COM2.** COM2 (`/dev/tty01`) is off as shipped, for
   `tip` to call out on. To log in on it, change `off` to `on` in its
