@@ -1,6 +1,6 @@
 # 2.11BSD for the 80286
 
-The 286 deserves a high-quality, open source UNIX, and now it has one!
+Because the 286 deserves to join the BSD party!
 
 2.11BSD UNIX, ported to the 286 PC. It runs in protected mode: it uses
 all of the machine's memory, up to the 286's 16 MB, and programs can't
