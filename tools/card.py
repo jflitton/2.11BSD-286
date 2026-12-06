@@ -21,6 +21,13 @@ emulator (ZuluSCSI, BlueSCSI) gives the machine, such as
      result (tools/mkpasswd.py).
    - Other files the machine changed or added are copied (see below).
    /etc/fstab is the new one, with sd0 for wd0 and /usr/src added.
+   /var/db/pkg/installed has a record of each of the system's packages,
+   made from this build (tools/pkg-base.py), so that pkg upgrade
+   installs their fixes and new releases.  Their version is the release
+   the build is or follows, as git describe names it, without its v:
+   0.5, or 0.5-12-gabc1234 for twelve commits after v0.5.  pkg orders
+   that after v0.5's fixes, such as 0.5p1, which the build may have
+   already, and before the next release.
 4. Check the new image (tools/fsck.py).
 5. Write it to the card: delete the old image first, copy the new one
    under a temporary name, compare checksums, rename it, compare again.
@@ -49,7 +56,8 @@ up and written.
 
 Never carried: /dev, /tmp, /usr/tmp, /var/run, lost+found, /unix and
 /unix.old, /etc/fstab, the passwd database, the spool queues and locks,
-and core files.  The sources on d are made new, not carried.
+core files, and the records of the system's packages, which are the new
+build's.  The sources on d are made new, not carried.
 
 What was carried goes to obj/card/report.txt.  With --no-write the
 card is only read: no backup is made and the script stops after making
@@ -75,6 +83,8 @@ PROTO = os.path.join(TOP, "obj", "nbuild", "root.proto")
 STAND = os.path.join(TOP, "obj", "nstand")
 LOCK = os.path.join(TOP, "obj", "tests", "run.lock")
 PY = [sys.executable, "-I"]
+# The records of the system's packages: the new build's, never carried.
+RECORDS = re.compile(r"/var/db/pkg/installed/(base|src)-")
 
 GEOMETRY = "128,64,32"
 ROOT_BLOCKS, ROOT_INODES = "48000", "4096"
@@ -119,7 +129,7 @@ def under(path, trees):
 
 def skipped(path):
     return (path in SKIP_FILES or path in MERGED or under(path, SKIP_TREES)
-            or os.path.basename(path) == "core")
+            or os.path.basename(path) == "core" or RECORDS.match(path))
 
 
 def sha256(path):
@@ -294,10 +304,42 @@ def build():
             fail("the build did not make " + f)
 
 
+def pkg_version():
+    """The version of the system's packages: see step 3 above."""
+    r = subprocess.run(["git", "-C", TOP, "describe", "--tags", "--match",
+                        "v[0-9]*"], capture_output=True, text=True)
+    v = r.stdout.strip()
+    return v[1:] if r.returncode == 0 and v else "0"
+
+
+def records(src):
+    """Make the system's packages from the build and the sources' proto
+    SRC, and their records, in WORK.  Returns {path on the system:
+    record}."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pkg_base",
+                                                  tool("pkg-base.py"))
+    pkg_base = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_base)
+    v = pkg_version()
+    say("making the system's packages %s, for their records" % v)
+    pkgs = os.path.join(WORK, "packages")
+    pkg_base.packages(PROTO, v, pkgs)
+    pkg_base.packages(src, v, pkgs, src=True)
+    out = os.path.join(WORK, "records")
+    pkg_base.records(pkgs, out)
+    return {"/var/db/pkg/installed/" + n: os.path.join(out, n)
+            for n in sorted(os.listdir(out))}
+
+
 def make_image(card):
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
+    src = os.path.join(WORK, "src")
+    run(PY + [tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
     lines = open(PROTO).read().splitlines()
+    lines += ["f %s 644 %s" % (p, f) for p, f in records(
+        os.path.join(src, "proto")).items()]
     source = {}                         # path -> its file, for f lines
     for line in lines:
         w = line.split()
@@ -416,8 +458,6 @@ def make_image(card):
     root = os.path.join(WORK, "root.fs")
     run(PY + [tool("mkfs.py"), "-s", ROOT_BLOCKS, "-i", ROOT_INODES,
               proto, root], stdout=subprocess.DEVNULL)
-    src = os.path.join(WORK, "src")
-    run(PY + [tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
     run(PY + [tool("mkfs.py"), "-s", SRC_BLOCKS,
               "-t", str(int(time.time()) - 2 * 86400),
               os.path.join(src, "proto"), os.path.join(WORK, "src.fs")],

@@ -777,7 +777,12 @@ python3 tools/card.py /Volumes/CARD/HD0_2.11BSD.hda
 1. It copies the card's image to `obj/card` as a backup.
 2. It builds the system with its own tools.
 3. It makes a 128 MB image: the root on `a`, swap on `b`, and the
-   sources on `d`, mounted on `/usr/src`.
+   sources on `d`, mounted on `/usr/src`. The root has a record of each
+   of the system's packages ([pkg](pkg.md#the-systems-packages)), made
+   from this build, so `pkg upgrade` installs their fixes and the next
+   release. Their version is the release the build is or follows, as
+   `git describe` names it: `0.5-12-gabc1234`, twelve commits after
+   v0.5, comes after v0.5's fixes and before v0.6.
 4. It carries over the machine's own files from the card's image:
    settings in `/etc/rc.conf`, accounts and groups, and files the
    machine changed or added, such as those under `/home`.
