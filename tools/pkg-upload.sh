@@ -35,7 +35,10 @@ DEST=${DEST#s3://} BUCKET=${DEST%%/*} PREFIX=
 export AWS_PAGER=
 [ -f "$SITE/index" ] || die "$SITE/index isn't there: list the packages with tools/pkg-repo.py index"
 [ -s "$SITE/index.sig" ] || die "$SITE/index isn't signed: give tools/pkg-repo.py index the key"
-[ "$(head -1 "$SITE/index")" = "pkg-index 1" ] || die "$SITE/index isn't a package list"
+case $(head -1 "$SITE/index") in
+"pkg-index 1"|"pkg-index 2") ;;
+*) die "$SITE/index isn't a package list" ;;
+esac
 PATHS=$(tail -n +3 "$SITE/index" | grep -v '^#' | cut -f6) || true
 for p in $PATHS; do
     case $p in
