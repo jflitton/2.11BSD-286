@@ -2,7 +2,7 @@
 """The system's own files as packages, which pkg installs, upgrades and
 checks as it does any other (docs/pkg.md, "The system's packages").
 
-  pkg-base.py packages PROTO VERSION OUTDIR [PREVIOUS]
+  pkg-base.py packages [--src] PROTO VERSION OUTDIR [PREVIOUS]
   pkg-base.py records PACKAGES DIR
 
 PROTO is a root's proto, as tools/build/proto.py writes it
@@ -16,12 +16,20 @@ file with several names is in the package of the name it has in PROTO
 first.  CONFIG says which files are the system's to change: pkg leaves
 them as they are once they have been changed (docs/pkg.md).
 
+With --src, PROTO is the sources' proto, as tools/srcmk.py writes it,
+whose paths are under /usr/src, and the packages are SRC_GROUPS': the
+sources of each directory of /usr/src.
+
 With PREVIOUS, a directory of base packages made before (the ones on
 the server), a package whose files are the same as in its newest
 version there is copied from there, keeping that version, and only the
 others are VERSION.  The same means the same paths, kinds, modes,
 owners, groups, links and contents, and the same +PKG but for its
-version: not the same times, which differ from build to build.
+version: not the same times, which differ from build to build.  In a
+package made again, a file that is the same as in the version before
+keeps that version's time, and a file that is not has the time now.
+So make, on the system, finds a source file that a patch changed newer
+than what it built from the one before.
 
 records writes into DIR the record pkg keeps of each package in the
 directory PACKAGES, as pkg would if it had installed it from the main
@@ -88,6 +96,25 @@ GROUPS = [
      '/usr/share', ['usr/share', 'usr/dict', 'usr/pub']),
 ]
 
+# The sources, under /usr/src: a package for each directory there
+SRC_GROUPS = [('base-src-' + d.replace('.', '-'), 'The sources of ' + what,
+               ['usr/src/' + d] + extra) for d, what, extra in (
+    ('bin', '/bin', []),
+    ('sbin', '/sbin', []),
+    ('etc', '/etc, and the Makefile that builds the system', ['usr/src/Makefile']),
+    ('lib', 'the C library and the compiler', []),
+    ('libexec', '/usr/libexec', []),
+    ('usr.bin', '/usr/bin', []),
+    ('usr.lib', 'the libraries in /usr/lib', []),
+    ('usr.sbin', '/usr/sbin', []),
+    ('ucb', '/usr/ucb', []),
+    ('games', 'the games', []),
+    ('new', '/usr/new', []),
+    ('local', '/usr/local', []),
+    ('man', 'the manual', []),
+    ('share', '/usr/share', []),
+    ('sys', 'the kernel and the programs that load it', []))]
+
 # Left out of every package
 LEFT_OUT = ['lost+found', 'var/db/pkg'] + [f for f in pkg_self.FILES]
 
@@ -122,8 +149,8 @@ def names(path, field):
     return out
 
 
-def read_proto(proto):
-    """PROTO's entries, as Members, in its order"""
+def read_proto(proto, prefix=''):
+    """PROTO's entries, as Members, in its order, each path under prefix"""
     users = names(os.path.join(TOP, 'usr', 'src', 'etc', 'master.passwd'), 2)
     groups = names(os.path.join(TOP, 'usr', 'src', 'etc', 'group'), 2)
     out = []
@@ -133,11 +160,11 @@ def read_proto(proto):
             continue
         if len(w) < 3 or w[0] not in 'fdlhbc' or not w[1].startswith('/'):
             die('%s line %d isn\'t understood' % (proto, n))
-        kind, rel = w[0], w[1].lstrip('/')
+        kind, rel = w[0], prefix + w[1].lstrip('/')
         if kind in 'bc':
             continue
         if kind in 'lh':
-            target = w[2].lstrip('/') if kind == 'h' else w[2]
+            target = prefix + w[2].lstrip('/') if kind == 'h' else w[2]
             out.append(pkg_build.Member(rel, kind, 0o777 if kind == 'l' else 0,
                                         target=target))
             continue
@@ -163,9 +190,9 @@ def is_config(m):
     return True
 
 
-def cut(members):
-    """{package name: its members}, every package of GROUPS"""
-    out = {name: [] for name, comment, patterns in GROUPS}
+def cut(members, groups=GROUPS):
+    """{package name: its members}, every package of groups"""
+    out = {name: [] for name, comment, patterns in groups}
     home = {}           # each file's package, for the links to it
     stray = []
     for m in members:
@@ -177,7 +204,7 @@ def cut(members):
                     % (m.rel, m.target))
             name = home[m.target]
         else:
-            name = next((g[0] for g in GROUPS if under(m.rel, g[2])), None)
+            name = next((g[0] for g in groups if under(m.rel, g[2])), None)
             if name is None:
                 stray.append(m.rel)
                 continue
@@ -275,15 +302,45 @@ def debcmp(a, b):
     return 0
 
 
-def packages(proto, version, outdir, previous=None):
+def sha(path):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def times(path):
+    """{member: (its contents' hash, its time)} of the package at path"""
+    out = {}
+    with gzip.open(path) as z, tarfile.open(fileobj=z, mode='r|') as tar:
+        for m in tar:
+            if m.isfile() and m.name != '+PKG':
+                out[m.name] = (hashlib.sha256(tar.extractfile(m).read()).hexdigest(),
+                               m.mtime)
+    return out
+
+
+def packages(proto, version, outdir, previous=None, src=False):
     os.makedirs(outdir, exist_ok=True)
-    groups = cut(read_proto(proto))
+    if src:
+        groups = SRC_GROUPS
+        every = [pkg_build.Member('usr', 'd', 0o755), pkg_build.Member('usr/src', 'd', 0o755)]
+        every += read_proto(proto, 'usr/src/')
+    else:
+        groups = GROUPS
+        every = read_proto(proto)
+    cuts = cut(every, groups)
     made = []
-    for name, comment, patterns in GROUPS:
-        members = groups[name]
+    now = int(time.time())
+    for name, comment, patterns in groups:
+        members = cuts[name]
+        old = newest(previous, name)
+        if old:
+            was = times(old)
+            for m in members:
+                if m.kind == 'f':
+                    h, t = was.get(m.rel, (None, None))
+                    m.mtime = t if h == sha(m.src) else now
         path = pkg_build.write(meta_lines(name, comment, version, members), [], members,
                                outdir)
-        old = newest(previous, name)
         if old and contents(old) == contents(path):
             os.unlink(path)
             path = os.path.join(outdir, os.path.basename(old))
@@ -318,8 +375,11 @@ def records(pkgdir, outdir):
 
 def main():
     a = sys.argv[1:]
+    src = a[1:2] == ['--src']
+    if src:
+        del a[1]
     if a[:1] == ['packages'] and len(a) in (4, 5):
-        for path in packages(*a[1:]):
+        for path in packages(*a[1:], src=src):
             print(path)
     elif a[:1] == ['records'] and len(a) == 3:
         records(a[1], a[2])

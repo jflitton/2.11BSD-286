@@ -2,9 +2,10 @@
 """The system's own packages (tools/pkg-base.py), installed and upgraded by
 pkg on the host.
 
-  base.py PKG PROTO
+  base.py PKG PROTO SRCPROTO
 
-PROTO is the root the build made (obj/nbuild/root.proto).  Its packages
+PROTO is the root the build made (obj/nbuild/root.proto), and SRCPROTO
+the sources tools/srcmk.py lists for /usr/src.  Its packages
 are made, and pkg installs every one into an empty root (pkg -r).  That
 root must then be the proto's, entry for entry: each file's contents
 and mode, the owner and group each record gives it (pkg runs as a user
@@ -17,17 +18,24 @@ Then a patch: the same root with a program, a config file and the
 kernel changed.  Only the packages that have them are made again, at
 the patch's version; pkg upgrades those, keeps the config file the
 system changed with the new one beside it, and keeps the old kernel.
+
+The sources' packages are installed into another empty root, which must
+then have the sources under /usr/src.  A patch to one source file makes
+only its package again, with that file's time now and the others' as
+they were.
 """
-import importlib.util, os, shutil, subprocess, sys
+import importlib.util, os, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, '..', '..', 'tools')
 PKG = os.path.abspath(sys.argv[1])
 PROTO = os.path.abspath(sys.argv[2])
+SRCPROTO = os.path.abspath(sys.argv[3])
 # on the repository's volume, which tells names apart by case (/usr/ucb/Mail
 # and mail), where the host's temporary directory may not
 WORK = os.path.join(HERE, '..', '..', 'obj', 'tests', 'pkg-base')
 ROOT = os.path.join(WORK, 'root')
+SRCROOT = os.path.join(WORK, 'srcroot')
 passed = failed = 0
 
 spec = importlib.util.spec_from_file_location('pkg_base', os.path.join(TOOLS, 'pkg-base.py'))
@@ -46,8 +54,9 @@ def check(ok, what, detail=''):
                                                   .splitlines()[:40])))
 
 
-def pkg(*args):
-    p = subprocess.run([PKG, '-r', ROOT] + list(args), capture_output=True, text=True)
+def pkg(*args, root=None):
+    p = subprocess.run([PKG, '-r', root or ROOT] + list(args), capture_output=True,
+                       text=True)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -56,11 +65,11 @@ def tool(*args):
                           list(args), check=True, capture_output=True, text=True).stdout
 
 
-def install(paths):
+def install(paths, root=None):
     """pkg add each package; what went wrong"""
     bad = []
     for path in paths:
-        code, out = pkg('add', path)
+        code, out = pkg('add', path, root=root)
         if code:
             bad.append(out)
     return bad
@@ -85,9 +94,13 @@ def remove(top):
     shutil.rmtree(top)
 
 
-def compare(proto):
-    """How ROOT differs from proto, as lines"""
-    members = pkg_base.read_proto(proto)
+def compare(proto, root=None, prefix=''):
+    """How the root differs from proto, as lines"""
+    ROOT = root or globals()['ROOT']
+    members = pkg_base.read_proto(proto, prefix)
+    if prefix:
+        members = [pkg_base.pkg_build.Member(d, 'd', 0o755) for d in ('usr', 'usr/src')] + \
+            members
     want = {}
     for m in members:
         if not pkg_base.under(m.rel, pkg_base.LEFT_OUT):
@@ -103,8 +116,9 @@ def compare(proto):
     for dirpath, dirs, files in os.walk(ROOT):
         for n in dirs + files:
             rel = os.path.relpath(os.path.join(dirpath, n), ROOT)
-            if rel == 'var/db/pkg' or rel.startswith('var/db/pkg/'):
-                continue
+            if rel == 'var/db/pkg' or rel.startswith('var/db/pkg/') or \
+                    (rel in ('var', 'var/db') and rel not in want):
+                continue        # pkg's own
             seen.add(rel)
             if rel not in want:
                 out.append('/%s: not in the proto' % rel)
@@ -238,6 +252,48 @@ def main():
     code, out = pkg('check', '-a')
     check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,
           'pkg check passes after the patch', out)
+
+    # the sources
+    s1 = os.path.join(WORK, 's1')
+    made = tool('packages', '--src', SRCPROTO, '1', s1).split()
+    check(len(made) == len(pkg_base.SRC_GROUPS), 'a package for each directory of the sources',
+          made)
+    os.makedirs(SRCROOT)
+    bad = install(made, SRCROOT)
+    check(not bad, 'pkg installs them all', '\n'.join(bad))
+    diffs = compare(SRCPROTO, SRCROOT, 'usr/src/')
+    check(not diffs, 'the root has the sources under /usr/src', '\n'.join(diffs))
+    code, out = pkg('check', '-a', root=SRCROOT)
+    check(code == 0 and out == '', 'pkg check passes', out)
+    lines = []
+    for line in open(SRCPROTO):
+        w = line.split()
+        if len(w) >= 4 and w[1] == '/bin/cat.c':
+            f = os.path.join(patch, 'cat.c')
+            with open(f, 'w') as fh:
+                fh.write('/* a new cat */\n')
+            w[3] = f
+            line = ' '.join(w) + '\n'
+        lines.append(line)
+    src2 = os.path.join(WORK, 'src2.proto')
+    with open(src2, 'w') as f:
+        f.writelines(lines)
+    s2 = os.path.join(WORK, 's2')
+    before = int(time.time())
+    made2 = [os.path.basename(p) for p in tool('packages', '--src', src2, '1p1', s2, s1).split()]
+    new = [p for p in made2 if p.endswith('-1p1.pkg')]
+    check(new == ['base-src-bin-1p1.pkg'], 'a patch makes again only the package it is in',
+          made2)
+    was = pkg_base.times(os.path.join(s1, 'base-src-bin-1.pkg'))
+    now = pkg_base.times(os.path.join(s2, 'base-src-bin-1p1.pkg'))
+    check(now['usr/src/bin/cat.c'][1] >= before and
+          all(now[k][1] == was[k][1] for k in now if k != 'usr/src/bin/cat.c'),
+          'the file it changed has the time now, the others theirs',
+          (now['usr/src/bin/cat.c'], before))
+    code, out = pkg('add', os.path.join(s2, new[0]), root=SRCROOT)
+    check(code == 0 and open(os.path.join(SRCROOT, 'usr/src/bin/cat.c')).read() ==
+          '/* a new cat */\n' and os.path.getmtime(os.path.join(
+              SRCROOT, 'usr/src/bin/cat.c')) >= before, 'pkg upgrades the sources', out)
 
     print('base.py: %d passed, %d failed' % (passed, failed))
     if not failed:

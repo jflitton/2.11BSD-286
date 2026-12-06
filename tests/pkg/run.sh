@@ -2,11 +2,11 @@
 # pkg, built for the host, against repositories that tools/pkg-build.py
 # and tools/pkg-repo.py make and a server on the host gives out
 # (tests/pkg/host.py).  Then the system's own packages, made by
-# tools/pkg-base.py from the root the build made, installed and upgraded
-# by that pkg (tests/pkg/base.py).  Needs no emulator, but builds the
-# system, as TOOLS says (tests/harness/system.sh).  The 286's own
-# assembly, fe.s and b2s.s, is not built here: the host build uses their
-# C.
+# tools/pkg-base.py from the root the build made and from the sources,
+# installed and upgraded by that pkg (tests/pkg/base.py).  Needs no
+# emulator, but builds the system, as TOOLS says
+# (tests/harness/system.sh).  The 286's own assembly, fe.s and b2s.s, is
+# not built here: the host build uses their C.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
 out=$top/obj/tests/pkg
@@ -23,4 +23,5 @@ proto=$top/obj/build/root.proto
 if [ "$TOOLS_PROGRAMS" = native ]; then
     proto=$top/obj/nbuild/root.proto
 fi
-exec python3 -I "$top/tests/pkg/base.py" "$out/pkg" "$proto"
+python3 -I "$top/tools/srcmk.py" "$out/src" > /dev/null
+exec python3 -I "$top/tests/pkg/base.py" "$out/pkg" "$proto" "$out/src/proto"
