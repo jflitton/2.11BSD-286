@@ -19,7 +19,7 @@ static const struct command {
 		"  -a       check every package, as when none is named\n",
 		0, -1, 0 },
 	{ "delete", "fny", "[-fny] package ...", "remove packages",
-		"  -f       remove pkg itself too\n"
+		"  -f       remove pkg itself, or a package of the system's (base-), too\n"
 		"  -n       show what would be done, and do nothing\n"
 		"  -y       don't ask before going ahead\n",
 		1, -1, 1 },
@@ -220,6 +220,10 @@ onlyrepo(struct index *ix, struct server **only)
 	return 0;
 }
 
+/* The system's packages, which go together, and their sources */
+#define BASE(name)	(!strncmp((name), "base-", 5))
+#define SRC(name)	(!strncmp((name), "src-", 4))
+
 /*
  * What install, upgrade and delete are to do: a job for each package, which they show,
  * and do once it's agreed.
@@ -349,6 +353,83 @@ run(struct job *j, int n, int tags, const char *question)
 	return bad;
 }
 
+/* How many packages are installed */
+static int
+ninstalled(void)
+{
+	char **names;
+	int i, n = listinstalled(&names);
+
+	for (i = 0; i < n; i++)
+		free(names[i]);
+	free(names);
+	return n;
+}
+
+/*
+ * The system is one unit. If the jobs install or upgrade a base- package, they also bring
+ * every installed base- package up to date with the server that one comes from, install
+ * the base- packages new there, and remove those it no longer has; and the same for the
+ * src- packages installed, but for installing new ones. Removing comes last, once what
+ * takes over its files is in place. j has room for every package installed and listed.
+ */
+static void
+unit(struct index *ix, struct job *j, int *nj)
+{
+	struct server *s = NULL;
+	struct record r;
+	struct job *p, t;
+	char **names;
+	int i, k, n, before = *nj;
+
+	for (i = 0; i < *nj && !s; i++)
+		if (j[i].a && BASE(j[i].name))
+			s = j[i].a->s;
+	if (!s)
+		return;
+	n = listinstalled(&names);
+	for (i = 0; i < n; i++) {
+		struct avail *a;
+
+		if ((BASE(names[i]) || SRC(names[i])) && readrecord(names[i], &r) == 0) {
+			a = findavail(ix, names[i], s);
+			if (a && vercmp(a->m.version, r.m.version) > 0) {
+				if ((p = addjob(j, nj, a->m.name, UPGRADE))) {
+					p->a = a;
+					setold(p, &r);
+				}
+			} else if (!a && r.server && !strcmp(r.server, s->name) &&
+			    (p = addjob(j, nj, names[i], REMOVE))) {
+				setold(p, &r);
+				names[i] = NULL;	/* the job's now */
+			}
+			freerecord(&r);
+		}
+		free(names[i]);
+	}
+	free(names);
+	for (i = 0; i < ix->n; i++) {
+		struct avail *a = &ix->a[i];
+
+		if (a->s != s || !BASE(a->m.name) || findavail(ix, a->m.name, s) != a)
+			continue;
+		if (readrecord(a->m.name, &r) == 0)
+			freerecord(&r);
+		else if ((p = addjob(j, nj, a->m.name, INSTALL)))
+			p->a = a;
+	}
+	for (i = before, k = before; i < *nj; i++)	/* the removals last, in order */
+		if (j[i].kind != REMOVE) {
+			t = j[i];
+			for (p = &j[i]; p > &j[k]; p--)
+				p[0] = p[-1];
+			j[k++] = t;
+		}
+	if (*nj > before)
+		say("The system's packages go together, so the rest of them that are out of date "
+			"come too.\n");
+}
+
 /* With -x, the names of the packages the patterns match, each once: -1 having said so
    if one matches none */
 static int
@@ -395,7 +476,7 @@ cmd_install(char **args, int n)
 		return 1;
 	if (opt['x'] && (n = matching(&ix, only, args, n, &names)) < 0)
 		return 1;
-	j = xmalloc((n + 1) * sizeof(*j));
+	j = xmalloc((n + ix.n + ninstalled() + 1) * sizeof(*j));
 	for (i = 0; i < n; i++) {
 		struct avail *a = choose(&ix, names[i], only);
 		struct record r;
@@ -421,6 +502,7 @@ cmd_install(char **args, int n)
 	}
 	if (bad)
 		return 1;
+	unit(&ix, j, &nj);
 	if (!nj) {
 		say("The most recent versions of packages are already installed\n");
 		return 0;
@@ -482,7 +564,7 @@ cmd_upgrade(char **args, int n)
 		return 1;
 	if (all)
 		n = listinstalled(&names);
-	j = xmalloc((n + 1) * sizeof(*j));
+	j = xmalloc((n + ix.n + ninstalled() + 1) * sizeof(*j));
 	for (i = 0; i < n; i++) {
 		struct record r;
 		struct avail *a;
@@ -506,6 +588,7 @@ cmd_upgrade(char **args, int n)
 		}
 		freerecord(&r);
 	}
+	unit(&ix, j, &nj);
 	if (!nj) {
 		if (!bad && !stuck)
 			say("Your packages are up to date.\n");
@@ -529,6 +612,11 @@ cmd_delete(char **args, int n)
 			return 1;
 		if (!strcmp(r.m.name, SELF) && !opt['f']) {
 			warn("pkg is what installs packages: pkg delete -f pkg removes it");
+			return 1;
+		}
+		if (BASE(r.m.name) && !opt['f']) {
+			warn("%s is part of the system: pkg delete -f %s removes it anyway",
+				r.m.name, r.m.name);
 			return 1;
 		}
 		if ((p = addjob(j, &nj, args[i], REMOVE)))

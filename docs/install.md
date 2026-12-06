@@ -191,4 +191,7 @@ Use `wd0` for IDE, `sd0` for SCSI, or `wd1`/`sd1` for a second disk.
    (`192.168.1.50 pc286.example.com pc286`) and your DNS server to
    `/etc/resolv.conf` (`nameserver 192.168.1.1`), then `reboot`.
 3. Install updates with `pkg upgrade` ([pkg](pkg.md)).
-4. Before powering off, run `halt` and wait for `halting`.
+4. Installed over the network, the system has none of its optional
+   parts, such as `games` and `news`: add them with `pkg install games`
+   ([the list](pkg-internals.md#the-systems-packages)).
+5. Before powering off, run `halt` and wait for `halting`.

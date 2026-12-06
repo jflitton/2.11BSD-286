@@ -8,6 +8,12 @@
  * for them, are removed again. A file in the way is one that exists and doesn't belong to
  * an older version of the same package. There is no --force.
  *
+ * The system's packages (origin system/...) are cut from one build, and a later build may
+ * move a file from one to another. So one of them takes over what another of them from the
+ * same server has: a file, a link, a config file, or a directory that is empty. Once it is
+ * installed, the other's record no longer has the path, and removing or upgrading that
+ * one leaves it.
+ *
  * A config file (a "config /path" line in +PKG) is the system's to change. Where it has
  * been changed, the package's is put beside it as FILE.pkgnew if the package changed it,
  * and nothing is done if not; removing the package leaves it. A package's kernel (a
@@ -43,6 +49,10 @@ struct inst {
 	int cfgdisk;		/* the config file being read is on the disk: */
 	long cfgsize;		/* its size, */
 	uint32_t cfgcrc;	/* and its checksum */
+	struct entry cfgwas;	/* as the package it was taken from installed it */
+	int cfgtook;
+	char **took, **whose;	/* the paths taken over, and the package each was in */
+	int ntook, captook;
 	char err[600];
 };
 
@@ -95,6 +105,92 @@ parents(struct inst *s, const char *target)
 	return r;
 }
 
+/*
+ * Whether the package may take a path over from who, which has it: both are the system's,
+ * from the same server. If so, and e isn't NULL, *e is who's entry for it.
+ */
+static int
+maytake(struct inst *s, const char *who, const char *path, struct entry *e)
+{
+	struct record r;
+	struct entry *f;
+	int ok;
+
+	if (!ofsystem(&s->new.m) || readrecord(who, &r) < 0)
+		return 0;
+	ok = ofsystem(&r.m) && (r.server && s->server ? !strcmp(r.server, s->server) :
+	    r.server == s->server);
+	if (ok && e && (f = findentry(&r, path))) {
+		*e = *f;
+		e->path = e->target = NULL;	/* they go with r */
+	}
+	freerecord(&r);
+	return ok;
+}
+
+/* path is taken over from who (freed in the end) */
+static void
+take(struct inst *s, const char *path, char *who)
+{
+	if (s->ntook == s->captook) {
+		s->captook = s->captook ? 2 * s->captook : 16;
+		s->took = xrealloc(s->took, s->captook * sizeof(char *));
+		s->whose = xrealloc(s->whose, s->captook * sizeof(char *));
+	}
+	s->took[s->ntook] = xstrdup(path);
+	s->whose[s->ntook++] = who;
+}
+
+/* Whether who, if it isn't NULL, gives path up to the package: frees who if not */
+static int
+taken(struct inst *s, const char *path, char *who, struct entry *e)
+{
+	if (!who)
+		return 0;
+	if (maytake(s, who, path, e)) {
+		take(s, path, who);
+		return 1;
+	}
+	free(who);
+	return 0;
+}
+
+/* listdir's: there's something in the directory */
+/*ARGSUSED*/
+static int
+some(const char *name, void *arg)
+{
+	return 1;
+}
+
+/* Once it's installed: the paths taken over out of the records of the packages they were
+   in */
+static void
+handover(struct inst *s)
+{
+	int i, j, n;
+
+	for (i = 0; i < s->ntook; i++) {
+		struct record r;
+
+		if (!s->whose[i] || readrecord(s->whose[i], &r) < 0)
+			continue;
+		for (n = 0, j = i; j < s->ntook; j++)
+			if (s->whose[j] && !strcmp(s->whose[j], s->whose[i])) {
+				dropentry(&r, s->took[j]);
+				n++;
+				if (j > i) {
+					free(s->whose[j]);
+					s->whose[j] = NULL;
+				}
+			}
+		if (writerecord(&r) == 0)
+			say("%s%s took %d of %s's files over\n", s->prefix, s->new.m.name, n,
+				s->whose[i]);
+		freerecord(&r);
+	}
+}
+
 /* fail with a description of what's at target, if anything is */
 static int
 in_the_way(struct inst *s, const char *path, const char *target)
@@ -111,6 +207,10 @@ in_the_way(struct inst *s, const char *path, const char *target)
 	if (S_ISDIR(st.st_mode))
 		fail(s, "/%s is already there, as a directory", path);
 	else if ((who = owner(path, 0))) {
+		if (maytake(s, who, path, NULL)) {
+			take(s, path, who);
+			return 0;
+		}
 		fail(s, "/%s is already there, from package %s", path, who);
 		free(who);
 	} else
@@ -196,9 +296,14 @@ begin(void *arg, struct tarentry *e)
 		if (lstat(s->target, &st) == 0) {
 			if (!S_ISDIR(st.st_mode))
 				return in_the_way(s, e->name, s->target);
-			/* there already: ours only if the old version made it */
-			if (s->have_old && findentry(&s->old, e->name) &&
-			    !findentry(&s->new, e->name))
+			/* there already: ours only if the old version made it, or it's empty
+			   and we take it over */
+			if (findentry(&s->new, e->name))
+				;
+			else if (s->have_old && findentry(&s->old, e->name))
+				addentry(&s->new, &s->cur);
+			else if (listdir(s->target, some, NULL) == 0 &&
+			    taken(s, e->name, owner(e->name, 1), NULL))
 				addentry(&s->new, &s->cur);
 		} else if (mkdirs(s->target, 0755, made, s) < 0) {
 			fail(s, "can't make %s: %s", s->target, strerror(errno));
@@ -243,10 +348,13 @@ begin(void *arg, struct tarentry *e)
 		s->cur.type = e->type == '0' ? 'f' : 'l';
 		if (parents(s, s->target) < 0)
 			return -1;
-		s->cfgdisk = 0;
+		s->cfgdisk = s->cfgtook = 0;
 		if (s->cur.type == 'f' && metahas(&s->new.m, "config", e->name) &&
 		    lstat(s->target, &st) == 0 && S_ISREG(st.st_mode)) {
 			s->cfgdisk = 1;
+			if (!(s->have_old && findentry(&s->old, e->name)) &&
+			    taken(s, e->name, owner(e->name, 0), &s->cfgwas))
+				s->cfgtook = 1;
 			s->cfgsize = st.st_size;
 			if (crcfile(s->target, &s->cfgcrc) < 0)
 				s->cfgsize = -1;	/* unreadable: as if changed */
@@ -331,6 +439,8 @@ config(struct inst *s, struct pending *pd)
 {
 	struct entry *was = s->have_old ? findentry(&s->old, s->cur.path) : NULL;
 
+	if (!was && s->cfgtook)
+		was = &s->cfgwas;
 	if (was && was->type != 'f')
 		was = NULL;
 	if (was && s->cfgsize == was->size && s->cfgcrc == was->crc)
@@ -840,8 +950,15 @@ install_file(const char *file, const char *from, const char *server, const char 
 			for (i = 0; sh[i]; i++)
 				etcshells(sh[i], 1);
 			freev(sh);
+			handover(s);
 		}
 	}
+	for (i = 0; i < s->ntook; i++) {
+		free(s->took[i]);
+		free(s->whose[i]);
+	}
+	free(s->took);
+	free(s->whose);
 	for (i = 0; i < s->npend; i++) {
 		free(s->pend[i].tmp);
 		free(s->pend[i].target);

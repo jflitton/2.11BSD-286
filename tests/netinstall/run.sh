@@ -14,13 +14,13 @@
 # 10.0.2.2.  On the miniroot it labels the disk and makes a file system
 # there, sets up the network by hand, and names the server and its key
 # in the new root's /etc/pkg.conf.  Then it installs every base- package
-# and pkg there with pkg -r, makes the devices with the new root's
-# MAKEDEV (chroot), checks the file system and gives the disk the boot
-# block, as docs/install.md says.  The disk must then check clean
-# and hold what the build's root holds, name for name, but for pkg's
-# files in /var/db/pkg and /etc/pkg.conf.  Last, the machine is started
-# from that disk alone.  It must come up, and pkg there must find every
-# package installed and every file as installed.
+# and pkg there with pkg -r, then the optional packages, makes the
+# devices with the new root's MAKEDEV (chroot), checks the file system
+# and gives the disk the boot block, as docs/install.md says.  The disk
+# must then check clean and hold what the build's root holds, name for
+# name, but for pkg's files in /var/db/pkg and /etc/pkg.conf.  Last, the
+# machine is started from that disk alone.  It must come up, and pkg
+# there must find every package installed and every file as installed.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
@@ -120,12 +120,13 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "netinstall: label" 'ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up && route add default 10.0.2.2 1; echo "netinstall: n""et $?"' \
     --type "netinstall: net" "umask 022; mkdir /mnt/etc; echo server http://10.0.2.2:$port/ > /mnt/etc/pkg.conf; echo key $pub >> /mnt/etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" "date; pkg -r /mnt install -y -x '^base-' '^pkg\$'; echo \"netinstall: pk\"\"g \$?\"; date" \
-    --type "netinstall: pkg" 'chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"; echo "netinstall: de""v $?"' \
+    --type "netinstall: pkg" "pkg -r /mnt install -y -x .; echo \"netinstall: re\"\"st \$?\"" \
+    --type "netinstall: rest" 'chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"; echo "netinstall: de""v $?"' \
     --type "netinstall: dev" 'umount /mnt && fsck -y /dev/rwd0a && disklabel -B wd0; echo "netinstall: bo""ot $?"' \
     --type "netinstall: boot" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "label 0" "net 0" "conf 0" "pkg 0" "dev 0" "boot 0"; do
+for step in "label 0" "net 0" "conf 0" "pkg 0" "rest 0" "dev 0" "boot 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that ends \"$step\" did" \
             "not" >&2

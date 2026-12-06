@@ -90,6 +90,7 @@ void freemeta(struct meta *m);
 char **metavalues(struct meta *m, const char *key);	/* key's values in extra, NULL-ended */
 int metahas(struct meta *m, const char *key, const char *path);	/* a "key /path" line for
 							   path (without its /)? */
+int ofsystem(struct meta *m);	/* made by the system's build: its origin is system/... */
 
 /* What a package installed (docs/pkg-internals.md, "What pkg keeps") */
 struct entry {
@@ -115,6 +116,7 @@ int writerecord(struct record *r);
 void freerecord(struct record *r);
 void addentry(struct record *r, struct entry *e);
 struct entry *findentry(struct record *r, const char *path);
+void dropentry(struct record *r, const char *path);	/* takes path out, if it's there */
 int listinstalled(char ***names);	/* sorted, NULL-ended; returns how many */
 char *owner(const char *path, int dirs);	/* the installed package that has path (or
 					   made it, if dirs and it's a directory), or NULL */

@@ -9,8 +9,11 @@ checks as it does any other (docs/pkg-internals.md, "The system's packages").
 PROTO is a root's proto, as tools/build/proto.py writes it
 (obj/nbuild/root.proto): each file's type, path, mode, owner and group,
 and where its contents are.  packages cuts it into the packages that
-GROUPS below lists, by path, and writes each to OUTDIR as
-NAME-VERSION.pkg.  Left out are the devices, which MAKEDEV makes; pkg's
+PACKAGES below lists, by RULES, and writes each to OUTDIR as
+NAME-VERSION.pkg.  Each package is a part of the system, such as
+base-mail or games: the base- ones are the system itself, which pkg
+upgrades together, and the others can be left out.  Left out of every
+package are the devices, which MAKEDEV makes; pkg's
 own records, in /var/db/pkg, and pkg's own package, which is a package
 of its own (tools/pkg-self.py); and /lost+found, the file system's.  A
 file with several names is in the package of the name it has in PROTO
@@ -18,11 +21,12 @@ first.  CONFIG says which files are the system's to change: pkg leaves
 them as they are once they have been changed (docs/pkg-internals.md).
 
 With --src, PROTO is the sources' proto, as tools/srcmk.py writes it,
-whose paths are under /usr/src, and the packages are SRC_GROUPS': the
-sources of each directory of /usr/src, named src-DIR, so that
-pkg install -x '^base-' installs the system without them.
+whose paths are under /usr/src, and the packages are SRC_PACKAGES: each
+package's sources, as src- and its name (src-mail for base-mail, src-games
+for games), by SRC_RULES.  pkg install -x '^base-' installs the system
+without them, and without the packages that can be left out.
 
-With PREVIOUS, a directory of base packages made before (the ones on
+With PREVIOUS, a directory of these packages made before (the ones on
 the server), a package whose files are the same as in its newest
 version there is copied from there, keeping that version, and only the
 others are VERSION.  The same means the same paths, kinds, modes,
@@ -33,8 +37,8 @@ keeps that version's time, and a file that is not has the time now.
 So make, on the system, finds a source file that a patch changed newer
 than what it built from the one before.
 
-previous fetches into DIR the newest version of each base- and src-
-package on pkg's own server, main, checked against its list, which
+previous fetches into DIR the newest version of each of these packages
+on pkg's own server, main, checked against its list, which
 must be signed by a key pkg has built in
 (usr/src/local/pkg/defaults.h).  That DIR is PREVIOUS for a release or
 a fix (docs/release.md).
@@ -74,55 +78,279 @@ pkg_build = load('pkg_build', 'pkg-build.py')
 pkg_self = load('pkg_self', 'pkg-self.py')
 pkg_publish = load('pkg_publish', 'pkg-publish.py')
 
-# Each package: its name, its comment, and the paths it has, as patterns
-# of fnmatch's; a pattern takes what is under a directory too.  A path
-# goes in the first package with a pattern for it.  Every path of the
-# root but those left out must be in one: packages says which is not.
-GROUPS = [
-    ('base-kernel', 'The kernel, and the programs that load it',
-     ['unix', 'boot', 'mdec']),
-    ('base-dev', 'The C compiler\'s passes, the libraries and the headers',
-     ['lib', 'usr/lib', 'usr/include', 'usr/libdata']),
-    ('base-root', 'The root file system: its programs, settings and logs',
-     ['bin', 'sbin', 'etc', 'dev', 'tmp', 'mnt', 'home', 'root', '.profile', 'sys',
-      'var', 'usr/adm', 'usr/spool', 'usr/msgs', 'usr/preserve', 'usr/tmp',
-      'usr/src', 'usr/skel']),
-    ('base-usr-bin', 'The programs in /usr/bin', ['usr/bin']),
-    ('base-ucb', 'The programs from Berkeley, in /usr/ucb', ['usr/ucb']),
-    ('base-usr-sbin', 'The administrator\'s programs in /usr/sbin, and /usr/libexec',
-     ['usr/sbin', 'usr/libexec']),
-    ('base-games', 'The games', ['usr/games']),
-    ('base-new', 'jove, kermit, rn, NNTP, RCS and the rest of /usr/new',
-     ['usr/new']),
-    ('base-local', 'less, gzip, ve, mtools, zmodem and the rest of /usr/local',
-     ['usr/local']),
-    ('base-man-dev', 'The manual\'s sections 2 and 3: the system calls and the libraries',
-     ['usr/man/cat2', 'usr/man/cat3', 'usr/man/cat3f']),
-    ('base-man', 'The manual: its other sections, and whatis',
-     ['usr/man']),
-    ('base-learn', 'learn\'s lessons', ['usr/share/learn']),
-    ('base-share', 'termcap, fonts, macros, time zones, dictionaries and the rest of '
-     '/usr/share', ['usr/share', 'usr/dict', 'usr/pub']),
+# The packages, by what they are.  The base- ones are the system: pkg
+# upgrades them together and won't delete one without -f.  The others are
+# made by the same build, but are each installed, upgraded and deleted by
+# themselves, and nothing in base- needs them (docs/pkg-internals.md).
+PACKAGES = [
+    ('base-kernel', 'The kernel, and the programs that load it'),
+    ('base-runtime', 'init, sh, login, mount, ls and the rest of the core commands, '
+     'and /etc'),
+    ('base-ufs', 'File systems, disks and tapes: fsck, newfs, disklabel, dump, '
+     'restor and quotas'),
+    ('base-csh', 'The C shells: csh and tcsh'),
+    ('base-vi', 'The editor vi, with ex'),
+    ('base-zoneinfo', 'The time zones, with zic and zdump'),
+    ('base-net', 'The network: ifconfig, route, ping, netstat, inetd, finger, talk, '
+     'nslookup'),
+    ('base-telnet', 'telnet, and its server'),
+    ('base-rcmds', 'rlogin, rsh, rcp and rdist, and their servers'),
+    ('base-ftp', 'ftp and tftp, and their servers'),
+    ('base-mail', 'sendmail, Mail and the rest of the mail system'),
+    ('base-lp', 'The printer spooler: lpr, lpd, lpq, lprm and lpc'),
+    ('base-cron', 'cron, which runs commands at set times, and crontab'),
+    ('base-at', 'at, which runs a command once at a set time'),
+    ('base-acct', 'Accounting: accton, sa, ac, last and lastcomm'),
+    ('base-syslog', 'syslogd, the system\'s log'),
+    ('base-cc', 'The C compiler, as, ld, make, adb, lex, yacc, lint, the headers, and '
+     'the manual\'s sections 2 and 3'),
+    ('base-clibs', 'The libraries, for each memory model'),
+    ('base-text', 'nroff, troff, tbl, eqn and their macros'),
+    ('base-man', 'The manual, and man'),
+    ('base-utilities', 'sort, find, more, tip, top, window and the rest of the commands'),
+    ('games', 'The games'),
+    ('fortune', 'fortune, and its sayings'),
+    ('learn', 'learn, and its lessons on the shell, the editors, eqn and C'),
+    ('fortran', 'Fortran 77: f77, ratfor, efl, struct and their libraries'),
+    ('pascal', 'Pascal: pi, px, pix and pxp'),
+    ('plot', 'plot and its filters for each device, graph and spline'),
+    ('named', 'named, the name server'),
+    ('ntp', 'ntpd, which sets the clock from other machines'),
+    ('uucp', 'UUCP: uucp, uux, uucico and the rest'),
+    ('writing', 'spell, style, diction, and refer with its bibliographies'),
+    ('jove', 'jove, an editor like Emacs'),
+    ('kermit', 'kermit, file transfer over a serial line'),
+    ('news', 'rn, the news reader, and NNTP'),
+    ('rcs', 'RCS, the revision control system'),
+    ('gzip', 'gzip and gunzip'),
+    ('less', 'less, the pager'),
+    ('ve', 've, a screen editor in the manner of vim'),
+    ('mtools', 'mtools, for DOS diskettes'),
+    ('zmodem', 'rb and sb, XMODEM and YMODEM file transfer, and crc'),
+    ('afio', 'afio, an archiver'),
+    ('cxref', 'cxref, a C cross-reference'),
+    ('qterm', 'qterm, which asks a terminal its type'),
+    ('ddd', 'ddd, a double-speed dd'),
+    ('bench', 'bench, the system\'s benchmarks'),
+    ('welcome', 'welcome, a banner for logging in'),
 ]
 
-# The sources, under /usr/src: a package for each directory there
-SRC_GROUPS = [('src-' + d.replace('.', '-'), 'The sources of ' + what,
-               ['usr/src/' + d] + extra) for d, what, extra in (
-    ('bin', '/bin', []),
-    ('sbin', '/sbin', []),
-    ('etc', '/etc, and the Makefile that builds the system', ['usr/src/Makefile']),
-    ('lib', 'the C library and the compiler', []),
-    ('libexec', '/usr/libexec', []),
-    ('usr.bin', '/usr/bin', []),
-    ('usr.lib', 'the libraries in /usr/lib', []),
-    ('usr.sbin', '/usr/sbin', []),
-    ('ucb', '/usr/ucb', []),
-    ('games', 'the games', []),
-    ('new', '/usr/new', []),
-    ('local', '/usr/local', []),
-    ('man', 'the manual', []),
-    ('share', '/usr/share', []),
-    ('sys', 'the kernel and the programs that load it', []))]
+
+def base(name):
+    return name.startswith('base-')
+
+
+def files(d, *names):
+    return [d + '/' + n for n in names]
+
+
+# Which package each path of the root is in: the first rule with a pattern
+# of fnmatch's for it, a pattern taking what is under a directory too.  The
+# manual's pages are placed after the rest (MAN_RULES).  Every path of the
+# root but those left out must be in a package: cut says which is not.
+RULES = [
+    ('base-kernel', ['unix', 'boot', 'mdec']),
+    ('base-csh', ['bin/csh', 'bin/tcsh', 'etc/tcsh6.00strgs']),
+    ('base-cc', files('bin', 'adb', 'ar', 'as', 'cc', 'ld', 'make', 'nm', 'size', 'strip') +
+     files('lib', 'c0', 'c1', 'c2', 'c2l', 'cpp') +
+     files('usr/bin', 'cb', 'lex', 'lint', 'lorder', 'm4', 'mkdep', 'mkerrlst', 'prof',
+           'ranlib', 'yacc') +
+     files('usr/ucb', 'ctags', 'error', 'gcore', 'indent', 'mkstr', 'strings',
+           'unifdef', 'xstr') +
+     ['usr/include', 'usr/libdata', 'usr/share/adb', 'usr/share/misc/yaccpar']),
+    ('base-mail', files('bin', 'mail', 'rmail') +
+     files('etc', 'aliases*', 'Mail.rc', 'sendmail.*') +
+     files('usr/ucb', 'biff', 'fmt', 'from', 'Mail', 'msgs', 'sendbug', 'vacation') +
+     files('usr/libexec', 'bugfiler', 'comsat', 'popper', 'unixtomh') +
+     files('usr/share/misc', 'bugformat', 'sendmail.*', 'Mail.*') +
+     ['usr/bin/mailq', 'usr/bin/newaliases', 'usr/sbin/sendmail', 'usr/msgs',
+      'usr/spool/mqueue', 'usr/spool/secretmail',
+      'var/log/sendmail.st']),
+    ('base-net', ['bin/ping'] +
+     files('sbin', 'ifconfig', 'route', 'routed', 'slattach', 'testnet') +
+     files('etc', 'hosts.allow', 'hosts.deny', 'inetd.conf*') +
+     files('usr/bin', 'nslookup', 'nsquery', 'nstest') +
+     files('usr/ucb', 'f', 'finger', 'netstat', 'ruptime', 'rwho', 'safe_finger', 'talk',
+           'tcpdchk', 'tcpdmatch', 'try-from', 'whois') +
+     files('usr/sbin', 'arp', 'idecrypt', 'identconn', 'inetd', 'itest', 'nc', 'rwhod',
+           'timed', 'timedc', 'traceroute', 'trpt', 'trsp') +
+     files('usr/libexec', 'fingerd', 'identd', 'ntalkd', 'tcpd') +
+     ['usr/share/misc/nslookup.help', 'usr/spool/rwho']),
+    ('base-rcmds', ['bin/rcp', 'usr/ucb/rdist', 'usr/ucb/rlogin', 'usr/ucb/rsh'] +
+     files('usr/libexec', 'rexecd', 'rlogind', 'rshd')),
+    ('base-ufs', ['bin/disklabel', 'bin/mt'] +
+     files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'dumpdir', 'fsck', 'icheck',
+           'mkfs', 'ncheck', 'newfs', 'quotacheck', 'rdump', 'restor') +
+     files('usr/ucb', 'quota', 'tcopy') +
+     files('usr/sbin', 'edquota', 'flformat', 'quot', 'quotaoff', 'quotaon',
+           'repquota', 'rmt')),
+    ('base-acct', ['etc/acctd.cf', 'usr/ucb/last', 'usr/ucb/lastcomm',
+                   'usr/libexec/acctd'] + files('usr/sbin', 'ac', 'accton', 'sa')),
+    ('base-cron', ['etc/crontab', 'usr/bin/crontab', 'usr/sbin/cron']),
+    ('base-at', files('usr/bin', 'at', 'atq', 'atrm') +
+     ['usr/libexec/atrun', 'usr/spool/at']),
+    ('base-ftp', ['etc/ftpusers', 'usr/ucb/ftp', 'usr/ucb/tftp', 'usr/libexec/ftpd',
+                  'usr/libexec/tftpd']),
+    ('base-lp', ['etc/printcap'] + files('usr/bin', 'lpq', 'lpr', 'lprm') +
+     files('usr/sbin', 'lpc', 'lpd', 'lptest', 'pac') + ['usr/libexec/lpr',
+                                                         'usr/spool/lpd']),
+    ('base-syslog', ['etc/syslog.conf', 'usr/sbin/syslogd']),
+    ('base-telnet', files('usr/ucb', 'mset', 'telnet', 'tn3270') +
+     ['usr/libexec/telnetd', 'usr/share/misc/map3270']),
+    ('base-vi', ['usr/bin/ex', 'usr/sbin/expreserve', 'usr/sbin/exrecover',
+                 'usr/share/misc/exstrings', 'usr/preserve']),
+    ('base-zoneinfo', ['usr/sbin/zdump', 'usr/sbin/zic', 'usr/share/zoneinfo']),
+    ('base-man', ['usr/ucb/apropos', 'usr/ucb/man', 'usr/sbin/makewhatis', 'usr/man',
+                  'usr/new/man', 'usr/local/man']),
+    ('base-runtime', ['usr/ucb/reset', 'usr/ucb/tset', 'usr/local/adduser'] +
+     files('usr/libexec', 'diffh', 'getty', 'makekey') +
+     files('usr/sbin', 'chown', 'chroot', 'dev_mkdb', 'update', 'vipw') +
+     ['usr/share/misc/termcap', 'usr/share/tabset']),
+    ('fortran', files('usr/bin', 'efl', 'f77', 'ratfor', 'struct') +
+     files('usr/lib', 'libF77.a', 'libI66.a', 'libI77.a', 'libU77.a') +
+     ['usr/libexec/f77pass1', 'usr/libexec/struct', 'usr/share/efl',
+      'usr/share/misc/f77_strings']),
+    ('pascal', files('usr/ucb', 'pi', 'pix', 'px', 'pxp') +
+     ['usr/libexec/gather', 'usr/share/pascal']),
+    ('plot', files('usr/bin', '*plot', 'graph', 'plottoa', 'spline', 't300', 't300s',
+                   't4013', 't450', 'tek', 'tk')),
+    ('named', ['usr/sbin/named']),
+    ('ntp', ['etc/ntp.conf', 'usr/sbin/ntp', 'usr/sbin/ntpd', 'usr/sbin/ntpdc']),
+    ('uucp', ['etc/uucp'] + files('usr/bin', 'ruusend', 'uucp', 'uulog', 'uuname',
+                                  'uupoll', 'uuq', 'uusnap', 'uux') +
+     files('usr/sbin', 'uucico', 'uuclean') + files('usr/libexec', 'uucpd', 'uuxqt') +
+     ['usr/spool/uucp', 'usr/spool/uucppublic']),
+    ('writing', files('usr/bin', 'addbib', 'diction', 'explain', 'indxbib', 'lookbib',
+                      'refer', 'roffbib', 'sortbib', 'spell', 'spellin', 'spellout',
+                      'style') +
+     files('usr/libexec', 'diction', 'refer', 'spell') +
+     files('usr/dict', 'hlist*', 'hstop', 'papers') +
+     files('usr/share/misc', 'dict.d', 'explain.d')),
+    ('base-text', files('usr/bin', 'checkeq', 'col', 'deroff', 'eqn', 'neqn', 'nroff',
+                        'ptx', 'tbl', 'tc', 'troff') +
+     files('usr/ucb', 'checknr', 'colcrt', 'soelim', 'ul', 'vgrind') +
+     files('usr/share', 'font', 'fontinfo', 'me', 'ms', 'term', 'tmac') +
+     files('usr/share/misc', 'eign', 'vgrindefs', 'vlpmacs') +
+     ['usr/libexec/vfontedpr', 'usr/dict', 'usr/pub']),
+    ('learn', ['usr/bin/learn', 'usr/share/learn', 'var/log/learn']),
+    ('fortune', ['usr/games/fortune', 'usr/games/lib/fortunes.dat']),
+    ('games', ['usr/games']),
+    ('jove', ['usr/new/jove', 'usr/new/teachjove', 'usr/new/lib/jove']),
+    ('kermit', ['usr/new/kermit', 'usr/new/lib/kermit*']),
+    ('news', files('usr/new', 'newsetup', 'newsgroups', 'Pnews', 'rn', 'Rnmail', 'rrn') +
+     files('usr/new/lib', 'news', 'nntpd', 'rn')),
+    ('rcs', files('usr/new', 'ci', 'co', 'ident', 'merge', 'rcs', 'rcsdiff', 'rcsmerge',
+                  'rlog', 'sccstorcs')),
+    ('base-utilities', files('usr/new', 'ansitape', 'la', 'vmsbackup', 'vmsprep') +
+     ['etc/phones', 'etc/remote', 'var/db/find.codes']),
+] + [(name, ['usr/local/' + name, 'usr/local/lib/' + name + '*']) for name in (
+    'afio', 'bench', 'cxref', 'ddd', 'less', 'qterm', 've', 'welcome')] + [
+    ('gzip', ['usr/local/gzip', 'usr/local/gunzip']),
+    ('mtools', files('usr/local', 'mattrib', 'mcd', 'mcopy', 'mdel', 'mdir', 'mformat',
+                     'mkmanifest', 'mlabel', 'mmd', 'mrd', 'mread', 'mren', 'mtype',
+                     'mwrite')),
+    ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
+    # what the directories hold otherwise
+    ('base-clibs', ['lib', 'usr/lib']),
+    ('base-utilities', ['usr/bin', 'usr/ucb', 'usr/sbin', 'usr/libexec',
+                        'usr/share/misc/lib.b', 'usr/share/misc/more.help',
+                        'usr/share/misc/units']),
+    ('base-runtime', ['bin', 'sbin', 'etc', 'dev', 'tmp', 'mnt', 'home', 'root',
+                      '.profile', 'sys', 'var', 'usr/adm', 'usr/spool', 'usr/tmp',
+                      'usr/src', 'usr/skel']),
+]
+
+# A manual page goes in the package of the program it is named after, unless
+# one of these places it; one named after no program goes in base-man, or for
+# /usr/new's and /usr/local's, as these say.
+MAN = re.compile(r'usr/(new/|local/)?man/cat(\w+)/(.+)\.0$')
+PROGRAM = re.compile(r'(bin|sbin|usr/(bin|ucb|sbin|libexec|games|new|local))/[^/]+$')
+MAN_RULES = [
+    ('base-cc', ['usr/man/cat2', 'usr/man/cat3']),
+    ('fortran', ['usr/man/cat3f']),
+]
+MAN_AFTER = [
+    ('games', ['usr/man/cat6']),
+    ('rcs', files('usr/new/man', 'cat1/rcsfreeze.0', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
+    ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
+    ('mtools', ['usr/local/man/cat1/mtools.0']),
+    ('base-man', ['usr/man']),
+]
+
+# The sources, under /usr/src: each package's in src- and its name, as the
+# rules for the root.  pkg's are src-pkg.
+SRC_PACKAGES = [('src-' + name.replace('base-', ''), 'The sources of ' + name)
+                for name, comment in PACKAGES] + [('src-pkg', 'The sources of pkg')]
+SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
+    ('src-cc', files('bin', 'adb', 'ar', 'as', 'ld', 'make', 'nm', 'cc.c', 'size.c',
+                     'strip.c') +
+     files('lib', 'c2', 'ccom', 'cpp', 'Makefile') +
+     files('ucb', 'ctags.c', 'error', 'gcore.c', 'indent', 'mkstr', 'strings.c',
+           'strcompact.c', 'symcompact.c', 'symdump.c', 'symorder.c', 'unifdef.c',
+           'xstr.c') +
+     files('usr.bin', 'cb.c', 'lex', 'lint.sh', 'lorder.sh', 'm4', 'mkdep.sh',
+           'mkerrlst', 'prof', 'ranlib', 'yacc') + ['share/adb']),
+    ('src-csh', ['bin/csh', 'bin/tcsh']),
+    ('src-mail', files('bin', 'mail.c', 'rmail.c') +
+     files('ucb', 'biff.c', 'from.c', 'Mail', 'msgs', 'sendbug', 'vacation.c') +
+     files('libexec', 'comsat', 'popper') + ['usr.sbin/sendmail', 'share/misc/Mail.*']),
+    ('src-net', ['bin/ping'] + files('sbin', 'ifconfig', 'route', 'routed', 'slattach',
+                                     'testnet') +
+     files('ucb', 'finger', 'netstat', 'ruptime.c', 'rwho.c', 'talk', 'whois.c') +
+     files('libexec', 'fingerd', 'identd', 'talkd', 'tcpd') +
+     files('usr.sbin', 'arp', 'inetd', 'mkhosts', 'nc', 'named/tools', 'rwhod', 'timed',
+           'traceroute', 'trpt', 'trsp')),
+    ('src-rcmds', ['bin/rcp.c', 'ucb/rdist', 'ucb/rlogin', 'ucb/rsh.c'] +
+     files('libexec', 'rexecd', 'rlogind', 'rshd')),
+    ('src-ufs', files('bin', 'disklabel', 'mt.c') +
+     files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'fsck', 'icheck', 'mkfs',
+           'ncheck', 'newfs', 'quotacheck', 'restor') +
+     files('ucb', 'quota.c', 'tcopy.c') +
+     files('usr.sbin', 'edquota', 'flformat', 'quot', 'quotaon', 'repquota', 'rmt')),
+    ('src-acct', ['libexec/acctd', 'ucb/last.c', 'ucb/lastcomm.c'] +
+     files('usr.sbin', 'ac', 'accton', 'sa')),
+    ('src-cron', ['usr.sbin/cron']),
+    ('src-at', ['usr.bin/at']),
+    ('src-ftp', ['libexec/ftpd', 'libexec/tftpd', 'ucb/ftp', 'ucb/tftp']),
+    ('src-lp', ['usr.sbin/lpr']),
+    ('src-syslog', ['usr.sbin/syslogd']),
+    ('src-telnet', ['libexec/telnetd', 'ucb/telnet.c', 'ucb/tn3270']),
+    ('src-vi', ['ucb/ex']),
+    ('src-zoneinfo', ['share/zoneinfo']),
+    ('src-man', ['man', 'ucb/man', 'usr.sbin/makewhatis']),
+    ('src-runtime', ['local/adduser', 'ucb/tset'] +
+     files('usr.sbin', 'chown', 'chroot', 'dev_mkdb', 'update', 'vipw') +
+     ['share/termcap']),
+    ('src-fortran', files('usr.bin', 'efl', 'f77', 'ratfor', 'struct') +
+     files('usr.lib', 'libF77', 'libI77', 'libU77')),
+    ('src-pascal', ['ucb/pascal']),
+    ('src-plot', ['usr.bin/graph', 'usr.bin/plot', 'usr.bin/spline.c', 'usr.bin/tk.c']),
+    ('src-named', ['usr.sbin/named']),
+    ('src-ntp', ['usr.sbin/ntp']),
+    ('src-uucp', ['usr.bin/uucp']),
+    ('src-writing', ['usr.bin/diction', 'usr.bin/refer', 'usr.bin/spell']),
+    ('src-text', files('usr.bin', 'checkeq.c', 'col.c', 'deroff.c', 'eqn', 'neqn',
+                       'ptx.c', 'roff', 'tbl', 'tc.c') +
+     files('ucb', 'checknr.c', 'colcrt.c', 'soelim.c', 'ul.c', 'vgrind') +
+     files('share', 'font', 'fontinfo', 'me', 'ms', 'tmac') +
+     files('share/misc', 'eign', 'vlpmacs')),
+    ('src-learn', ['usr.bin/learn', 'share/learn']),
+    ('src-fortune', ['games/fortune']),
+    ('src-games', ['games']),
+    ('src-jove', ['new/jove']),
+    ('src-kermit', ['new/kermit*']),
+    ('src-news', ['new/nntp', 'new/rn']),
+    ('src-rcs', ['new/rcs']),
+    ('src-pkg', ['local/pkg']),
+] + [('src-' + name, ['local/' + name]) for name in (
+    'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 've', 'welcome',
+    'zmodem')] + [
+    ('src-kernel', ['sys']),
+    ('src-clibs', ['lib/libc', 'usr.lib']),
+    ('src-utilities', ['ucb', 'usr.bin', 'usr.sbin', 'libexec', 'new',
+                       'share/misc/lib.b', 'share/misc/units']),
+    ('src-runtime', ['Makefile', 'GNUmakefile', 'bin', 'sbin', 'etc', 'share', 'local']),
+]]
 
 # Left out of every package
 LEFT_OUT = ['lost+found', 'var/db/pkg'] + [f for f in pkg_self.FILES]
@@ -199,26 +427,52 @@ def is_config(m):
     return True
 
 
-def cut(members, groups=GROUPS):
-    """{package name: its members}, every package of groups"""
-    out = {name: [] for name, comment, patterns in groups}
-    home = {}           # each file's package, for the links to it
-    stray = []
+def rule(path, rules):
+    return next((name for name, patterns in rules if under(path, patterns)), None)
+
+
+def cut(members, src=False):
+    """{package name: its members}, every package's, the root's or with src the
+    sources'"""
+    names = [n for n, c in (SRC_PACKAGES if src else PACKAGES)]
+    rules = SRC_RULES if src else RULES
+    home = {}           # each path's package
+    program = {}        # the package of each program, by its name
+    pages, links, stray = [], [], []
     for m in members:
         if under(m.rel, LEFT_OUT):
             continue
         if m.kind == 'h':
-            if m.target not in home:
-                die('/%s: a link to /%s, which comes after it or is left out'
-                    % (m.rel, m.target))
-            name = home[m.target]
+            links.append(m)
+        elif not src and MAN.match(m.rel):
+            pages.append(m)
         else:
-            name = next((g[0] for g in groups if under(m.rel, g[2])), None)
+            name = rule(m.rel, rules)
             if name is None:
                 stray.append(m.rel)
                 continue
             home[m.rel] = name
-        out[name].append(m)
+            if PROGRAM.match(m.rel):
+                program.setdefault(m.rel.rsplit('/', 1)[1], name)
+    for m in links:
+        if m.target in home and PROGRAM.match(m.rel):
+            program.setdefault(m.rel.rsplit('/', 1)[1], home[m.target])
+    for m in pages:
+        name = rule(m.rel, MAN_RULES) or program.get(MAN.match(m.rel).group(3)) or \
+            rule(m.rel, MAN_AFTER)
+        if name is None:
+            stray.append(m.rel)
+            continue
+        home[m.rel] = name
+    out = {name: [] for name in names}
+    for m in members:
+        if under(m.rel, LEFT_OUT) or m.rel in stray:
+            continue
+        if m.kind == 'h':
+            if m.target not in home:
+                die('/%s: a link to /%s, which is left out' % (m.rel, m.target))
+            home[m.rel] = home[m.target]
+        out[home[m.rel]].append(m)
     for name in out:
         out[name] = with_parents(out[name], members)
     # a directory in no package is still there if it's above what one has
@@ -252,7 +506,7 @@ def with_parents(members, every):
 
 def meta_lines(name, comment, version, members):
     lines = [('name', name), ('version', version), ('comment', comment),
-             ('origin', 'base/' + name.split('-', 1)[1])]
+             ('origin', 'system/' + name)]
     lines += [('config', '/' + m.rel) for m in members if is_config(m)]
     if name == 'base-kernel':
         lines.append(('kernel', '/unix'))
@@ -330,16 +584,14 @@ def times(path):
 def packages(proto, version, outdir, previous=None, src=False):
     os.makedirs(outdir, exist_ok=True)
     if src:
-        groups = SRC_GROUPS
         every = [pkg_build.Member('usr', 'd', 0o755), pkg_build.Member('usr/src', 'd', 0o755)]
         every += read_proto(proto, 'usr/src/')
     else:
-        groups = GROUPS
         every = read_proto(proto)
-    cuts = cut(every, groups)
+    cuts = cut(every, src)
     made = []
     now = int(time.time())
-    for name, comment, patterns in groups:
+    for name, comment in SRC_PACKAGES if src else PACKAGES:
         members = cuts[name]
         old = newest(previous, name)
         if old:
@@ -367,9 +619,9 @@ def previous(outdir):
                                  [bytes.fromhex(k) for k in keys]):
         die('%sindex isn\'t signed by a key pkg has built in' % url)
     best = {}
+    ours = {n for n, c in PACKAGES + SRC_PACKAGES}
     for name, version, size, sha, path in pkg_publish.entries(index)[1]:
-        if name.startswith(('base-', 'src-')) and (
-                name not in best or debcmp(version, best[name][0]) > 0):
+        if name in ours and (name not in best or debcmp(version, best[name][0]) > 0):
             best[name] = (version, size, sha, path)
     shutil.rmtree(outdir, ignore_errors=True)
     os.makedirs(outdir)

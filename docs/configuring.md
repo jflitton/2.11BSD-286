@@ -123,7 +123,7 @@ compression. Above 9600, a port without a FIFO loses characters
 
 ## UUCP
 
-Which systems UUCP calls, and how, is set in `/etc/uucp`. The files
+UUCP is the `uucp` package: `pkg install uucp` adds it. Which systems UUCP calls, and how, is set in `/etc/uucp`. The files
 there are upstream's, and their examples are meant to be replaced:
 
 ```
@@ -225,7 +225,7 @@ the first IDE disk, `wd(0,0)`. For a SCSI disk, type `sd(0,0)unix`
 |---|---|
 | every 15 minutes | `atrun`, for jobs queued with `at` |
 | hourly | `sendmail -q`, to send mail still queued |
-| 00:05 daily | `/usr/adm/daily`: totals the accounting, keeps eight days of the mail and daemon logs, removes old `msgs`, runs each user's `calendar`, lists the mail queue, and cleans UUCP's spool |
+| 00:05 daily | `/usr/adm/daily`: totals the accounting, keeps eight days of the mail and daemon logs, removes old `msgs`, runs each user's `calendar`, lists the mail queue, and cleans UUCP's spool if `uucp` is installed |
 | 00:15 Sunday | `/usr/adm/weekly`: keeps four weeks of `messages` and `cron`'s log, and rebuilds `whatis` for `man -k` and the list that `find` searches by name |
 | 00:35 on the 1st | `/usr/adm/monthly`: totals each user's login time with `ac -p` and keeps six months of `wtmp` |
 

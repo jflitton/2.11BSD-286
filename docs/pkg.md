@@ -28,7 +28,14 @@ first: `-y` skips the question, `-n` only shows. `install` and
 
 The system itself is packages: the `base-` packages hold the system,
 and the `src-` packages its sources in `/usr/src`. So `pkg upgrade`
-also installs fixes to the system as they come out.
+also installs fixes to the system as they come out. The `base-`
+packages go together: upgrading one upgrades the rest, and
+`pkg delete` keeps them unless given `-f`.
+
+Parts a system can do without are packages of their own, such as
+`games`, `news` and `uucp`: `pkg install games` adds one, and
+`pkg delete games` removes it. [The list](pkg-internals.md#the-systems-packages)
+has them all.
 
 - A settings file you changed, such as `/etc/rc.conf`, is kept. The
   new version goes beside it as `/etc/rc.conf.pkgnew`, and `pkg` says

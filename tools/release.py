@@ -298,7 +298,7 @@ def boot(version, image):
                             r"main repository update completed\. \d+ "
                             r"packages? processed\.",
                             r"^pkg-\S+ +Installs software from packages\r?$",
-                            r"^base-root-%s +" % re.escape(
+                            r"^base-runtime-%s +" % re.escape(
                                 pkg_version(version)),
                             r"^pkg-check 0\r?$",
                             r"^pkg-\S+ +=\r?$",

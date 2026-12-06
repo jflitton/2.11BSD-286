@@ -133,6 +133,16 @@ metahas(struct meta *m, const char *key, const char *path)
 	return 0;
 }
 
+int
+ofsystem(struct meta *m)
+{
+	char **v = metavalues(m, "origin");
+	int r = v[0] && !strncmp(v[0], "system/", 7);
+
+	freev(v);
+	return r;
+}
+
 static char *
 recordpath(const char *name)
 {
@@ -150,6 +160,19 @@ addentry(struct record *r, struct entry *e)
 	r->e[r->n].path = xstrdup(e->path);
 	r->e[r->n].target = e->target ? xstrdup(e->target) : NULL;
 	r->n++;
+}
+
+void
+dropentry(struct record *r, const char *path)
+{
+	struct entry *e = findentry(r, path);
+
+	if (!e)
+		return;
+	free(e->path);
+	free(e->target);
+	for (r->n--; e < r->e + r->n; e++)
+		*e = e[1];
 }
 
 struct entry *

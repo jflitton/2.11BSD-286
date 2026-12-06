@@ -27,7 +27,8 @@ are comments. `tools/pkg-build.py` writes the first six:
 | `comment` | one line saying what it is |
 | `abi` | the system it is for: `2.11BSD:1:i286`. `pkg` refuses any other |
 | `flatsize` | the bytes its files take |
-| `origin`, `www`, `maintainer`, `licenses`, `prefix` | shown by `pkg info` |
+| `origin` | where it comes from, shown by `pkg info`. `system/NAME` makes it one of the system's ([below](#the-system-as-one)) |
+| `www`, `maintainer`, `licenses`, `prefix` | shown by `pkg info` |
 | `desc` | a line of the description, as many as it has |
 | `shell` | a program in the package that is a login shell, as a path from `/`, as many as it has |
 | `config` | a file of the package that the system may change, its settings, as a path from `/`, as many as it has ([below](#settings-and-the-kernel)) |
@@ -125,22 +126,101 @@ tools/pkg-self.py package obj/nbuild/dest DIR   # DIR/pkg-VERSION.pkg
 
 The system's own files are packages too, as FreeBSD's are with
 pkgbase. A fix to the system goes out as a new version of the packages
-it changes, and `pkg upgrade` installs it. `tools/pkg-base.py` cuts a
-root's proto (`obj/nbuild/root.proto`) into packages by path:
+it changes, and `pkg upgrade` installs it.
+[`tools/pkg-base.py`](../tools/pkg-base.py) cuts a root's proto
+(`obj/nbuild/root.proto`) into packages by its rules, and puts each
+manual page with its program. The system is the `base-` packages:
 
 | package | what it has |
 |---|---|
-| `base-kernel` | `/unix`, `/boot`, `/mdec` |
-| `base-root` | `/bin`, `/sbin`, `/etc`, `/dev`'s `MAKEDEV`, the empty directories, the spool and log directories |
-| `base-dev` | the compiler's passes, the libraries, `/usr/include` |
-| `base-usr-bin`, `base-ucb`, `base-usr-sbin` | the commands in `/usr/bin`, `/usr/ucb`, and `/usr/sbin` with `/usr/libexec` |
-| `base-games`, `base-new`, `base-local`, `base-learn`, `base-share` | `/usr/games`, `/usr/new`, `/usr/local` but `pkg`, `learn`, and `/usr/share`, `/usr/dict`, `/usr/pub` |
-| `base-man`, `base-man-dev` | the manual; its sections 2 and 3 |
-| `src-bin`, `src-sys`, ... | the sources, one package for each directory of `/usr/src` (`tools/srcmk.py`) |
+| `base-kernel` | The kernel, and the programs that load it |
+| `base-runtime` | init, sh, login, mount, ls and the rest of the core commands, and /etc |
+| `base-ufs` | File systems, disks and tapes: fsck, newfs, disklabel, dump, restor and quotas |
+| `base-csh` | The C shells: csh and tcsh |
+| `base-vi` | The editor vi, with ex |
+| `base-zoneinfo` | The time zones, with zic and zdump |
+| `base-net` | The network: ifconfig, route, ping, netstat, inetd, finger, talk, nslookup |
+| `base-telnet` | telnet, and its server |
+| `base-rcmds` | rlogin, rsh, rcp and rdist, and their servers |
+| `base-ftp` | ftp and tftp, and their servers |
+| `base-mail` | sendmail, Mail and the rest of the mail system |
+| `base-lp` | The printer spooler: lpr, lpd, lpq, lprm and lpc |
+| `base-cron` | cron, which runs commands at set times, and crontab |
+| `base-at` | at, which runs a command once at a set time |
+| `base-acct` | Accounting: accton, sa, ac, last and lastcomm |
+| `base-syslog` | syslogd, the system's log |
+| `base-cc` | The C compiler, as, ld, make, adb, lex, yacc, lint, the headers, and the manual's sections 2 and 3 |
+| `base-clibs` | The libraries, for each memory model |
+| `base-text` | nroff, troff, tbl, eqn and their macros |
+| `base-man` | The manual, and man |
+| `base-utilities` | sort, find, more, tip, top, window and the rest of the commands |
 
-`pkg install -x '^base-'` installs the system without its sources.
-`pkg` stays a package of its own. Left out are the devices, which
-`MAKEDEV` makes, and `/var/db/pkg`.
+The parts a system can do without are packages of their own:
+
+| package | what it has |
+|---|---|
+| `games` | The games |
+| `fortune` | fortune, and its sayings |
+| `learn` | learn, and its lessons on the shell, the editors, eqn and C |
+| `fortran` | Fortran 77: f77, ratfor, efl, struct and their libraries |
+| `pascal` | Pascal: pi, px, pix and pxp |
+| `plot` | plot and its filters for each device, graph and spline |
+| `named` | named, the name server |
+| `ntp` | ntpd, which sets the clock from other machines |
+| `uucp` | UUCP: uucp, uux, uucico and the rest |
+| `writing` | spell, style, diction, and refer with its bibliographies |
+| `jove` | jove, an editor like Emacs |
+| `kermit` | kermit, file transfer over a serial line |
+| `news` | rn, the news reader, and NNTP |
+| `rcs` | RCS, the revision control system |
+| `gzip` | gzip and gunzip |
+| `less` | less, the pager |
+| `ve` | ve, a screen editor in the manner of vim |
+| `mtools` | mtools, for DOS diskettes |
+| `zmodem` | rb and sb, XMODEM and YMODEM file transfer, and crc |
+| `afio` | afio, an archiver |
+| `cxref` | cxref, a C cross-reference |
+| `qterm` | qterm, which asks a terminal its type |
+| `ddd` | ddd, a double-speed dd |
+| `bench` | bench, the system's benchmarks |
+| `welcome` | welcome, a banner for logging in |
+
+The sources are a package for each of these, named `src-` and the name
+without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s.
+
+`pkg install -x '^base-'` installs the system without the rest or its
+sources. `pkg` stays a package of its own. Left out are the devices,
+which `MAKEDEV` makes, and `/var/db/pkg`.
+
+A package's version changes only when its files do. The kernel's date
+is the day its sources last changed in git, the programs that stamp a
+time take `SOURCE_DATE_EPOCH`, and `strfile` shuffles the fortunes with
+a fixed seed. So a fix to `ls` makes a new `base-runtime` and nothing
+else.
+
+### The system as one
+
+The `base-` packages are built together, and a program in one can need
+a change in another. So when `install` or `upgrade` installs or
+upgrades a `base-` package, it also
+([`unit`](../usr/src/local/pkg/main.c)):
+
+- upgrades every other `base-` package that is behind;
+- installs the `base-` packages new on that server;
+- removes those the server no longer has, last;
+- upgrades the `src-` packages installed, and removes those dropped, but
+  installs no new ones.
+
+`delete` refuses a `base-` package without `-f`. One deleted with `-f`
+comes back with the next upgrade of the system: `pkg` cannot tell it
+from one new on the server.
+
+A file can move from one of the system's packages to another. The one
+that now has it takes it over
+([`maytake`](../usr/src/local/pkg/install.c)) if both have an `origin`
+of `system/NAME` and come from the same server. The old owner's record
+drops it, and a config file it had changed stays as it is. A directory
+moves only when it is empty.
 
 A release's image has the packages of its version installed: its
 `/var/db/pkg/installed` has their records (`pkg-base.py records`). So

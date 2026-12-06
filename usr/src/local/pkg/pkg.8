@@ -1,6 +1,6 @@
 .\"	pkg.8: the 286 port's own
 .\"
-.TH PKG 8 "December 5, 2026"
+.TH PKG 8 "December 6, 2026"
 .UC 4
 .SH NAME
 pkg \- install software from packages
@@ -112,8 +112,11 @@ and
 are as for
 .BR install .
 .I Pkg
-removes itself only with
+removes itself, and the system's
+.B base\-
+packages, only with
 .BR \-f .
+Such a package comes back with the next upgrade of the system.
 A settings file that was changed since it was installed is kept.
 .B remove
 is the same.
@@ -250,18 +253,41 @@ says that the new one runs once the system is started again.
 .PP
 .I Pkg
 will not install a file where there is one already,
-unless an older version of the same package put it there.
+unless an older version of the same package put it there,
+or another of the system's packages from the same repository.
+Then the package takes the file over.
 It writes each file under a temporary name,
 and puts them in place only once the whole package has been read.
 .SH THE SYSTEM'S PACKAGES
-The system's own files are packages:
+The system's own files are packages, named
+.BR base\- :
 .BR base\-kernel ,
-.BR base\-root ,
-.B base\-usr\-bin
-and the others, and its sources,
-.BR src\-bin ,
-.B src\-sys
+.BR base\-runtime ,
+.B base\-cc
 and the others.
+Its sources are packages named
+.BR src\- .
+Parts that a system can do without, such as
+.BR games ,
+.B news
+and
+.BR uucp ,
+are packages of their own.
+A package is the system's if its
+.B origin
+is
+.BI system/ name\fR.
+.PP
+The system's packages go together.
+When
+.B install
+or
+.B upgrade
+installs one, it also upgrades the others,
+installs those new to that repository,
+and removes those it no longer has, last.
+It does the same for the sources installed,
+but installs none that are not.
 .B pkg upgrade
 installs the fixes to them.
 .B "pkg install \-x '^base\-'"

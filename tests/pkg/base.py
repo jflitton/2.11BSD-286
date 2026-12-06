@@ -173,7 +173,7 @@ def main():
     os.makedirs(WORK)
     v1 = os.path.join(WORK, 'v1')
     made = tool('packages', PROTO, '1', v1).split()
-    check(len(made) == len(pkg_base.GROUPS), 'a package for each group', made)
+    check(len(made) == len(pkg_base.PACKAGES), 'a package for each of the system\'s', made)
     os.makedirs(ROOT)
     bad = install(made)
     check(not bad, 'pkg installs them all', '\n'.join(bad))
@@ -184,7 +184,7 @@ def main():
     check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,
           'pkg check passes, but for what only root can read', out)
     code, out = pkg('info')
-    check(code == 0 and out.count('\n') == len(made) and 'base-root-1 ' in out,
+    check(code == 0 and out.count('\n') == len(made) and 'base-runtime-1 ' in out,
           'pkg info lists them', out)
     images = os.path.join(WORK, 'records')
     tool('records', v1, images)
@@ -223,7 +223,7 @@ def main():
     v2 = os.path.join(WORK, 'v2')
     made2 = [os.path.basename(p) for p in tool('packages', proto2, '1p1', v2, v1).split()]
     new = sorted(p for p in made2 if p.endswith('-1p1.pkg'))
-    check(new == ['base-kernel-1p1.pkg', 'base-root-1p1.pkg'] and
+    check(new == ['base-kernel-1p1.pkg', 'base-runtime-1p1.pkg'] and
           len(made2) == len(made), 'a patch makes again only what changed', made2)
     mine = 'my own rc.conf\n'
     with open(os.path.join(ROOT, 'etc', 'rc.conf'), 'w') as f:
@@ -256,7 +256,7 @@ def main():
     # the sources
     s1 = os.path.join(WORK, 's1')
     made = tool('packages', '--src', SRCPROTO, '1', s1).split()
-    check(len(made) == len(pkg_base.SRC_GROUPS), 'a package for each directory of the sources',
+    check(len(made) == len(pkg_base.SRC_PACKAGES), 'a package for each of the sources\'',
           made)
     os.makedirs(SRCROOT)
     bad = install(made, SRCROOT)
@@ -282,10 +282,10 @@ def main():
     before = int(time.time())
     made2 = [os.path.basename(p) for p in tool('packages', '--src', src2, '1p1', s2, s1).split()]
     new = [p for p in made2 if p.endswith('-1p1.pkg')]
-    check(new == ['src-bin-1p1.pkg'], 'a patch makes again only the package it is in',
+    check(new == ['src-runtime-1p1.pkg'], 'a patch makes again only the package it is in',
           made2)
-    was = pkg_base.times(os.path.join(s1, 'src-bin-1.pkg'))
-    now = pkg_base.times(os.path.join(s2, 'src-bin-1p1.pkg'))
+    was = pkg_base.times(os.path.join(s1, 'src-runtime-1.pkg'))
+    now = pkg_base.times(os.path.join(s2, 'src-runtime-1p1.pkg'))
     check(now['usr/src/bin/cat.c'][1] >= before and
           all(now[k][1] == was[k][1] for k in now if k != 'usr/src/bin/cat.c'),
           'the file it changed has the time now, the others theirs',

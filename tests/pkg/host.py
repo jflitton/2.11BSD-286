@@ -927,6 +927,54 @@ def main():
     code, out = pkg('delete', '-yf', 'pkg', 'hello')
     check(code == 0 and 'Deinstalling pkg-1.2' in out, 'delete -f takes pkg', out)
 
+    # The system's packages, base- and src-, go together, and files move between them
+    def system(name, version, files, more=()):
+        return build(name, version, files, extra=[('origin', 'system/' + name)] + list(more))
+    system('base-a', '1', {'bin/a': (b'a 1\n', 0o755), 'bin/moves': (b'moves\n', 0o755),
+                           'etc/a.conf': b'a\n'}, [('config', '/etc/a.conf')])
+    system('base-b', '1', {'bin/b': (b'b 1\n', 0o755)})
+    system('base-c', '1', {'bin/c': (b'c 1\n', 0o755)})
+    system('src-a', '1', {'usr/src/a.c': b'a 1\n'})
+    system('src-b', '1', {'usr/src/b.c': b'b 1\n'})
+    index()
+    code, out = pkg('install', '-y', 'base-a', 'src-a')
+    check(code == 0 and all(record(n) for n in ('base-a', 'base-b', 'base-c', 'src-a')) and
+          not record('src-b') and "The system's packages go together" in out,
+          'installing one of the system\'s packages installs the rest, but no sources', out)
+    conf_a = os.path.join(ROOT, 'etc/a.conf')
+    with open(conf_a, 'w') as f:
+        f.write('mine\n')
+    system('base-a', '2', {'bin/a': (b'a 2\n', 0o755)})
+    system('base-b', '2', {'bin/b': (b'b 2\n', 0o755), 'bin/moves': (b'moves\n', 0o755),
+                           'etc/a.conf': b'a\n'}, [('config', '/etc/a.conf')])
+    system('base-d', '1', {'bin/d': (b'd 1\n', 0o755)})
+    system('src-a', '2', {'usr/src/a.c': b'a 2\n'})
+    os.unlink(os.path.join(REPO, 'All', 'base-c-1.pkg'))
+    index()
+    code, out = pkg('upgrade', '-y', 'base-b')
+    check(code == 0 and 'Upgrading base-a from 1 to 2' in out and 'Installing base-d-1' in out
+          and 'Upgrading src-a from 1 to 2' in out and not record('src-b') and
+          out.index('Installing base-d-1') < out.index('Deinstalling base-c-1') and
+          not os.path.exists(os.path.join(ROOT, 'bin/c')),
+          'upgrading one upgrades the rest, adds the new and removes the dropped, last', out)
+    check("base-b took 2 of base-a's files over" in out and 'bin/moves' in record('base-b')
+          and 'bin/moves' not in record('base-a') and 'etc/a.conf' in record('base-b') and
+          open(os.path.join(ROOT, 'bin/moves')).read() == 'moves\n' and
+          open(conf_a).read() == 'mine\n' and not os.path.exists(conf_a + '.pkgnew') and
+          pkg('check', 'base-a', 'base-b')[0] == 0,
+          'files move between them, a config file kept as it was changed', out)
+    code, out = pkg('delete', '-y', 'base-a')
+    check(code == 1 and 'base-a is part of the system: pkg delete -f base-a removes it anyway'
+          in out and record('base-a'), "delete won't take one of the system's packages", out)
+    pkg('add', hello10)
+    taker = system('base-x', '1', {'usr/local/bin/hello': b'mine\n'})
+    code, out = pkg('add', os.path.join(REPO, 'All', taker))
+    check(code == 1 and 'already there, from package hello' in out and not record('base-x'),
+          "nor take a file over from a package that isn't the system's", out)
+    os.unlink(os.path.join(REPO, 'All', taker))
+    code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'base-d', 'src-a', 'hello')
+    check(code == 0 and 'Deinstalling base-a-2' in out, 'delete -f takes them', out)
+
     check(not temporaries(), 'no temporaries left', temporaries())
     server.shutdown()
     print('host.py: %d passed, %d failed' % (passed, failed))
