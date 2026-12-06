@@ -197,7 +197,8 @@ partition table, see [PC partitions](disks.md#pc-partitions).
    ```
 
 2. Answer its two questions. Press Enter for the default in brackets.
-   - Swap: where programs go when memory is full. 16 MB is enough.
+   - Swap: where programs go when memory is full, 1 to 32 MB. 16 MB
+     is enough.
    - Sources partition: 0 puts the sources on the root. A partition of
      their own, 64 MB or more, keeps a big build from filling the
      root. The release image has one, so a disk its system is dumped

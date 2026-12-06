@@ -168,6 +168,15 @@ pcdklabel(dk, dev, strat, name, gp, startp)
 		log(LOG_NOTICE, "%s%da is entire disk: %s\n", name,
 		    dkunit(dev), msg);
 		dfltlabel(dk, lp, gp, size);
+	} else if (lp->d_secperunit != size) {
+		/*
+		 * The label may have been made for a smaller drive.  The
+		 * kernel's copy gives the size of this one, as partition
+		 * reads it from disklabel.
+		 */
+		lp->d_secperunit = size;
+		lp->d_checksum = 0;
+		lp->d_checksum = dkcksum(lp);
 	}
 	bcopy(lp, dk->dk_label, sizeof (struct disklabel));
 	bcopy(lp->d_partitions, dk->dk_parts, sizeof (lp->d_partitions));

@@ -1666,6 +1666,7 @@ sectors/track: 17
 tracks/cylinder: 5
 sectors/cylinder: 85
 cylinders: 977
+sectors/unit: 83028
 rpm: 3600
 interleave: 1
 trackskew: 0
@@ -1709,6 +1710,7 @@ sectors/track: 17
 tracks/cylinder: 4
 sectors/cylinder: 68
 cylinders: 100
+sectors/unit: 6783
 rpm: 3600
 interleave: 1
 trackskew: 0

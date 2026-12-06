@@ -23,6 +23,11 @@ such a disk has is open by disklabel itself, and the new label makes
 that partition smaller. -N turns that off again (installing,
 docs/install.md).
 
+disklabel prints and reads sectors/unit, as 4.4BSD's does. The kernel's
+copy of a label gives the size of the system's part of the disk, which
+may be more than the label was made for, or than whole cylinders hold.
+partition (/sbin/partition) takes the disk's size from it.
+
 /etc/disktab describes DEC's disks and the PC's diskettes, but no PC
 hard disk, so disklabel -w has no use on one. The kernel refuses a label
 in which a partition runs past the end of the system's PC partition

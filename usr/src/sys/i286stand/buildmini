@@ -35,7 +35,8 @@ for i in sh cat cp dd ed ls ln mkdir mv rm chmod chgrp stty sync tar df \
 do
 	cp /bin/$i bin/$i || exit 1
 done
-for i in newfs mkfs restor fsck mount umount reboot mknod ifconfig route
+for i in newfs mkfs restor fsck mount umount reboot mknod ifconfig route \
+	partition
 do
 	cp /sbin/$i sbin/$i || exit 1
 done

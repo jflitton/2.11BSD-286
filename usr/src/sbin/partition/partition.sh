@@ -20,19 +20,19 @@ esac
 l=/tmp/part$$
 disklabel $disk > $l || exit 1
 
-# The disk's size is its biggest partition: c, or a on a disk with no
-# label yet.
-size=0
-for n in `sed -n 's/^ *[a-h]: *\([0-9][0-9]*\) .*/\1/p' $l`
-do
-	if expr $n \> $size > /dev/null
-	then
-		size=$n
-	fi
-done
+# The disk's size, or the size of the system's PC partition on it.
+size=`sed -n 's/^sectors\/unit: *//p' $l`
+if expr "$size" : '[0-9][0-9]*$' > /dev/null
+then
+	:
+else
+	echo "partition: disklabel does not give $disk's size" >&2
+	rm -f $l
+	exit 1
+fi
 echo "$disk: $size sectors, `expr $size / 2048` MB"
 
-echo -n "Swap, in MB [16]: "
+echo -n "Swap, in MB, 1 to 32 [16]: "
 read swap
 case "$swap" in
 "")	swap=16 ;;
@@ -47,6 +47,13 @@ then
 	:
 else
 	echo "partition: sizes are whole numbers of MB" >&2
+	rm -f $l
+	exit 1
+fi
+# The kernel uses no more than 65535 sectors of swap (init_main.c).
+if expr $swap \< 1 > /dev/null || expr $swap \> 32 > /dev/null
+then
+	echo "partition: swap is 1 to 32 MB" >&2
 	rm -f $l
 	exit 1
 fi

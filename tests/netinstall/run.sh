@@ -104,10 +104,10 @@ port=$(cat port)
 # Start from the diskette, and install onto the empty disk.  The
 # miniroot's shell is at the console, the screen and keyboard.  It is
 # made to start a shell that reads the serial port, and that shell is
-# given the rest.  The label is the kernel's for a disk without one,
-# with its partitions replaced as docs/install.md has it: a root of all
-# the disk but 16 MB of swap at its end.  The disk is 504 MB, 1024
-# cylinders of 16 heads and 63 sectors, so the root is far past 64 MB.
+# given the rest.  It labels the disk with partition, as docs/install.md
+# has it, taking what it offers: a root of all the disk but 16 MB of
+# swap at its end.  The disk is 504 MB, 1024 cylinders of 16 heads and
+# 63 sectors, so the root is far past 64 MB.
 sectors=1032192
 shape=1024,16,63
 rm -f new.img
@@ -116,9 +116,11 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --fda "$out/mini.img" \
     --until halting --net ne2k8:300:3 \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
-    --type "# " "disklabel wd0 | sed '/^[0-9]* partitions:/,\$d' > /tmp/l; echo '3 partitions:' >> /tmp/l" \
-    --type "# " "echo ' a: 999424 0 2.11BSD 1024 1024' >> /tmp/l; echo ' b: 32768 999424 swap' >> /tmp/l; echo ' c: $sectors 0 unused 0 0' >> /tmp/l" \
-    --type "# " 'disklabel -W wd0 && disklabel -R -r wd0 /tmp/l && disklabel -N wd0 && newfs wd0a && mount /dev/wd0a /mnt; echo "netinstall: la""bel $?"' \
+    --type "# " 'partition wd0; echo "netinstall: pa""rt $?"' \
+    --type "[16]: " "" \
+    --type "none [0]: " "" \
+    --type "lost. [n] " "y" \
+    --type "netinstall: part" 'newfs wd0a && mount /dev/wd0a /mnt; echo "netinstall: la""bel $?"' \
     --type "netinstall: label" 'ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up && route add default 10.0.2.2 1; echo "netinstall: n""et $?"' \
     --type "netinstall: net" "umask 022; mkdir /mnt/etc; echo server http://10.0.2.2:$port/ > /mnt/etc/pkg.conf; echo key $pub >> /mnt/etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" "date; pkg -r /mnt install -y -x '^base-' '^pkg\$'; echo \"netinstall: pk\"\"g \$?\"; date" \
@@ -128,7 +130,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "netinstall: boot" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "label 0" "net 0" "conf 0" "pkg 0" "rest 0" "dev 0" "boot 0"; do
+for step in "part 0" "label 0" "net 0" "conf 0" "pkg 0" "rest 0" "dev 0" "boot 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that ends \"$step\" did" \
             "not" >&2
