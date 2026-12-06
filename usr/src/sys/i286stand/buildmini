@@ -49,9 +49,11 @@ cp /dev/null etc/mtab
 echo "/dev/rd0 / ufs rw 1 1" > etc/fstab
 cp /mdec/wduboot /mdec/fluboot mdec || exit 1
 ln mdec/wduboot mdec/sduboot
+# disklabel -e runs EDITOR, or vi, which the miniroot does not have
 cat > .profile << 'EOF'
 PATH=/bin:/sbin:/usr/local
-export PATH
+EDITOR=ed
+export PATH EDITOR
 EOF
 cp /dev/MAKEDEV dev || exit 1
 (cd dev && sh MAKEDEV std wd0 wd1 sd0 sd1 fl0 fl1 ram com0) || exit 1

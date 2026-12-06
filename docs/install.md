@@ -7,7 +7,7 @@ How to get 2.11BSD running in 86Box or on a real 286.
 | 86Box | [In 86Box](#in-86box) |
 | Adaptec AHA-1540/1542 with a SCSI disk, ZuluSCSI or BlueSCSI | [On a SCSI disk](#on-a-scsi-disk) |
 | NE1000/NE2000 network card, any disk | [Over the network](#over-the-network) |
-| No network card, but another machine running the system | [From a dump](#from-a-dump) |
+| No network card, but another machine running the system (untested past one diskette) | [From a dump](#from-a-dump) |
 | A running system and a second disk | [Copying to a second disk](#copying-to-a-second-disk) |
 
 Download the zip and install diskettes from
@@ -52,38 +52,85 @@ Requires an Adaptec AHA-1540/1542.
 Requires an NE1000/NE2000 or clone, more than 1 MB of RAM (tested with
 4 MB), and Internet access. Takes about an hour on a 10 MHz 286.
 
-1. Write `-install-1.44.img` or `-install-1.2.img` to a diskette, or
-   copy it to a Gotek USB stick.
-2. Boot from it. It starts a small system in memory, with a `#` prompt.
+The commands are for an IDE disk, `wd0`. For a SCSI disk, type `sd0`
+wherever they say `wd0`.
+
+1. Put the install diskette where the machine boots from:
+   - a diskette: write `2.11BSD-286-VERSION-install-1.44.img` or
+     `-install-1.2.img` to it with a raw image writer, such as `dd` or
+     RawWrite;
+   - a Gotek: copy the image to its USB stick;
+   - a PicoMEM: copy it to the `FLOPPY` folder of its SD card, renamed
+     to 13 characters or fewer before `.img`, such as `bsd286.img`.
+2. Boot from it. A small system starts in memory, with a `#` prompt.
 3. [Partition the disk](#partitioning-a-disk).
-4. Run, with your network's addresses:
+4. Make the root file system, and attach it at `/mnt`:
 
    ```
-   newfs wd0a                  # format partition a (like DOS FORMAT)
-   mount /dev/wd0a /mnt        # attach it at /mnt
-   ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up   # this machine's address
-   route add default 192.168.1.1 1                           # the gateway (router)
+   newfs wd0a
+   mount /dev/wd0a /mnt
+   ```
+
+5. Connect to the network, with your own addresses:
+
+   ```
+   ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up   # this machine
+   route add default 192.168.1.1 1     # the router; 1 is how many hops away it is
    echo nameserver 192.168.1.1 > /etc/resolv.conf            # the DNS server
-   pkg -r /mnt install -x '^base-' '^pkg$'                   # download the system onto it
-   chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"          # create its device files
-   umount /mnt                 # detach it
-   fsck /dev/rwd0a             # check it (like CHKDSK)
-   disklabel -B wd0            # make the disk bootable
-   reboot
    ```
 
-5. Continue with [After installing](#after-installing).
+6. Download the system onto the disk, and make its device files:
 
-Notes:
+   ```
+   pkg -r /mnt install -x '^base-' '^pkg$'
+   chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"
+   ```
 
-- SCSI disk: use `sd0` instead of `wd0`. Before `umount`, change
-  `wd0` to `sd0` in `/etc/fstab`, the list of file systems attached at
-  startup:
-  `sed s/wd0/sd0/ /mnt/etc/fstab > /tmp/f; cp /tmp/f /mnt/etc/fstab`.
-- Sources: before `umount` run `newfs wd0d`,
-  `mount /dev/wd0d /mnt/usr/src` and `pkg -r /mnt install -x '^src-'`,
-  then add a `/usr/src` line to `/mnt/etc/fstab`.
-- A `lo swap` message when `pkg` starts is harmless.
+   A `lo swap` message while `pkg` runs is harmless.
+
+7. Give the new system a name and the same network settings. Type the
+   three lines after `cat`, then Ctrl-D:
+
+   ```
+   cat >> /mnt/etc/rc.conf
+   hostname=pc286.example.com
+   address=192.168.1.50
+   gateway=192.168.1.1
+   ```
+
+   ```
+   echo '192.168.1.50 pc286.example.com pc286' >> /mnt/etc/hosts
+   cp /etc/resolv.conf /mnt/etc/resolv.conf
+   ```
+
+8. Optional: the sources, on partition `d`:
+
+   ```
+   newfs wd0d
+   mount /dev/wd0d /mnt/usr/src
+   pkg -r /mnt install -x '^src-'
+   umount /mnt/usr/src
+   fsck /dev/rwd0d
+   echo '/dev/wd0d /usr/src ufs rw 1 2' >> /mnt/etc/fstab
+   ```
+
+9. SCSI disk only: the new system's `/etc/fstab`, its list of file
+   systems to attach, names `wd0`. Make it `sd0`:
+
+   ```
+   sed s/wd0/sd0/ /mnt/etc/fstab > /tmp/fstab; cp /tmp/fstab /mnt/etc/fstab
+   ```
+
+10. Detach the disk, check it, make it bootable, and restart:
+
+    ```
+    umount /mnt
+    fsck /dev/rwd0a
+    disklabel -B wd0
+    reboot
+    ```
+
+11. Continue with [After installing](#after-installing).
 
 ## From a dump
 
@@ -138,48 +185,75 @@ Takes about 20 minutes on a 10 MHz 286. If the disk will boot as
 
 ## Partitioning a disk
 
-The partitions are kept in the disk's label, which `disklabel` writes.
-The system takes the whole disk and erases what is on it. To share a
-disk with another operating system through the PC partition table, see
+The partitions are kept in the disk's label. The system takes the whole
+disk and erases what is on it. To share a disk with another operating
+system through the PC partition table, see
 [PC partitions](disks.md#pc-partitions).
 Use `wd0` for IDE, `sd0` for SCSI, or `wd1`/`sd1` for a second disk.
 
-1. Find the disk's size: run `disklabel wd0`. On a disk with no label,
-   the first number on the `a:` line is the whole disk, in 512-byte
-   sectors.
-2. Choose the partitions, in sectors (2048 sectors = 1 MB). `a` starts
-   at 0, `b` where `a` ends, and `d` where `b` ends.
-
-   | Partition | Use | Size in sectors |
-   |---|---|---|
-   | `a` | root: the main file system | 65536 (32 MB) or more, and room for the root you dump |
-   | `b` | swap: where programs go when memory is full | 32768 (16 MB) |
-   | `c` | the whole disk | the disk's size, at offset 0 |
-   | `d` | sources (optional) | 128000 (62.5 MB) or more |
-
-3. Write the label, with your numbers. For a disk of 272000 sectors:
+1. Save the disk's label to a file, and look at it:
 
    ```
-   disklabel wd0 | sed '/^[0-9]* partitions:/,$d' > /tmp/label   # the label without its partitions
-   echo '4 partitions:' >> /tmp/label                            # then the new ones
-   echo ' a: 96000 0 2.11BSD 1024 1024' >> /tmp/label
-   echo ' b: 32768 96000 swap' >> /tmp/label
-   echo ' c: 272000 0 unused 0 0' >> /tmp/label
-   echo ' d: 128000 128768 2.11BSD 1024 1024' >> /tmp/label
-   disklabel -W wd0                # allow the label to be written
-   disklabel -R -r wd0 /tmp/label  # write it
-   disklabel -N wd0                # protect it again
+   disklabel wd0 > /tmp/label
+   cat /tmp/label
    ```
 
-   Each line is `letter: size offset type`; copy the endings as shown.
-   Without `d`, write `3 partitions:` and leave out its line.
+   A new disk has no label yet, so the system shows it as one
+   partition, `a`, the whole disk. The first number on the `a:` line is
+   the disk's size in 512-byte sectors: 1048576 for 512 MB.
+
+2. Choose the partitions, in sectors (2048 sectors = 1 MB). For a
+   512 MB disk:
+
+   | Partition | Use | Size | Offset |
+   |---|---|---|---|
+   | `a` | root: the main file system, 64 MB or more | 131072 | 0 |
+   | `b` | swap: where programs go when memory is full | 32768 | 131072 |
+   | `c` | the whole disk | 1048576 | 0 |
+   | `d` | sources (optional), 64 MB or more | 131072 | 163840 |
+
+   Each partition starts where the one before it ends. `c` is always
+   the whole disk.
+
+3. Put your partitions in the file, in place of the ones at its end.
+   On the install diskette the editor is `ed`:
+
+   ```
+   ed /tmp/label
+   /partitions:/,$d
+   a
+   4 partitions:
+     a: 131072 0 2.11BSD 1024 1024
+     b: 32768 131072 swap
+     c: 1048576 0 unused 0 0
+     d: 131072 163840 2.11BSD 1024 1024
+   .
+   w
+   q
+   ```
+
+   `/partitions:/,$d` deletes the old partitions, from the
+   `partitions:` line to the end. `a` adds the lines typed after it,
+   up to a line of just `.`. `w` writes the file, and `q` quits. `ed`
+   prints `?` for a line it does not understand. Without `d`, type
+   `3 partitions:` and leave out its line. On a running system,
+   `vi /tmp/label` does the same.
+
+4. Write the label, and check it:
+
+   ```
+   disklabel -W wd0                 # allow the label to be written
+   disklabel -R -r wd0 /tmp/label   # write it
+   disklabel -N wd0                 # protect it again
+   disklabel wd0                    # shows your partitions
+   ```
 
 ## After installing
 
 1. Set a root password: `passwd root`. Until you do, root can log in
    over telnet without one.
-2. On a real machine, set its name and network address in
-   `/etc/rc.conf` (`vi /etc/rc.conf`):
+2. Installed from the image or a dump on a real machine: set its name
+   and network address in `/etc/rc.conf` (`vi /etc/rc.conf`):
 
    ```
    hostname=pc286.example.com
