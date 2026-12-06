@@ -49,8 +49,11 @@ cp /dev/null etc/mtab
 echo "/dev/rd0 / ufs rw 1 1" > etc/fstab
 cp /mdec/wduboot /mdec/fluboot mdec || exit 1
 ln mdec/wduboot mdec/sduboot
-# disklabel -e runs EDITOR, or vi, which the miniroot does not have
+# The screen's Backspace sends ^H (cons(4)), and the kernel's erase
+# character is DEL.  disklabel -e runs EDITOR, or vi, which the miniroot
+# does not have.
 cat > .profile << 'EOF'
+stty erase \^H
 PATH=/bin:/sbin:/usr/local
 EDITOR=ed
 export PATH EDITOR

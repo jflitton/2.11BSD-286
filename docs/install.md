@@ -103,16 +103,16 @@ wherever they say `wd0`.
    cp /etc/resolv.conf /mnt/etc/resolv.conf
    ```
 
-8. Optional: the sources, on partition `d`:
+8. Optional: the sources, in `/usr/src`:
 
    ```
-   newfs wd0d
-   mount /dev/wd0d /mnt/usr/src
    pkg -r /mnt install -x '^src-'
-   umount /mnt/usr/src
-   fsck /dev/rwd0d
-   echo '/dev/wd0d /usr/src ufs rw 1 2' >> /mnt/etc/fstab
    ```
+
+   If you gave the sources a partition, put them there: first run
+   `newfs wd0d` and `mount /dev/wd0d /mnt/usr/src`. After `pkg`, run
+   `umount /mnt/usr/src` and
+   `echo '/dev/wd0d /usr/src ufs rw 1 2' >> /mnt/etc/fstab`.
 
 9. SCSI disk only: the new system's `/etc/fstab`, its list of file
    systems to attach, names `wd0`. Make it `sd0`:
@@ -185,68 +185,30 @@ Takes about 20 minutes on a 10 MHz 286. If the disk will boot as
 
 ## Partitioning a disk
 
-The partitions are kept in the disk's label. The system takes the whole
-disk and erases what is on it. To share a disk with another operating
-system through the PC partition table, see
-[PC partitions](disks.md#pc-partitions).
-Use `wd0` for IDE, `sd0` for SCSI, or `wd1`/`sd1` for a second disk.
+The partitions are kept in the disk's label. Partitioning erases the
+disk. To share a disk with another operating system through the PC
+partition table, see [PC partitions](disks.md#pc-partitions).
 
-1. Save the disk's label to a file, and look at it:
-
-   ```
-   disklabel wd0 > /tmp/label
-   cat /tmp/label
-   ```
-
-   A new disk has no label yet, so the system shows it as one
-   partition, `a`, the whole disk. The first number on the `a:` line is
-   the disk's size in 512-byte sectors: 1048576 for 512 MB.
-
-2. Choose the partitions, in sectors (2048 sectors = 1 MB). For a
-   512 MB disk:
-
-   | Partition | Use | Size | Offset |
-   |---|---|---|---|
-   | `a` | root: the main file system, 64 MB or more | 131072 | 0 |
-   | `b` | swap: where programs go when memory is full | 32768 | 131072 |
-   | `c` | the whole disk | 1048576 | 0 |
-   | `d` | sources (optional), 64 MB or more | 131072 | 163840 |
-
-   Each partition starts where the one before it ends. `c` is always
-   the whole disk.
-
-3. Put your partitions in the file, in place of the ones at its end.
-   On the install diskette the editor is `ed`:
+1. Run `partition` with the disk's name: `wd0` for IDE, `sd0` for
+   SCSI, or `wd1`/`sd1` for a second disk.
 
    ```
-   ed /tmp/label
-   /partitions:/,$d
-   a
-   4 partitions:
-     a: 131072 0 2.11BSD 1024 1024
-     b: 32768 131072 swap
-     c: 1048576 0 unused 0 0
-     d: 131072 163840 2.11BSD 1024 1024
-   .
-   w
-   q
+   partition wd0
    ```
 
-   `/partitions:/,$d` deletes the old partitions, from the
-   `partitions:` line to the end. `a` adds the lines typed after it,
-   up to a line of just `.`. `w` writes the file, and `q` quits. `ed`
-   prints `?` for a line it does not understand. Without `d`, type
-   `3 partitions:` and leave out its line. On a running system,
-   `vi /tmp/label` does the same.
+2. Answer its two questions. Press Enter for the default in brackets.
+   - Swap: where programs go when memory is full. 16 MB is enough.
+   - Sources partition: 0 puts the sources on the root. A partition of
+     their own, 64 MB or more, keeps a big build from filling the
+     root. The release image has one, so a disk its system is dumped
+     or copied to needs one too.
+3. Check the partitions it shows, and type `y`. It prints
+   `wd0: labeled`.
 
-4. Write the label, and check it:
-
-   ```
-   disklabel -W wd0                 # allow the label to be written
-   disklabel -R -r wd0 /tmp/label   # write it
-   disklabel -N wd0                 # protect it again
-   disklabel wd0                    # shows your partitions
-   ```
+The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
+`d`, and `c` is the whole disk. For other layouts, use `disklabel`
+([disklabel(8)](../usr/src/bin/disklabel/disklabel.8), or
+`man 8 disklabel` on a running system).
 
 ## After installing
 

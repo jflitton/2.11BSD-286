@@ -1,0 +1,103 @@
+#!/bin/sh
+#
+# partition disk
+#
+# Give a disk a label for the system: the root file system in partition
+# a, swap in b, and, if asked for, a partition d for the sources.  It
+# asks the sizes of swap and d, shows the partitions, and writes the
+# label only when told to.  The root gets the rest of the disk.  What
+# was on the disk is lost.  docs/install.md has the steps around it.
+#
+PATH=/bin:/sbin:/usr/bin
+export PATH
+case "$1" in
+wd[0-9]|sd[0-9])
+	disk=$1 ;;
+*)
+	echo "usage: partition disk, such as wd0 or sd0" >&2
+	exit 1 ;;
+esac
+l=/tmp/part$$
+disklabel $disk > $l || exit 1
+
+# The disk's size is its biggest partition: c, or a on a disk with no
+# label yet.
+size=0
+for n in `sed -n 's/^ *[a-h]: *\([0-9][0-9]*\) .*/\1/p' $l`
+do
+	if expr $n \> $size > /dev/null
+	then
+		size=$n
+	fi
+done
+echo "$disk: $size sectors, `expr $size / 2048` MB"
+
+echo -n "Swap, in MB [16]: "
+read swap
+case "$swap" in
+"")	swap=16 ;;
+esac
+echo -n "Sources partition, in MB, 0 for none [0]: "
+read src
+case "$src" in
+"")	src=0 ;;
+esac
+if expr "$swap" : '[0-9][0-9]*$' > /dev/null && expr "$src" : '[0-9][0-9]*$' > /dev/null
+then
+	:
+else
+	echo "partition: sizes are whole numbers of MB" >&2
+	rm -f $l
+	exit 1
+fi
+bs=`expr $swap \* 2048`
+ds=`expr $src \* 2048`
+as=`expr $size - $bs - $ds`
+if expr $as \< 81920 > /dev/null
+then
+	echo "partition: that leaves the root less than 40 MB" >&2
+	rm -f $l
+	exit 1
+fi
+
+echo ""
+echo "  a  root        `expr $as / 2048` MB"
+echo "  b  swap        $swap MB"
+if test $src != 0
+then
+	echo "  d  sources     $src MB"
+fi
+echo "  c  whole disk  `expr $size / 2048` MB"
+echo ""
+echo -n "Write this label to $disk?  Everything on it is lost. [n] "
+read ok
+case "$ok" in
+y|yes)	;;
+*)	echo "$disk: not changed"
+	rm -f $l
+	exit 1 ;;
+esac
+
+sed '/partitions:/,$d' $l > $l.new
+if test $src != 0
+then
+	echo "4 partitions:" >> $l.new
+else
+	echo "3 partitions:" >> $l.new
+fi
+echo "  a: $as 0 2.11BSD 1024 1024" >> $l.new
+echo "  b: $bs $as swap" >> $l.new
+echo "  c: $size 0 unused 0 0" >> $l.new
+if test $src != 0
+then
+	echo "  d: $ds `expr $as + $bs` 2.11BSD 1024 1024" >> $l.new
+fi
+disklabel -W $disk && disklabel -R -r $disk $l.new && disklabel -N $disk
+st=$?
+rm -f $l $l.new
+if test $st != 0
+then
+	echo "$disk: the label was not written" >&2
+	exit 1
+fi
+echo "$disk: labeled"
