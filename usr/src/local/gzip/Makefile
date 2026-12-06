@@ -14,15 +14,20 @@
 # quiets the system's compiler on trees.h, whose tables are unions.
 # With ASMV, deflate's search for matches is match.s, in assembly.
 # HAVE_MEMCPY has zlib copy with the C library's memcpy, which moves a
-# word at a time, where its own copies a byte.
+# word at a time, where its own copies a byte.  gunzip's inflate_fast is
+# fastinf.c, with its loop in assembly (fastloop.s), and zlib's
+# inffast.c is built as inflate_fast_c, for what the loop does not
+# take.  crcblock.s is gunzip's CRC-32.
 #
 BINDIR=	/usr/local
 CFLAGS=	-O -DZ_SOLO
 LCFLAGS= -O -ml -DZ_SOLO -DMAXSEG_64K -DNO_GZIP -DASMV -DHAVE_MEMCPY
 LDFLAGS= -i
-SRCS=	gunzip.c infback.c inffast.c inftrees.c zutil.c \
+SRCS=	gunzip.c infback.c inffast.c inftrees.c zutil.c fastinf.c \
+	fastloop.s crcblock.s \
 	gzip.c deflate.c trees.c adler32.c match.s
-OBJS=	gunzip.o infback.o inffast.o inftrees.o zutil.o
+OBJS=	gunzip.o infback.o inffast.o inftrees.o zutil.o fastinf.o \
+	fastloop.o crcblock.o
 GZOBJS=	gzip.o deflate.o trees.o adler32.o gzutil.o match.o
 MAN=	gzip.0
 
@@ -46,12 +51,19 @@ gzutil.o: zutil.c
 	${CC} ${LCFLAGS} -c -o gzutil.o zutil.c
 match.o: match.s
 	${CC} -ml -c match.s
+inffast.o: inffast.c
+	${CC} ${CFLAGS} -Dinflate_fast=inflate_fast_c -c inffast.c
+fastloop.o: fastloop.s
+	${CC} -c fastloop.s
+crcblock.o: crcblock.s
+	${CC} -c crcblock.s
 
 ${OBJS} ${GZOBJS}: zlib.h zconf.h
-infback.o inffast.o inftrees.o zutil.o gzutil.o: zutil.h
+infback.o inffast.o inftrees.o zutil.o gzutil.o fastinf.o: zutil.h
 deflate.o trees.o adler32.o: zutil.h
 infback.o inffast.o inftrees.o: inftrees.h
-infback.o inffast.o: inflate.h inffast.h
+infback.o inffast.o fastinf.o: inflate.h inffast.h
+fastinf.o: inftrees.h
 infback.o: inffixed.h
 deflate.o trees.o: deflate.h
 trees.o: trees.h

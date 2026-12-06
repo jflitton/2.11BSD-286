@@ -5,20 +5,25 @@
 ;
 ; A 32-bit word is two 16-bit ones, the low first, as the C and the
 ; message have them.  A rotation by 16 bits is a swap of the halves, and
-; by 8 a swap of bytes, as below.  12 and 7 are those and a shift of DX:AX
+; by 8 a swap of bytes, as below.  12 and 7 are those and a rotation
 ; through the carry for each bit left over, 4 bits and 1.
 ;
-; The working vector V and the message M are static, as are the offsets
-; of the message words, round by round, in SIG: pkg hashes one thing at a
-; time.  SI walks SIG.
+; The working vector V and the message M are static: pkg hashes one
+; thing at a time.  Each G takes its four words of V into registers, a
+; in DI:SI, b in BX:AX, c in BP and the high word of c in V, and d in
+; DX:CX, and puts them back once, at its end.  b and d need byte
+; registers for the rotation by 8.  The ten rounds are written out, so
+; each message word is at an address the assembler knows, from RFC
+; 7693's table SIGMA: the columns, then the diagonals.  (Not as a macro
+; of a round: the system's as reads %10 as %1 and a 0.)
 ;
 ; blake2s.c calls this as void blake2s_compress(blake2s_ctx *c, const
 ; unsigned char *p, int last), with a far call.  c->h, eight 32-bit
 ; words, comes first in blake2s_ctx, and the count of bytes, c->t, after
-; it.  c and p are far pointers.  V, M and the tables are in the
-; program's data, which SS names (docs/memory-model.md): DS is set to it
-; for the rounds.  DS need not be kept in the large model, but it is
-; kept, as in the C library's assembly.
+; it.  c and p are far pointers.  V, M and the IV are in the program's
+; data, which SS names (docs/memory-model.md): DS is set to it for the
+; rounds.  DS need not be kept in the large model, but it is kept, as in
+; the C library's assembly.
 
         bits    16
         cpu     286
@@ -37,87 +42,72 @@ T       equ     32              ; c->t, in the context
 IV:
         dw      0xe667, 0x6a09, 0xae85, 0xbb67, 0xf372, 0x3c6e, 0xf53a, 0xa54f
         dw      0x527f, 0x510e, 0x688c, 0x9b05, 0xd9ab, 0x1f83, 0xcd19, 0x5be0
-SIG:                            ; 4 times RFC 7693's sigma
-        dw      0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60
-        dw      56, 40, 16, 32, 36, 60, 52, 24, 4, 48, 0, 8, 44, 28, 20, 12
-        dw      44, 32, 48, 0, 20, 8, 60, 52, 40, 56, 12, 24, 28, 4, 36, 16
-        dw      28, 36, 12, 4, 52, 48, 44, 56, 8, 24, 20, 40, 16, 0, 60, 32
-        dw      36, 0, 20, 28, 8, 16, 40, 60, 56, 4, 44, 48, 24, 32, 12, 52
-        dw      8, 48, 24, 40, 0, 44, 32, 12, 16, 52, 28, 20, 60, 56, 4, 36
-        dw      48, 20, 4, 60, 56, 52, 16, 40, 0, 28, 24, 12, 36, 8, 32, 44
-        dw      52, 44, 28, 56, 48, 4, 12, 36, 20, 0, 60, 16, 32, 24, 8, 40
-        dw      24, 60, 56, 36, 44, 12, 0, 32, 48, 8, 52, 28, 4, 16, 40, 20
-        dw      40, 8, 32, 16, 28, 24, 4, 20, 60, 44, 36, 56, 12, 48, 52, 0
         segment _BSS
 V:      resw    32              ; v[0..15], 32-bit words
 M:      resw    32              ; m[0..15]
 
-; DX:AX rotated left a bit, through the carry
-%macro ROL1 0
-        mov     bx, dx
-        shl     bx, 1
-        rcl     ax, 1
-        rcl     dx, 1
+; HI:LO rotated left a bit: its top bit goes round through the carry
+%macro ROL1 2
+        shl     %2, 1
+        rcl     %1, 1
+        adc     %2, 0
 %endmacro
 
-; DX:AX rotated right 8 bits: from bytes DH DL AH AL to AL DH DL AH
-%macro ROR8 0
-        xchg    ah, al
-        xchg    dh, dl
-        xchg    ah, dh
+; HI:LO rotated right 8 bits, from bytes H1 H0 L1 L0 to L0 H1 H0 L1:
+; ROR8 H1, H0, L1, L0, the byte registers
+%macro ROR8 4
+        xchg    %3, %4
+        xchg    %1, %2
+        xchg    %3, %1
 %endmacro
 
-; G(a, b, c, d) with the message words at SIG entries 2k and 2k + 1:
+; G(a, b, c, d) with message words x and y:
 ;   a += b + x; d = (d ^ a) ror 16; c += d; b = (b ^ c) ror 12
 ;   a += b + y; d = (d ^ a) ror 8;  c += d; b = (b ^ c) ror 7
-%macro G 5
-        mov     ax, [V+4*%1]
-        mov     dx, [V+4*%1+2]
-        add     ax, [V+4*%2]
-        adc     dx, [V+4*%2+2]
-        mov     bx, [si+4*%5]
-        add     ax, [bx+M]
-        adc     dx, [bx+M+2]
-        mov     [V+4*%1], ax
-        mov     [V+4*%1+2], dx
-        xor     ax, [V+4*%4]           ; d ^ a, kept with its halves swapped:
-        xor     dx, [V+4*%4+2]         ; DX is now the low one
-        mov     [V+4*%4], dx
-        mov     [V+4*%4+2], ax
-        add     dx, [V+4*%3]
-        adc     ax, [V+4*%3+2]
-        mov     [V+4*%3], dx
-        mov     [V+4*%3+2], ax
-        xor     dx, [V+4*%2]           ; b ^ c, its halves swapped: AX low
-        xor     ax, [V+4*%2+2]         ; again, then 4 bits left
-        ROL1
-        ROL1
-        ROL1
-        ROL1
+%macro G 6
+        mov     si, [V+4*%1]
+        mov     di, [V+4*%1+2]
+        mov     ax, [V+4*%2]
+        mov     bx, [V+4*%2+2]
+        mov     bp, [V+4*%3]
+        mov     cx, [V+4*%4]
+        mov     dx, [V+4*%4+2]
+        add     si, ax
+        adc     di, bx
+        add     si, [M+4*%5]
+        adc     di, [M+4*%5+2]
+        xor     cx, si
+        xor     dx, di
+        xchg    cx, dx                  ; ror 16
+        add     bp, cx
+        adc     [V+4*%3+2], dx
+        xor     ax, bp
+        xor     bx, [V+4*%3+2]
+        xchg    ax, bx                  ; ror 16, then 4 bits left
+        ROL1    bx, ax
+        ROL1    bx, ax
+        ROL1    bx, ax
+        ROL1    bx, ax
+        add     si, ax
+        adc     di, bx
+        add     si, [M+4*%6]
+        adc     di, [M+4*%6+2]
+        xor     cx, si
+        xor     dx, di
+        ROR8    dh, dl, ch, cl
+        add     bp, cx
+        adc     [V+4*%3+2], dx
+        xor     ax, bp
+        xor     bx, [V+4*%3+2]
+        ROR8    bh, bl, ah, al          ; ror 8, then a bit left
+        ROL1    bx, ax
+        mov     [V+4*%1], si
+        mov     [V+4*%1+2], di
         mov     [V+4*%2], ax
-        mov     [V+4*%2+2], dx
-        add     ax, [V+4*%1]
-        adc     dx, [V+4*%1+2]
-        mov     bx, [si+4*%5+2]
-        add     ax, [bx+M]
-        adc     dx, [bx+M+2]
-        mov     [V+4*%1], ax
-        mov     [V+4*%1+2], dx
-        xor     ax, [V+4*%4]
-        xor     dx, [V+4*%4+2]
-        ROR8
-        mov     [V+4*%4], ax
+        mov     [V+4*%2+2], bx
+        mov     [V+4*%3], bp
+        mov     [V+4*%4], cx
         mov     [V+4*%4+2], dx
-        add     ax, [V+4*%3]
-        adc     dx, [V+4*%3+2]
-        mov     [V+4*%3], ax
-        mov     [V+4*%3+2], dx
-        xor     ax, [V+4*%2]
-        xor     dx, [V+4*%2+2]
-        ROR8
-        ROL1
-        mov     [V+4*%2], ax
-        mov     [V+4*%2+2], dx
 %endmacro
 
         segment b2s_TEXT
@@ -153,23 +143,102 @@ _blake2s_compress:
         not     word [V+56]
         not     word [V+58]
 .rounds:
-        mov     si, SIG
-.round: G       0, 4, 8, 12, 0
-        G       1, 5, 9, 13, 1
-        G       2, 6, 10, 14, 2
-        G       3, 7, 11, 15, 3
-        G       0, 5, 10, 15, 4
-        G       1, 6, 11, 12, 5
-        G       2, 7, 8, 13, 6
-        G       3, 4, 9, 14, 7
-        add     si, 32
-        cmp     si, SIG+320
-        jae     .out
-        jmp     .round
+        push    bp
+        ; round 0
+        G       0, 4, 8, 12, 0, 1
+        G       1, 5, 9, 13, 2, 3
+        G       2, 6, 10, 14, 4, 5
+        G       3, 7, 11, 15, 6, 7
+        G       0, 5, 10, 15, 8, 9
+        G       1, 6, 11, 12, 10, 11
+        G       2, 7, 8, 13, 12, 13
+        G       3, 4, 9, 14, 14, 15
+        ; round 1
+        G       0, 4, 8, 12, 14, 10
+        G       1, 5, 9, 13, 4, 8
+        G       2, 6, 10, 14, 9, 15
+        G       3, 7, 11, 15, 13, 6
+        G       0, 5, 10, 15, 1, 12
+        G       1, 6, 11, 12, 0, 2
+        G       2, 7, 8, 13, 11, 7
+        G       3, 4, 9, 14, 5, 3
+        ; round 2
+        G       0, 4, 8, 12, 11, 8
+        G       1, 5, 9, 13, 12, 0
+        G       2, 6, 10, 14, 5, 2
+        G       3, 7, 11, 15, 15, 13
+        G       0, 5, 10, 15, 10, 14
+        G       1, 6, 11, 12, 3, 6
+        G       2, 7, 8, 13, 7, 1
+        G       3, 4, 9, 14, 9, 4
+        ; round 3
+        G       0, 4, 8, 12, 7, 9
+        G       1, 5, 9, 13, 3, 1
+        G       2, 6, 10, 14, 13, 12
+        G       3, 7, 11, 15, 11, 14
+        G       0, 5, 10, 15, 2, 6
+        G       1, 6, 11, 12, 5, 10
+        G       2, 7, 8, 13, 4, 0
+        G       3, 4, 9, 14, 15, 8
+        ; round 4
+        G       0, 4, 8, 12, 9, 0
+        G       1, 5, 9, 13, 5, 7
+        G       2, 6, 10, 14, 2, 4
+        G       3, 7, 11, 15, 10, 15
+        G       0, 5, 10, 15, 14, 1
+        G       1, 6, 11, 12, 11, 12
+        G       2, 7, 8, 13, 6, 8
+        G       3, 4, 9, 14, 3, 13
+        ; round 5
+        G       0, 4, 8, 12, 2, 12
+        G       1, 5, 9, 13, 6, 10
+        G       2, 6, 10, 14, 0, 11
+        G       3, 7, 11, 15, 8, 3
+        G       0, 5, 10, 15, 4, 13
+        G       1, 6, 11, 12, 7, 5
+        G       2, 7, 8, 13, 15, 14
+        G       3, 4, 9, 14, 1, 9
+        ; round 6
+        G       0, 4, 8, 12, 12, 5
+        G       1, 5, 9, 13, 1, 15
+        G       2, 6, 10, 14, 14, 13
+        G       3, 7, 11, 15, 4, 10
+        G       0, 5, 10, 15, 0, 7
+        G       1, 6, 11, 12, 6, 3
+        G       2, 7, 8, 13, 9, 2
+        G       3, 4, 9, 14, 8, 11
+        ; round 7
+        G       0, 4, 8, 12, 13, 11
+        G       1, 5, 9, 13, 7, 14
+        G       2, 6, 10, 14, 12, 1
+        G       3, 7, 11, 15, 3, 9
+        G       0, 5, 10, 15, 5, 0
+        G       1, 6, 11, 12, 15, 4
+        G       2, 7, 8, 13, 8, 6
+        G       3, 4, 9, 14, 2, 10
+        ; round 8
+        G       0, 4, 8, 12, 6, 15
+        G       1, 5, 9, 13, 14, 9
+        G       2, 6, 10, 14, 11, 3
+        G       3, 7, 11, 15, 0, 8
+        G       0, 5, 10, 15, 12, 2
+        G       1, 6, 11, 12, 13, 7
+        G       2, 7, 8, 13, 1, 4
+        G       3, 4, 9, 14, 10, 5
+        ; round 9
+        G       0, 4, 8, 12, 10, 2
+        G       1, 5, 9, 13, 8, 4
+        G       2, 6, 10, 14, 7, 6
+        G       3, 7, 11, 15, 1, 5
+        G       0, 5, 10, 15, 15, 11
+        G       1, 6, 11, 12, 9, 14
+        G       2, 7, 8, 13, 3, 12
+        G       3, 4, 9, 14, 13, 0
+        pop     bp
 
 ; c->h[i] ^= v[i] ^ v[i + 8]
 
-.out:   les     bx, [bp+C]
+        les     bx, [bp+C]
 %assign i 0
 %rep 16
         mov     ax, [V+2*i]

@@ -63,6 +63,18 @@ header(struct tar *t)
 		t->err = "a member that isn't a file has contents";
 		return -1;
 	}
+	/* A file's CRC-32, from tools/pkg-build.py: 11 octal digits and a NUL in the
+	   last 12 bytes, which ustar leaves unused.  Anything else there is ignored. */
+	if (e->type == '0') {
+		uint32_t crc = 0;
+
+		for (i = 500; i < 511 && h[i] >= '0' && h[i] <= '7'; i++)
+			crc = crc << 3 | (h[i] - '0');
+		if (i == 511 && h[511] == 0) {
+			e->hascrc = 1;
+			e->crc = crc;
+		}
+	}
 	return 0;
 }
 
