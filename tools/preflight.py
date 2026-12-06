@@ -14,7 +14,7 @@ which several files have a main is several programs, each linked with
 the files that have none.
 
 For each program this reports what is known to go wrong with the tree's
-old C on the 286 (docs/userland.md), found in four ways.
+old C on the 286 (docs/porting.md), found in four ways.
 
   The compiler.  Every file is compiled as tools/cc compiles it, and
   what the compiler says is counted by kind.  Its errors are what must
@@ -187,7 +187,7 @@ TRAPS = [
      r"^\s*#\s*(?:if|ifdef|ifndef|elif)\b.*\b(?:pdp11|PDP11|pdp|vax|VAX|"
      r"tahoe|sun|mc68000|mc68k|ns32000|interdata|u370|u3b|BIT16|BSD2_10|"
      r"NONSEPARATE|MENLO_OVLY)\b"),
-    ("kernel", "reads the kernel's memory or name list (docs/userland.md, "
+    ("kernel", "reads the kernel's memory or name list (docs/porting.md, "
      "\"Programs that read the kernel\")",
      r"\bnlist\s*\(|/dev/k?mem\b|_PATH_KMEM|_PATH_MEM\b|/vmunix|_PATH_UNIX"),
     ("a.out", "reads an executable's or an archive's format, which is "

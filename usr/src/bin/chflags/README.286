@@ -1,0 +1,7 @@
+chflags
+=======
+
+chflags sets the flags the kernel keeps for a file, which ls -lo shows.
+dump leaves out a file marked nodump at level 1 and above, unless h says
+otherwise. schg and sappnd, which only root may set, cannot be cleared
+in multi-user mode, where the securelevel is 1.

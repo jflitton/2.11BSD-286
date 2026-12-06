@@ -1,0 +1,8 @@
+bench
+=====
+
+bench is a benchmark; 2.11BSD has none. It has 18 tests. Each does a
+fixed amount of one kind of work, timed by the system's clock. The tests
+exercise the processor, system calls, pipes, fork and exec, the file
+system, a pseudo-terminal, TCP, and users logged in by telnet
+(performance, docs/performance.md).

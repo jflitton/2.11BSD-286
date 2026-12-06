@@ -8,8 +8,8 @@ what the measurements showed.
 
 Upstream has no benchmark. For watching a running system it has `time`,
 `vmstat`, `iostat`, `pstat`, `netstat`, `ps`, `w` and the accounting
-programs (`sa`, `lastcomm`). The system has all of them ([the C library
-and programs](userland.md)), and also:
+programs (`sa`, `lastcomm`). The system has all of them ([programs that read the
+kernel](porting.md#programs-that-read-the-kernel)), and also:
 
 - `top` shows the processes that are using the processor, with totals
   above them.
@@ -33,7 +33,7 @@ read.
 
 Profiling a program works. The kernel has `profil`, and the C library
 has `mcrt0`, `monitor` and `mcount`, so `cc -p` and `prof` work for
-small-model programs ([profiling](userland.md#profiling)).
+small-model programs ([profiling](debugging.md#profiling)).
 
 ## bench
 
@@ -120,7 +120,7 @@ Meanwhile the harness (`tests/harness/runtest.py`) does two things:
   milliseconds on average (see below).
 
 By default the test boots the system built by the system's own tools, as
-the other tests that boot the system do ([tests](development.md#tests)).
+the other tests that boot the system do ([tests](../tests/README.md#the-suites)).
 `TOOLS=cross` selects the system built by the cross compiler instead. The
 figures below are for the cross compiler's system unless they say
 otherwise. Other settings:

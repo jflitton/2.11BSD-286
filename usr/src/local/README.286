@@ -1,0 +1,29 @@
+Upstream's programs in local
+============================
+
+These are installed in /usr/local.
+
+- afio writes and reads archives in cpio's format, and takes more care
+  with a damaged one.
+- cxref lists where each name and constant in C files is used. Its three
+  passes are in /usr/local/lib/cxref.
+- ddd copies as dd does, with two processes, one reading while the other
+  writes.
+- qterm asks the terminal what it is, and identifies it by the answers
+  in /usr/local/lib/qtermtab.
+- welcome greets the user with the load, the date and the time, drawn
+  with curses.
+- sz and rz send and receive files over a serial line with ZMODEM,
+  YMODEM or XMODEM, and crc prints the 32-bit CRC of files.
+
+Their licence notices (COPYRIGHT): afio, cxref and qterm may not be
+sold, and ddd is for non-commercial use. sz and rz are free for
+non-commercial and educational use, and ask a fee for each serial port
+used for commercial or administrative work.
+
+afio keeps 8K on its stack while it copies a file into a directory (-p),
+and is linked with a 16K stack (-stack, executable format
+(docs/executable-format.md)).
+
+tests/programs runs crc, cxref, afio, ddd and welcome. At the terminal,
+qterm asks the terminal what it is.

@@ -3,7 +3,7 @@
 
   pkg-build.py DIR [OUTDIR]
 
-DIR holds the package's +PKG (docs/pkg.md) and its files laid out as they
+DIR holds the package's +PKG (docs/pkg-internals.md) and its files laid out as they
 are installed, from /: DIR/usr/local/hello becomes /usr/local/hello.  A
 +DESC file there, if there is one, is the package's description.  Writes
 OUTDIR/NAME-VERSION.pkg (OUTDIR is the current directory if not given) and
@@ -68,9 +68,9 @@ def read_meta(top):
         if sum(k == key for k, v in lines) > 1:
             die('%s has two %s lines' % (path, key))
     if not NAME.match(meta['name']) or meta['name'].endswith('.pkg'):
-        die('%s: name %r isn\'t allowed (docs/pkg.md)' % (path, meta['name']))
+        die('%s: name %r isn\'t allowed (docs/pkg-internals.md)' % (path, meta['name']))
     if not VERSION.match(meta['version']):
-        die('%s: version %r isn\'t allowed (docs/pkg.md)' % (path, meta['version']))
+        die('%s: version %r isn\'t allowed (docs/pkg-internals.md)' % (path, meta['version']))
     if '\t' in meta['comment']:
         die('%s: the comment has a tab in it' % path)
     desc = []

@@ -1,0 +1,14 @@
+trpt
+====
+
+trpt prints what the kernel kept of the latest events on TCP connections
+that have SO_DEBUG set, as rsh -d sets it. The kernel keeps the last two
+(TCP_NDEBUG), whether or not it is compiled with TCPDEBUG, which only
+makes it print them on the console as well. The trace is in the
+network's own segment, and trpt reads it through /dev/kmem with that
+segment's number in the high 16 bits of the address (programs that read
+the kernel, docs/porting.md). trsp does the same for SPP, from the Xerox
+protocols, which this kernel does not have, so trsp says that /unix has
+no names for it.
+
+tests/network runs trpt.

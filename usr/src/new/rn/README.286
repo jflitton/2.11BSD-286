@@ -1,0 +1,39 @@
+rn and inews
+============
+
+Upstream's new lists kermit, rn and inews as optional (OPTDIR), so its
+Makefile does not build them. Here new's Makefile builds and installs
+them after everything else (OPTINST).
+
+rn is version 4.3 with the NNTP patches, from new/rn. It is built as
+rrn: it reads news over NNTP from a news server on another machine,
+since this system has no news spool of its own. The server's name is in
+/usr/new/lib/rn/server, or in the NNTPSERVER environment variable. Pnews
+posts with inews, the NNTP client from new/nntp, in /usr/new/lib/rn.
+NNTP's server programs are in the NNTP server
+(usr/src/new/nntp/README.286).
+
+Upstream ships rn as Configure leaves it, but without Configure's
+answers (config.sh) or config.h. The port adds config.sh with this
+system's answers, and config.h, the Makefile and the scripts as
+Configure makes them from those answers. The scripts find programs
+through PATH and the machine's name with hostname when they run, so one
+root works on any machine. A host name with no domain gets uucp. The
+organization is read from /usr/new/lib/rn/organization, which the site
+writes, or from ORGANIZATION. nntp/common/conf.h names the same server
+file and domain.
+
+rn keeps the PDP-11's space savings (#if defined(pdp11) ||
+defined(i286)), among them leaving out its subject cache, with one
+exception: a group's count of unread articles stays a long, because
+groups on today's servers have more than 32767 articles.
+
+Tests
+-----
+
+- tests/network runs a small news server on the host
+  (tests/network/nntpd.py) with one group of two articles. inews posts
+  to it, newsetup makes a .newsrc, rn -c finds the unread articles, and
+  root reads them with rn at a terminal.
+- On the system, tests/self/progs.sh new builds and installs all three
+  with new's Makefiles and checks that they match the root.

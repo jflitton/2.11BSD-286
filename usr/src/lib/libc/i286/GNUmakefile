@@ -2,7 +2,7 @@
 # built on the machine where the system is built.  GNU make reads this
 # file before Makefile, which is the system's own.  On the 286,
 # upstream's Makefiles in .., in its subdirectories and in this
-# directory build the same library (docs/self-hosting.md).  This file
+# directory build the same library (docs/build-internals.md).  This file
 # builds it from the same files, with the same flags, in the same order.
 #
 # From the top of the repository, after `. tools/env.sh`:

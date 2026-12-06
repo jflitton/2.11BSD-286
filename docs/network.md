@@ -130,11 +130,12 @@ name is also the name of a kernel routine. The network calls `suser`,
 `SKcall`.
 
 The network never refers to a kernel variable by name, because the
-compiler would take the variable's address in the network's own
-segment. It reads `time`, `lbolt`, `selwait` and `cfreecount` through
-`ktime`, `klbolt`, `kselwait` and `kcfreecount`, which hold their
-addresses in the kernel's segment (`mch_net.s`). The kernel reads and writes a socket's process
-group with `mfsd` and `mtsd`, which reach into the network's segment.
+compiler would take the variable's address in the network's own segment.
+It reads `time`, `lbolt`, `selwait` and `cfreecount` through `ktime`,
+`klbolt`, `kselwait` and `kcfreecount`, which hold their addresses in
+the kernel's segment (`mch_net.s`). The kernel reads and writes a
+socket's process group with `mfsd` and `mtsd`, which reach into the
+network's segment.
 
 The network calls a few kernel routines directly, the ones that do not
 depend on DS:
@@ -216,8 +217,7 @@ as 127.0.0.1 and starts `inetd`, which answers `telnet`, `ftp`,
 `localhost`. The pseudo-terminals are `/dev/ptyp0` to `ptyp7` and
 `/dev/ttyp0` to `ttyp7`. `/etc/ttys` lists the `ttyp` devices, marked
 off, so that `who` shows who is logged in on one. The network's
-programs are described in [the C library and
-programs](userland.md#the-networks-programs).
+programs are described [below](#the-networks-programs).
 
 `telnetd` asks the client for its terminal type and window size. It
 gives the pseudo-terminal that size and sets `TERM` to that type. A
@@ -322,7 +322,8 @@ probe goes wrong on such a card.
 netmask and gateway. `/etc/rc` reads it and runs `/etc/netstart`, which
 sets the interface up with `ifconfig` and adds the default route with
 `route`. As shipped, `/etc/rc.conf` has no address, and only the
-loopback interface runs ([the C library and programs](userland.md)).
+loopback interface runs ([the root file
+system](build-internals.md#the-root-file-system)).
 
 The driver has run on five kinds of 86Box NE1000 and NE2000, which
 between them are 8 and 16 bits wide and have 8K or 16K of memory. It has
@@ -416,23 +417,114 @@ fit in a frame and packets that IP fragments in two, and copies `sh`
 there and back with `rcp`. Neither the interface nor IP may count an
 error.
 
+## The network's programs
+
+These programs use the network, besides those described above. With
+them is `ntest`, `ntp`'s check of its own arithmetic. All are
+small-model programs.
+
+| Where | Programs |
+|---|---|
+| `/bin` | `rcp` |
+| `/usr/ucb` | `finger`, `ftp`, `rlogin`, `rsh`, `ruptime`, `rwho`, `safe_finger`, `talk`, `tcpdchk`, `tcpdmatch`, `tftp`, `try-from`, `whois` |
+| `/usr/libexec` | `fingerd`, `ftpd`, `ntalkd`, `rexecd`, `rlogind`, `rshd`, `tcpd`, `tftpd` |
+| `/usr/sbin`, `/sbin` | `nc`, `ntp`, `ntpd`, `ntpdc`, `rwhod`, `timed`, `timedc`, `traceroute`; `routed` |
+
+`ntalkd` is `talkd` in the tree. As upstream installs them, `rcp`,
+`rlogin`, `rsh` and `traceroute` run as root, to bind a reserved port or
+open a raw socket, and so does `timedc`; `talk` runs with the group
+`tty`.
+
+`talk` draws its two windows with upstream's `libcurses`. `tcpd` and its
+four companions share `libwrap`, which upstream's Makefile also builds
+for them. `tcpdmatch` and `tcpdchk` define some of its functions
+themselves, and take only the rest from it.
+
+For the cross compiler, the programs' own functions that format a
+message and pass on whatever arguments it takes, such as `error` in
+`rcp` and `reply` in `ftpd`, are variadic.
+
+What the machine needed:
+
+- `timed` keeps its Internet checksum in a directory for the machine.
+  The PDP-11's is C whose assembly an `ed` script finishes; the 286's is
+  `timed/i286/cksum.c`, in C alone.
+- These take the PDP-11's branch, where it is there for the 16-bit
+  `int`: the value `timed` and `timedc` use for a host that does not
+  answer, the mask on `routed`'s hash, and the size of the buffer
+  `ntpdc` asks for.
+  `rwhod` writes what it receives to a file for `rwho` and `ruptime`,
+  with the numbers converted from the network's byte order, on the 286
+  as on the VAX and the PDP-11.
+- On the stack, `rshd` and `rexecd` hold a 5K command line, `ftp` and
+  `ftpd` what a pattern expands to, and `tcpd` and its companions a
+  rule's options and a banner. They are linked with a 16K stack.
+- `ftpd` names its system in answer to `SYST`, and `ftp` then sends
+  files as they are without being told to, only where `unix` is
+  defined. It is defined here, as on the PDP-11
+  ([the compiler](toolchain.md#the-compiler-on-the-system)).
+
+Upstream behaviour that the test's author did not expect, left as it
+is:
+
+- `routed -s` on a machine with one interface never sends its routes,
+  since all of them go through the interface it would send them on. So
+  it does not hear itself, takes the interface to be dead after three
+  minutes, and deletes the network's route from the kernel. `routed -q`
+  only listens, and leaves the interface alone. Upstream's `rc.conf`
+  says not to run `routed` at all.
+- `ntpd` passes over a peer that is the machine itself, such as the one
+  upstream's `ntp.conf` names. `ntpdc` waits for ever on an `ntpd` that
+  has no peers, because its alarm does not interrupt the read.
+- When one `rlogin` runs inside another, `~.` is taken by the first
+  `rlogin`, and ends both.
+- `fingerd` runs with `-s`, so it answers a request that names no user
+  with `must provide username`.
+- `nc -r`, for ports in a random order, asks for 64K, which comes to
+  none. `safe_finger` stops reading after 100000 bytes, counted in an
+  `int`; its one-minute limit is what stops it.
+- `tcpd` knows a client's user only if the client runs `identd`
+  ([identd](../usr/src/libexec/identd/README.286)), which `inetd.conf`
+  leaves off, as upstream's does.
+- Anonymous `ftp` is confined to the home directory of the user `ftp`,
+  and files outside it are not there: `/bin/ls` for `dir`, and
+  `/etc/syserrlst`, without which an error is `Unknown error: 2`.
+- The Bourne shell has no functions, and a here document for a command
+  put in the background is gone before the command reads it.
+
+`inetd.conf` is now as upstream's: `ftpd`, `telnetd`, `rshd` and
+`rlogind` are started through `tcpd`, `fingerd` runs as `nobody`, and
+`rexecd`, `tftpd` and `ntalkd` have lines ready to be turned on. `tcpd`
+goes by `/etc/hosts.allow` and `/etc/hosts.deny`. Upstream's
+`hosts.allow` lets in its example domain and the hosts whose names have
+no dot, and its `hosts.deny` refuses the rest. On a network without
+names, that is everyone but the machine itself. The port's `hosts.allow`
+lets in everyone, as before there was a `tcpd`, and says how to narrow
+that. `hosts.equiv` names `localhost`. As upstream's does, `/etc/rc`
+starts `rwhod`, `routed`, `timed` and `ntpd` if `/etc/rc.conf` says to;
+none is on as shipped.
+
+`tests/network` has the system run these programs on the loopback
+interface, and, for the daemons that talk to the whole network, on the
+Ethernet card. The checks are in `tests/network/checks`, with those of
+`named`, `identd` and `rdist`, and `rlogin` and `talk` are run at
+terminals.
+
 ## Described elsewhere
 
-- the network programs in [the C library and
-  programs](userland.md#the-networks-programs);
-- `named` and `identd` in [named, identd and
-  rdist](userland.md#named-identd-and-rdist);
-- mail and `sendmail`'s SMTP server in [mail](userland.md#mail);
-- `rn`, which reads news from an NNTP server, in [kermit, rn and
-  inews](userland.md#kermit-rn-and-inews);
-- `nntpd`, which serves news, in [the NNTP
-  server](userland.md#the-nntp-server);
+- [`named`](../usr/src/usr.sbin/named/README.286) and
+  [`identd`](../usr/src/libexec/identd/README.286);
+- mail and `sendmail`'s SMTP server, in
+  [sendmail's notes](../usr/src/usr.sbin/sendmail/README.286);
+- [`rn`](../usr/src/new/rn/README.286), which reads news from an NNTP
+  server, and [`nntpd`](../usr/src/new/nntp/README.286), which serves
+  it;
 - `netstat`, `arp` and `route -f`, which read the network tables
   through `/dev/kmem`, in [programs that read the
-  kernel](userland.md#programs-that-read-the-kernel).
+  kernel](porting.md#programs-that-read-the-kernel).
 
 Unix-domain sockets carry datagrams to `syslogd`, at `/dev/log`
-([the log](userland.md#the-log-and-what-the-clock-runs)), and `lpr`'s
+([syslogd](../usr/src/usr.sbin/syslogd/README.286)), and `lpr`'s
 requests to `lpd` over a stream socket (`tests/lp`).
 
 ## Not tried

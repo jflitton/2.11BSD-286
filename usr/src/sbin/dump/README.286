@@ -1,0 +1,18 @@
+dump and rdump
+==============
+
+dump and restor are the Seventh Edition's, as 2.11BSD has them, and use
+the format in protocols/dumprestor.h. dump reads a file system through
+its raw device, which only root and the group operator may do; that
+group may also write /etc/dumpdates. A dump goes to a tape, /dev/rmt8
+unless f names another (tapes, docs/disks.md); to a file named with f;
+or, with f -, to the standard output, from which restor rf - can read it
+through a pipe. rdump, which only root may run because it uses a
+privileged port, writes the dump on another machine through rsh and that
+machine's rmt. rmt opens a file without creating it, as 4.3BSD's does,
+so the file must exist first.
+
+dump treats a file as a tape of 2300 feet at 1600 bpi, which holds about
+38000 blocks. At that size dump asks at the terminal for the next tape
+and opens the same name again. B gives the number of records a volume
+holds instead, and a dump to the standard output has no limit.

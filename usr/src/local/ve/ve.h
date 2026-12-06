@@ -1,6 +1,6 @@
 /*
  * ve: a screen editor in the style of vim, written for this port
- * (docs/userland.md).
+ * (README.286).
  *
  * The text is not in the program's data segment.  It is kept in blocks
  * of BLKSIZE bytes, each holding a run of whole lines.  Some blocks are

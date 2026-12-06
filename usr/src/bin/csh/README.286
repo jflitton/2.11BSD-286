@@ -1,0 +1,6 @@
+csh
+===
+
+On the PDP-11, csh was linked with two overlays. Here its code is in two
+segments. Its data segment has 11K of data and 8K of stack, which leaves
+about 45K for its heap.

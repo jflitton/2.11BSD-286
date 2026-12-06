@@ -1,0 +1,7 @@
+Mail
+====
+
+Mail is linked with a 16K stack, because two of its commands' functions
+have 3K of local variables each. vacation keeps whom it has answered in
+a dbm database, with libdbm, which is built for it and sendmail in each
+model.

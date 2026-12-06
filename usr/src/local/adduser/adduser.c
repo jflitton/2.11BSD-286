@@ -1,7 +1,7 @@
 /*
  * adduser [name]: add a user to the system, asking for what it needs.
  *
- * This port's own program (docs/userland.md).  2.11BSD has adduser(8)
+ * This port's own program (README.286).  2.11BSD has adduser(8)
  * only as a manual page that says how to add a user by hand.  This
  * program does those steps with upstream's tools.  It asks for the
  * login name (unless given), the full name, the group, other groups,

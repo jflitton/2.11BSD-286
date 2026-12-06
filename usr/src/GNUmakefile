@@ -10,7 +10,7 @@
 # distribution target.  Everything is installed into a separate root,
 # obj/nbuild/dest.  The programs are built with the system's own
 # compiler, assembler and linker, compiled to run on this machine
-# (tools/build/build.sh, docs/development.md).
+# (tools/build/build.sh, docs/building-and-testing.md).
 #
 #	make -C usr/src root
 #

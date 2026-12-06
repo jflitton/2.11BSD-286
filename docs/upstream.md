@@ -1,10 +1,56 @@
 # The upstream branch
 
+How the `upstream` branch is kept: taking a new 2.11BSD patch, what
+`main` leaves out, and where the branch came from.
+
 `upstream` holds 2.11BSD exactly as Steven Schultz distributes it. It has
 none of our changes, so `git diff upstream main` shows the port and
 nothing else.
 
-## Where it comes from
+## Taking a new patch
+
+This has not been done yet. Patch 501 will be the first.
+
+1. Add the patch to `reference/MANIFEST` as `upstream/patches/NNN` and
+   fetch it.
+2. Read it. A 2.11BSD patch is a mail message: a description, then
+   instructions, then some mix of context diffs, shell archives and
+   uuencoded tar files. The instructions assume a running system and
+   paths starting at `/`.
+3. Check out `upstream` in a separate work tree
+   (`git worktree add ../2.11BSD-upstream upstream`) and follow the
+   instructions there by hand, treating the work tree as `/`. Skip steps
+   that rebuild or install things. Changes to files that are not in
+   `upstream` can't be applied; list them in the commit message.
+4. Commit as "2.11BSD patch NNN", then merge `upstream` into `main`.
+
+## What main leaves out
+
+`main` builds everything in upstream's tree except the programs below.
+Each one is specific to the PDP-11 or was only needed there:
+
+| program | why |
+|---|---|
+| `gt307` | for a PDP-11 clock board |
+| `rxformat` | formats an RX02 diskette; `flformat` does the same for PC diskettes |
+| `bad144` | manages DEC's bad sector table; our disk drivers don't use the table to remap bad sectors |
+| `acucntrl` | switches a DZ11 or DH11 serial line between dial-in and dial-out by changing the driver's data in `/dev/kmem`; `uucico` runs it only when built with `DIALINOUT`, which `uucp.h` does not set |
+| `sysgen` | assigns addresses to Qbus and UNIBUS devices |
+| `tp` | reads and writes DECtape format |
+| `lib2648` | graphics for the HP 2648 terminal |
+| `ctimed` | runs `ctime` in a separate process for programs too large to include it |
+| `mkovmake`, `libstubs`, `strcompact`, `symcompact`, `symdump`, `symorder` | PDP-11 overlays and the PDP-11 kernel's symbol table |
+| `m11`, `l11` | the Macro-11 assembler, written in Macro-11, and its linker |
+| `libkern` | the parts of the C library that the PDP-11 kernel uses; the 286 kernel compiles its own (`sys/conf/Make.i286`) |
+| `games/pdp` | written in PDP-11 assembly |
+
+`mkhosts`'s Makefile runs but installs nothing, as upstream's does.
+`mkhosts` needs the C library's `/etc/hosts` lookup code
+(`net/hosttable`), which the library leaves out for `named`'s
+(`HOSTLOOKUP` in `lib/libc/Makefile`), so it does not link, and
+nothing would read its database.
+
+## Where it came from
 
 It comes from the patch level 500 install tape ("35th Anniversary
 Edition", November 2026), `PL500.tap.bz2`, at
@@ -57,7 +103,7 @@ These parts of the tape are not imported:
 - The logs in `/usr/adm`.
 - Everything in the root dump (`/etc`, `/dev`, `/VERSION`, the `GENERIC`
   kernel). Reading it needs a program that understands the old `dump`
-  format, and we don't have one yet.
+  format, and no tool here reads it yet.
 
 Git does not keep some things from the tape: file modes other than the
 executable bit, owners, time stamps, and empty directories. The empty
@@ -65,34 +111,7 @@ directories are each library's `profiled/` (where the Makefiles put
 profiled object files), `usr.sbin/sendmail.MX/cf.named`, and INGRES's
 `data/base`. A build has to create the `profiled/` directories.
 
-## What main leaves out
-
-`main` builds everything in upstream's tree except the programs below.
-Each one is specific to the PDP-11 or was only needed there:
-
-| program | why |
-|---|---|
-| `gt307` | for a PDP-11 clock board |
-| `rxformat` | formats an RX02 diskette; `flformat` does the same for PC diskettes |
-| `bad144` | manages DEC's bad sector table; our disk drivers don't use the table to remap bad sectors |
-| `acucntrl` | switches a DZ11 or DH11 serial line between dial-in and dial-out by changing the driver's data in `/dev/kmem`; `uucico` runs it only when built with `DIALINOUT`, which `uucp.h` does not set |
-| `sysgen` | assigns addresses to Qbus and UNIBUS devices |
-| `tp` | reads and writes DECtape format |
-| `lib2648` | graphics for the HP 2648 terminal |
-| `ctimed` | runs `ctime` in a separate process for programs too large to include it |
-| `mkovmake`, `libstubs`, `strcompact`, `symcompact`, `symdump`, `symorder` | PDP-11 overlays and the PDP-11 kernel's symbol table |
-| `m11`, `l11` | the Macro-11 assembler, written in Macro-11, and its linker |
-| `libkern` | the parts of the C library that the PDP-11 kernel uses; the 286 kernel compiles its own (`sys/conf/Make.i286`) |
-| `games/pdp` | written in PDP-11 assembly |
-
-`mkhosts` is built the way upstream builds it: its Makefile runs but
-installs nothing. `mkhosts` turns `/etc/hosts` into a dbm database for
-the C library's other set of host lookup routines, `net/hosttable`.
-Upstream's library, and ours, use `net/named` instead (`HOSTLOOKUP` in
-`lib/libc/Makefile`). `net/named` has no `gethostent`, so `mkhosts` does
-not link, and the library never reads the database anyway.
-
-## Checking it
+## Checking the import
 
 ```sh
 tools/fetch-reference.py PL500
@@ -105,19 +124,18 @@ git branch -D upstream-check
 
 No output from the diffs means the three import commits match the tape.
 
-## Taking a new patch
+## 2.11BSD's own papers
 
-This has not been done yet. Patch 501 will be the first.
+2.11BSD's own papers document the code we keep. They are on the tape, not in
+git. After `tools/fetch-reference.py`,
+`tar xf reference/upstream/PL500/tape/file6 -C reference/upstream/PL500/usr doc`
+unpacks them as troff source. The ones that matter here:
 
-1. Add the patch to `reference/MANIFEST` as `upstream/patches/NNN` and
-   fetch it.
-2. Read it. A 2.11BSD patch is a mail message: a description, then
-   instructions, then some mix of context diffs, shell archives and
-   uuencoded tar files. The instructions assume a running system and
-   paths starting at `/`.
-3. Check out `upstream` in a separate work tree
-   (`git worktree add ../2.11BSD-upstream upstream`) and follow the
-   instructions there by hand, treating the work tree as `/`. Skip steps
-   that rebuild or install things. Changes to files that are not in
-   `upstream` can't be applied; list them in the commit message.
-4. Commit as "2.11BSD patch NNN", then merge `upstream` into `main`.
+| under `reference/upstream/PL500/usr/doc/` | what |
+|------|------|
+| `2.10/kchanges.2.11`, `kchanges.2.10`, `setup.2.11` | what changed in the 2.11BSD kernel, and how to set up the system |
+| `2.10/ovpap`, `ovtutorial` | how overlays work, in the kernel and in user programs |
+| `2.10/assembler` | the PDP-11 assembler that `sys/pdp/*.s` is written for |
+| `smm/02.config` | kernel configuration |
+| `smm/14.fastfs`, `smm/15.net` | the file system and the networking implementation |
+| `smm/19.porttour` | a tour of the portable C compiler |

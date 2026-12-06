@@ -6,7 +6,7 @@
  * whole package has been read, its checksum matched and no file found in the way; until
  * then nothing visible changes, and on any failure the temporaries, and directories made
  * for them, are removed again. A file in the way is one that exists and doesn't belong to
- * an older version of the same package: docs/decisions.md says why there's no --force.
+ * an older version of the same package. There is no --force.
  *
  * A config file (a "config /path" line in +PKG) is the system's to change. Where it has
  * been changed, the package's is put beside it as FILE.pkgnew if the package changed it,

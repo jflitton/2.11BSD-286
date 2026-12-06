@@ -1,0 +1,63 @@
+Fortran
+=======
+
+f77 is on the system, with its libraries libF77, libI77 (and libI66, for
+Fortran 66's way of input and output) and libU77, and the three programs
+that write Fortran: ratfor, efl and struct. Fortran in the toolchain
+(docs/toolchain.md) describes how f77 makes a program. f77, f77pass1 and
+efl are medium-model programs, where the PDP-11 had overlays. ratfor,
+and struct's two passes, structure and beautify, are small-model
+programs. What they needed:
+
+- f77pass1 writes c1's trees with the 286's types, whose modifiers take
+  three bits where the PDP-11's took two. It writes the space and the
+  initial values of the data as c1's own lines of assembly, which as
+  takes as defined where it has seen them declared.
+- f77 reported that a program was made when ld had failed: it exited
+  with the compiler's status, not with ld's.
+- libF77 does not set up the PDP-11's floating point unit (ldfps) at the
+  start. flmax, dflmin and the rest give IEEE's values. rand, irand and
+  abort use the PDP-11's code, whose int is 16 bits as the 286's is.
+  libI77 keeps a format in 300 bytes, as on the PDP-11, and does not
+  look for 'EOF', a constant of three letters.
+- When reading a namelist, libI77 gave l_read each variable's count,
+  length and type as ints, where l_read takes longs, as on the PDP-11.
+  This f77 has no NAMELIST; the library has it for a later one.
+- The libraries that programs built by the cross compiler are linked
+  with (TOOLS=cross) do not include these three. No program is linked
+  with them on the machine the system is built on, and their calls pass
+  a char * where something else is declared, which the cross compiler
+  stops at.
+- The libraries are built for the small model only, as Fortran programs
+  are. Their Makefiles make no profiled library, which f77 -p does not
+  link a program with. They do not join each object file with ld -x -r,
+  which the system does not have.
+- struct's first pass, structure, handed out each block of its memory
+  starting two bytes into the block's own header. The first thing stored
+  in the block wrote over the header, and what came after went anywhere:
+  structure ran to the end and printed nothing. A block now starts after
+  its header.
+- efl keeps its messages in /usr/share/efl/efl_errorstrings, as on the
+  PDP-11, where its Makefile has mkstr put them. efl uses the PDP-11's
+  code in error.c and dcl.c, where each message is a string that mkstr
+  can find. The Makefile does not run catastrophe, which said how close
+  efl's overlays were to being too big.
+
+tests/fortran has the system compile and run five programs, and checks
+what each prints. They cover:
+
+- control flow: the arithmetic IF of each type, the assigned and
+  computed GO TO, the block IF and DO, with a register variable and
+  without;
+- arithmetic and the intrinsic functions;
+- subprograms in two files, with ENTRY, COMMON, BLOCK DATA, EQUIVALENCE
+  and functions of each type;
+- characters, an internal file, the standard input, and formatted,
+  unformatted and direct-access files;
+- and one in Ratfor.
+
+A program of GO TOs is run as it is and as struct rewrites it, and efl
+translates upstream's three tests into the output those tests expect.
+
+The manual has f77, efl, ratfor and struct as upstream wrote them, and
+section 3f, the libraries' pages.

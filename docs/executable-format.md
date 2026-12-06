@@ -120,7 +120,7 @@ table begins with its own length in 4 bytes.
 and the segment table as a `struct xexec` (`sys/exec.h`). `/dev/kmem`
 accepts a kernel symbol's segment and offset as its file offset, with
 the segment in the high 16 bits ([programs that read the
-kernel](userland.md#programs-that-read-the-kernel)).
+kernel](porting.md#programs-that-read-the-kernel)).
 
 ## Not settled
 

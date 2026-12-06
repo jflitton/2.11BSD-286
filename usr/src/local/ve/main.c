@@ -1,7 +1,7 @@
 /*
  * ve [-R] [+line] [file ...]: a screen editor in the style of vim.
  *
- * Written for this port (docs/userland.md).  It works on a terminal of
+ * Written for this port (README.286).  It works on a terminal of
  * any size and on a file of almost any length.  The text is kept
  * outside the program's data segment, partly in memory and partly in a
  * file (text.c).  ve has the most used part of vim: the modes; the

@@ -1,0 +1,9 @@
+restor
+======
+
+restor x extracts each file it is given into a file named by its inode
+number in the current directory; dumpdir lists the files in a dump with
+their inode numbers. Where a hole in a file replaces a whole indirect
+block, dump writes a record of no blocks, so that restor keeps the rest
+of the file in place. A dump made by upstream's dump lacks those
+records, and restor puts the rest of such a file nearer its start.

@@ -156,7 +156,7 @@ def main():
         # A file is named as it is on the system, where the tree's
         # usr/src is /usr/src.  The name appears in assert()'s messages,
         # and the system, building the same file from its own /usr/src
-        # (docs/self-hosting.md), must produce the same output.  Also,
+        # (docs/building-on-the-286.md), must produce the same output.  Also,
         # c0 has room for only 64 characters in a name.
         text = r.stdout.replace(b'"' + TOP.encode() + b"/", b'"/')
         pre = out if pre_only else os.path.join(tmp, base + ".i")

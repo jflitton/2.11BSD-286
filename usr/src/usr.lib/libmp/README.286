@@ -1,0 +1,10 @@
+libmp
+=====
+
+libmp adds into a long and takes its two halves through a structure,
+struct half in mp.h, whose high word came first, as the PDP-11 stores a
+long. The 286 stores the low word first, and mp.h now gives that order
+for the 286.
+
+tests/programs has libmp compute 2 to the 100th and other results in
+each model.

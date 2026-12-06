@@ -1,0 +1,36 @@
+nroff and troff
+===============
+
+nroff is 2.11BSD's own. Since 2020 it has been reworked with prototypes,
+a hash table for its requests, and printer tables that it reads as text.
+With no -T it writes for a terminal, using a table compiled into the
+program. It makes bold text by printing each character twice with a
+backspace between, and underlines with _ and a backspace; more shows
+these as well as the terminal can. On the PDP-11 it used separate
+instruction and data space. Here it is a small-model program. It takes
+the paths of its macros and printer tables from paths.h only when the
+preprocessor defines __BSD2_11__, which it does here as upstream's does
+(the compiler, docs/toolchain.md). Each printer table is a table in C,
+which mktab writes out as text. The build compiles mktab with each
+table, for the machine that will run it, as upstream's nroff_term
+Makefile does.
+
+troff is the version of nroff for the C/A/T phototypesetter, built from
+the same sources (usr.bin/roff). It reads its fonts' width tables from
+/usr/share/font, which usr/src/share/font installs as upstream has them.
+Each table is a PDP-11 a.out. troff skips its 16-byte header with 8 *
+sizeof (int), which is still 16 on the 286, and reads the 224 bytes of
+widths after it. usr/src/share/fontinfo installs /usr/share/fontinfo,
+the Versatec's font settings, which nothing here reads. troff -t writes
+the phototypesetter's codes to the standard output, and troff -a writes
+an approximation in ASCII. Without either option it opens /dev/cat,
+which the 286 does not have, and says "Typesetter busy." tc shows what
+troff -t wrote on a Tektronix 4015, and tk pages nroff's output on a
+4014, waiting for Return at the end of each page and at the end of the
+output. vgrind formats program listings for troff; vgrind -f writes what
+it would give troff. mkfont, which makes a width table from a font's
+widths (troff_font), is built but, like upstream's, not installed.
+
+tests/programs has troff -a and troff -t set a line, which tc shows, and
+vgrind format a program. At the terminal, tk pages a file and waits for
+Return.

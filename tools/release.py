@@ -7,7 +7,7 @@ usage: release.py [--snapshot] [--packages] VERSION
 VERSION is the release's git tag, such as v0.1.  HEAD must be that tag,
 with nothing changed or added, unless --snapshot is given, which is for
 trying the script out.  With --packages, only steps 1 and 2's packages
-are made: for a fix between releases, such as v0.1p1 (docs/pkg.md).
+are made: for a fix between releases, such as v0.1p1 (docs/release.md).
 The steps:
 
 1. Build the system with its own tools (TOOLS=native), as tools/card.py

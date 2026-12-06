@@ -1,0 +1,11 @@
+at
+==
+
+at, atq and atrm run as daemon, which owns the queue, /usr/spool/at.
+cron runs atrun as root, and atrun runs each job whose time has come as
+the job's owner. It reads the four lines at the head of a job with four
+calls to fscanf. The later formats begin with a blank, to skip a newline
+that the format before left unread: vfscanf stops at a conversion that
+matches nothing, as the C standard says, where the tree's older _doscan
+carried on. atrun mails a job's owner, through /bin/mail, if the job
+wrote to its standard error or was queued with -m.

@@ -222,7 +222,7 @@ It does everything upstream's driver does:
 - The rest of a line past `LP_MAXCOL` (132) is not sent.
 - Opening a printer that is off line, out of paper or in error fails
   with `EIO`. `lpd` then waits and tries again
-  ([printers](userland.md#printers-and-the-rest-of-upstreams)).
+  ([printers](configuring.md#printers)).
 
 The handshake is the PC's. The LP-11 reported busy as soon as it was
 given a character, and was given characters as long as it reported

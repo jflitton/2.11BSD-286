@@ -17,10 +17,10 @@ machine the system is built on (the host). They build the programs
 (`tools/cc -ccom`), the kernel ([below](#the-kernel)) and the programs
 that load the kernel ([booting](boot.md)). With `TOOLS=cross`, the
 cross compiler, Open Watcom, builds the system instead
-([building](development.md)).
+([building](building-and-testing.md)).
 
 The tests can boot either build, `TOOLS=cross` or `TOOLS=native`
-([tests](development.md#tests)). `TOOLS=native` is built entirely by
+([tests](../tests/README.md#the-suites)). `TOOLS=native` is built entirely by
 these tools, and it is the build the tests boot unless told otherwise.
 A system built by one compiler can read the files that a system built
 by the other writes ([where the two compilers
@@ -81,13 +81,13 @@ Each model has its own start-up code and libraries:
 In the small and medium models a pointer to data is near unless it is
 declared `__far`. A far pointer is how a program reaches the segments
 that `segalloc` gives it. A far pointer to `void` can be assigned to and
-from any other data pointer without a cast, as a near one can. `segalloc`
-returns that type and `segfree` takes it, and `ve` is written using it
-([ve](userland.md#ve)). In the medium and large models a function may be
-declared `__far`; every function there is far anyway. `cc -mm` defines
-`__MEDIUM__` for the preprocessor, as the cross compiler does, for code
-that needs to know the size of a function pointer (the C library's
-`sigaction`).
+from any other data pointer without a cast, as a near one can.
+`segalloc` returns that type and `segfree` takes it, and `ve` is written
+using it ([ve](../usr/src/local/ve/README.286)). In the medium and large
+models a function may be declared `__far`; every function there is far
+anyway. `cc -mm` defines `__MEDIUM__` for the preprocessor, as the cross
+compiler does, for code that needs to know the size of a function
+pointer (the C library's `sigaction`).
 
 In the large model a pointer declared with `*` is far unless it is
 declared `__near`, and the address of anything is far as well. The
@@ -134,9 +134,10 @@ like an ordinary one:
   Before a variable's name: a variable in that segment. A file can use
   only one such segment.
 
-To reach what either kind points at, the compiler makes the pointer
-far, with SS or `NAME` as its segment, as for a far pointer. Taking the address of what one of these pointers points at
-gives a pointer of the same kind.
+To reach what either kind points at, the compiler makes the pointer far,
+with SS or `NAME` as its segment, as for a far pointer. Taking the
+address of what one of these pointers points at gives a pointer of the
+same kind.
 
 `-nd=NAME` to `tools/ncc` (`c0 -S`, `c1 -NNAME`) is for code whose DS
 is not SS, such as the kernel's network code ([the
@@ -183,12 +184,12 @@ registers a function may: AX, BX, CX, DX, ES and the flags. A line that
 begins with a name and a colon is a label; any other line is an
 instruction. `%%NAME` is a label local to that one expansion, as in a
 NASM macro. A name that begins with `_` is a C name, and the assembler
-is told about it like any other name the file uses. The function
-itself is not compiled and has no address, so a header may define it in every file that includes the
-header. A body is at most 510 characters, with at most eight labels.
-`c2` treats the body as it treats the code around it. It knows `jz` and
-the other names of the conditional jumps, and treats `[ss:_x]` and
-`[_x]` as possibly the same location.
+is told about it like any other name the file uses. The function itself
+is not compiled and has no address, so a header may define it in every
+file that includes the header. A body is at most 510 characters, with at
+most eight labels. `c2` treats the body as it treats the code around it.
+It knows `jz` and the other names of the conditional jumps, and treats
+`[ss:_x]` and `[_x]` as possibly the same location.
 
 The kernel's spl routines and byte swaps are written this way
 (`i286/machparam.h`). For the cross compiler the same functions are
@@ -408,8 +409,8 @@ machine, in its first pass (`fold`, `c01.c`) as in its second
 
 ## The system makes its own compiler
 
-The system builds all of itself ([the system makes
-itself](self-hosting.md)). The compiler is the part of that which came
+The system builds all of itself ([building on the
+286](building-on-the-286.md)). The compiler is the part of that which came
 first, and the part that is built twice. `make build` in `/usr/src`
 builds it twice, as 2.11BSD's does, using upstream's Makefiles in
 `lib/ccom`, `lib/c2` and `lib/cpp`, which build the 286 versions. It
@@ -431,6 +432,94 @@ the compiler is the one the system built.
 On the host the files also go through the system's own preprocessor,
 built for the host, so the comparison covers the preprocessor's output
 as well.
+
+## The compiler on the system
+
+`cc` and the programs it runs are on the system, with `ar`, `ranlib`,
+`nm`, `size` and `lorder`, `/usr/include`, and the libraries for each
+model. The sections above describe each one and where it comes from.
+`cc`, `/lib/cpp`, `ar`, `ranlib`, `nm`, `size` and `lorder` are
+upstream's. What they needed:
+
+- `cc` has `-ms`, `-mm` and `-ml` to choose the model. It tells the
+  compiler passes, the assembler and the linker which model it is,
+  takes the start-up code from `/lib`, `/lib/m` or `/lib/l`, and runs
+  the assembler without the PDP-11's `-V` and `-u`. In the large model
+  it defines `__LARGE__` for the preprocessor, and `NULL` as `0L`; in
+  the medium model, `__MEDIUM__`.
+- `/lib/cpp` defines `i286`, `unix`, `BSD2_11`, `__BSD2_11__` and
+  `__STDC__`, where the PDP-11's defined `pdp11` and `__pdp11__` in
+  place of `i286`.
+  For the cross compiler, the build defines the same names
+  (`tools/build/cc.py`). It keeps its macros in memory, not in a file
+  through `libvmf` as on the PDP-11. `#if` arithmetic is done in a
+  `long`, as it is when the PDP-11's compiler compiles `cpp`; the cross
+  compiler would make it 64 bits and call routines the library does not
+  have. A macro's kind,
+  a number up to 9, is kept in a four-bit field declared unsigned,
+  because to the cross compiler a plain bit field is signed. `cpp`
+  reads the lines it writes to say where it is, such as `# 12 "file"`,
+  as `#line`. hack's Makefile needs this, because it compiles the output
+  of `cc -E`.
+- `/lib/cpp` is a small-model program. It keeps the text and names of
+  its macros in two segments it gets from the system (`segalloc`). Each
+  segment grows 4K at a time up to 64K; going past that is an error.
+  Its own data segment holds a hash table of the names, its buffers,
+  and its list of macros that must not be expanded again. Upstream's
+  `cpp` kept all of this in its data segment, and ran out of memory on
+  tcsh's files. `cpp` reads a file 1K at a time and writes 2K at a
+  time. Given on the 286 the same files and flags as on the machine the
+  system is built on, it writes the same output, byte for byte.
+- `size` adds up the segments. The text is the sum of the code
+  segments, the data is the part of the last segment that is in the
+  file, and the bss is the rest of that segment. For a medium-model
+  program it also gives each text segment, as it gives the PDP-11's
+  overlays.
+- `ranlib` reads the segment table as well as the header to find an
+  object file's symbols.
+- `ar` copies a member through the PDP-11's 2K buffer on its stack.
+  Upstream's other value, 8K, is the whole of a small-model program's
+  default stack here.
+- `nm` needed nothing more than the headers
+  ([programs that read the
+  kernel](porting.md#programs-that-read-the-kernel)), and
+  is given `ar`'s headers for a library. In a program it shows a
+  symbol's segment after its name, as it shows the PDP-11's overlay.
+
+`tests/programs` compiles a program of two files on the system and runs
+each build: with and without `-O`, through a library that `ar` and
+`ranlib` made there, by way of `cc -S` and the assembler, and for the
+medium and large models. `tests/ccom/self.sh` has the system build the
+compiler itself, and everything that goes with it, from source, twice
+([the system makes its own
+compiler](#the-system-makes-its-own-compiler)).
+
+These came with the compiler, because they needed it:
+
+- `liby`, for a parser with no `main` or `yyerror` of its own, in each
+  model, with the other libraries; and `libl.a`, a link to `lex`'s
+  `libln.a` as upstream installs it, so that `-ll` finds it.
+- `mkdep`, a script that has `cc -M` write a Makefile's dependencies,
+  and `lint`, upstream's script that says why there is no `lint`.
+- `calendar`: a program in `/usr/libexec` that writes patterns for
+  today's and tomorrow's dates, and a script that passes the user's
+  `calendar` file through `/lib/cpp` and `egrep`. `/usr/adm/daily` runs
+  it for every user each night, as upstream's does.
+- `learn`, with the lessons from `share/learn` in `/usr/share/learn`:
+  files, the editor, `vi`, more about files, the `-ms` macros, `eqn`
+  and C. A C lesson has `cc` compile what the user types, and runs it.
+  Two of the C lessons link it with `getline.o` or `getnum.o`. Upstream
+  compiles those when the lessons are installed; here the build has the
+  system's compiler make them (`tools/ncc`).
+
+The manual has the pages for `cc`, `cpp`, `ar`, `ranlib`, `nm`, `size`,
+`lorder`, `mkdep`, `calendar` and `learn` as upstream wrote them, with
+`-ms`, `-mm` and `-ml` added to `cc`'s page. `as(1)`, `ld(1)` and
+`a.out(5)` are written for the 286 (`bin/as/i286`, `bin/ld/i286`);
+upstream's describe the PDP-11's assembler, its overlays and its
+format. The Makefiles of `bin/as` and `bin/ld` install them, with
+`a.out(5)` installed with `ld` as `ar(5)` is with `ar`, and `man`'s
+Makefiles do not have upstream's pages.
 
 ## The kernel
 
@@ -457,7 +546,22 @@ network's pointers into SS
 ([the network](network.md#what-the-compiler-does-not-see-netcheck)).
 The tests that boot the system boot it with this kernel, or with the
 cross compiler's kernel when given `TOOLS_KERNEL=cross` or
-`TOOLS=cross` ([tests](development.md#tests)).
+`TOOLS=cross` ([tests](../tests/README.md#the-suites)).
+
+In the directory it writes under `usr/src/sys`, `config` puts a header file
+for each count, `param.c` from `conf/param.c`, and the Makefile. The
+Makefile holds the options, followed by `conf/Make.nsunix`. Beside the
+Makefile, `config` puts `Make.sys`, `Make.net`, `Make.i286`, `Make.i286at`
+and `Make.i286net`, which compile the object files of their own source
+directories there. It also puts `conf/Make.host` there as `GNUmakefile`,
+which GNU make reads before the Makefile. The `GNUmakefile` builds the same
+kernel on this machine, in `obj`, in a directory with the kernel directory's
+name (with `n` in front for the system's own tools). It first runs `config`
+again, in `obj`, and stops if the output differs from what the kernel
+directory holds. That means the configuration file has changed and `config`
+must be run. The PDP-11 files in `conf` (its `GENERIC` and its templates)
+are unchanged from upstream, and `config` refuses a PDP-11 configuration
+file.
 
 ## Fortran
 
@@ -488,6 +592,58 @@ to the system's own compiler (`tools/build/native.py`). `libU77`'s one
 Fortran file, `ioinit.f`, is supplied on the host as the output of the
 system's `f77 -O -S`, `tools/build/ioinit.s`. `tests/fortran` checks
 that this file is still the same as that output.
+
+## Open Watcom, the cross compiler
+
+The system can also be built by a cross compiler, Open Watcom v2, which
+runs on Linux (x64, arm64) and macOS (x64, arm64), with NASM for the
+assembly code: pass `TOOLS=cross` to `make`. The cross compiler was the
+first way to build the system. It is kept working, and the tests use it to
+build things.
+
+With `TOOLS=cross`, each `make` does the same work with the cross
+compiler, in `obj/PC`, `obj/stand` and `obj/build`, and the root is made
+from those. The system's own tools also build `f77`, `efl`, `struct`,
+`prof` and the Pascal programs: their C is older than the cross compiler
+accepts, and `px` is written for the system's assembler. An object file
+that a Makefile compiles in the root at install time, such as `learn`'s
+`getnum.o`, is for the system's linker, so the system's own tools build it
+too (`tools/build/native.py`).
+
+Why Open Watcom was chosen, based on compiling test code and 448 unmodified
+files of this tree with each candidate compiler (November 2026):
+
+- It has the large and huge memory models, where pointers are far by
+  default, so an existing program gets several data segments without source
+  changes. gcc-ia16 stops at the medium model: one data segment, and
+  anything outside it needs `__far` on every pointer.
+- It generates 287 instructions inline. gcc-ia16 calls a software routine
+  for every floating-point operation.
+- Its far-pointer code loads segment registers only with selectors it was
+  given and does no segment arithmetic, which protected mode requires.
+- Based pointers (`__based`) let near-data code reach another segment with
+  a 16-bit offset. That is the kernel's situation when it touches a buffer
+  or a user's memory.
+- Its linker writes segmented executables with a segment table and
+  per-segment relocations. ELKS loads that format for the same compiler.
+- Compiled code needs only a handful of helper routines (32-bit multiply
+  and divide, float-to-integer rounding, huge-pointer arithmetic), small
+  enough to write here instead of taking Open Watcom's library.
+
+What it costs:
+
+- It cannot run on the 286. When it was chosen, none of the compilers
+  small enough to run there (pcc, ACK, C86, the Fuzix compiler, bcc) had
+  far data. The system now has its own compiler.
+- Its object files are OMF, and its assembler takes Intel syntax. None of
+  the tree's own `as`, `ld`, `ar`, `nm` or a.out format carries over
+  unchanged.
+- It is stricter than the tree's compiler. About one file in seven fails to
+  compile as distributed, mostly because of old-style definitions that
+  disagree with a prototype, and functions that mix `return;` with
+  `return x;`. gcc-ia16 rejects about as many.
+
+`tools/cc286` gives the flags the build uses, each with its reason.
 
 ## Where the two compilers differ
 
@@ -574,7 +730,7 @@ compilers do (`tests/layouts`).
 - Profiling for the medium and large models. The kernel's record of
   where a program is, `profil(2)`, records only IP, which does not say
   which code segment the program is in
-  ([profiling](userland.md#profiling)).
+  ([profiling](debugging.md#profiling)).
 - `ld -r`, and so joining object files into one. It has not been
   written.
 - Fortran for the medium model. `f77` generates only small-model code,

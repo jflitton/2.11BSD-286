@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the system on this machine the way the system builds itself
-# (docs/self-hosting.md).  The build uses upstream's Makefiles, run by
+# (docs/build-internals.md).  The build uses upstream's Makefiles, run by
 # this machine's make, with the system's commands in forms that run
 # here (commands.sh).  It installs into a separate root, as `make
 # install` installs into the system's own.  usr/src/GNUmakefile runs
@@ -15,7 +15,7 @@
 #	TOOLS		native: the system's own compiler, assembler and
 #			linker, built for this machine (tools/cc -ccom),
 #			in obj/nbuild.  Or cross: the cross compiler, in
-#			obj/build (docs/development.md).
+#			obj/build (docs/building-and-testing.md).
 #	KERNEL, STAND	the kernel to install as /unix, and the directory
 #			that holds /boot and the boot blocks.  By default
 #			they come from the same kind of build: obj/nPC and

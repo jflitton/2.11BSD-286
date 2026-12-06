@@ -1,4 +1,4 @@
-/* Package descriptions, and the records of installed packages (docs/pkg.md) */
+/* Package descriptions, and the records of installed packages (docs/pkg-internals.md) */
 #include "pkg.h"
 
 /* One "key value" line into m. Keys it doesn't know go to m->extra. */

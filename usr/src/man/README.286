@@ -1,0 +1,85 @@
+The manual
+==========
+
+man shows only pages that are already formatted. It looks for
+/usr/man/catN/NAME.0 in each section in turn: 1, 8 and 6, then the
+others. It pages through the file with more -s or $PAGER, or copies it
+out when its output is not a terminal. Upstream formats each page once,
+with manroff (nroff -man -h), when it installs the page on the PDP-11
+itself. This is done in usr/src/man and in each program's Makefile.
+Formatting a page each time it is asked for would be slow on either
+machine. On the 286, ls's page takes 8.5 seconds, csh's 65, mkdir's
+(which uses mdoc) 30, and printf(3)'s 3.6 minutes.
+
+Here nothing is installed on a running system: the root file system is
+made on the machine the system is built on. So the build formats the
+pages there, with the tree's nroff built for that machine in obj/host,
+as yacc and lex are. That nroff is the same as the system's, except that
+it looks for its macros in tmac/ in the directory it runs in, and it is
+run in its own directory. The copies of the macros there refer to tmac/
+where the system's copies refer to /usr/share/tmac/. When the Makefiles
+run nroff or /usr/man/manroff, tools/build/nroff.py gives it each page
+with the files named by the page's .so lines put in their place. Such a
+file is either another page beside it (errno.2 is intro.2), or a header
+from the tree's usr/include, which utmp(5) and other pages show. The
+system's nroff produces the same output for a page as the build's, byte
+for byte; tests/programs checks this with three pages. As upstream's
+pages do, each page's footer says Printed and the date it was formatted.
+Here that is the day the system was built.
+
+The pages are formatted by usr/src/man's Makefiles, or by the Makefile
+of a program that keeps its pages with its source, as 2.11BSD does when
+the system is built from source. man's lists of pages are upstream's,
+minus pages for what the system does not have:
+
+- sections 1 and 8: the pages of the programs on the system, and the
+  introductions;
+- sections 2, 3, 3f, 5 and 7: all of upstream's pages for the system
+  calls, the libraries (Fortran's among them), the file formats and the
+  rest, with plus the pages in those sections that cron and tcpd keep
+  with their source;
+- section 4: the pages that are not for PDP-11 devices: tty, pty, null,
+  fl, and the network's;
+- section 6: the pages of the games on the system (games,
+  usr/src/games/README.286).
+
+Upstream's Makefiles give pages other names with ln, such as egrep for
+grep and fprintf for printf. whatis is made the way usr/src/man's
+Makefile makes it: its makewhatis.sed takes each page's name and the
+line under its NAME heading, and sort -u sorts the results. The system's
+makewhatis is upstream's script, which does the same with the system's
+own sed and sort. It makes the same file; tests/programs checks this for
+sections 4 and 7.
+
+makewhatis.sed takes a page's section from any heading that ends in
+"Manual", where upstream's took it only from "UNIX Programmer's Manual"
+and so missed the mdoc pages. It removes overprinting, bold as well as
+underline, and squeezes a run of blanks after a dash into one. These
+were bugs on the PDP-11 too. The heading of shar's page names an
+institute, and its line in whatis has no section.
+
+Upstream behaviour that is left as it is:
+
+- timedc's page starts with an empty page, because its source starts
+  with an empty line.
+- mdoc's .Dd with no date gives the year as "19" followed by tm_year,
+  which makes 19126. Every page here has a date.
+- man -f and man -k run whatis and apropos by name, from the PATH.
+
+Left out: manual pages for programs that are not on the system; and
+upstream's adduser(8), which tells how to add a user by hand. Here
+adduser is this port's own program. Neither adduser nor bench has a page
+yet.
+
+tests/programs has the system:
+
+- format three pages, ls, mkdir and csh, and produce the same output for
+  each as the build did;
+- format a document with -ms and with -me, and a document with
+  superscripts and fonts for its built-in table, -T37 and -Tlpr;
+- show pages with man: by section, by another name, and saying where a
+  page is;
+- look pages up with whatis and apropos;
+- make whatis from copies of two sections with makewhatis.
+
+At the terminal it shows ls's page with man, and more pages through it.

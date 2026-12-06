@@ -1,4 +1,4 @@
-/* Servers: settings, the signed package lists, and downloads (docs/formats.md) */
+/* Servers: settings, the signed package lists, and downloads (docs/pkg-internals.md) */
 #include "pkg.h"
 #include "defaults.h"
 #include "ed25519.h"

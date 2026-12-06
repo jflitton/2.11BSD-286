@@ -1,0 +1,12 @@
+acctd and process accounting
+============================
+
+/etc/rc turns on process accounting as upstream's does, with accton
+/usr/adm/acct. accton writes /etc/acctd.cf and starts acctd. The kernel
+writes a record to the log device as each process ends. acctd reads the
+records from /dev/acctlog and appends them to the file, and stops while
+the file system has less than 2% free. lastcomm lists the records and sa
+adds them up. The file lags some way behind: the kernel wakes acctd at
+every tenth record, and acctd writes the file a kilobyte, 32 records, at
+a time. acctd does not make the file, so the root file system has it,
+empty.

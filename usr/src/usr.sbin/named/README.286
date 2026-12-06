@@ -1,0 +1,31 @@
+named
+=====
+
+named, the name server, is upstream's BIND 4.8 with one fix, with
+nslookup, nsquery and nstest. Upstream's Makefile links it without
+overlays, which the Makefile says it needs only when compiled with DEBUG
+and STATS. Here it is a small-model program too: its 21K of data and 8K
+of stack leave about 35K for the zones it loads and the answers it
+keeps. nslookup has its commands' scanner made by lex. As its Makefile
+says, nstest prints nothing unless the library's resolver is compiled
+with DEBUG.
+
+As upstream's does, /etc/rc starts named before inetd when rc.conf says
+named=YES. named reads /etc/named.boot; upstream has examples of that
+file in usr/src/usr.sbin/named/master and installs none. The C library
+asks named: HOSTLOOKUP is named in lib/libc/Makefile, as upstream has
+it. So gethostbyname asks the server that /etc/resolv.conf names, or
+this machine's server when there is no such file. It reads /etc/hosts
+when that lookup fails, whether no server answered or the server did not
+find the name: the code that would read it only when no server answers
+is under BQT, which the library does not define
+(net/named/gethnamadr.c). tests/network has named serve a zone of its
+own and the zone of 127.0.0.1's name, asks it with nslookup, and has
+finger find a host by an alias in that zone.
+
+The fix is for forwarders. named sends no question, not even to a
+forwarder, until it has an address for one of the root's name servers,
+and today's servers give the root's servers by name alone. So nslookup()
+in ns_forw.c takes a name server's addresses from the cache file
+(root.cache) when its cache has none, as findns() already takes the name
+servers from that file.

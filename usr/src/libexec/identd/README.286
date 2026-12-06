@@ -1,0 +1,25 @@
+identd
+======
+
+identd tells another machine which user a connection to it belongs to,
+for that machine's tcpd or its logs. Like fstat, it finds the connection
+among the kernel's TCP connections, then the open file that is that
+socket, then the process that has the file open. Upstream's identd reads
+the PDP-11's kernel: the network's memory from /dev/mem at the click
+that netdata gives, the network's symbols in /netnix, and a user
+structure in memory or on the swap device. The 286's
+(libexec/identd/src/kernel/2.11bsd.c) reads the network's data segment
+through /dev/kmem by the segment's number, which /unix's symbol tcb has,
+and a user structure in the kernel's slot or in memory, as ps does
+(programs that read the kernel, docs/porting.md). inetd runs it as the
+user sys, whose group is kmem. As upstream's does, inetd.conf has it
+commented out. Installed with it are itest, which shows what it finds of
+the kernel, idecrypt, and the script identconn. libident, with which a
+client asks an identd, is built for the three models as the other
+libraries are.
+
+identd logs each question and its answer (STRONG_LOG, in its Makefile's
+GDEFS). tests/network asks identd whose two connections are, one root's
+and one a user's, and asks about a port with no connection, which gets
+NO-USER. It also has tcpd's try-from name the user at the other end of
+an rsh.

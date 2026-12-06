@@ -1,0 +1,9 @@
+eqn
+===
+
+eqn and neqn are built from one grammar for the tree's yacc and from the
+same source files; neqn is compiled with -DNEQN. eqn writes for a
+typesetter.
+
+tests/programs sets an equation with neqn for nroff, and with eqn for a
+typesetter.

@@ -81,7 +81,7 @@ piece that holds the stack is not freed (`EBUSY`).
 This lets a small-model or medium-model program keep a large amount of
 data behind `__far` pointers without being converted. `ve` keeps the
 part of the file it edits that is in memory this way
-([userland](userland.md)). The large model's `malloc` also gets its
+([ve](../usr/src/local/ve/README.286)). The large model's `malloc` also gets its
 memory this way ([memory model](memory-model.md)).
 
 The global descriptor table has one slot, `GDT_LDT`, that points to the
@@ -298,7 +298,7 @@ only one that writes to that word.
 When the kernel starts, it fills the stacks with `STKGUARD` too. The
 deepest word that holds something else shows how far a stack has
 reached. `tools/kstack.py` reads this from the emulator at the end of a
-test's run ([development](development.md)). On 2 December the suites
+test's run ([building and testing](building-and-testing.md)). On 2 December the suites
 `kernel`, `system`, `network`, `slip`, `uucp`, `tape`, `programs` and
 `self` used at most:
 
@@ -386,7 +386,7 @@ another process should run, the kernel switches to it at that point.
 
 The kernel keeps upstream's statistics (`UCB_METER`), which `vmstat` and
 `iostat` read ([programs that read the
-kernel](userland.md#programs-that-read-the-kernel)). Each clock tick is
+kernel](porting.md#programs-that-read-the-kernel)). Each clock tick is
 charged to user time, nice time, system time or idle time
 (`gatherstats` in `sys/kern_clock.c`):
 

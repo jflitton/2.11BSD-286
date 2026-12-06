@@ -1,0 +1,59 @@
+Pascal
+======
+
+Berkeley Pascal is on the system:
+
+- pi translates a program into code for an interpreter, in obj;
+- px is the interpreter;
+- pix does both in one step;
+- pxp pretty-prints a program, and with -z, after pi -z, shows how often
+  each part of it ran.
+
+These programs, and eyacc, the yacc their grammars are made with, are in
+ucb/pascal, and are small-model programs. What they needed:
+
+- px is mostly assembly, rewritten for the 286 in px/i286, file for file
+  and routine for routine after the PDP-11's. i286/as.s says what on the
+  286 stands for each of the PDP-11's registers. The interpreter's stack
+  is the machine's stack, as on the PDP-11, and values on it are laid
+  out as in memory, with a long's low word on top. A real is the 287's
+  double. It is converted to an integer as the PDP-11 converted one, by
+  truncating toward 0. A real too large for a double gives the error
+  that the PDP-11's overflow gave.
+- An object file starts with /usr/share/pascal/npx_header, 1024 bytes, a
+  286 program that runs px on what follows it (pi/px_header.c). pi gives
+  the header the data it needs and the length of the code. When px is
+  given the object file, it knows it by its magic number (px/int.c).
+- px's stack is 16K, below the memory it allocates for the program; the
+  PDP-11's stack grew down toward that memory (px/palloc.c). A program
+  that goes past the stack stops with Runtime stack overflow.
+- px and pxp have their own copies of the V6 library's getc and putc, as
+  on the PDP-11; the 286 versions are in px/i286. There their fflush is
+  named v6flush, and px's free (which does nothing) is named pfree,
+  because the C library has both names, in the code that its ctime
+  brings in with sprintf. pxp's printf, tree1 to tree5 and OYcopy are
+  written in C in pxp/i286, in place of the PDP-11's assembly.
+- pxp -c takes the counts from a core dump of px, but finds none there:
+  px's data does not have the structure pxp looks for, and the PDP-11's
+  did not either. When px ends with an error, it writes pmon.out where
+  it would have left a core dump.
+- eyacc runs on the machine the system is built on, for pi's and pxp's
+  grammars. It kept pointers in ints, which on a 64-bit machine are too
+  small for them, and its tables are larger there (-DHUGE). The scripts
+  that edit its output, gram.ex and px's Emake.ed, are run by
+  tools/build/ex.py, which does what ex and ed would do with them.
+
+tests/pascal has the system translate and run six programs, and checks
+what each prints. They cover:
+
+- control flow, with a goto out of six calls;
+- arithmetic of each width, the standard functions, and numbers written
+  in each format;
+- sets, arrays, records, strings, pack and unpack, and pointers;
+- text files, files of records, a file the program's heading names, a
+  temporary file with a number at its end and no newline, and the
+  standard input;
+- Berkeley Pascal's own routines: argv, the clocks, random and message;
+- each error px finds, with the calls it was in.
+
+pxp pretty-prints one of the programs, both plain and with its profile.

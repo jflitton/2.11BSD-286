@@ -1,0 +1,16 @@
+mtools
+======
+
+mtools reads and writes MS-DOS diskettes: mdir, mcopy, mformat, mmd and
+the rest. Its drive table (devices.c) is set up for the 286: A: and B:
+are the two drives' raw devices, /dev/rfl0 and /dev/rfl1, which it reads
+and writes a track at a time. It reads the diskette's geometry from its
+boot sector, whatever format the driver has found the diskette to be
+(disks, docs/disks.md).
+
+mtools keeps a cluster of up to 16K on the stack while it reads one, and
+is linked with a 20K stack, which leaves more than 30K for a diskette's
+root directory, its FAT and a track.
+
+tests/programs has mtools write a diskette that the test then reads from
+the diskette's image, as MS-DOS would.

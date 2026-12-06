@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The system's own files as packages, which pkg installs, upgrades and
-checks as it does any other (docs/pkg.md, "The system's packages").
+checks as it does any other (docs/pkg-internals.md, "The system's packages").
 
   pkg-base.py packages [--src] PROTO VERSION OUTDIR [PREVIOUS]
   pkg-base.py records PACKAGES DIR
@@ -15,7 +15,7 @@ own records, in /var/db/pkg, and pkg's own package, which is a package
 of its own (tools/pkg-self.py); and /lost+found, the file system's.  A
 file with several names is in the package of the name it has in PROTO
 first.  CONFIG says which files are the system's to change: pkg leaves
-them as they are once they have been changed (docs/pkg.md).
+them as they are once they have been changed (docs/pkg-internals.md).
 
 With --src, PROTO is the sources' proto, as tools/srcmk.py writes it,
 whose paths are under /usr/src, and the packages are SRC_GROUPS': the
@@ -37,7 +37,7 @@ previous fetches into DIR the newest version of each base- and src-
 package on pkg's own server, main, checked against its list, which
 must be signed by a key pkg has built in
 (usr/src/local/pkg/defaults.h).  That DIR is PREVIOUS for a release or
-a fix (docs/pkg.md).
+a fix (docs/release.md).
 
 records writes into DIR the record pkg keeps of each package in the
 directory PACKAGES, as pkg would if it had installed it from the main

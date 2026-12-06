@@ -1,294 +1,10 @@
-# Building and testing
+# The tests
 
-This document covers the toolchain and why it was chosen, how the system is
-built, the reference material, the tools and the tests.
+What each suite checks, and how the harness and the emulator run
+them. How to run them, and which one a change needs:
+[Building and testing](../docs/building-and-testing.md#testing).
 
-## Layout
-
-| path | what | in git |
-|------|------|--------|
-| `usr/src/` | the 2.11BSD source tree, at its real path | yes |
-| `usr/src/sys/` | the kernel; `sys/`, `h/`, `net*/` are machine-independent, `pdp*/` and `mdec/` are for the PDP-11 | yes |
-| `usr/include/` | the system's headers; mostly links into `usr/src/sys` | yes |
-| `sys` | a link to `usr/src/sys`, as on the running system; the links in `usr/include` go through it | yes |
-| `tools/` | host-side tools (below) | yes |
-| `tests/` | tests that boot in an emulator (below) | yes |
-| `docs/` | our notes | yes |
-| `LICENSE`, `COPYRIGHT` | the port's licence, and who holds the copyright on each part of the tree | yes |
-| `reference/MANIFEST` | the third-party material we use, where it comes from, and its checksums | yes |
-| `reference/upstream/` | the install tape, patches, setup guide | no |
-| `reference/manuals/` | Intel, IBM, Adaptec and DEC manuals; Ralf Brown's Interrupt List | no |
-| `reference/prior-art/` | MINIX, RetroBSD, DiscoBSD, ELKS, Coherent sources | no |
-| `reference/toolchain/` | the cross-compiler's distribution archive | no |
-| `toolchain/` | the installed cross-compiler | no |
-| `obj/`, `images/`, `vm/` | build output, disk images, emulator state | no |
-
-The 286 code goes in these directories, each beside its PDP-11 counterpart:
-
-| new | beside | holds |
-|-----|--------|-------|
-| `usr/src/sys/i286/` | `pdp/` | startup, traps, system calls, copy routines, segments, context switching, signals, the 287, the clock, the display console, a RAM disk; the calls between the kernel and the network code, and the network code's side of those calls ([the network](network.md)) |
-| `usr/src/sys/i286at/` | `pdpuba/` | AT-bus drivers: the Adaptec SCSI adapter and its disks and tapes, the AT disk controller (IDE), the PC partition table, and the diskette controller; the serial ports, the parallel port, the keyboard, and the console's VT102 terminal emulator ([the console](console.md)) |
-| `usr/src/sys/i286if/` | `pdpif/` | network interface drivers: the NE1000 and NE2000 and compatible cards ([the network](network.md)) |
-| `usr/src/sys/i286stand/` | `pdpstand/`, `mdec/` | the programs that load the kernel: for a hard disk, its first sector, the boot block and `/boot`; for a diskette, its boot block, and the boot sector of a diskette with no file system. Also the Makefile that the system builds them with, based on `pdpstand`'s, and a `GNUmakefile` that builds them on this machine: `make -C usr/src/sys/i286stand` builds them in `obj/nstand` |
-| `usr/src/sys/conf/PC` | `conf/GENERIC` | the configuration file of the kernel that the system is built with; `config` writes `sys/PC` from it ([configuring the kernel](#configuring-the-kernel)) |
-| `usr/src/sys/PC/` | `GENERIC/` | the output of `config`: the device counts, `param.c`, the Makefile that the system builds the kernel with, and a `GNUmakefile` that builds the kernel on this machine: `make -C usr/src/sys/PC` builds `obj/nPC/unix` |
-| `usr/src/lib/libc/i286/` | `lib/libc/pdp/` | the machine-dependent part of libc, with the Makefiles that the system builds it with, and a `GNUmakefile` that builds the library on this machine from this directory and the tree's portable C code: `make -C usr/src/lib/libc/i286` makes `obj/nlib/s/libc.a` |
-| `usr/src/GNUmakefile`, `tools/build/` | `usr/src/Makefile` | runs the system's Makefiles on this machine to build the system, as `make build` builds it on the system. They provide versions of the system's commands that run on this machine, a separate root to install into, and `etc`'s `distribution` target. `make -C usr/src root` makes the libraries, the programs, the manual and the root file system, `obj/root/root.fs` ([the C library and programs](userland.md)) |
-
-The kernel finds its machine-dependent code through the link
-`usr/src/sys/machine`, which points at `pdp` upstream and at `i286` here.
-`usr/include/machine` points the same way.
-
-Assembly code uses NASM syntax, in files ending in `.s` as elsewhere in the
-tree.
-
-## Toolchain
-
-The system is built by its own compiler, assembler and linker ([the
-compiler](toolchain.md)). These are compiled for the machine the system is
-built on, by that machine's C compiler. The system can also be built by a
-cross compiler, Open Watcom v2, which runs on Linux (x64, arm64) and macOS
-(x64, arm64), with NASM for the assembly code: pass `TOOLS=cross` to `make`.
-The cross compiler was the first way to build the system. It is kept
-working, and the tests use it to build things.
-
-```sh
-tools/fetch-reference.py toolchain   # the archive, about 150 MB
-tools/install-watcom.sh              # unpack this host's build into toolchain/
-. tools/env.sh                       # wcc, wasm, wlink, wlib, wdis on PATH
-```
-
-The build also uses the C compiler of the machine it runs on, `cc`, to build
-the tree's own `yacc` and `lex`, which generate the parsers and scanners of
-the system's programs; the tree's `nroff` and `eqn`, which format the manual
-([the C library and programs](userland.md)); `zic` (`tools/build/host.mk`);
-and `tests/vt`.
-
-Why Open Watcom was chosen, based on compiling test code and 448 unmodified
-files of this tree with each candidate compiler (November 2026):
-
-- It has the large and huge memory models, where pointers are far by
-  default, so an existing program gets several data segments without source
-  changes. gcc-ia16 stops at the medium model: one data segment, and
-  anything outside it needs `__far` on every pointer.
-- It generates 287 instructions inline. gcc-ia16 calls a software routine
-  for every floating-point operation.
-- Its far-pointer code loads segment registers only with selectors it was
-  given and does no segment arithmetic, which protected mode requires.
-- Based pointers (`__based`) let near-data code reach another segment with
-  a 16-bit offset. That is the kernel's situation when it touches a buffer
-  or a user's memory.
-- Its linker writes segmented executables with a segment table and
-  per-segment relocations. ELKS loads that format for the same compiler.
-- Compiled code needs only a handful of helper routines (32-bit multiply
-  and divide, float-to-integer rounding, huge-pointer arithmetic), small
-  enough to write here instead of taking Open Watcom's library.
-
-What it costs:
-
-- It cannot run on the 286. When it was chosen, none of the compilers
-  small enough to run there (pcc, ACK, C86, the Fuzix compiler, bcc) had
-  far data. The system now has its own compiler
-  ([the compiler](toolchain.md)).
-- Its object files are OMF, and its assembler takes Intel syntax. None of
-  the tree's own `as`, `ld`, `ar`, `nm` or a.out format carries over
-  unchanged.
-- It is stricter than the tree's compiler. About one file in seven fails to
-  compile as distributed, mostly because of old-style definitions that
-  disagree with a prototype, and functions that mix `return;` with
-  `return x;`. gcc-ia16 rejects about as many.
-
-`tools/cc286` gives the flags the build uses, each with its reason.
-
-## Building
-
-```sh
-. tools/env.sh
-make -C usr/src/sys/PC              # the kernel, obj/nPC/unix
-make -C usr/src/sys/i286stand       # the boot sectors and /boot, obj/nstand
-make -C usr/src root                # the libraries, the programs and the
-                                    # manual, by their Makefiles, and the
-                                    # root file system, obj/root/root.fs
-python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
-    -m obj/nstand/mbr.bin disk.img a=obj/root/root.fs b=swap:4000
-```
-
-These commands build the system with its own tools. The third command runs
-the Makefiles in `usr/src` the way `make build` and `make installsrc` run
-them on the system, but with this machine's make, in a copy of `usr/src` in
-`obj/nbuild`. The files they build there are kept from one build to the
-next. Files that `make install` would put in the system's root go in
-`obj/nbuild/dest` instead, and each program is also kept with its symbols in
-`obj/nbuild/syms` (`tools/build/build.sh` explains how).
-
-With `TOOLS=cross`, each `make` does the same work with the cross compiler,
-in `obj/PC`, `obj/stand` and `obj/build`, and the root is made from those.
-The cross compiler compiles the programs. They are linked with libraries
-that the libraries' own Makefiles build from the cross compiler's object
-files. The root itself gets the system's own compiler and libraries built by
-the system's own tools; programs built on the running system use these. The
-system's own tools also build `f77`, `efl`, `struct`, `prof` and the Pascal
-programs: their C is older than the cross compiler accepts, and `px` is
-written for the system's assembler. An object file that a Makefile compiles
-in the root at install time, such as `learn`'s `getnum.o`, is for the
-system's linker, so the system's own tools build it too
-(`tools/build/native.py`).
-
-The last command makes a bootable image of a 40 MB IDE disk with the root
-and 2 MB of swap. The root file system is 24 MB.
-`make root ROOTSIZE=` makes it larger. `ROOTDISK=sd0` makes it for a SCSI
-disk, and `mkdisk.py -t scsi` makes the image of that disk. `KERNEL=` names
-a different kernel, and `STAND=` a different directory holding `/boot` and
-the boot block, instead of the ones from the build. `JOBS=` sets how many
-commands the build runs at once: by default as many as the machine has
-processors, and `JOBS=1` builds one thing at a time. A build from nothing
-takes about 7 minutes, 6½ of them for the programs and libraries.
-[Booting](boot.md) and [disks](disks.md) give more detail, and [the root
-file system](userland.md#the-root-file-system) describes what is in it.
-
-### Configuring the kernel
-
-The kernel is configured the same way as in 2.11BSD
-(`usr/doc/2.10/setup.2.10/4.t`). A file in `usr/src/sys/conf` describes the
-machine, with one name and value on each line. From that file, the script
-`config` in the same directory writes a directory with the same name under
-`usr/src/sys`, where the kernel is built. `PC` is the configuration file of
-the kernel that the system is built with. The repository includes `sys/PC`
-as `config` writes it, as upstream includes `GENERIC`. To make a kernel of
-your own:
-
-```sh
-cd usr/src/sys/conf
-cp PC MINE                          # and change MINE
-sh config MINE                      # ./config MINE on the system
-make -C ../MINE                     # obj/nMINE/unix, here
-```
-
-The file sets:
-
-- the clock rate (`LINEHZ`) and the time zone (`TIMEZONE`);
-- `MAXUSERS`, which sets the size of the process, file and inode tables;
-- the maximum number of buffers;
-- the slots
-  ([processes](processes.md#slots-the-user-structure-and-kernel-stack));
-- `UCB_METER` and `QUOTA`, and `INET` for the network;
-- a count of each device: `NWD` IDE disks, `NSD` SCSI disks, `NST` SCSI
-  tapes, `NFL` diskette drives, `NRD` RAM disks, `NCOM` serial ports, `NLP`
-  parallel ports, `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
-  pseudo-terminals.
-
-A driver whose count is 0 is left out of the kernel, and its entries in the
-device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
-
-In the directory it writes under `usr/src/sys`, `config` puts a header file
-for each count, `param.c` from `conf/param.c`, and the Makefile. The
-Makefile holds the options, followed by `conf/Make.nsunix`. Beside the
-Makefile, `config` puts `Make.sys`, `Make.net`, `Make.i286`, `Make.i286at`
-and `Make.i286net`, which compile the object files of their own source
-directories there. It also puts `conf/Make.host` there as `GNUmakefile`,
-which GNU make reads before the Makefile. The `GNUmakefile` builds the same
-kernel on this machine, in `obj`, in a directory with the kernel directory's
-name (with `n` in front for the system's own tools). It first runs `config`
-again, in `obj`, and stops if the output differs from what the kernel
-directory holds. That means the configuration file has changed and `config`
-must be run. The PDP-11 files in `conf` (its `GENERIC` and its templates)
-are unchanged from upstream, and `config` refuses a PDP-11 configuration
-file.
-
-## Branches
-
-- `upstream` is 2.11BSD exactly as distributed, one commit per patch level.
-  Nothing of ours goes on it.
-- `main` branches from it. `git diff upstream main -- usr sys` is the port.
-
-How `upstream` was made and how to take a new patch: [upstream](upstream.md).
-
-## Reference material
-
-```sh
-tools/fetch-reference.py            # fetch whatever is missing
-tools/fetch-reference.py --list     # what there is
-tools/fetch-reference.py manuals    # only entries whose path contains "manuals"
-```
-
-`reference/MANIFEST` says what each item is for. To add one, add a line with
-`-` as its checksum and run `tools/fetch-reference.py --pin`.
-
-2.11BSD's own papers document the code we keep. They are on the tape, not in
-git. After a fetch,
-`tar xf reference/upstream/PL500/tape/file6 -C reference/upstream/PL500/usr doc`
-unpacks them as troff source. The ones that matter here:
-
-| under `reference/upstream/PL500/usr/doc/` | what |
-|------|------|
-| `2.10/kchanges.2.11`, `kchanges.2.10`, `setup.2.11` | what changed in the 2.11BSD kernel, and how to set up the system |
-| `2.10/ovpap`, `ovtutorial` | how overlays work, in the kernel and in user programs |
-| `2.10/assembler` | the PDP-11 assembler that `sys/pdp/*.s` is written for |
-| `smm/02.config` | kernel configuration |
-| `smm/14.fastfs`, `smm/15.net` | the file system and the networking implementation |
-| `smm/19.porttour` | a tour of the portable C compiler |
-
-The Adaptec SCSI driver also supports the AHA-1542CP, the Plug and Play
-member of the 1540C series. The card's guide says it also runs in machines
-without Plug and Play, using the settings on its switches and in SCSISelect
-(defaults: port 330h, IRQ 11, DMA 5). So the 1540C technical reference
-describes the hardware that the driver talks to.
-
-## Tools
-
-| tool | does |
-|------|------|
-| `tools/fetch-reference.py` | fetches `reference/` from the manifest |
-| `tools/install-watcom.sh` | installs the cross-compiler for this host into `toolchain/` |
-| `tools/env.sh` | when sourced, puts the toolchain on `PATH` |
-| `tools/cc286`, `tools/cc286.h` | compile one C file with the cross compiler, in the system's memory model and calling convention |
-| `tools/cc` | compiles programs and links them with the C library, as `cc` would; with `-ccom`, uses the system's own compiler, assembler and linker ([toolchain](toolchain.md)) |
-| `tools/ncc` | compiles one file with the system's own preprocessor, compiler and assembler, as built for this machine |
-| `tools/ar.py` | makes a library from the system's object files, with its table of contents, as `ar` and `ranlib` do |
-| `tools/ccproto.py` | lists `/usr/include` for the root file system |
-| `tools/commonize.py` | turns an object file's uninitialised variables into common symbols, as the tree's C code expects |
-| `tools/mkerrlst.py` | makes `/etc/syserrlst`, the system's error messages |
-| `tools/strfile.py` | makes `fortune`'s table of fortunes, as `strfile -r` does |
-| `tools/initdeck.py` | packs `monop`'s cards, as `initdeck` does |
-| `tools/setfiles.py` | makes `phantasia`'s character and grail files, as its `setfiles` does when it is installed |
-| `tools/mkpasswd.py` | makes `/etc/passwd` and the password database from `master.passwd`, as `mkpasswd -p` does |
-| `tools/mkaliases.py` | makes the database for `/etc/aliases`, as `newaliases` does |
-| `tools/mktermcap.py` | makes the terminal capability file, as `share/termcap`'s Makefile does |
-| `tools/runinv.py` | makes the index `refer` searches `/usr/dict/papers` with, as its `runinv` does |
-| `tools/lorder.py` | prints what the system's `lorder` prints for a set of object files |
-| `tools/srcmk.py` | writes the system's own `/usr/src`, for building it on the system ([the system makes itself](self-hosting.md)) |
-| `tools/pkg-build.py` | makes a package for `pkg` from a directory ([pkg](pkg.md)) |
-| `tools/pkg-repo.py` | makes the signing key of a repository, and its signed package list; `tools/ed25519.py` signs |
-| `tools/pkg-publish.py`, `tools/pkg-upload.sh` | add packages to the repository in S3, and upload a signed list and its packages there |
-| `tools/pkg-self.py` | makes `pkg`'s own package from the build, and the root's record of it as installed |
-| `tools/pkg-base.py` | makes the system's own packages from a root's proto and the sources', their records as installed, and fetches the newest of them from the server ([pkg](pkg.md#the-systems-packages)) |
-| `tools/build/` | builds the system on this machine with the system's own Makefiles. It holds `build.sh`, which `make -C usr/src` runs, and versions of the system's commands that run on this machine (the C compiler and the rest). Each of these commands puts what `make install` installs into a separate root, and records the mode, owner and group the file would have on the system (`proto.py` lists that root for `mkfs.py`) |
-| `tools/ne2aout.py` | converts wlink's output to the system's executable format; `--dump` prints the contents of an executable |
-| `tools/stack.asm` | a program's stack, for the cross compiler's linker: `tools/cc` links it after the start-up code, so the stack is the bottom of the data segment, below the data, as the system's own `ld` puts it ([executable format](executable-format.md)) |
-| `tools/mkfd.py` | makes a bootable diskette image from an executable, optionally with a file system image for the kernel's RAM disk |
-| `tools/mkfs.py` | makes a file system image from a list of files, with their modes, owners and groups |
-| `tools/mkdisk.py` | makes a hard disk image: with or without a partition table, a label, partitions, and the boot sectors |
-| `tools/fsck.py` | checks a file system in an image without changing it, prints a file from it, or lists its contents |
-| `tools/findcodes.py` | writes `/var/db/find.codes`, the database `find` *name* searches, for a disk's file systems, as the system's `updatedb` would write it; `release.py` puts one in the release's root |
-| `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card, carrying over the machine's own files from the card's old image; one command, see below |
-| `tools/release.py` | makes a release: builds the system, makes the system's packages, the SCSI disk image and the 86Box machine that runs it, boots the image on that machine, has it make the install diskettes, and zips them ([releases](release.md)); with `--packages`, the packages of a fix |
-| `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |
-| `tools/dsfree.py` | says how many bytes of an executable's data segment are free; the kernel's build prints this for the kernel, whose near data must fit in one 64K segment |
-| `tools/kprof.py` | shows where the system spent its time: the functions, in the kernel and in programs, that the samples of the emulated processor taken by `runtest.py --profile` fell in, and with `-c` which functions called a kernel function such as `copy` |
-| `tools/kstack.py` | says how much of each kernel stack the running kernel has used; `runtest.py` writes this to `stacks.txt` at the end of a run when `STACKS` in the environment names the kernel: `STACKS=obj/nPC/unix sh tests/run.sh system` ([slots](processes.md#slots-the-user-structure-and-kernel-stack)) |
-| `tools/stackuse.py` | estimates how deep each program's calls go into its stack, from its code, and names the programs whose deepest calls may need more stack than they have (`ld -stack`); the build runs it on the programs it keeps with their symbols, `obj/nbuild/syms` or `obj/build/syms`, and prints what it finds. `-a` lists every program, with its deepest chain of calls |
-| `tools/strip.py` | copies an executable file without its symbol table, as `strip` would; the programs in the root file system are such copies, unless the root is made with `STRIP=no` |
-| `tools/farlint.py` | looks for far pointers that kernel code truncates without the compiler noticing |
-| `tools/lmlint.py` | checks a program before it is converted to the large model: a `0` used as a pointer, or a pointer used as an `int`, where no prototype gives the type; a call to an undeclared function that returns a pointer; and calls whose number of arguments differs from the definition |
-| `tools/preflight.py` | checks a program before it is built: code the compiler rejects, calls that disagree with a definition in another file or in the library, lines that match problems seen before, and whether it links and how large it is |
-| `tools/netcheck.py` | checks the kernel's object files, from either compiler, for calls and references between the kernel and the network code that do not switch the data segment; runs at every link |
-| `tools/layouts.py` | compares how the two compilers lay out each structure and union in the headers and in the programs' sources, in each memory model; also compares the host tools' structures with both compilers' layouts (`tests/layouts`) |
-| `tools/untap.py` | splits a SimH `.tap` tape image into its files |
-| `tools/tar2git.py` | commits tar archives to a branch without unpacking them |
-| `tools/import-upstream.sh` | rebuilds the `upstream` import from the tape, to check it |
-
-## Tests
+## The harness
 
 Tests run real 286 code in an emulator. `tests/harness/runtest.py` puts a
 program on a diskette image after the boot sector
@@ -304,6 +20,8 @@ with as the result. It can also:
 - give the machine an NE1000 or NE2000 on a network inside the emulator, so
   that the host can telnet to the machine as a terminal of a given type and
   window size.
+
+## The suites
 
 ```sh
 . tools/env.sh
@@ -329,7 +47,7 @@ tests/ccom/self.sh      # the system making its compiler: cc, cpp, the
 tests/self/run.sh       # the system making itself: the kernel and
                         # /boot, from /usr/src on the 286, each to be
                         # what is made of it here; installed, and
-                        # started again (docs/self-hosting.md)
+                        # started again (docs/building-on-the-286.md)
 tests/self/progs.sh     # the system making its compiler, libraries,
                         # programs, share's files and manual with
                         # upstream's Makefiles, make build in /usr/src,
@@ -481,6 +199,8 @@ the kernel, its test programs and the boot programs, each as the settings
 say. Their directories are named the same way (`tests/crt` in
 `obj/tests/crt-n`, and so on).
 
+## What each suite checks
+
 - `tests/crt` is a small-model program that runs in real mode. It is built
   the normal way (`cc286`, `wlink`, `ne2aout.py`) and placed after the
   start-up code in `tests/harness/start.s`, or built by the system's own
@@ -541,12 +261,12 @@ say. Their directories are named the same way (`tests/crt` in
   processes at once in five slots, and 24 processes that together need more
   memory than the kernel has available, so that some are swapped out and
   back in. The test then boots five more times with the root file system and
-  the swap area on IDE and SCSI hard disks ([disks](disks.md)). On these
+  the swap area on IDE and SCSI hard disks ([disks](../docs/disks.md)). On these
   boots the test also reads and writes a partition directly and keeps files
   of 300K, and afterwards `tools/fsck.py` checks what the kernel left on the
   disk. Three of the five boot from the hard disk itself: the BIOS starts
   the boot block, which loads `/boot`, which loads `/unix`
-  ([booting](boot.md)).
+  ([booting](../docs/boot.md)).
 - `tests/libc` builds the C library and boots the kernel with a program as
   `/etc/init` that calls into each part of the library. The program is built
   for each of the three models. When the small-model one is done, it runs
@@ -578,9 +298,9 @@ say. Their directories are named the same way (`tests/crt` in
   an emulated NE2000 on the emulator's own network, and pings the gateway.
   The host logs in over that network with telnet, sends a file each way, and
   edits with `vi` in a window of 200 by 80. Then the test halts the machine,
-  and `tools/fsck.py` checks the disk ([the C library and
-  programs](userland.md), [the console](console.md), [the
-  network](network.md)).
+  and `tools/fsck.py` checks the disk ([porting a
+  program](../docs/porting.md), [the console](../docs/console.md), [the
+  network](../docs/network.md)).
 - `tests/programs` boots the same system, with a file system of checks
   beside the root. Each check is a few lines for the shell and the output
   they must write, to the byte. Some test `sort`, `sed`, `diff`,
@@ -596,8 +316,7 @@ say. Their directories are named the same way (`tests/crt` in
   Then the test uses the programs that need a terminal: `more`, `man`,
   `script`, `lock` and `tset`; `battlestar`, `hack`, `backgammon`, `rogue`,
   `robots` and `hangman`; and `window`, `ve`, `less`, `jove`, `tip`, `qterm`
-  and `tk`. Last, it stops the system with `shutdown` ([the C library and
-  programs](userland.md)).
+  and `tk`. Last, it stops the system with `shutdown`.
 - `tests/network` boots the system with the Ethernet card and runs
   checks of the same kind. `finger`, `rsh`, `rcp`, `tftp` and `ftp` are
   tested against their daemons on the loopback interface, as a normal user
@@ -611,23 +330,24 @@ say. Their directories are named the same way (`tests/crt` in
   host's server. Mail is sent, read, received by SMTP and fetched by POP3.
   Then root reads the news with `rn`, and uses `rlogin` with and without a
   password. Root also uses `talk` to talk to a user whom the host has logged
-  in with `telnet`, and whom `comsat` tells about a new letter ([the C
-  library and programs](userland.md#the-networks-programs)).
-- `tests/crash` boots the system from a hard disk whose swap area has room
-  for a dump, with `/etc/crash` a link to `/usr/crash`. In its kernel,
-  `tools/kpatch.py` has pointed a system call that no program makes at a
-  function that is in no segment. A program that makes that call faults the
-  kernel. The kernel panics, syncs the disks, writes its memory to the swap
-  area and restarts, and `/etc/rc` has `savecore` save the dump and the
-  kernel. Then `reboot -d` takes a dump without a panic. For each dump, the
-  following must match `expected`, or `expected-cross` for the cross
-  compiler's kernel, whose stack differs: what `savecore` saved and wrote in
-  `/usr/adm/shutdownlog`; the stack that `adb` finds in the dump, and the
-  panic message; the processes that `ps` finds there; and the table sizes
-  that `pstat` finds. The test does this on an IDE disk and on a SCSI disk
-  on the Adaptec, and each disk's driver writes its own dump
-  ([disks](disks.md#crash-dumps), [the C library and
-  programs](userland.md#crash-dumps)).
+  in with `telnet`, and whom `comsat` tells about a new letter ([the
+  network](../docs/network.md#the-networks-programs)).
+- `tests/crash` boots the system from a hard disk whose swap area has
+  room for a dump, with `/etc/crash` a link to `/usr/crash`. In its
+  kernel, `tools/kpatch.py` has pointed a system call that no program
+  makes at a function that is in no segment. A program that makes that
+  call faults the kernel. The kernel panics, syncs the disks, writes its
+  memory to the swap area and restarts, and `/etc/rc` has `savecore`
+  save the dump and the kernel. Then `reboot -d` takes a dump without a
+  panic. For each dump, the following must match `expected`, or
+  `expected-cross` for the cross compiler's kernel, whose stack differs:
+  what `savecore` saved and wrote in `/usr/adm/shutdownlog`; the stack
+  that `adb` finds in the dump, and the panic message; the processes
+  that `ps` finds there; and the table sizes that `pstat` finds. The
+  test does this on an IDE disk and on a SCSI disk on the Adaptec, and
+  each disk's driver writes its own dump
+  ([disks](../docs/disks.md#crash-dumps),
+  [debugging](../docs/debugging.md#crash-dumps)).
 - `tests/quota` boots the system with `/home` on a separate file system,
   marked `rq` in `/etc/fstab`, so that `/etc/rc` makes its quota file and
   turns its quotas on. A user, `quser`, has a home directory there. Root
@@ -637,8 +357,8 @@ say. Their directories are named the same way (`tests/crt` in
   until the soft limits act as hard limits. Then the user removes files,
   which gives their space back. Root turns the quotas off, gives the user a
   file, has `quotacheck` count it, and restarts the system. What `quota`,
-  `repquota` and the kernel print must match `expected` ([the C library and
-  programs](userland.md#quotas)).
+  `repquota` and the kernel print must match `expected`
+  ([configuring](../docs/configuring.md#disk-quotas)).
 - `tests/mx` boots the system with `sendmail.MX` installed as
   `/usr/sbin/sendmail`, as its Makefile would install it. (The build makes
   `sendmail.MX` but does not install it.) Root has it deliver a letter
@@ -648,7 +368,8 @@ say. Their directories are named the same way (`tests/crt` in
   exist. `sendmail` sends a letter by SMTP, through the third, to its own
   daemon, which was started while the machine had another name. A letter for
   a relay that is not a host comes back at once. What these programs print
-  must match `expected` ([the C library and programs](userland.md#mail)).
+  must match `expected`
+  ([sendmail.MX](../usr/src/usr.sbin/sendmail.MX/README.286)).
 - `tests/slip` boots the system with `/etc/rc.conf` assigning COM2 to
   `sl0`. The other end of the line is the harness (`runtest.py --slip`). The
   harness sends back each packet with its source and destination swapped, so
@@ -656,14 +377,14 @@ say. Their directories are named the same way (`tests/crt` in
   with packets that fit in one frame and packets that IP fragments, copies
   `sh` there and back with `rcp`, and runs a command there with `rsh`. The
   output must match `expected`, and neither `sl0` nor IP may count an error
-  ([the network](network.md#slip)).
+  ([the network](../docs/network.md#slip)).
 - `tests/lp` boots the system with 86Box's generic text printer on the
   parallel port (`runtest.py --lpt`), which saves what it prints as text.
   Root prints more than a page directly to `/dev/lp0`, and a file that
   contains a tab, a carriage return, trailing spaces and a form feed. Then
   it prints three lines and that file with `lpr`. What the printer printed
   must match `printed`, and what `lpq` and `lpc` print must match `expected`
-  ([the console](console.md#the-parallel-port)).
+  ([the console](../docs/console.md#the-parallel-port)).
 - `tests/tape` boots the system from a SCSI disk with two of 86Box's tape
   drives on the same Adaptec (`runtest.py --tape`). One is an Archive Viper
   150, a QIC drive with 512-byte blocks, with a blank tape. The other is an
@@ -677,7 +398,7 @@ say. Their directories are named the same way (`tests/crt` in
   `ansitape` and reads it back, then does the same with `tar`. Last, it
   ejects the QIC tape. The output must match `expected`, and the host must
   find the archive written to the DAT tape
-  ([tapes](disks.md#scsi-tapes-sysi286atstc)).
+  ([tapes](../docs/disks.md#scsi-tapes-sysi286atstc)).
 - `tests/uucp` boots the system with `/etc/uucp/L.sys` listing it twice. As
   `loop`, it is called by TCP, where `inetd` starts `uucpd`. As `ploop`, it
   is called over a direct line that is a pty, with a `uucico` at the other
@@ -686,7 +407,7 @@ say. Their directories are named the same way (`tests/crt` in
   `uux` to `rmail`. By the pty, it queues a program to send and a file to
   fetch. It runs `uucico` for each, and then `clean.daily`, as `daily` does.
   What arrived, and what `uuname`, `uusnap` and `uulog` print, must match
-  `expected` ([the C library and programs](userland.md#uucp)).
+  `expected` ([UUCP](../usr/src/usr.bin/uucp/README.286)).
 - `tests/fortran` boots the system with Fortran programs in `/root`, which
   root compiles with `f77` and runs. They test control flow, arithmetic,
   subprograms in two files, characters and files. One is in Ratfor, and one
@@ -697,7 +418,7 @@ say. Their directories are named the same way (`tests/crt` in
   be `tools/build/ioinit.s`, which is what the build on this machine is
   given in its place. When it differs, the test puts the system's version in
   `obj/tests/fortran` for `tools/build` ([the
-  toolchain](toolchain.md#fortran)).
+  toolchain](../docs/toolchain.md#fortran)).
 - `tests/pascal` boots the system with Pascal programs in `/root`, which
   root translates with `pi` and runs. `px` runs the programs that test
   control flow, and arithmetic including how numbers are written out. `pix`
@@ -706,14 +427,14 @@ say. Their directories are named the same way (`tests/crt` in
   Pascal's own built-in routines; and each error that `px` finds, with the
   calls it occurred in. `pxp` pretty-prints a program, both plain and with
   how often each part ran. What they print must match `expected`, which was
-  worked out from the programs and from how `px` prints ([the C library and
-  programs](userland.md#pascal)).
+  worked out from the programs and from how `px` prints
+  ([Pascal](../usr/src/ucb/pascal/README.286)).
 - `tests/prof` boots the system with a C program and a Fortran program in
   `/root`. Root compiles them with `cc -p` and `f77 -p`, runs them, and
   reads what they leave in `mon.out` with `prof`. The number of calls to
   each of some functions must match `expected`. The times are not compared;
   the test only checks that the function that takes the most time had some
-  ([profiling](userland.md#profiling)).
+  ([profiling](../docs/debugging.md#profiling)).
 - `tests/bench` boots the system and runs `bench`, this port's benchmark.
   The harness times each test by the marks `bench` writes, and samples where
   the processor is executing. The suite prints how long each test took and
@@ -721,7 +442,7 @@ say. Their directories are named the same way (`tests/crt` in
   those results, and to compare one build with another. It fails if `bench`,
   the timing or the profile does not work. It also tries `top`, `tracebuf`
   and `sysctl` along the way, and fails if any of them does not work
-  ([performance](performance.md)).
+  ([performance](../docs/performance.md)).
 - `tests/vt` tests the console's terminal emulator, which touches no
   hardware. The emulator is built with the C compiler of the machine the
   system is built on, and runs there. The test checks what each sequence
@@ -737,116 +458,170 @@ say. Their directories are named the same way (`tests/crt` in
   works out the screen from what `ve` wrote, as a terminal would. Whether
   `ve` runs on the system is for `tests/programs` to show.
 
-### Running suites
+## Not done, or not tested
 
-`tests/run.sh` runs suites and prints one line for each run as it ends:
-PASS or FAIL, how long it took, its log, and the system's serial output.
-It runs them one at a time, or with `-j N` up to N at once. With `-j` it
-first builds the system once for each `-t`, as a run named `build`, and
-the suites skip their own build, which would rewrite `obj/root/root.fs`
-while another suite copies it. Each machine keeps one of the host's
-processors busy. `tests/self/changed.sh` runs three machines of its own,
-so run it by itself. `run.sh` sets up the toolchain's `PATH` itself. It
-refuses to start while another run or a build is in progress, because
-builds share `obj/root/root.fs`. It warns if the source tree changed
-during a run.
+- The only large-model programs are `window`, `make`, `gzip` and `c2l`,
+  the large-model build of `c2`. A program moved to the large model
+  needs checking first (`tools/lmlint.py`), and so does each library it
+  uses except the C library, which has been checked. A program that
+  reads kernel structures with pointers in them, as `top`, `ps` and `w`
+  do, cannot be moved, because the kernel's pointers are two bytes.
+- `csh`'s file name completion, and `tcsh` as a login shell, have not
+  been tried.
+- `kermit` has sent and received files across a pty, but not yet across
+  a serial line. `rn` and `inews` have had no news server except
+  `tests/network`'s.
+- `ex` saving the file it was editing when its terminal hangs up has not
+  been tried. Only its `preserve` command has, which runs the same
+  `expreserve`.
+- For the network programs, `tests/network` has only the machine itself
+  to talk to, and the emulator's gateway for one hop of `traceroute`.
+  Nothing has been tried against another system's `ftpd`, `rlogind` or
+  `rwhod`, and no name has been looked up with another machine's name
+  server. In the test, `rwhod`, `timed` and `routed` hear only their own
+  broadcasts, and `ntpd` has a peer that never answers. `rexecd` is
+  given its request by `nc`, because there is no client for it except
+  the library's `rexec`. These have not been tried: `ftp`'s macros, its
+  `.netrc` and its transfers between two other machines; `tftpd` writing
+  anywhere except to a file prepared for it; and `talk` with another
+  machine. No letter has been sent to another machine (`sendmail.cf`
+  sends such letters to a relay, which has to be named for the network),
+  and none has arrived from any machine but this one.
+- `tests/programs` gives each program that works on text and files one
+  check or a few, not one for every option. `su` is tried only from
+  root, which is not asked for a password; `lock` only with a key typed
+  for it, not with the user's password; and `shutdown` only to halt at
+  once. `more` is not asked to search or to start `vi`.
+- These have not been tried: `lex -r`, for Ratfor; `awk` saving and
+  restoring itself (`-S` and `-R`); and `make` with archives, with its
+  built-in rules, or with anything but the simplest description file.
+- The games that can be played from a file are given a move or two, and
+  six are started at a terminal and left; none is played to the end.
+  `hunt` has not had a player, `sail` has not had two ships, and `monop`
+  has not had a game saved and restored.
+- `/usr/adm/daily`, `weekly` and `monthly` have been run by hand, not by
+  `cron` at their times. `zic -l` and `TZ` have been tried only with
+  zone names. `acctd` stops when the file system is nearly full;
+  `syslogd` does not, and the logs are trimmed only as often as the
+  scripts run.
+- `iostat`'s seek times (`msps`) are 0. An IDE or SCSI drive seeks by
+  itself, so its driver counts no seeks, as upstream's MSCP driver
+  counts none. Upstream's drivers count seeks where they give the drive
+  a seek to do.
+- `newfs -i 65536`, which its manual allows, passes `-i 0` to `mkfs`,
+  because 65536 does not fit in a 16-bit `unsigned int`. `mkfs` prints
+  its usage message and makes nothing. This bug is upstream's, and has
+  not been fixed.
+- A program whose data segment reaches nearly to 64K overflows its
+  stack into its heap without a fault ([processes](../docs/processes.md)).
+  `tools/stackuse.py` estimates each program's deepest calls from its
+  code, but not how deep its recursion goes, which its input decides.
+- With every call printed (`sctrace=2`), the kernel's printing can stall
+  the serial port's interrupt-driven output, and the terminal stops.
+- Most of this has run only in the emulator. The system has also booted
+  on a real machine, been logged in to over the network, and made
+  diskettes there (`flformat`, `newfs`, `fsck`).
 
-```sh
-sh tests/run.sh programs                  # the native build, the default
-sh tests/run.sh -t both programs network  # native, then cross
-sh tests/run.sh -j 3 -t both ccom libc programs system network pkg
-sh tests/run.sh 'self/progs.sh new'       # a script with its arguments
-ONLY=kermit-transfer sh tests/run.sh -t both programs
-```
+## The system building itself
 
-`ONLY` names some checks of `tests/programs` or `tests/network`, separated
-by spaces or commas. Only those checks run, and the steps at a terminal are
-skipped, so a run takes only as long as the boot and those checks.
-`tests/network` always runs its `setup` check too, which brings the network
-up.
+`tests/self/run.sh` boots the system with that file system, and has it
+build `/boot`, run `config` and build the kernel. It compares each
+object file, the kernel, `/boot`, and what `config` writes with what
+the same sources produce on the host. Last, the kernel is built so that
+it says it was built on the system, and is installed with `/boot`, and
+the machine is restarted. It must come up on that kernel, with the
+`init`, `getty`, `login` and shell that it built. `PARTS=stand` or
+`PARTS=kernel` builds only one of the two.
 
-### A system image for a SCSI card
+`tests/self/progs.sh` has the system build the compiler, the
+libraries, the programs, the files that are not programs, and the
+manual. It runs `make build` and `make installsrc` in `/usr/src`, or
+`make` and `make install` in each directory it is given
+(`sh tests/self/progs.sh lib/libc bin/sed usr.bin/yacc man`). `make`
+must also not report that a command failed, since a Makefile that runs
+`make` in its subdirectories carries on after a failure. The root must
+then be as it was before, which is what the same Makefiles built on
+the host, name for name:
 
-`tools/card.py` makes the image a real machine boots from a card in a
-SCSI disk emulator, such as a ZuluSCSI, and writes it to the card:
+- each file, with its contents, mode, owner, group and other names;
+- each directory, with its mode, owner and group;
+- each device and symbolic link.
 
-```sh
-python3 tools/card.py /Volumes/CARD/HD0_2.11BSD.hda
-```
+A library contains the date it was built and the owners of its
+members, so it is compared member by member: each member's name and
+contents, in order, including the table of contents. Nothing may be
+missing and nothing may be new, except:
 
-1. It copies the card's image to `obj/card` as a backup.
-2. It builds the system with its own tools.
-3. It makes a 128 MB image: the root on `a`, swap on `b`, and the
-   sources on `d`, mounted on `/usr/src`. The root has a record of each
-   of the system's packages ([pkg](pkg.md#the-systems-packages)), made
-   from this build, so `pkg upgrade` installs their fixes and the next
-   release. Their version is the release the build is or follows, as
-   `git describe` names it: `0.5-12-gabc1234`, twelve commits after
-   v0.5, comes after v0.5's fixes and before v0.6.
-4. It carries over the machine's own files from the card's image:
-   settings in `/etc/rc.conf`, accounts and groups, and files the
-   machine changed or added, such as those under `/home`.
-5. It checks the image, writes it to the card, compares the copy, and
-   ejects the card.
+- what a running system writes (`tests/self/running`);
+- the `NAME.old` files that `tcsh`'s and `init`'s Makefiles keep of
+  what they install over;
+- the compiler's `oc0`, `oc1`, `oc2` and `oc2l`.
 
-It keeps the root of the build it wrote, as the build made it, before
-anything was carried into it, as `obj/card/base.fs`. Next time, a file that
-differs from that root, or that the root lacks, is one the machine changed.
-If the new build changed the same file, the new build's copy is put beside
-the machine's as `FILE.new`. `obj/card/report.txt` lists what was carried
-over. With `--no-write`, it only makes `obj/card/new.hda`. With
-`--from IMAGE`, it takes the machine's files from `IMAGE`, such as one of
-its backups, in place of the card's image. The comment in the script gives
-the rules in full.
+Every program in the root whose sources are in those directories must
+have been installed; so must every library in `/lib` and `/usr/lib`,
+and every manual page whose source is in one of those directories. A
+page has the date it was formatted at its foot, and is compared
+without it. The files in `tests/self/differs`, below, are not compared.
 
-### Which test a change wants
+All of this takes half a day of the 286's time, which is for a
+release, not for each change. `sh tests/self/changed.sh` checks a
+change in two ways:
 
-Run the smallest test that covers the change; run all of them for a release.
-The times are from single runs with an 86Box that has the automation socket.
+- Without booting. The host builds the root with the same Makefiles
+  ([the host build](../docs/build-internals.md#the-host-build)).
+  `sh tests/make/run.sh` builds the root and compares it with
+  `tests/make/list`: each file, directory, device and link, with its
+  mode, owner and group. It takes seven minutes the
+  first time, two or three after a change, and seconds when nothing the root
+  is built from has changed (`build.sh` keeps the root it built).
+  `HOST=1 sh tests/self/run.sh` builds `/boot` and the kernel with
+  their Makefiles the same way, and compares the output, object by
+  object (`tests/self/host.sh`). This shows that the Makefiles name the
+  right files, flags and order, and install each file where the system
+  has it. It does not show that the system's `make` reads them the same
+  way, or that the tools do the same on the 286 as on the host.
 
-| Change | Test | Time |
-|---|---|---|
-| one program | its own disk, below | 1 minute |
-| the C library | `tests/libc`, with a check of what changed | 1 minute |
-| the C library, as linked into each program | `tests/programs`: the build links every program again, then its checks run | 8½ minutes, 5½ of them for the build |
-| `login`, the shells, `telnetd`, `vi`, `top` | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
-| a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
-| a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
-| a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
-| quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
-| UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
-| `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
-| `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
-| `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
-| SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
-| the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
-| the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |
-| `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
-| `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
-| the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
+  `tests/self/differs` lists what the system does not build the same
+  way, which `tests/self/progs.sh` does not compare: `backgammon` and
+  `pi`, whose Makefiles write the date or time into them; `adventure`'s
+  game; `fortune`'s table, which `strfile -r` shuffles by the time; and
+  `phantasia`'s `void`. `tests/programs` and `tests/network` take a
+  root as `ROOTFS`.
+- With machines. Machines are then booted, at most three at once, to
+  build only what the changed files are part of
+  (`tests/self/select.py`). The compiler and the kernel go to one
+  machine, and the directories are shared out among the others by how
+  many files each has. Each machine boots the root that `tests/make`
+  built, and runs `make` in the directory whose Makefile builds a
+  changed file, in the directories of the programs whose sources
+  include it, and for the kernel or the boot programs. A change to the
+  build tools, or to a header in `/usr/include` or `sys/h`, has the
+  system build its compiler (`tests/ccom/self.sh`), the kernel, and one
+  program of each model: `sed`, `csh` and `make`. A change to the host
+  build, or to what writes `/usr/src` for the system, has it build the
+  five programs above that the host check does not cover.
+  `changed.sh -n` says which, and why, and runs nothing.
 
-The build on this machine makes the same files that the system makes from
-the same Makefiles, identical to the byte, except for the few files that
-`tests/self/differs` names, which contain the time they were made. Only the
-system itself can show what its tools cannot do within their 64K segments,
-and what its `sh` and `make` do differently; `tests/self/changed.sh` is for
-that.
+`tests/self/progs.sh` and `tests/self/changed.sh` boot the machine with
+a faster processor unless `CPU=286` is in the environment: IBM's
+486SLC3 at 100 MHz, an upgrade for this same machine, in place of its
+286 (`tests/harness/86box-486.cfg`). What the system builds on it is
+identical byte for byte, in less than half the time. This shows
+nothing about whether a 286 runs the system; that is for `run.sh` and
+the other suites, on the 286.
 
-One program can be tried on a disk of its own. Compile it with the cross
-compiler as its Makefile would, put it in its place in the cross build's
-root (`make -C usr/src root TOOLS=cross` writes `obj/build/root.proto`), and
-boot. A disk made this way is clean, so `/etc/rc` does not check it.
+`sh tests/self/split.sh` runs all of it, one directory at a time, on
+two or three machines at once, each with a fixed share. Three is the
+most, since each machine keeps one host processor busy for as long as
+it runs. With the faster processor that takes a quarter of an hour.
 
-```sh
-. tools/env.sh
-tools/cc -O -Dunix=1 -DBSD2_11=1 -D__BSD2_11__=1 -o prog usr/src/ucb/prog.c
-sed "s|^\(f /usr/ucb/prog [^ ]*\) .*|\1 $PWD/prog|" obj/build/root.proto > root.proto
-python3 tools/mkfs.py -s 24000 root.proto root.fs
-python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
-    -m obj/nstand/mbr.bin sys.img a=root.fs b=swap:4000
-tests/harness/runtest.py --hd sys.img,977,5,17,xtide \
-    --type "login: " root --type "# " 'prog; echo "@ex""it 00"' --boot prog
-```
+Those times are for building the directories one at a time.
+`make build` builds the C library twice, and the compiler twice as
+well. With the faster processor (above),
+`make build` and `make installsrc` took 4 hours 37 minutes, which was
+42 minutes of the host's time.
+
+## The emulator
 
 The emulator is [86Box](https://github.com/86Box/86Box), set up as an
 AT-compatible 286 with a 287 and one wait state (`tests/harness/86box.cfg`).
@@ -868,7 +643,7 @@ With `CPU=fast`, the same machine has a 286 at 25 MHz, the fastest 286
 (`tests/harness/86box-fast.cfg`). 86Box gives the PS/2 no highest speed,
 and keeps it. It is still a 286, which faults on anything a
 286 lacks, so it is for any test but those that time the system
-(`tests/bench`, [performance](performance.md)). Where a suite waits on
+(`tests/bench`, [performance](../docs/performance.md)). Where a suite waits on
 the machine more than it waits on typed steps it gains most: `tests/system`
 took 46 seconds instead of 73. The harness runs 86Box unpaced either way:
 the speed sets how much emulated time the work takes, and so how much of
@@ -879,7 +654,7 @@ host's time than the 286 did.
 
 With `CPU=at`, the machine is the one a release ships: a GW-286CT GEAR,
 an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB
-(`tests/harness/86box-at.cfg`, [releases](release.md)). Each machine's
+(`tests/harness/86box-at.cfg`, [releases](../docs/release.md)). Each machine's
 CMOS memory is the file in `tests/harness` named for it, here
 `gw286ct.nvr`. `--fda` and `--fdb` work only on the PS/2, whose CMOS
 memory `runtest.py` knows how to change for them.

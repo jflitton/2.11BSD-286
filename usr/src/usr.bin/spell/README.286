@@ -1,0 +1,23 @@
+spell
+=====
+
+spell's lists are made the way its Makefile makes them, by spellin built
+for the machine the system is built on, as the games' tools are (games,
+usr/src/games/README.286):
+
+- hlista and hlistb from /usr/dict/words and the local words, with the
+  American spellings or the British;
+- hstop from the words at which spell stops before it looks for a stem.
+
+Each list is a table of 400,000 bits stored as shorts, low byte first,
+on the PDP-11 too. They are the same bytes as the lists on upstream's
+/usr tape. Those lists were left out of the import because they are made
+from files that are imported (the upstream branch, docs/upstream.md).
+The system's spellin makes the same output from stop.
+
+spell, spellin and spellout each hold a table of 50000 bytes. Each has a
+4K stack, which leaves room in its 64K for its arguments and stdio's
+buffers.
+
+tests/programs finds misspelt words with spell, American and British,
+and in a list with spellout, and makes hstop again with spellin.

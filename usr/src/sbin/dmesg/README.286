@@ -1,0 +1,12 @@
+dmesg
+=====
+
+dmesg prints the kernel's messages from the buffer itself. The PDP-11's
+dmesg reads the buffer from /dev/mem, at the click that msgbuf gives. On
+the 286, msgbuf holds a far pointer to the buffer, and dmesg reads it
+from /dev/kmem (programs that read the kernel, docs/porting.md), in the
+segment whose selector the pointer holds. This works because the
+selectors of the kernel's segments are in the same order as the
+segments' numbers. A program's struct msgbuf has that pointer as an
+offset and a selector; the offset is in the member that dmesg then
+points at its own copy.

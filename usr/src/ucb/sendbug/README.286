@@ -1,0 +1,10 @@
+sendbug
+=======
+
+sendbug mails a bug report, which the user fills in from a form in the
+editor, to the maintainer of the 286 port (sendbug.sh). bugfiler, which
+files the reports where they are received, and its unixtomh are
+installed in /usr/libexec as upstream installs them, with upstream's
+address.
+
+tests/network runs sendbug.

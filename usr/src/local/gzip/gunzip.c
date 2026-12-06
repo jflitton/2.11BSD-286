@@ -2,7 +2,7 @@
  * gunzip [-cfktv] [file ...]: expand files that gzip compressed.
  * gzcat [file ...]: the same as gunzip -c.
  *
- * This port's own program (docs/userland.md).  2.11BSD has compress,
+ * This port's own program (README.286).  2.11BSD has compress,
  * but nothing that reads gzip's files.  zlib's inflateBack expands the
  * deflate data; this file reads the gzip header and trailer (RFC 1952)
  * and checks the length and CRC.  inflateBack uses the window it is

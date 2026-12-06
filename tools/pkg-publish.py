@@ -16,7 +16,7 @@ A package already on the server is fine if it's the same file, and refused if it
 new build needs a new version. If every PACKAGE is up already, nothing is uploaded. With
 -n, it stops before uploading and leaves obj/pkg/site/ to look at.
 
-A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/pkg.md).
+A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
 import hashlib, importlib.util, os, shutil, subprocess, sys, tarfile, urllib.error, urllib.request
 

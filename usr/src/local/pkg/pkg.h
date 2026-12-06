@@ -1,4 +1,4 @@
-/* What pkg's parts share. The formats are in docs/pkg.md. */
+/* What pkg's parts share. The formats are in docs/pkg-internals.md. */
 #ifndef PKG_H
 #define PKG_H
 
@@ -91,7 +91,7 @@ char **metavalues(struct meta *m, const char *key);	/* key's values in extra, NU
 int metahas(struct meta *m, const char *key, const char *path);	/* a "key /path" line for
 							   path (without its /)? */
 
-/* What a package installed (docs/pkg.md, "What pkg keeps") */
+/* What a package installed (docs/pkg-internals.md, "What pkg keeps") */
 struct entry {
 	char type;		/* 'f', 'l', 'h' or 'd' */
 	char *path, *target;	/* for 'l', what it points to; for 'h', the file it is

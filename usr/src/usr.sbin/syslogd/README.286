@@ -1,0 +1,37 @@
+syslogd
+=======
+
+syslogd is upstream's, unchanged. Messages reach it from three places:
+
+- programs send theirs to the Unix-domain datagram socket that it binds
+  as /dev/log;
+- other machines send theirs to UDP port 514;
+- it reads the kernel's from /dev/klog: everything the kernel has
+  printed since /dev/klog was last read, so the boot messages are the
+  first lines of the log.
+
+/etc/syslog.conf is upstream's too, and says where each kind of message
+goes: to the files in /usr/adm (messages, cron, daemonlog, debuglog,
+lpd-errs) and /usr/spool/mqueue/syslog, to the console, and to users'
+terminals. syslogd writes only to files that exist, so the root file
+system has them, empty. logger sends a message from the shell.
+
+Here, as in upstream, a line the kernel prints with printf does not wake
+syslogd; only the kernel's log and tprintf do. The line waits in the
+buffer until something else wakes syslogd: a message from a program, or
+syslogd's own timer, which runs every two minutes. syslog.conf sends the
+kernel's errors to the terminals of root and of operator as well as to
+the files, so such a line then appears on each terminal that root is
+logged in on.
+
+syslogd is linked with a 12K stack. It reads the kernel's 4K of messages
+into an array in main. Three of the functions below main each format a
+1K line in an array of their own, and so does its timer's handler, on
+top of them. That is more than the 8K stack a program gets here unless
+its Makefile gives another size, and on the 286 the stack does not grow
+as the PDP-11's does.
+
+On the 286 the log device's buffers are far arrays in the kernel, and
+msg_click, which gives a buffer's place on the PDP-11, is not used. The
+log device has two more logs: /dev/errlog, which nothing reads yet, and
+/dev/acctlog.

@@ -31,7 +31,12 @@ does nothing (`itrunc`), as in 4.4BSD, so `dd` with `seek` and an open
 with `O_TRUNC`, which is how `mkfs` opens a disk, leave its device number
 alone. `tests/programs` checks this.
 
-## Whose disk it is
+The disk devices belong to the group `operator`, as upstream's `MAKEDEV`
+makes them. `disklabel` and `quot` run with that group, as upstream installs
+them, so that an operator may run them. The swap areas' block devices belong
+to the group `kmem`, for `ps`.
+
+## PC partitions
 
 A PC hard disk can be shared between operating systems through the
 partition table at the end of its first sector. The table gives each of
@@ -320,6 +325,26 @@ variable-length records, as a DAT drive does. `dump` wrote the 34 MB
 file system of `/usr/src` to the tape, and `restor x` took two files back
 from it, which `cmp` found the same as the originals.
 
+### The tape programs
+
+`mt`, `tcopy`, `ansitape`, `vmsprep` and `vmsbackup` work with any SCSI
+tape drive on the Adaptec controller (`st(4)`). The programs use drive
+0's devices, under upstream's names: `tar` and `dump` write `/dev/rmt8`,
+which rewinds when it is closed, and `mt` and `ansitape` use
+`/dev/nrmt8` and `/dev/rmt12`, which do not. `mt` moves a tape over
+files and records, rewinds it or ejects it, and reports what the driver
+knows about it: `SCSI tape drive`, whether the tape is write-protected
+or past the early warning near its end, and the last sense data the
+drive sent. `tcopy` copies one tape to another, file for file and record
+for record, or, given one tape, reports how its records are laid out.
+`ansitape` writes and reads tapes with ANSI labels, as VMS uses them,
+and `vmsprep` lists files for it to write. Their records have variable
+lengths, which a fixed-block drive such as QIC cannot read. `vmsbackup`
+extracts files from a tape made by VMS's `BACKUP`.
+
+`ansitape` writes a label's year as two digits after the character ANSI
+uses for the century: `0` for 20xx, and a space for 19xx.
+
 ## The diskette controller (`sys/i286at/fl.c`)
 
 The PC/AT's diskette controller is an NEC 765 at 0x3F0, with interrupt
@@ -355,8 +380,7 @@ Upstream's RX02 driver had a device for each density instead.
   it found, with one partition covering the whole diskette, so
   `newfs /dev/rfl0` needs no disk type. `tar` and `dump` write to the
   raw device, and `mtools` reads and writes MS-DOS diskettes through
-  it: `mdir a:`, `mcopy file b:` ([printers, and the rest of
-  upstream's](userland.md#printers-and-the-rest-of-upstreams)).
+  it: `mdir a:`, `mcopy file b:` ([mtools](../usr/src/local/mtools/README.286)).
 - DMA cannot cross a 64K boundary in memory. A transfer is split at the
   boundary, and a sector that straddles one goes through a 512-byte
   kernel buffer that does not cross one.
@@ -386,7 +410,7 @@ After a panic the kernel syncs the disks, writes its memory to the swap
 area and restarts the machine, as upstream's kernel does (`dumpsys`,
 `sys/i286/machdep.c`). `reboot -d` does the same without a panic. At the
 next boot `/etc/rc` runs `savecore` to save the dump
-([crash dumps](userland.md#crash-dumps)).
+([crash dumps](debugging.md#crash-dumps)).
 
 - The dump starts 512 sectors into the swap area (`dumplo`,
   `sys/i286/conf.c`), so that processes swapped out as the system
@@ -425,6 +449,21 @@ next boot `/etc/rc` runs `savecore` to save the dump
   level so they can come in ([interrupts and their
   priority](processes.md#interrupts-and-their-priority)).
 
+## Quotas
+
+How to set quotas up is in [configuring](configuring.md#disk-quotas).
+
+The kernel keeps the quota tables in far data (`param.c`), linked by
+far pointers. As on the PDP-11, sizes are in bytes, and each inode's
+quota is in `ix_dquot` beside the inode table rather than in it. `QUOTA`
+in `conf/PC` is on as shipped. A kernel without it fails the quota calls
+with EINVAL, as upstream's does, and `login` checks for that.
+
+The `quota` call passes kilobytes both ways, but the kernel and the
+quota file count bytes. So when `edquota` sets the usage back, whatever
+is over a whole kilobyte is lost until `quotacheck` next counts, as on
+the PDP-11.
+
 ## Tools
 
 `tools/mkdisk.py` makes a disk image. It sets the geometry, writes a
@@ -437,7 +476,7 @@ system or list its contents. The tests use it to see what the kernel
 left on a disk.
 On the running system, a bootable disk is made the way upstream makes
 one, with `disklabel`, `newfs`, `dump`, `restor` and `tar`
-([installing](install.md#another-disk)).
+([installing](install.md#copying-to-a-second-disk)).
 
 ## Tested, and not
 
@@ -493,24 +532,25 @@ does this kernel. According to its installation guide, a real CP in
 such a machine uses the settings on its switches, and it takes the same
 commands as a CF. No real CP has been tried.
 
-`tests/disk/run.sh` has the system make
-[another disk](install.md#another-disk), on a blank second drive with
+`tests/disk/run.sh` has the system make [another
+disk](install.md#copying-to-a-second-disk), on a blank second drive with
 no label. `tools/fsck.py` must find nothing wrong with the new disk's
-two file systems, and lists each one (`-l`). The root must have what
-the system's own root has, name for name: each file's contents, mode
-and owner, and each other name, link and device, except what a running
-system writes. The sources must be what `/usr/src` has. Then the
-machine boots from that disk alone, and must come up and build `/boot`
-and the boot block from its sources, identical to the ones it booted
-from. Last, the machine boots from the first disk with both disks
-attached, and the second disk's system is booted from `/boot`'s prompt
-with `wd(1)` ([another system's disk](boot.md#another-systems-disk)).
-Only the second disk then has the kernel that is loaded, and that
-kernel comes up on the first disk's root.
+two file systems, and lists each one (`-l`). The root must have what the
+system's own root has, name for name: each file's contents, mode and
+owner, and each other name, link and device, except what a running
+system writes. The sources must be what `/usr/src` has. Then the machine
+boots from that disk alone, and must come up and build `/boot` and the
+boot block from its sources, identical to the ones it booted from. Last,
+the machine boots from the first disk with both disks attached, and the
+second disk's system is booted from `/boot`'s prompt with `wd(1)`
+([another system's disk](boot.md#another-systems-disk)). Only the second
+disk then has the kernel that is loaded, and that kernel comes up on the
+first disk's root.
 
 `tests/floppy/run.sh` has the system format a 1.44 MB diskette that
 was never formatted, in the second drive, and make it a
-[boot diskette](boot.md#from-a-diskette-with-a-file-system). `tools/fsck.py` must find
+[boot diskette](boot.md#from-a-diskette-with-a-file-system).
+`tools/fsck.py` must find
 nothing wrong with it. It must hold `/boot` and `/unix` identical to
 the root's, begin with the boot block, and have no sector left as it
 was. The machine then boots from it, with a hard disk that the BIOS
@@ -527,6 +567,23 @@ dump, check it and write the boot block. The disk must have nothing
 wrong with it and must hold what the system's root has, compared as
 `tests/disk` compares a root, and the machine must boot from that disk
 alone.
+
+`tests/programs` gives the system a second disk, labels it with
+`disklabel`, and checks `newfs`, `mount`, `badsect`, `icheck`, `ncheck`,
+`dcheck`, `clri`, `quot`, `fsck` and `fstat` on it. `tools/fsck.py` then
+checks its file systems from the build machine.
+
+`tests/programs` makes a file system with an indirect block, a hole,
+links, a device and another user's file. It checks that `dump`, `rdump`,
+`restor` and `dumpdir` copy it, in full and level by level, inode for
+inode. It also checks `nodump`, `chflags uchg`, `gcore` against the
+kernel's own core, and `la`. At the terminal it runs a command in
+`window`.
+
+`tests/tape` has the system read a tape the harness wrote, write tapes with
+`tar`, `dump` and `ansitape` on a QIC drive and a DAT drive in 86Box, and
+read them back and move over them with `mt` ([building and
+testing](../tests/README.md#what-each-suite-checks)).
 
 Not done, or not tested:
 
@@ -550,8 +607,8 @@ Not done, or not tested:
   its partition table and `mbr.s`. `tests/disk` and `tests/install`
   boot from a disk after `disklabel -B`.
 - The kernel mounts only a partition that the label marks as a 2.11BSD
-  file system. `disklabel` changes the label ([the C library and
-  programs](userland.md#disks-and-file-systems)). `tests/programs` has
+  file system. `disklabel` changes the label ([its
+  notes](../usr/src/bin/disklabel/README.286)). `tests/programs` has
   `disklabel` mark a partition as a 2.11BSD file system, and checks that
   `disklabel` is refused a partition that runs past the system's PC
   partition. These checks have run on an IDE disk only.

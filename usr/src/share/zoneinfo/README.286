@@ -1,0 +1,18 @@
+The time zone files
+===================
+
+zic makes the files from upstream's tables in usr/src/share/zoneinfo.
+They cover the United States, Canada, Europe, Australia, New Zealand,
+Japan and Singapore, System V's names, and GMT+N and GMT-N for each
+whole hour. zdump -v shows each zone's changes. As on the PDP-11, a file
+holds a zone's changes from 1901 to 2038, the range of a 32-bit time_t.
+The build makes the files with upstream's zic built for the build
+machine (tools/build/host.mk). tests/programs has the system's own zic
+make them again and compares them.
+
+The rules of the United States and Canada are those of 2007, with two
+mistakes of upstream's fixed. The four zones of the 48 states,
+Arizona's, Hawaii's, and Canada's Atlantic and Eastern zones have every
+change from 1970 to 2038 right, and Alaska's those from 1984. The rest
+are as upstream had them in the 1990s, and many of their places have
+changed their rules since.

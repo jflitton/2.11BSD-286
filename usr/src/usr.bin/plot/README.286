@@ -1,0 +1,25 @@
+plot and graph
+==============
+
+graph draws a graph of pairs of numbers as plot(5) commands, and plot
+gives them to the filter for a terminal or plotter: tek, t4013, t300,
+t300s, t450, bgplot, gigiplot, aedplot, hp7221plot, hpplot, implot,
+crtplot, which draws with curses, and dumbplot, which draws with
+characters on any terminal. plottoa and atoplot turn plot(5) into text
+and back. libplot has the plot(3) routines for each device, and -lplot
+for plot(5) itself. It is built in the three models, as are libmp
+(mp(3), integers of any size) and libvmf (vmf(3), virtual memory kept in
+a file, as 2.11BSD's ld used it).
+
+dumbplot scaled by LINES * y, which is more than a 16-bit int holds once
+y is past 1365, and aedplot scaled by its screen's pixels shifted up 12
+bits. Both now compute in longs.
+
+t300, t300s and t450, the filters for DASI's terminals, fall off the end
+of main, so their exit status is whatever was left, as upstream's is.
+
+tests/programs has libvmf keep 40 segments in 4 buffers in each model,
+and a program draw with libplot in each model; plottoa and atoplot turn
+the drawing into text and back. It links that program with each device's
+library in each model. graph draws the squares, dumbplot shows the
+graph, and each filter draws it.
