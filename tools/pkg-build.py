@@ -23,7 +23,7 @@ link, or a config or kernel line, which pkg 0.8 first understood: then 2.
 write() makes a package from a list of members instead, each with its
 owner, group and mode (tools/pkg-base.py).
 """
-import gzip, io, os, re, stat, sys, tarfile
+import gzip, io, os, re, stat, sys, tarfile, zlib
 
 NAME = re.compile(r'[a-z0-9][a-z0-9+._-]{0,63}$')
 VERSION = re.compile(r'[A-Za-z0-9+._~-]{1,64}$')
@@ -191,6 +191,7 @@ def write(lines, desc, members, outdir):
         die('+PKG would be %d bytes, more than the %d pkg reads: shorten +DESC'
             % (len(pkg), METAMAX))
     raw = io.BytesIO()
+    crcs = []
     with tarfile.open(fileobj=raw, mode='w', format=tarfile.USTAR_FORMAT,
                       encoding='ascii') as tar:
         info = tarfile.TarInfo('+PKG')
@@ -212,12 +213,29 @@ def write(lines, desc, members, outdir):
             else:
                 info.size = os.path.getsize(m.src)
                 with open(m.src, 'rb') as f:
-                    tar.addfile(info, f)
+                    data = f.read()
+                crcs.append((tar.offset, zlib.crc32(data)))
+                tar.addfile(info, io.BytesIO(data))
     out = os.path.join(outdir, '%s-%s.pkg' % (meta['name'], meta['version']))
     with open(out, 'wb') as f:
         with gzip.GzipFile(filename='', mode='wb', fileobj=f, mtime=0, compresslevel=9) as z:
-            z.write(raw.getvalue())
+            z.write(with_crcs(raw.getvalue(), crcs))
     return out
+
+
+def with_crcs(archive, crcs):
+    """The archive with each file's CRC-32 in its header's last 12 bytes,
+    which ustar leaves unused: 11 octal digits and a NUL.  pkg 0.9 records
+    it instead of computing it; tar and earlier pkg ignore it.  crcs is
+    (header offset, CRC) for each file."""
+    buf = bytearray(archive)
+    for off, crc in crcs:
+        h = buf[off:off + 512]
+        h[500:512] = b'%011o\0' % crc
+        h[148:156] = b' ' * 8
+        h[148:155] = b'%06o\0' % sum(h)
+        buf[off:off + 512] = h
+    return bytes(buf)
 
 
 def main():

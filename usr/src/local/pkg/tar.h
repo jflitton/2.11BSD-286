@@ -11,6 +11,8 @@ struct tarentry {
 	mode_t mode;
 	int uid, gid;
 	long size, mtime;
+	int hascrc;		/* a file's header carries its CRC-32: */
+	uint32_t crc;
 };
 
 struct tar {

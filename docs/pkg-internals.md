@@ -15,6 +15,9 @@ its commands and formats for FreeBSD's, and its server.
 A package is a tar archive compressed by gzip, named
 `NAME-VERSION.pkg`. Its first file is `+PKG`, which describes it; the
 rest are its files, by their paths from `/`, without the leading `/`.
+Each file's tar header carries the file's CRC-32 in its last 12 bytes,
+which ustar leaves unused: 11 octal digits and a NUL. `pkg` 0.9 records
+that CRC instead of computing it. tar and earlier `pkg` ignore it.
 
 `+PKG` is lines of a key, a space and a value. Lines starting with `#`
 are comments. `tools/pkg-build.py` writes the first six:
@@ -91,7 +94,7 @@ good signature by a key `pkg` trusts for that repository. A list that
 has not changed since the last update is not checked again.
 
 On a 10 MHz 286, checking a signature takes 4.8 seconds, and BLAKE2s
-hashes 16 KB a second. Ed25519 there works in 16-bit limbs, with the
+hashes 21 KB a second. Ed25519 there works in 16-bit limbs, with the
 field multiplication in assembly (`fe.s`), as is BLAKE2s's compression
 function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes.
 

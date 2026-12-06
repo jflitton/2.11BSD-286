@@ -41,6 +41,7 @@ struct inst {
 	char *tmp, *target;
 	int fd;
 	uint32_t crc;		/* of the file being read */
+	int knowcrc;		/* crc came with it, in its header */
 	struct pending *pend;
 	int npend, cappend;
 	char **made;		/* directories made, in order */
@@ -377,7 +378,10 @@ begin(void *arg, struct tarentry *e)
 				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
 				return -1;
 			}
-			s->crc = 0;
+			/* The package's hash and gunzip's CRC have checked what is
+			   written, so a CRC in the header is the file's. */
+			s->knowcrc = e->hascrc;
+			s->crc = e->hascrc ? e->crc : 0;
 		}
 		pend(s);
 		return 0;
@@ -397,7 +401,8 @@ data(void *arg, const unsigned char *p, size_t n)
 		s->metalen += n;
 		return 0;
 	}
-	s->crc = crc32(s->crc, p, n);
+	if (!s->knowcrc)
+		s->crc = crc32(s->crc, p, n);
 	while (n > 0) {
 		ssize_t w = write(s->fd, p, n);
 
