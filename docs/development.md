@@ -262,6 +262,7 @@ describes the hardware that the driver talks to.
 | `tools/pkg-repo.py` | makes the signing key of a repository, and its signed package list; `tools/ed25519.py` signs |
 | `tools/pkg-publish.py`, `tools/pkg-upload.sh` | add packages to the repository in S3, and upload a signed list and its packages there |
 | `tools/pkg-self.py` | makes `pkg`'s own package from the build, and the root's record of it as installed |
+| `tools/pkg-base.py` | makes the system's own packages from a root's proto and the sources', their records as installed, and fetches the newest of them from the server ([pkg](pkg.md#the-systems-packages)) |
 | `tools/build/` | builds the system on this machine with the system's own Makefiles. It holds `build.sh`, which `make -C usr/src` runs, and versions of the system's commands that run on this machine (the C compiler and the rest). Each of these commands puts what `make install` installs into a separate root, and records the mode, owner and group the file would have on the system (`proto.py` lists that root for `mkfs.py`) |
 | `tools/ne2aout.py` | converts wlink's output to the system's executable format; `--dump` prints the contents of an executable |
 | `tools/stack.asm` | a program's stack, for the cross compiler's linker: `tools/cc` links it after the start-up code, so the stack is the bottom of the data segment, below the data, as the system's own `ld` puts it ([executable format](executable-format.md)) |
@@ -271,7 +272,7 @@ describes the hardware that the driver talks to.
 | `tools/fsck.py` | checks a file system in an image without changing it, prints a file from it, or lists its contents |
 | `tools/findcodes.py` | writes `/var/db/find.codes`, the database `find` *name* searches, for a disk's file systems, as the system's `updatedb` would write it; `release.py` puts one in the release's root |
 | `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card, carrying over the machine's own files from the card's old image; one command, see below |
-| `tools/release.py` | makes a release: builds the system, makes the SCSI disk image and the 86Box machine that runs it, boots the image on that machine, and zips them ([releases](release.md)) |
+| `tools/release.py` | makes a release: builds the system, makes the system's packages, the SCSI disk image and the 86Box machine that runs it, boots the image on that machine, has it make the install diskettes, and zips them ([releases](release.md)); with `--packages`, the packages of a fix |
 | `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |
 | `tools/dsfree.py` | says how many bytes of an executable's data segment are free; the kernel's build prints this for the kernel, whose near data must fit in one 64K segment |
 | `tools/kprof.py` | shows where the system spent its time: the functions, in the kernel and in programs, that the samples of the emulated processor taken by `runtest.py --profile` fell in, and with `-c` which functions called a kernel function such as `copy` |
@@ -352,6 +353,10 @@ tests/install/run.sh    # the system making the diskette a machine
                         # with nothing on its disk starts from, and
                         # that machine restoring a dump of the root
                         # and starting from its disk
+tests/netinstall/run.sh # the same diskette, and that machine installing
+                        # the system's packages over the network from a
+                        # server on the host: its root to be the
+                        # build's, and to start from its disk
 tests/disk/run.sh       # the system making a disk, as upstream has one
                         # made: a label, a dump of its root restored,
                         # the boot block and its sources on a second
@@ -371,7 +376,9 @@ tests/layouts/run.sh    # the host tools that write the system's
 tests/pkg/run.sh        # pkg, built for the host, against repositories
                         # the tools make, served on the host: every
                         # command, the formats and signatures, servers
-                        # that misbehave (no emulator)
+                        # that misbehave; then the system's packages,
+                        # installed to give back the build's root and
+                        # the sources, and upgraded (no emulator)
 tests/bench/run.sh      # how fast the system is: its benchmark, each
                         # test timed by the system's clock and by the
                         # emulator's, and a profile of each; fails
@@ -445,8 +452,8 @@ Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
 `tests/slip`, `tests/lp`, `tests/tape`, `tests/uucp`, `tests/fortran`,
 `tests/pascal`, `tests/prof`, `tests/bench`, `tests/libc`, `tests/disk`,
-`tests/floppy`, `tests/install`, `tests/self`, and `tests/ccom` with
-`self.sh`. These can boot either build of the system
+`tests/floppy`, `tests/install`, `tests/netinstall`, `tests/self`, and
+`tests/ccom` with `self.sh`. These can boot either build of the system
 (`tests/harness/system.sh`):
 
 - with `TOOLS=cross`, the cross compiler's build;
@@ -811,6 +818,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
+| the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
 
 The build on this machine makes the same files that the system makes from
 the same Makefiles, identical to the byte, except for the few files that

@@ -61,8 +61,15 @@ to keep updates from the machine.
 .B \-f
 checks the lists anyway, and takes an older one.
 .TP
-.B install \fR[\fP\-fnUy\fR] [\fP\-r \fIrepo\fR]\fP \fIpackage \&...\fP
+.B install \fR[\fP\-fnUxy\fR] [\fP\-r \fIrepo\fR]\fP \fIpackage \&...\fP
 Install packages from the repositories.
+With
+.BR \-x ,
+each
+.I package
+is a pattern, as for
+.BR search ,
+and every package whose name it matches is installed.
 .I Pkg
 updates the lists first, unless
 .BR \-U .
@@ -107,6 +114,7 @@ are as for
 .I Pkg
 removes itself only with
 .BR \-f .
+A settings file that was changed since it was installed is kept.
 .B remove
 is the same.
 .TP
@@ -154,7 +162,8 @@ a whole path from / without . or .. in it.
 .B check \fR[\fP\-s\fR] [\fP\-a \fR|\fP \fIpackage \&...\fP\fR]\fP
 Check that the files of the packages named, or of every package,
 are as they were installed: there, of the same size and checksum,
-with the same mode.
+with the same mode, and, when root runs it, the same owner and group.
+Settings files are not checked.
 Says what has changed.
 .TP
 .B help \fR[\fP\fIcommand\fP\fR]\fP
@@ -217,11 +226,46 @@ adds those to
 and takes them out again,
 and will not remove a shell that is someone's login shell.
 .PP
+A file may be a regular file, a directory, a symbolic link,
+or another name for a file before it in the package (a hard link).
+.PP
+A
+.B config
+line names a settings file, which is the system's to change.
+An upgrade replaces it only if it is as it was installed.
+If it was changed, and the new version changes it too,
+the new version's is written beside it as
+.IB file .pkgnew ,
+and
+.I pkg
+says so.
+A
+.B kernel
+line names a kernel.
+The one it replaces is kept as
+.IB path .old ,
+and
+.I pkg
+says that the new one runs once the system is started again.
+.PP
 .I Pkg
 will not install a file where there is one already,
 unless an older version of the same package put it there.
 It writes each file under a temporary name,
 and puts them in place only once the whole package has been read.
+.SH THE SYSTEM'S PACKAGES
+The system's own files are packages:
+.BR base\-kernel ,
+.BR base\-root ,
+.B base\-usr\-bin
+and the others, and its sources,
+.BR src\-bin ,
+.B src\-sys
+and the others.
+.B pkg upgrade
+installs the fixes to them.
+.B "pkg install \-x '^base\-'"
+installs the system without its sources.
 .SH FILES
 .ta \w'/var/db/pkg/installed/*\ \ 'u
 /etc/pkg.conf	the repositories
@@ -247,6 +291,7 @@ pkg install gzip
 pkg upgrade
 pkg info \-l gzip
 pkg which /usr/local/gzip
+pkg \-r /mnt install \-x '^base\-' '^pkg$'
 .ft R
 .fi
 .SH SEE ALSO

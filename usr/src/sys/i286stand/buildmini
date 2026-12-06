@@ -7,7 +7,9 @@
 # /boot, the kernel and the file miniroot.  miniroot is a root file
 # system that /boot loads into memory with the kernel.  It has the
 # programs to label a disk, make a file system there and restore a
-# dump of a root to it.
+# dump of a root to it.  Or, over the network, to install the system's
+# packages there: ifconfig, route, pkg and the gunzip pkg runs, and
+# chroot, to run the installed system's MAKEDEV (docs/self-hosting.md).
 #
 #	buildmini [ device ]
 #
@@ -26,27 +28,29 @@ umount /dev/${miniroot} 2> /dev/null
 newfs -s `expr $minisize '*' 2` /dev/r${miniroot} || exit 1
 mount /dev/${miniroot} /mnt || exit 1
 cd /mnt || exit 1
-mkdir bin sbin etc dev mdec mnt tmp || exit 1
+mkdir bin sbin etc dev mdec mnt tmp usr usr/local || exit 1
 chmod 1777 tmp
 for i in sh cat cp dd ed ls ln mkdir mv rm chmod chgrp stty sync tar df \
 	expr echo test date sed disklabel
 do
 	cp /bin/$i bin/$i || exit 1
 done
-for i in newfs mkfs restor fsck mount umount reboot mknod
+for i in newfs mkfs restor fsck mount umount reboot mknod ifconfig route
 do
 	cp /sbin/$i sbin/$i || exit 1
 done
 ln sbin/reboot sbin/halt
+cp /usr/sbin/chroot sbin/chroot || exit 1
+cp /usr/local/pkg /usr/local/gunzip usr/local || exit 1
 cp /etc/init etc/init || exit 1
 chmod 700 etc/init
-cp /etc/disktab /etc/passwd /etc/group etc || exit 1
+cp /etc/disktab /etc/passwd /etc/group /etc/hosts etc || exit 1
 cp /dev/null etc/mtab
 echo "/dev/rd0 / ufs rw 1 1" > etc/fstab
 cp /mdec/wduboot /mdec/fluboot mdec || exit 1
 ln mdec/wduboot mdec/sduboot
 cat > .profile << 'EOF'
-PATH=/bin:/sbin
+PATH=/bin:/sbin:/usr/local
 export PATH
 EOF
 cp /dev/MAKEDEV dev || exit 1

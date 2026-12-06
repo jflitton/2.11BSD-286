@@ -399,6 +399,59 @@ reboot
   what the programs use.
 - `/boot` loads `miniroot` only from a diskette.
 
+### Over the network
+
+The same diskette installs the system from its packages instead of a
+dump ([pkg](pkg.md#the-systems-packages)), over an Ethernet card the
+kernel drives: an NE1000, an NE2000 or a clone of one
+([network](network.md#the-ethernet-card)). The miniroot has
+`ifconfig`, `route`, `pkg`, the `gunzip` that `pkg` runs, and `chroot`.
+A release has the diskettes ([releases](release.md)). Label the disk
+as above, then:
+
+```
+newfs wd0a
+mount /dev/wd0a /mnt
+ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
+route add default 192.168.1.1 1
+echo nameserver 192.168.1.1 > /etc/resolv.conf
+pkg -r /mnt install -x '^base-' '^pkg$'
+chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"
+umount /mnt
+fsck /dev/rwd0a
+disklabel -B wd0
+reboot
+```
+
+The addresses are the new machine's, the network's gateway and its
+name server.
+
+- `pkg -r /mnt` installs under `/mnt`, and keeps its records there, in
+  `/mnt/var/db/pkg`, so the new system upgrades what it installed with
+  `pkg upgrade`. `-x` takes each name as a pattern. The `base-`
+  packages are the system without its sources, and `pkg` is `pkg`'s
+  own: 7.6 MB to fetch and 19 MB of files, which take 22.5 MB of the
+  root. `pkg` fetches each package to `/mnt/var/db/pkg/download` and
+  removes it once it is installed, so a root of 32 MB is room enough.
+  On the 10 MHz 286 the tests run on, it takes 50 minutes; 86Box's
+  disks respond at once, so a real disk adds to that.
+- Packages hold no devices. `MAKEDEV all`, run in the new root, makes
+  them with that root's programs and groups, as `etc`'s `distribution`
+  does.
+- The new root's `/etc/fstab` names `wd0`. For a SCSI disk, make it
+  `sd0` before `umount`:
+  `sed s/wd0/sd0/ /mnt/etc/fstab > /tmp/f; cp /tmp/f /mnt/etc/fstab`.
+  The machine's name and address go in `/etc/rc.conf`, as on any
+  machine.
+- The sources are packages too, `src-` and the directory's name. With
+  a partition `d` for them: `newfs wd0d`,
+  `mount /dev/wd0d /mnt/usr/src`, `pkg -r /mnt install -x '^src-'`, and
+  a line in `/mnt/etc/fstab` that mounts it, as the release's has.
+- The miniroot's swap area is 256K of memory (`rdswap`,
+  `sys/i286/rd.c`). The kernel may say `lo swap` when `pkg` starts: the
+  swap area is full of the programs run before, and the kernel frees
+  it of those and goes on, as 2.11BSD does.
+
 ## What it takes
 
 On the machine the tests run on, a 10 MHz 286 with 4 MB as 86Box
@@ -596,6 +649,15 @@ the dump, check it and write the boot block. The disk must have nothing
 wrong with it and must hold what the system's root has, compared as
 `tests/disk` compares a root, and the machine must boot from that disk
 alone. A dump on more than one diskette has not been tried.
+
+`tests/netinstall/run.sh` has the system make the same diskette. A
+machine with it, a blank disk and an NE2000 on 86Box's network is
+booted, and installs over the network as above, from the system's
+packages made from the build's root and served from the host with a
+key of the test's own. The disk must have nothing wrong with it, and
+must hold what the build's root has, but for `pkg`'s records. Started
+from that disk alone, `pkg check -a` must find every file as it was
+installed.
 
 ## What it needed
 
