@@ -737,7 +737,7 @@ def main():
         check(code == 0 and out.startswith('usage: pkg') and '  which     which' in out and
               err == '', 'pkg %s' % ' '.join(args), out + err)
     code, out = pkg('help', 'install')
-    check(code == 0 and out.startswith('usage: pkg install [-fnUy] [-r repo] package ...\n\n'
+    check(code == 0 and out.startswith('usage: pkg install [-fnUxy] [-r repo] package ...\n\n'
                                        'Install packages from the repositories.\n') and
           "-U       don't update" in out, 'pkg help install', out)
     code, out = pkg('-v')
@@ -892,6 +892,14 @@ def main():
           'a new kernel keeps the one before as /unix.old', out)
     pkg('delete', '-y', 'kern')
     os.unlink(unix + '.old')
+
+    # install -x: the names are patterns
+    code, out = pkg('install', '-n', '-x', '^hel', '^OD')
+    check(code == 0 and '\thello: ' in out and '\todd: ' in out and 'clash' not in out,
+          'install -x takes every package a pattern matches', out)
+    code, out = pkg('install', '-n', '-x', '^hel', 'nothing.*here')
+    check(code == 1 and "matching 'nothing.*here'" in out and 'hello' not in out,
+          '...and refuses a pattern that matches none', out)
 
     # pkg upgrades itself first. With -r it carries on itself, as the pkg running isn't
     # the one it upgraded.

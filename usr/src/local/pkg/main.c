@@ -31,12 +31,14 @@ static const struct command {
 		"  -l       list the files they installed\n"
 		"  -F file  about a package file\n",
 		0, -1, 0 },
-	{ "install", "fnr:Uy", "[-fnUy] [-r repo] package ...",
+	{ "install", "fnr:Uxy", "[-fnUxy] [-r repo] package ...",
 		"install packages from the repositories",
 		"  -f       reinstall packages that are installed already\n"
 		"  -n       show what would be done, and do nothing\n"
 		"  -r repo  take packages from that repository\n"
 		"  -U       don't update the package lists first\n"
+		"  -x       the names are patterns, as search's: install every package\n"
+		"           one matches\n"
 		"  -y       don't ask before going ahead\n",
 		1, -1, 1 },
 	{ "remove", "fny", "[-fny] package ...", "the same as delete", "", 1, -1, 1 },
@@ -347,20 +349,55 @@ run(struct job *j, int n, int tags, const char *question)
 	return bad;
 }
 
+/* With -x, the names of the packages the patterns match, each once: -1 having said so
+   if one matches none */
+static int
+matching(struct index *ix, struct server *only, char **pats, int n, char ***names)
+{
+	int i, k, m, nn = 0, bad = 0;
+
+	*names = xmalloc((ix->n + 1) * sizeof(char *));
+	for (k = 0; k < n; k++) {
+		int found = 0;
+
+		for (i = 0; i < ix->n; i++) {
+			struct avail *a = &ix->a[i];
+
+			if ((only && a->s != only) || !match(pats[k], a->m.name))
+				continue;
+			found = 1;
+			for (m = 0; m < nn && strcmp((*names)[m], a->m.name); m++)
+				;
+			if (m == nn)
+				(*names)[nn++] = a->m.name;
+		}
+		if (!found) {
+			warn("No packages available to install matching '%s' have been found in "
+				"the repositories", pats[k]);
+			bad = 1;
+		}
+	}
+	return bad ? -1 : nn;
+}
+
 static int
 cmd_install(char **args, int n)
 {
 	struct index ix;
 	struct server *only;
-	struct job *j = xmalloc(n * sizeof(*j)), *p;
+	struct job *j, *p;
+	char **names = args;
 	int i, nj = 0, bad = 0;
 
 	if (!opt['U'])
 		update(0);
 	if (loadindex(&ix) < 0 || onlyrepo(&ix, &only) < 0)
 		return 1;
+	if (opt['x'] && (n = matching(&ix, only, args, n, &names)) < 0)
+		return 1;
+	j = xmalloc((n + 1) * sizeof(*j));
 	for (i = 0; i < n; i++) {
-		struct avail *a = choose(&ix, args[i], only);
+		struct avail *a = choose(&ix, names[i], only);
 		struct record r;
 		int c;
 

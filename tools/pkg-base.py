@@ -18,7 +18,8 @@ them as they are once they have been changed (docs/pkg.md).
 
 With --src, PROTO is the sources' proto, as tools/srcmk.py writes it,
 whose paths are under /usr/src, and the packages are SRC_GROUPS': the
-sources of each directory of /usr/src.
+sources of each directory of /usr/src, named src-DIR, so that
+pkg install -x '^base-' installs the system without them.
 
 With PREVIOUS, a directory of base packages made before (the ones on
 the server), a package whose files are the same as in its newest
@@ -97,7 +98,7 @@ GROUPS = [
 ]
 
 # The sources, under /usr/src: a package for each directory there
-SRC_GROUPS = [('base-src-' + d.replace('.', '-'), 'The sources of ' + what,
+SRC_GROUPS = [('src-' + d.replace('.', '-'), 'The sources of ' + what,
                ['usr/src/' + d] + extra) for d, what, extra in (
     ('bin', '/bin', []),
     ('sbin', '/sbin', []),
@@ -243,7 +244,7 @@ def with_parents(members, every):
 
 def meta_lines(name, comment, version, members):
     lines = [('name', name), ('version', version), ('comment', comment),
-             ('origin', 'base/' + name[5:])]
+             ('origin', 'base/' + name.split('-', 1)[1])]
     lines += [('config', '/' + m.rel) for m in members if is_config(m)]
     if name == 'base-kernel':
         lines.append(('kernel', '/unix'))

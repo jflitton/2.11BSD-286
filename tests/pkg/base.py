@@ -282,10 +282,10 @@ def main():
     before = int(time.time())
     made2 = [os.path.basename(p) for p in tool('packages', '--src', src2, '1p1', s2, s1).split()]
     new = [p for p in made2 if p.endswith('-1p1.pkg')]
-    check(new == ['base-src-bin-1p1.pkg'], 'a patch makes again only the package it is in',
+    check(new == ['src-bin-1p1.pkg'], 'a patch makes again only the package it is in',
           made2)
-    was = pkg_base.times(os.path.join(s1, 'base-src-bin-1.pkg'))
-    now = pkg_base.times(os.path.join(s2, 'base-src-bin-1p1.pkg'))
+    was = pkg_base.times(os.path.join(s1, 'src-bin-1.pkg'))
+    now = pkg_base.times(os.path.join(s2, 'src-bin-1p1.pkg'))
     check(now['usr/src/bin/cat.c'][1] >= before and
           all(now[k][1] == was[k][1] for k in now if k != 'usr/src/bin/cat.c'),
           'the file it changed has the time now, the others theirs',
