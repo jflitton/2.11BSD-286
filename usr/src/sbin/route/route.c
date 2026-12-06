@@ -39,6 +39,7 @@ main(argc, argv)
 	int argc;
 	char *argv[];
 {
+	int status = 0;
 
 	if (argc < 2)
 		printf("usage: route [ -n ] [ -f ] [ cmd [ net | host ] args ]\n"),
@@ -64,14 +65,21 @@ main(argc, argv)
 		flushroutes();
 	if (argc > 0) {
 		if (strcmp(*argv, "add") == 0)
-			newroute(argc, argv);
+			status = newroute(argc, argv);
 		else if (strcmp(*argv, "delete") == 0)
-			newroute(argc, argv);
+			status = newroute(argc, argv);
 		else if (strcmp(*argv, "change") == 0)
-			changeroute(argc-1, argv+1);
-		else
+			status = changeroute(argc-1, argv+1);
+		else {
 			printf("%s: huh?\n", *argv);
+			status = 1;
+		}
 	}
+	/*
+	 * 80286: an exit status, 1 if the route was not added or deleted.
+	 * main fell off its end, and the status was whatever was left.
+	 */
+	exit(status);
 }
 
 /*
@@ -392,13 +400,13 @@ newroute(argc, argv)
 		if (argc != 4) {
 			printf("usage: %s destination gateway metric\n", cmd);
 			printf("(metric of 0 if gateway is this host)\n");
-			return;
+			return (1);
 		}
 		metric = atoi(argv[3]);
 	} else {
 		if (argc < 3) {
 			printf("usage: %s destination gateway\n", cmd);
-			return;
+			return (1);
 		}
 	}
 	sin = (struct sockaddr_in *)&route.rt_dst;
@@ -444,6 +452,7 @@ newroute(argc, argv)
 		errno = oerrno;
 		error((char *)0);
 	}
+	return (ret != 0);
 }
 
 changeroute(argc, argv)
@@ -451,6 +460,7 @@ changeroute(argc, argv)
 	char *argv[];
 {
 	printf("not supported\n");
+	return (1);
 }
 
 error(cmd)

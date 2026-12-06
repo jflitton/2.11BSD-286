@@ -117,8 +117,8 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " "disklabel wd0 | sed '/^[0-9]* partitions:/,\$d' > /tmp/l; echo '3 partitions:' >> /tmp/l" \
     --type "# " "echo ' a: 96000 0 2.11BSD 1024 1024' >> /tmp/l; echo ' b: 16000 96000 swap' >> /tmp/l; echo ' c: $sectors 0 unused 0 0' >> /tmp/l" \
     --type "# " 'disklabel -W wd0 && disklabel -R -r wd0 /tmp/l && disklabel -N wd0 && newfs wd0a && mount /dev/wd0a /mnt; echo "netinstall: la""bel $?"' \
-    --type "netinstall: label" 'ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up; echo "netinstall: n""et $?"; route add default 10.0.2.2 1; echo "netinstall: ro""ute"' \
-    --type "netinstall: route" "umask 022; mkdir /mnt/etc; echo server http://10.0.2.2:$port/ > /mnt/etc/pkg.conf; echo key $pub >> /mnt/etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
+    --type "netinstall: label" 'ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up && route add default 10.0.2.2 1; echo "netinstall: n""et $?"' \
+    --type "netinstall: net" "umask 022; mkdir /mnt/etc; echo server http://10.0.2.2:$port/ > /mnt/etc/pkg.conf; echo key $pub >> /mnt/etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" "date; pkg -r /mnt install -y -x '^base-' '^pkg\$'; echo \"netinstall: pk\"\"g \$?\"; date" \
     --type "netinstall: pkg" 'chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"; echo "netinstall: de""v $?"' \
     --type "netinstall: dev" 'umount /mnt && fsck -y /dev/rwd0a && disklabel -B wd0; echo "netinstall: bo""ot $?"' \
@@ -132,12 +132,6 @@ for step in "label 0" "net 0" "conf 0" "pkg 0" "dev 0" "boot 0"; do
         exit 1
     fi
 done
-# route's exit status is not to be had: upstream's main returns
-# nothing.  It prints the route it added, and the error if it failed.
-if ! tr -d '\r' < "$serial" | grep -q '^add net default: gateway 10\.0\.2\.2$'; then
-    echo "$name: on the miniroot, route did not add the default route" >&2
-    exit 1
-fi
 python3 -I "$top/tools/fsck.py" new.img
 if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; then
     echo "$name: the disk does not begin with the boot block" >&2
