@@ -33,7 +33,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- *	@(#)kern_sysctl.c	8.8 (2.11BSD) 2026/5/27
+ *	@(#)kern_sysctl.c	8.9 (2.11BSD) 2026/12/6
  */
 
 /*
@@ -208,7 +208,7 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 	void __far *newp;
 	size_t newlen;
 {
-	int error, level, tmphz;
+	int error, level;
 	long longhostid;
 	extern int Acctthresh;		/* kern_acct.c */
 	extern char version[];
@@ -270,22 +270,13 @@ kern_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 	case KERN_CLOCKRATE:
 		return (sysctl_clockrate(oldp, oldlenp));
 	case KERN_LINEHZ:
-		tmphz = hz;
-		error = sysctl_int(oldp, oldlenp, newp, newlen, &tmphz);
-		if (!error && newp)
-		   {
-		   if  (tmphz == 50 || tmphz == 60)
-		        {
-		        hz = tmphz;
-		        mshz = (1000000L + hz + 1) / hz;
-#ifdef	INET
-			NETSETHZ();
-#endif
-		        }
-		   else
-		        error = EINVAL;
-		   }
-		return(error);
+		/*
+		 * 80286: the clock is the timer chip, not the power line.
+		 * The timer was set to hz as the system started (clkstart),
+		 * and a new hz would not reach it: every second would then
+		 * be counted wrong.  So hz can only be read.
+		 */
+		return (sysctl_rdint(oldp, oldlenp, newp, hz));
 	case KERN_BOOTTIME:
 		return (sysctl_rdstruct(oldp, oldlenp, newp, &boottime,
 		    sizeof(struct timeval)));

@@ -284,10 +284,10 @@ say. Their directories are named the same way (`tests/crt` in
   commands, edits a file with `ex` and `vi`, and uses `tcsh`'s line editor.
   Then it logs in with the keyboard on two of the console's screens, edits
   with `vi` on one, and checks what the screens showed. It checks that the
-  display goes off when no key is pressed, and that Shift turns it on
-  again. Back on the serial
-  port, it adds a user with `adduser`, and makes, checks and mounts a file
-  system. It runs `ps`, `vmstat` and `iostat`, and looks in the log for what
+  display goes off when no key is pressed, that Shift turns it on again,
+  and that `sysctl` cannot change the clock's rate (`kern.linehz`). Back
+  on the serial port, it adds a user with `adduser`, and makes, checks and
+  mounts a file system. It runs `ps`, `vmstat` and `iostat`, and looks in the log for what
   the kernel and `logger` wrote there. It fills a small file system so that
   the kernel complains, and reads the accounting with `lastcomm` and `sa`.
   It does arithmetic with `expr`, `awk`, `bc` and `dc`, and uses `egrep` and
