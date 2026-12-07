@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.10"
+#define PKG_VERSION	"0.11"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */

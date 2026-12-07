@@ -7,8 +7,8 @@
 # asking nothing more, it makes the file systems, checks that the
 # package server answers, installs the system's packages there (pkg),
 # makes the devices (MAKEDEV), writes the settings and /etc/fstab, and
-# gives the disk the boot block (disklabel -B).  docs/install.md has the
-# steps around it.  A server other than the project's can be named in
+# gives the disk the boot block (disklabel -B).  Last, it asks for root's
+# password (passwd).  docs/install.md has the steps around it.  A server other than the project's can be named in
 # /etc/pkg.conf here, and the new system gets the same file.
 #
 PATH=/bin:/sbin:/usr/local
@@ -76,7 +76,8 @@ done
 partition $disk || exit 1
 
 echo ""
-echo "Installing.  This takes about an hour on a 10 MHz 286."
+echo "Installing.  This takes up to 45 minutes on a 10 MHz 286.  At the end"
+echo "it asks for a password for root."
 # The disk is named in the new system's /etc/fstab as the first of its
 # kind, wd0 or sd0: the disk it will start from.
 kind=`expr $disk : '\(..\)'`
@@ -109,8 +110,11 @@ else
 	exit 1
 fi
 pkg -r /mnt install -U -y $sets || exit 1
+echo ""
+echo "Making the devices..."
 # The new system's MAKEDEV, run there: it needs that system's awk.
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all" > /dev/null || exit 1
+echo "Writing the settings..."
 netsetup -f $net /mnt || exit 1
 sed "s/wd0/${kind}0/" /mnt/etc/fstab > /tmp/fstab || exit 1
 if test -n "$src"
@@ -121,10 +125,21 @@ cp /tmp/fstab /mnt/etc/fstab || exit 1
 if test -n "$src"
 then
 	umount /dev/${disk}d || exit 1
-	fsck -y /dev/r${disk}d > /dev/null || exit 1
 fi
 umount /dev/${disk}a || exit 1
-fsck -y /dev/r${disk}a > /dev/null || exit 1
+echo "Making the disk bootable..."
 disklabel -B $disk || exit 1
+# The password last, so that once it is typed the install is done.
+# passwd reads the terminal, so it writes there too.  It finishes the
+# password files after it exits: wait for that.
+echo ""
+echo "Choose a password for root, the system's administrator: six or more"
+echo "characters, not all lower case.  Type it twice; it does not show."
+echo "Enter alone leaves root without one."
+mount /dev/${disk}a /mnt || exit 1
+chroot /mnt sh -c 'passwd root > /dev/tty 2>&1
+	while test -f /etc/ptmp; do /usr/bin/sleep 1; done'
+umount /dev/${disk}a || exit 1
 echo ""
 echo "Done.  Remove the diskette and type reboot."
+echo "Then pkg search lists the other software you can add."

@@ -43,11 +43,12 @@ static const struct command {
 		"  -y       don't ask before going ahead\n",
 		1, -1, 1 },
 	{ "remove", "fny", "[-fny] package ...", "the same as delete", "", 1, -1, 1 },
-	{ "search", "cr:", "[-c] [-r repo] pattern", "find packages by name, or by comment",
-		"  -c       search the comments, not the names\n"
+	{ "search", "cr:", "[-c] [-r repo] [word]", "find packages by name or comment",
+		"  -c       search the comments only\n"
 		"  -r repo  search that repository only\n"
-		"The pattern is a regular expression of letters, ^ $ . and *, without case.\n",
-		1, 1, 0 },
+		"It lists the packages with the word in their name or comment, in any case.\n"
+		"Without a word, it lists them all but the system's, base and src.\n",
+		0, 1, 0 },
 	{ "update", "f", "[-f]", "get the repositories' package lists",
 		"  -f       check lists that haven't changed, and take one older than pkg has\n",
 		0, 0, 1 },
@@ -418,11 +419,18 @@ unit(struct index *ix, struct job *j, int *nj)
 			p->a = a;
 	}
 	more = *nj > before;
-	/* and pkg, which a system needs to install its fixes */
+	/* and pkg, which a system needs to install its fixes: first, so that a system whose
+	   install stopped part way has it */
 	if (readrecord("pkg", &r) == 0)
 		freerecord(&r);
-	else if ((a = findavail(ix, "pkg", s)) && (p = addjob(j, nj, a->m.name, INSTALL)))
+	else if ((a = findavail(ix, "pkg", s)) && (p = addjob(j, nj, a->m.name, INSTALL))) {
 		p->a = a;
+		t = *p;
+		for (; p > j; p--)
+			p[0] = p[-1];
+		j[0] = t;
+		before++;
+	}
 	for (i = before, k = before; i < *nj; i++)	/* the removals last, in order */
 		if (j[i].kind != REMOVE) {
 			t = j[i];
@@ -780,26 +788,38 @@ cmd_info(char **args, int n)
 	return bad;
 }
 
+/*
+ * The packages with word in their name or comment (with -c, their comment), or without
+ * it, all but the system's, which pkg install base and src install. The word may have
+ * the ^ $ . and * of match().
+ */
 static int
-cmd_search(const char *pattern)
+cmd_search(const char *word)
 {
 	struct index ix;
 	struct server *only;
-	int i, found = 0;
+	int i, hit, found = 0;
 
 	if (loadindex(&ix) < 0 || onlyrepo(&ix, &only) < 0)
 		return 1;
 	for (i = 0; i < ix.n; i++) {
 		struct avail *a = &ix.a[i];
 
-		if ((!only || a->s == only) && findavail(&ix, a->m.name, a->s) == a &&
-		    match(pattern, opt['c'] ? a->m.comment : a->m.name)) {
+		if ((only && a->s != only) || findavail(&ix, a->m.name, a->s) != a)
+			continue;
+		if (word)
+			hit = (!opt['c'] && match(word, a->m.name)) || match(word, a->m.comment);
+		else
+			hit = !BASE(a->m.name) && !SRC(a->m.name);
+		if (hit) {
 			listrow(a->m.name, a->m.version, a->m.comment);
 			found = 1;
 		}
 	}
-	if (!found)
-		warn("No packages matching '%s'", pattern);
+	if (!found && word)
+		warn("No packages matching '%s'", word);
+	else if (!found)
+		warn("No packages: pkg update gets the lists");
 	return !found;
 }
 
@@ -1005,7 +1025,7 @@ main(int argc, char **argv)
 	else if (!strcmp(cmd, "install"))
 		r = cmd_install(args, n);
 	else if (!strcmp(cmd, "search"))
-		r = cmd_search(args[0]);
+		r = cmd_search(n ? args[0] : NULL);
 	else if (!strcmp(cmd, "update"))
 		r = update(opt['f']) < 0;
 	else if (!strcmp(cmd, "upgrade"))

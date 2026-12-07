@@ -288,6 +288,10 @@ def main():
           'odd' not in out, 'search', out)
     code, out = pkg('search', '-c', 'GREET')
     check(code == 0 and 'hello-1.0' in out and 'odd' not in out, 'search -c', out)
+    code, out = pkg('search', 'greeting')
+    check(code == 0 and 'hello-1.0' in out and 'odd' not in out, 'search finds comments', out)
+    code, out = pkg('search')
+    check(code == 0 and len(out.splitlines()) == 3, 'search without a word lists them', out)
     code, out = pkg('search', '^ell')
     check(code == 1 and "No packages matching '^ell'" in out, 'search without a match', out)
     code, out = pkg('search', '.')
@@ -717,7 +721,7 @@ def main():
                          (['-x', 'info'], "-x isn't an option"),
                          (['-r'], '-r needs a directory'),
                          (['-r', '/no/such/dir', 'info'], "isn't a directory"),
-                         (['search'], 'usage: pkg search [-c] [-r repo] pattern\n'),
+                         (['search', 'a', 'b'], 'usage: pkg search [-c] [-r repo] [word]\n'),
                          (['which', 'a', 'b'], 'usage: pkg which /path\n'),
                          (['info', '-x'], 'pkg info has no -x option'),
                          (['install', '-r'], "-r needs a repository's name"),
@@ -941,6 +945,11 @@ def main():
     check(code == 0 and all(record(n) for n in ('base-a', 'base-b', 'base-c', 'src-a')) and
           not record('src-b') and "The system's packages go together" in out,
           'installing one of the system\'s packages installs the rest, but no sources', out)
+    check(record('pkg') and out.index('Installing pkg-') < out.index('Installing base-'),
+          '...and pkg, first', out)
+    code, out = pkg('search')
+    check(code == 0 and 'hello-' in out and 'base-' not in out and 'src-' not in out,
+          'search without a word leaves out the system\'s packages', out)
     conf_a = os.path.join(ROOT, 'etc/a.conf')
     with open(conf_a, 'w') as f:
         f.write('mine\n')

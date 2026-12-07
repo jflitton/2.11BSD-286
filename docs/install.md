@@ -48,7 +48,7 @@ Requires an Adaptec AHA-1540/1542.
 ## Over the network
 
 Requires an NE1000/NE2000 or clone, more than 1 MB of RAM (tested with
-4 MB), and Internet access. Takes about an hour on a 10 MHz 286.
+4 MB), and Internet access. Takes up to 45 minutes on a 10 MHz 286.
 
 Have three addresses ready: one for this machine, your router's, and
 your DNS server's (often the router's).
@@ -66,8 +66,10 @@ your DNS server's (often the router's).
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.
    - Nothing is erased until you answer `y` to `Write this label`.
-4. When it prints `Done`, remove the diskette and type `reboot`.
-5. Continue with [After installing](#after-installing).
+4. At the end it asks for a password for root. Type it twice; it does
+   not show.
+5. When it prints `Done`, remove the diskette and type `reboot`.
+6. Continue with [After installing](#after-installing).
 
 The system's own messages, such as `lo swap` and `no disk label`, can
 appear among the questions. They are harmless. If `install` stops with
@@ -90,6 +92,7 @@ echo nameserver 192.168.1.1 > /etc/resolv.conf
 pkg -r /mnt install base                     # download the system onto it
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all"  # make its device files
 netsetup /mnt                                # its name and addresses
+chroot /mnt passwd root                      # root's password
 umount /mnt
 fsck /dev/rwd0a                              # check it
 disklabel -B wd0                             # make the disk bootable
@@ -133,13 +136,13 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 
 ## After installing
 
-1. Set a root password: `passwd root`. Until you do, root can log in
-   over telnet without one.
+1. Installed from the image: set a root password with `passwd root`.
+   Until you do, root can log in over telnet without one.
 2. Installed from the image on a real machine: run `netsetup`, answer
    its questions about the machine's name and addresses, then
    `reboot`.
 3. Install updates with `pkg upgrade` ([pkg](pkg.md)).
 4. Installed over the network, the system has none of its optional
-   parts, such as `games` and `news`: add them with `pkg install games`
-   ([the list](pkg-internals.md#the-systems-packages)).
+   parts, such as `games`, `news` and the editor `ve`. `pkg search`
+   lists them, and `pkg install games` adds one.
 5. Before powering off, run `halt` and wait for `halting`.

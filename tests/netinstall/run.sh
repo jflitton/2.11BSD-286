@@ -15,14 +15,18 @@
 # /etc/pkg.conf, and runs install, as docs/install.md says, answering
 # its questions.  install sets up the network, labels the disk, makes a
 # file system there, installs the system there with pkg -r, makes the
-# devices, writes the settings, and gives the disk the boot block.  Then
-# the test installs the optional packages there too.  The disk must
+# devices, writes the settings, gives the disk the boot block, and asks
+# for root's password, which is given at the keyboard, as passwd reads
+# it from the terminal.  pkg must have installed itself first.  Then the
+# test installs the optional packages there too.  The disk must
 # then check clean and hold what the build's root holds, name for name,
 # but for pkg's files in /var/db/pkg and /etc/pkg.conf and the settings
 # install wrote, which must be the answers given.  Last, the machine is
 # started from that disk alone.  It must come up with the name given,
-# and pkg there must find every package installed and every file as
-# installed.
+# root must log in with the password given, and pkg there must find
+# every package installed and every file as installed.  marks.txt in
+# obj/tests/netinstall-2 has the time at which each of install's steps,
+# and each package, began.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
@@ -117,7 +121,7 @@ rm -f new.img
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --fda "$out/mini.img" \
-    --until halting --net ne2k8:300:3 \
+    --until halting --net ne2k8:300:3 --mark "..." \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "echo server http://10.0.2.2:$port/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" 'date; install; echo "netinstall: in""stall $?"; date' \
@@ -131,6 +135,8 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "[16]: " "" \
     --type "none [0]: " "" \
     --type "lost. [n] " "y" \
+    --key "New password:" "Root286x" \
+    --key "Retype new password:" "Root286x" \
     --type "netinstall: install" 'mount /dev/wd0a /mnt && pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
     --type "netinstall: rest" 'umount /mnt && fsck -y /dev/rwd0a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
@@ -143,6 +149,10 @@ for step in "conf 0" "install 0" "rest 0" "check 0"; do
         exit 1
     fi
 done
+if ! grep -q '^\[1/[0-9]*\] Installing pkg-' "$serial"; then
+    echo "$name: pkg did not install itself first" >&2
+    exit 1
+fi
 python3 -I "$top/tools/fsck.py" new.img
 if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; then
     echo "$name: the disk does not begin with the boot block" >&2
@@ -150,8 +160,11 @@ if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; th
 fi
 # What pkg keeps: its records of what it installed, and the package
 # lists, which the build's root does not have; and pkg.conf.  And the
-# settings install wrote, which must be the answers given.
+# settings install wrote, which must be the answers given, and the
+# password files, which root's password changed.
 pkgs='^/var/db/pkg/\|^/etc/pkg\.conf \|^/etc/rc\.conf \|^/etc/hosts \|^/etc/resolv\.conf '
+pkgs="$pkgs"'\|^/etc/master\.passwd \|^/etc/passwd '
+pkgs="$pkgs"'\|^/etc/passwd\.dir \|^/etc/passwd\.pag '
 for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^address=10.0.2.15\$" \
     "/etc/rc.conf:^netmask=255.255.255.0\$" "/etc/rc.conf:^gateway=10.0.2.2\$" \
     "/etc/hosts:^10.0.2.15	pc286\$" "/etc/resolv.conf:^nameserver 10.0.2.2\$"; do
@@ -175,6 +188,7 @@ npkg=$(ls repo/All | wc -l | tr -d ' ')
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --until halting --net ne2k8:300:3 \
     --type "login: " "root" \
+    --type "Password:" "Root286x" \
     --type "# " 'pkg info | wc -l; pkg check -a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-3
@@ -182,8 +196,8 @@ serial=$top/obj/tests/$name-3/serial.txt
 if ! grep -q "UNIX (pc286)" "$serial" ||
     ! grep -q "^netinstall: check 0" "$serial"; then
     echo "$name: the system did not start from the disk it was" \
-        "installed on with the name given, or pkg check found a file" \
-        "changed" >&2
+        "installed on with the name given, root did not log in with the" \
+        "password given, or pkg check found a file changed" >&2
     exit 1
 fi
 if ! tr -d '\r' < "$serial" | grep -q "^ *$npkg\$"; then

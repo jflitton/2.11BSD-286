@@ -145,19 +145,29 @@ lists the files they installed.
 .B info \-F \fIfile\fP
 Show what a package file says of itself.
 .TP
-.B search \fR[\fP\-c\fR] [\fP\-r \fIrepo\fR]\fP \fIpattern\fP
-List the packages in the repositories whose names match
-.IR pattern ,
-or with
+.B search \fR[\fP\-c\fR] [\fP\-r \fIrepo\fR] [\fP\fIword\fP\fR]\fP
+List the packages in the repositories with
+.I word
+in their name or comment, in any case, or with
 .BR \-c ,
-whose comments do.
-The pattern is a regular expression of letters and
-.BR ^ ,
-.BR $ ,
-.B .
+in their comment.
+Without
+.IR word ,
+list them all but the system's, the
+.B base\-
 and
-.BR * ,
-without regard to case: \fBsearch .\fP lists every package.
+.B src\-
+packages.
+.I Word
+is a pattern:
+.B ^
+ties it to the start,
+.B $
+to the end,
+.B .
+stands for any letter, and
+.B *
+for any number of the one before it.
 .TP
 .B version \fR[\fP\-v\fR]\fP
 List the installed packages,

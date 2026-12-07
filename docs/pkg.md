@@ -8,7 +8,8 @@ the network from the project's server. Its commands follow FreeBSD's
 ## Commands
 
 ```sh
-pkg search '^g'             # what the server has: names starting with g
+pkg search                  # what the server has to add
+pkg search editor           # those with "editor" in the name or comment
 pkg install gzip            # install a package
 pkg upgrade                 # bring every installed package up to date
 pkg delete gzip             # remove a package
