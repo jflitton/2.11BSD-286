@@ -118,9 +118,10 @@ main(argc, argv)
 		/*
 		 * No path prefix; try /dev/r%s then /dev/%s
 		 */
-		 (void)sprintf(device, "%s/r%s", _PATH_DEV, special);
+		 /* 80286: _PATH_DEV ends in a /, so none is added. */
+		 (void)sprintf(device, "%sr%s", _PATH_DEV, special);
 		 if (stat(device, &st) == -1)
-			(void)sprintf(device, "%s/%s", _PATH_DEV, special);
+			(void)sprintf(device, "%s%s", _PATH_DEV, special);
 		special = device;
 	}
 

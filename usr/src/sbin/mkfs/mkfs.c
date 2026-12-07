@@ -55,6 +55,21 @@ union {
 	char pad1[DEV_BSIZE];
 } fbuf;
 
+/*
+ * 80286: mkfs writes the inodes and the free list NCHUNK blocks at a
+ * time, not a block at a time, as each write to a disk costs far more
+ * than its bytes.  The free list's own blocks, every 50th block it
+ * frees, are a run of blocks after the inodes, cnext up to cend, that
+ * go out from chunk[] in order.  Any free block may hold a part of the
+ * list, and the kernel and fsck read it as before.  16K, as a count of
+ * 32K is not a 16-bit int.
+ */
+#define	NCHUNK	16
+char	chunk[NCHUNK * DEV_BSIZE];
+int	cn;		/* blocks in chunk */
+daddr_t	cfirst;		/* the block chunk[0] goes to */
+daddr_t	cnext, cend;
+
 union {
 	struct fs fs;
 	char pad2[DEV_BSIZE];
@@ -72,6 +87,7 @@ main(argc,argv)
 {
 register int c;
 	long n;
+	int k;
 	char *size = 0;
 	char	*special;
 #ifdef	STANDALONE
@@ -249,9 +265,11 @@ nolabels:
 	filsys.fs.fs_tfree = 0;
 	filsys.fs.fs_tinode = 0;
 	bzero(buf, DEV_BSIZE);
-	for	(n=2; n!=filsys.fs.fs_isize; n++) {
-		wtfs(n, buf);
-		filsys.fs.fs_tinode += INOPB;
+	for	(n=2; n < filsys.fs.fs_isize; n += k) {	/* 80286: chunk[] */
+		k = filsys.fs.fs_isize - n > NCHUNK ? NCHUNK :
+		    (int)(filsys.fs.fs_isize - n);
+		wtfsn(n, chunk, k);
+		filsys.fs.fs_tinode += INOPB * k;
 	}
 
 	bflist();
@@ -386,13 +404,53 @@ char *bf;
 	}
 }
 
+/* 80286: wtfs for n blocks, in one write */
+wtfsn(bno, bf, n)
+daddr_t bno;
+char *bf;
+int n;
+{
+	lseek(fso, bno*DEV_BSIZE, 0);
+	if(write(fso, bf, n * DEV_BSIZE) != n * DEV_BSIZE) {
+		printf("write error: %D\n", bno);
+		exit(1);
+	}
+}
+
+/* 80286: write out the free list's blocks in chunk[] */
+flushchunk()
+{
+	if (cn) {
+		wtfsn(cfirst, chunk, cn);
+		cn = 0;
+	}
+}
+
 bfree(bno)
 daddr_t bno;
 {
 	register int i;
+	register struct fblk *fp;
 
 	if (bno != 0)
 		filsys.fs.fs_tfree++;
+	if(filsys.fs.fs_nfree >= NICFREE && cnext < cend) {
+		/*
+		 * 80286: the list goes in the next of its own blocks, made
+		 * where it lies in chunk[], whose other bytes stay 0.
+		 */
+		if (cn == NCHUNK)
+			flushchunk();
+		if (cn == 0)
+			cfirst = cnext;
+		fp = (struct fblk *)(chunk + cn++ * DEV_BSIZE);
+		fp->df_nfree = filsys.fs.fs_nfree;
+		for(i=0; i<NICFREE; i++)
+			fp->df_free[i] = filsys.fs.fs_free[i];
+		filsys.fs.fs_tfree++;
+		filsys.fs.fs_nfree = 0;
+		filsys.fs.fs_free[filsys.fs.fs_nfree++] = cnext++;
+	}
 	if(filsys.fs.fs_nfree >= NICFREE) {
 		fbuf.fb.df_nfree = filsys.fs.fs_nfree;
 		for(i=0; i<NICFREE; i++)
@@ -424,6 +482,15 @@ bflist()
 	bzero(&in, sizeof (in));
 	in.i_number = 1;		/* inode 1 is a historical hack */
 	in.i_mode = IFREG;
+	/*
+	 * 80286: the list's own blocks are set aside first: one for the
+	 * 50th block freed, and one for each 49 after it.  As those blocks
+	 * are not freed in the loop, a few may be left over: they are
+	 * freed after it.
+	 */
+	f = filsys.fs.fs_fsize - filsys.fs.fs_isize;
+	cnext = filsys.fs.fs_isize;
+	cend = cnext + (f < NICFREE ? 0 : (f - NICFREE) / (NICFREE - 1) + 1);
 	bfree((daddr_t)0);
 	d = filsys.fs.fs_fsize-1;
 	while(d%f_n)
@@ -431,9 +498,15 @@ bflist()
 	for(; d > 0; d -= f_n)
 	for(i=0; i<f_n; i++) {
 		f = d - adr[i];
-		if(f < filsys.fs.fs_fsize && f >= filsys.fs.fs_isize)
+		if(f < filsys.fs.fs_fsize && f >= cend)
 			bfree(f);
 	}
+	flushchunk();
+	d = cend;
+	f = cnext;
+	cend = cnext;
+	while (d > f)
+		bfree(--d);
 	iput(&in);
 }
 
