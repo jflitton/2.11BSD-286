@@ -173,14 +173,59 @@ dropentry(struct record *r, const char *path)
 	free(e->target);
 	for (r->n--; e < r->e + r->n; e++)
 		*e = e[1];
+	free(r->ix);		/* the entries after it have moved */
+	r->ix = NULL;
+	r->ixsize = r->ixn = 0;
 }
+
+static unsigned
+pathhash(const char *s)
+{
+	unsigned h = 0;
+
+	while (*s)
+		h = h * 31 + (unsigned char)*s++;
+	return h;
+}
+
+/*
+ * A package may have hundreds of files, and each is looked for as it is
+ * installed: a search of them all, each time, took half a minute for one
+ * package on a 10 MHz 286.  So a record of more than a few entries is
+ * looked in by a hash table of them, made as it is first needed and
+ * added to as entries are.
+ */
+#define IXMAX	16384		/* slots: an int each, in 32K */
 
 struct entry *
 findentry(struct record *r, const char *path)
 {
+	unsigned k;
 	int i;
 
-	for (i = 0; i < r->n; i++)
+	if (r->n < 16 || r->n >= IXMAX / 2) {
+		for (i = 0; i < r->n; i++)
+			if (!strcmp(r->e[i].path, path))
+				return &r->e[i];
+		return NULL;
+	}
+	if (r->ixsize < 2 * r->n) {	/* none yet, or more than half full */
+		free(r->ix);
+		for (r->ixsize = 64; r->ixsize < 4 * r->n && r->ixsize < IXMAX; r->ixsize *= 2)
+			;
+		r->ix = xmalloc(r->ixsize * sizeof(int));
+		for (i = 0; i < r->ixsize; i++)
+			r->ix[i] = -1;
+		r->ixn = 0;
+	}
+	for (; r->ixn < r->n; r->ixn++) {
+		k = pathhash(r->e[r->ixn].path) & (r->ixsize - 1);
+		while (r->ix[k] >= 0)
+			k = (k + 1) & (r->ixsize - 1);
+		r->ix[k] = r->ixn;
+	}
+	for (k = pathhash(path) & (r->ixsize - 1); (i = r->ix[k]) >= 0;
+	    k = (k + 1) & (r->ixsize - 1))
 		if (!strcmp(r->e[i].path, path))
 			return &r->e[i];
 	return NULL;
@@ -310,6 +355,7 @@ freerecord(struct record *r)
 		free(r->e[i].target);
 	}
 	free(r->e);
+	free(r->ix);
 	free(r->from);
 	free(r->server);
 	freemeta(&r->m);

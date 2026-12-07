@@ -24,8 +24,12 @@ header(struct tar *t)
 	long sum = 0;
 	int i, bad = 0, n;
 
-	for (i = 0; i < 512; i++)
-		sum += i >= 148 && i < 156 ? ' ' : h[i];
+	/* the checksum's own 8 bytes count as spaces */
+	for (i = 0; i < 148; i++)
+		sum += h[i];
+	for (i = 156; i < 512; i++)
+		sum += h[i];
+	sum += 8 * ' ';
 	if (sum != octal(h + 148, 8, &bad) || bad) {
 		t->err = "a header's checksum is wrong";
 		return -1;

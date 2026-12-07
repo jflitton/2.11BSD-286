@@ -110,6 +110,9 @@ struct record {
 	struct entry *e;
 	int n, cap;
 	char *buf;	/* the strings point into this */
+	int *ix;	/* findentry's hash table of e by path, -1 where empty, */
+	int ixsize;	/* its size, a power of 2, */
+	int ixn;	/* and how many of e are in it */
 };
 int readrecord(const char *name, struct record *r);	/* -1 if not installed */
 int writerecord(struct record *r);

@@ -47,6 +47,8 @@ struct inst {
 	char **made;		/* directories made, in order */
 	int nmade, capmade;
 	int counter, root_user;
+	char *lastdir;		/* the directory parents last found or made, */
+	int lastmade;		/* and whether this install made it */
 	int cfgdisk;		/* the config file being read is on the disk: */
 	long cfgsize;		/* its size, */
 	uint32_t cfgcrc;	/* and its checksum */
@@ -97,9 +99,20 @@ parents(struct inst *s, const char *target)
 
 	if (slash && slash > dir) {
 		*slash = 0;
+		/* A package's files come a directory at a time: each looked
+		   for from / costs the kernel a lookup of each in its path. */
+		if (s->lastdir && !strcmp(dir, s->lastdir)) {
+			free(dir);
+			return 0;
+		}
 		if (mkdirs(dir, 0755, made, s) < 0) {
 			fail(s, "can't make %s: %s", dir, strerror(errno));
 			r = -1;
+		} else {
+			free(s->lastdir);
+			s->lastdir = dir;
+			s->lastmade = s->nmade && !strcmp(s->made[s->nmade - 1], dir);
+			return 0;
 		}
 	}
 	free(dir);
@@ -264,6 +277,7 @@ begin(void *arg, struct tarentry *e)
 	struct inst *s = arg;
 	const char *why;
 	struct stat st;
+	int fresh;
 
 	if (!s->got_meta) {
 		if (strcmp(e->name, "+PKG") || e->type != '0' || e->size > METAMAX) {
@@ -313,6 +327,9 @@ begin(void *arg, struct tarentry *e)
 			chmod(s->target, s->cur.mode);
 			if (s->root_user)
 				chown(s->target, s->cur.uid, s->cur.gid);
+			free(s->lastdir);
+			s->lastdir = xstrdup(s->target);
+			s->lastmade = s->nmade && !strcmp(s->made[s->nmade - 1], s->target);
 		}
 		return 0;
 	case '1':
@@ -350,7 +367,14 @@ begin(void *arg, struct tarentry *e)
 		if (parents(s, s->target) < 0)
 			return -1;
 		s->cfgdisk = s->cfgtook = 0;
-		if (s->cur.type == 'f' && metahas(&s->new.m, "config", e->name) &&
+		/* In a directory this install made, nothing is in the way, and
+		   the file goes straight to its place: no temporary to rename,
+		   which for each file costs the kernel lookups in a directory
+		   that may be big, and writes it waits for.  undo removes it. */
+		fresh = s->lastmade && !metahas(&s->new.m, "config", e->name);
+		if (fresh)
+			;
+		else if (s->cur.type == 'f' && metahas(&s->new.m, "config", e->name) &&
 		    lstat(s->target, &st) == 0 && S_ISREG(st.st_mode)) {
 			s->cfgdisk = 1;
 			if (!(s->have_old && findentry(&s->old, e->name)) &&
@@ -361,7 +385,10 @@ begin(void *arg, struct tarentry *e)
 				s->cfgsize = -1;	/* unreadable: as if changed */
 		} else if (in_the_way(s, e->name, s->target) < 0)
 			return -1;
-		newtmp(s);
+		if (fresh)
+			s->tmp = xstrdup(s->target);
+		else
+			newtmp(s);
 		if (s->cur.type == 'l') {
 			if (!e->linkname[0]) {
 				fail(s, "%s is a link to nothing", e->name);
@@ -506,6 +533,10 @@ end(void *arg)
 	if (s->cur.type == 'f') {
 		struct timeval tv[2];
 
+		/* on the open file: by its name is a lookup of each directory */
+		fchmod(s->fd, s->cur.mode);
+		if (s->root_user)
+			fchown(s->fd, s->cur.uid, s->cur.gid);
 		if (close(s->fd) < 0) {
 			s->fd = -1;
 			fail(s, "can't write %s: %s", pd->target, strerror(errno));
@@ -513,9 +544,6 @@ end(void *arg)
 		}
 		s->fd = -1;
 		s->cur.crc = s->crc;
-		chmod(pd->tmp, s->cur.mode);
-		if (s->root_user)
-			chown(pd->tmp, s->cur.uid, s->cur.gid);
 		tv[0].tv_sec = tv[1].tv_sec = s->mtime;
 		tv[0].tv_usec = tv[1].tv_usec = 0;
 		utimes(pd->tmp, tv);
@@ -918,7 +946,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 			}
 			if (!pd->pkgnew && keepkernel(kern, pd->target))
 				kept = 1;
-			if (rename(pd->tmp, pd->target) < 0) {
+			if (strcmp(pd->tmp, pd->target) && rename(pd->tmp, pd->target) < 0) {
 				warn("can't put %s in place: %s; %s is only partly installed",
 					pd->target, strerror(errno), s->new.m.name);
 				for (; i < s->npend; i++)
@@ -973,6 +1001,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 		free(s->made[i]);
 	free(s->made);
 	free(s->tmp);
+	free(s->lastdir);
 	free(s->target);
 	free(s->meta);
 	freerecord(&s->new);
