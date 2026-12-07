@@ -229,7 +229,9 @@ A card at 0x320 uses ports up to 0x33f, which overlap the AHA-1542's
 probe goes wrong on such a card.
 
 `/etc/rc` runs `/etc/netstart`, which sets the interface up with the
-address, netmask and gateway in `/etc/rc.conf`
+address, netmask and gateway in `/etc/rc.conf`. `netsetup` asks for
+them and writes them there, with the name in `/etc/hosts` and the name
+server in `/etc/resolv.conf`
 ([installing](install.md#after-installing)). As shipped, `/etc/rc.conf`
 has no address, and only the loopback interface runs.
 

@@ -56,6 +56,7 @@ EOF
 {
     echo "f /make.sh 644 fs/make.sh"
     echo "f /buildmini 755 $top/usr/src/sys/i286stand/buildmini"
+    echo "f /install.sh 755 $top/usr/src/sys/i286stand/install.sh"
 } > want.proto
 python3 -I "$top/tools/mkfs.py" want.proto want.fs >/dev/null
 

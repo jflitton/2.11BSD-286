@@ -11,16 +11,18 @@
 # server on the host gives them out.  Then the machine is started from
 # the diskette, with a disk that has nothing on it, not even a label,
 # and a network card on 86Box's network, SLiRP, where the host is
-# 10.0.2.2.  On the miniroot it labels the disk and makes a file system
-# there, sets up the network by hand, and names the server and its key
-# in the new root's /etc/pkg.conf.  Then it installs every base- package
-# and pkg there with pkg -r, then the optional packages, makes the
-# devices with the new root's MAKEDEV (chroot), checks the file system
-# and gives the disk the boot block, as docs/install.md says.  The disk
-# must then check clean and hold what the build's root holds, name for
-# name, but for pkg's files in /var/db/pkg and /etc/pkg.conf.  Last, the
-# machine is started from that disk alone.  It must come up, and pkg
-# there must find every package installed and every file as installed.
+# 10.0.2.2.  On the miniroot it names the server and its key in
+# /etc/pkg.conf, and runs install, as docs/install.md says, answering
+# its questions.  install sets up the network, labels the disk, makes a
+# file system there, installs the system there with pkg -r, makes the
+# devices, writes the settings, and gives the disk the boot block.  Then
+# the test installs the optional packages there too.  The disk must
+# then check clean and hold what the build's root holds, name for name,
+# but for pkg's files in /var/db/pkg and /etc/pkg.conf and the settings
+# install wrote, which must be the answers given.  Last, the machine is
+# started from that disk alone.  It must come up with the name given,
+# and pkg there must find every package installed and every file as
+# installed.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
@@ -55,6 +57,7 @@ EOF
 {
     echo "f /make.sh 644 fs/make.sh"
     echo "f /buildmini 755 $top/usr/src/sys/i286stand/buildmini"
+    echo "f /install.sh 755 $top/usr/src/sys/i286stand/install.sh"
 } > want.proto
 python3 -I "$top/tools/mkfs.py" want.proto want.fs >/dev/null
 
@@ -104,10 +107,10 @@ port=$(cat port)
 # Start from the diskette, and install onto the empty disk.  The
 # miniroot's shell is at the console, the screen and keyboard.  It is
 # made to start a shell that reads the serial port, and that shell is
-# given the rest.  It labels the disk with partition, as docs/install.md
-# has it, taking what it offers: a root of all the disk but 16 MB of
-# swap at its end.  The disk is 504 MB, 1024 cylinders of 16 heads and
-# 63 sectors, so the root is far past 64 MB.
+# given the rest.  install's partition is given what it offers: a root
+# of all the disk but 16 MB of swap at its end.  The disk is 504 MB,
+# 1024 cylinders of 16 heads and 63 sectors, so the root is far past
+# 64 MB.
 sectors=1032192
 shape=1024,16,63
 rm -f new.img
@@ -116,21 +119,24 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --fda "$out/mini.img" \
     --until halting --net ne2k8:300:3 \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
-    --type "# " 'partition wd0; echo "netinstall: pa""rt $?"' \
+    --type "# " "echo server http://10.0.2.2:$port/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
+    --type "netinstall: conf" 'date; install; echo "netinstall: in""stall $?"; date' \
+    --type "machine [pc286]: " "" \
+    --type "IP address: " "10.0.2.15" \
+    --type "[255.255.255.0]: " "" \
+    --type "Router's IP address: " "10.0.2.2" \
+    --type "[10.0.2.2]: " "" \
+    --type "30 MB)? [n] " "" \
+    --type "[wd0]: " "" \
     --type "[16]: " "" \
     --type "none [0]: " "" \
     --type "lost. [n] " "y" \
-    --type "netinstall: part" 'newfs wd0a && mount /dev/wd0a /mnt; echo "netinstall: la""bel $?"' \
-    --type "netinstall: label" 'ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up && route add default 10.0.2.2 1; echo "netinstall: n""et $?"' \
-    --type "netinstall: net" "umask 022; mkdir /mnt/etc; echo server http://10.0.2.2:$port/ > /mnt/etc/pkg.conf; echo key $pub >> /mnt/etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
-    --type "netinstall: conf" "date; pkg -r /mnt install -y -x '^base-' '^pkg\$'; echo \"netinstall: pk\"\"g \$?\"; date" \
-    --type "netinstall: pkg" "pkg -r /mnt install -y -x .; echo \"netinstall: re\"\"st \$?\"" \
-    --type "netinstall: rest" 'chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"; echo "netinstall: de""v $?"' \
-    --type "netinstall: dev" 'umount /mnt && fsck -y /dev/rwd0a && disklabel -B wd0; echo "netinstall: bo""ot $?"' \
-    --type "netinstall: boot" 'echo "@ex""it 00"; sync; reboot -h' \
+    --type "netinstall: install" 'mount /dev/wd0a /mnt && pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
+    --type "netinstall: rest" 'umount /mnt && fsck -y /dev/rwd0a; echo "netinstall: ch""eck $?"' \
+    --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "part 0" "label 0" "net 0" "conf 0" "pkg 0" "rest 0" "dev 0" "boot 0"; do
+for step in "conf 0" "install 0" "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that ends \"$step\" did" \
             "not" >&2
@@ -143,8 +149,18 @@ if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; th
     exit 1
 fi
 # What pkg keeps: its records of what it installed, and the package
-# lists, which the build's root does not have; and pkg.conf.
-pkgs='^/var/db/pkg/\|^/etc/pkg\.conf '
+# lists, which the build's root does not have; and pkg.conf.  And the
+# settings install wrote, which must be the answers given.
+pkgs='^/var/db/pkg/\|^/etc/pkg\.conf \|^/etc/rc\.conf \|^/etc/hosts \|^/etc/resolv\.conf '
+for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^address=10.0.2.15\$" \
+    "/etc/rc.conf:^netmask=255.255.255.0\$" "/etc/rc.conf:^gateway=10.0.2.2\$" \
+    "/etc/hosts:^10.0.2.15	pc286\$" "/etc/resolv.conf:^nameserver 10.0.2.2\$"; do
+    if ! python3 -I "$top/tools/fsck.py" -x "${want%%:*}" new.img |
+        grep -q "${want#*:}"; then
+        echo "$name: ${want%%:*} has no line ${want#*:}" >&2
+        exit 1
+    fi
+done
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$pkgs" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$pkgs" > root.got
 if ! diff root.want root.got > root.diff; then
@@ -157,15 +173,17 @@ npkg=$(ls repo/All | wc -l | tr -d ' ')
 
 # Start from the disk it was installed on, and nothing else.
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
-    --hd "$out/new.img",$shape,xtide --until halting \
+    --hd "$out/new.img",$shape,xtide --until halting --net ne2k8:300:3 \
     --type "login: " "root" \
     --type "# " 'pkg info | wc -l; pkg check -a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-3
 serial=$top/obj/tests/$name-3/serial.txt
-if ! grep -q "^netinstall: check 0" "$serial"; then
+if ! grep -q "UNIX (pc286)" "$serial" ||
+    ! grep -q "^netinstall: check 0" "$serial"; then
     echo "$name: the system did not start from the disk it was" \
-        "installed on, or pkg check found a file changed" >&2
+        "installed on with the name given, or pkg check found a file" \
+        "changed" >&2
     exit 1
 fi
 if ! tr -d '\r' < "$serial" | grep -q "^ *$npkg\$"; then

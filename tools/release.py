@@ -144,8 +144,7 @@ def release_files(made):
             card.fail("rc.conf has no commented-out %s line to set" % var)
     rc = rc.replace("hostname=" + NAME,
                     "# Set for 86Box's network, SLiRP.  On another network,\n"
-                    "# change these, the name in /etc/hosts, and the name\n"
-                    "# server in /etc/resolv.conf.\n"
+                    "# run netsetup.\n"
                     "hostname=" + NAME, 1)
     files["/etc/rc.conf"] = rc
 
@@ -153,9 +152,8 @@ def release_files(made):
     files["/etc/hosts"] = hosts + "%s\t%s.%s %s\n" % (ADDRESS, NAME, DOMAIN, NAME)
 
     new["/etc/resolv.conf"] = (
-        "# The name server of 86Box's network, SLiRP; on another network,\n"
-        "# that network's.  A name it does not find is looked up in\n"
-        "# /etc/hosts.\n"
+        "# The name server, which netsetup sets.  A name it does not find\n"
+        "# is looked up in /etc/hosts.\n"
         "nameserver %s\n" % DNS)
 
     def write(texts):

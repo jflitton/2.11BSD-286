@@ -191,9 +191,10 @@ The parts a system can do without are packages of their own:
 The sources are a package for each of these, named `src-` and the name
 without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s.
 
-`pkg install -x '^base-'` installs the system without the rest or its
-sources. `pkg` stays a package of its own. Left out are the devices,
-which `MAKEDEV` makes, and `/var/db/pkg`.
+`pkg install base` installs the system without the rest or its
+sources, and `pkg install src` the sources. `pkg` stays a package of
+its own, which installing the system brings too. Left out are the
+devices, which `MAKEDEV` makes, and `/var/db/pkg`.
 
 A package's version changes only when its files do. The kernel's date
 is the day its sources last changed in git, the programs that stamp a

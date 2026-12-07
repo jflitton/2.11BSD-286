@@ -70,6 +70,15 @@ each
 is a pattern, as for
 .BR search ,
 and every package whose name it matches is installed.
+Without it,
+.B base
+is the system, every
+.B base\-
+package, and
+.B src
+its sources, every
+.B src\-
+package.
 .I Pkg
 updates the lists first, unless
 .BR \-U .
@@ -290,8 +299,13 @@ It does the same for the sources installed,
 but installs none that are not.
 .B pkg upgrade
 installs the fixes to them.
-.B "pkg install \-x '^base\-'"
-installs the system without its sources.
+Installing the system installs
+.I pkg
+too, if it is not there.
+.B "pkg install base"
+installs the system without its sources, and
+.B "pkg install src"
+its sources.
 .SH FILES
 .ta \w'/var/db/pkg/installed/*\ \ 'u
 /etc/pkg.conf	the repositories
@@ -317,7 +331,7 @@ pkg install gzip
 pkg upgrade
 pkg info \-l gzip
 pkg which /usr/local/gzip
-pkg \-r /mnt install \-x '^base\-' '^pkg$'
+pkg \-r /mnt install base
 .ft R
 .fi
 .SH SEE ALSO

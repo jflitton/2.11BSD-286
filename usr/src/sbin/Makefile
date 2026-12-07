@@ -6,7 +6,7 @@
 CFLAGS=	-O
 
 SUBDIR= badsect clri dcheck dmesg dump fsck icheck \
-	ifconfig init mkfs mknod mkpasswd mount ncheck newfs \
+	ifconfig init mkfs mknod mkpasswd mount ncheck netsetup newfs \
 	partition quotacheck reboot restor route routed savecore \
 	shutdown slattach testnet umount
 

@@ -1750,6 +1750,31 @@ disklabel -B wd1 && dd if=/dev/rwd1a count=1 2>/dev/null | cmp - /mdec/wduboot &
 --
 not the boot block
 the boot block
+== netsetup
+mkdir etc
+echo '# address=192.168.0.40' > etc/rc.conf
+echo 'netmask=255.255.255.0' >> etc/rc.conf
+echo '127.0.0.1 localhost' > etc/hosts
+echo 'nameserver 1.1.1.1' > etc/resolv.conf
+(echo bsd.home.lan; echo 192.168.1.60; echo; echo 192.168.1.1; echo) | netsetup . > /dev/null; echo $?
+cat etc/rc.conf
+sed 's/[ 	][ 	]*/ /g' etc/hosts
+cat etc/resolv.conf
+(echo; echo 192.168.1.61; echo; echo; echo) | netsetup . > /dev/null; echo $?
+sed 's/[ 	][ 	]*/ /g' etc/hosts
+--
+0
+address=192.168.1.60
+netmask=255.255.255.0
+hostname=bsd.home.lan
+gateway=192.168.1.1
+127.0.0.1 localhost
+192.168.1.60 bsd.home.lan bsd
+domain home.lan
+nameserver 1.1.1.1
+0
+127.0.0.1 localhost
+192.168.1.61 bsd.home.lan bsd
 == badsect
 mkdir m
 mount /dev/wd1e /tmp/w/m

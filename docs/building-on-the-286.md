@@ -12,7 +12,7 @@ The sources go on `/usr/src`, which needs room for what is built
 beside them. `/sys` is another name for `/usr/src/sys`.
 
 - The release's disk has them, on partition `d`, mounted on `/usr/src`.
-- On another system, install them with `pkg install -x '^src-'`.
+- On another system, install them with `pkg install src`.
 - From the repository, `tools/srcmk.py` and `tools/mkfs.py` make a file
   system of them, for partition `d` of a disk image
   (`tools/mkdisk.py ... d=obj/src.fs`):

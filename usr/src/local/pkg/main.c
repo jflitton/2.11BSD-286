@@ -39,6 +39,7 @@ static const struct command {
 		"  -U       don't update the package lists first\n"
 		"  -x       the names are patterns, as search's: install every package\n"
 		"           one matches\n"
+		"base is the system, and src its sources.\n"
 		"  -y       don't ask before going ahead\n",
 		1, -1, 1 },
 	{ "remove", "fny", "[-fny] package ...", "the same as delete", "", 1, -1, 1 },
@@ -379,8 +380,9 @@ unit(struct index *ix, struct job *j, int *nj)
 	struct server *s = NULL;
 	struct record r;
 	struct job *p, t;
+	struct avail *a;
 	char **names;
-	int i, k, n, before = *nj;
+	int i, k, n, more, before = *nj;
 
 	for (i = 0; i < *nj && !s; i++)
 		if (j[i].a && BASE(j[i].name))
@@ -389,8 +391,6 @@ unit(struct index *ix, struct job *j, int *nj)
 		return;
 	n = listinstalled(&names);
 	for (i = 0; i < n; i++) {
-		struct avail *a;
-
 		if ((BASE(names[i]) || SRC(names[i])) && readrecord(names[i], &r) == 0) {
 			a = findavail(ix, names[i], s);
 			if (a && vercmp(a->m.version, r.m.version) > 0) {
@@ -409,8 +409,7 @@ unit(struct index *ix, struct job *j, int *nj)
 	}
 	free(names);
 	for (i = 0; i < ix->n; i++) {
-		struct avail *a = &ix->a[i];
-
+		a = &ix->a[i];
 		if (a->s != s || !BASE(a->m.name) || findavail(ix, a->m.name, s) != a)
 			continue;
 		if (readrecord(a->m.name, &r) == 0)
@@ -418,6 +417,12 @@ unit(struct index *ix, struct job *j, int *nj)
 		else if ((p = addjob(j, nj, a->m.name, INSTALL)))
 			p->a = a;
 	}
+	more = *nj > before;
+	/* and pkg, which a system needs to install its fixes */
+	if (readrecord("pkg", &r) == 0)
+		freerecord(&r);
+	else if ((a = findavail(ix, "pkg", s)) && (p = addjob(j, nj, a->m.name, INSTALL)))
+		p->a = a;
 	for (i = before, k = before; i < *nj; i++)	/* the removals last, in order */
 		if (j[i].kind != REMOVE) {
 			t = j[i];
@@ -425,7 +430,7 @@ unit(struct index *ix, struct job *j, int *nj)
 				p[0] = p[-1];
 			j[k++] = t;
 		}
-	if (*nj > before)
+	if (more)
 		say("The system's packages go together, so the rest of them that are out of date "
 			"come too.\n");
 }
@@ -461,6 +466,47 @@ matching(struct index *ix, struct server *only, char **pats, int n, char ***name
 	return bad ? -1 : nn;
 }
 
+/*
+ * Without -x, the names to install: base, the system, is every package whose name starts
+ * with base-, and src, its sources, those with src-, unless a package has the name.
+ * -1, having said so, if a set has none.
+ */
+static int
+sets(struct index *ix, struct server *only, char **args, int n, char ***names)
+{
+	int i, k, m, nn = 0, bad = 0, found;
+	size_t len;
+
+	*names = xmalloc((n + ix->n + 1) * sizeof(char *));
+	for (k = 0; k < n; k++) {
+		if ((strcmp(args[k], "base") && strcmp(args[k], "src")) ||
+		    findavail(ix, args[k], only)) {
+			(*names)[nn++] = args[k];
+			continue;
+		}
+		len = strlen(args[k]);
+		found = 0;
+		for (i = 0; i < ix->n; i++) {
+			const char *name = ix->a[i].m.name;
+
+			if ((only && ix->a[i].s != only) || strncmp(name, args[k], len) ||
+			    name[len] != '-')
+				continue;
+			found = 1;
+			for (m = 0; m < nn && strcmp((*names)[m], name); m++)
+				;
+			if (m == nn)
+				(*names)[nn++] = name;
+		}
+		if (!found) {
+			warn("No packages available to install matching '%s' have been found in "
+				"the repositories", args[k]);
+			bad = 1;
+		}
+	}
+	return bad ? -1 : nn;
+}
+
 static int
 cmd_install(char **args, int n)
 {
@@ -474,7 +520,8 @@ cmd_install(char **args, int n)
 		update(0);
 	if (loadindex(&ix) < 0 || onlyrepo(&ix, &only) < 0)
 		return 1;
-	if (opt['x'] && (n = matching(&ix, only, args, n, &names)) < 0)
+	if ((n = opt['x'] ? matching(&ix, only, args, n, &names) :
+	    sets(&ix, only, args, n, &names)) < 0)
 		return 1;
 	j = xmalloc((n + ix.n + ninstalled() + 1) * sizeof(*j));
 	for (i = 0; i < n; i++) {

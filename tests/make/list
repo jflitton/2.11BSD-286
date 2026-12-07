@@ -286,6 +286,7 @@
 /sbin/mkpasswd f 755 0.10
 /sbin/mount f 755 0.10
 /sbin/ncheck f 755 0.10
+/sbin/netsetup f 755 0.10
 /sbin/newfs f 755 0.10
 /sbin/partition f 755 0.10
 /sbin/quotacheck f 755 0.10

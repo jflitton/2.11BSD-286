@@ -7,8 +7,6 @@ How to get 2.11BSD running in 86Box or on a real 286.
 | 86Box | [In 86Box](#in-86box) |
 | Adaptec AHA-1540/1542 with a SCSI disk, ZuluSCSI or BlueSCSI | [On a SCSI disk](#on-a-scsi-disk) |
 | NE1000/NE2000 network card, any disk | [Over the network](#over-the-network) |
-| No network card, but another machine running the system (untested past one diskette) | [From a dump](#from-a-dump) |
-| A running system and a second disk | [Copying to a second disk](#copying-to-a-second-disk) |
 
 Download the zip and install diskettes from
 [Releases](../../../releases).
@@ -52,8 +50,8 @@ Requires an Adaptec AHA-1540/1542.
 Requires an NE1000/NE2000 or clone, more than 1 MB of RAM (tested with
 4 MB), and Internet access. Takes about an hour on a 10 MHz 286.
 
-The commands are for an IDE disk, `wd0`. For a SCSI disk, type `sd0`
-wherever they say `wd0`.
+Have three addresses ready: one for this machine, your router's, and
+your DNS server's (often the router's).
 
 1. Put the install diskette where the machine boots from:
    - a diskette: write `2.11BSD-286-VERSION-install-1.44.img` or
@@ -62,130 +60,53 @@ wherever they say `wd0`.
    - a Gotek: copy the image to its USB stick;
    - a PicoMEM: copy it to the `FLOPPY` folder of its SD card, renamed
      to 13 characters or fewer before `.img`, such as `bsd286.img`.
-2. Boot from it. A small system starts in memory, with a `#` prompt.
-3. [Partition the disk](#partitioning-a-disk).
-4. Make the root file system, and attach it at `/mnt`:
-
-   ```
-   newfs wd0a
-   mount /dev/wd0a /mnt
-   ```
-
-5. Connect to the network, with your own addresses:
-
-   ```
-   ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up   # this machine
-   route add default 192.168.1.1 1     # the router; 1 is how many hops away it is
-   echo nameserver 192.168.1.1 > /etc/resolv.conf            # the DNS server
-   ```
-
-6. Download the system onto the disk, and make its device files:
-
-   ```
-   pkg -r /mnt install -x '^base-' '^pkg$'
-   chroot /mnt /bin/sh -c "cd /dev; sh MAKEDEV all"
-   ```
-
-   A `lo swap` message while `pkg` runs is harmless.
-
-7. Give the new system a name and the same network settings. Type the
-   three lines after `cat`, then Ctrl-D:
-
-   ```
-   cat >> /mnt/etc/rc.conf
-   hostname=pc286.example.com
-   address=192.168.1.50
-   gateway=192.168.1.1
-   ```
-
-   ```
-   echo '192.168.1.50 pc286.example.com pc286' >> /mnt/etc/hosts
-   cp /etc/resolv.conf /mnt/etc/resolv.conf
-   ```
-
-8. Optional: the sources, in `/usr/src`:
-
-   ```
-   pkg -r /mnt install -x '^src-'
-   ```
-
-   If you gave the sources a partition, put them there: first run
-   `newfs wd0d` and `mount /dev/wd0d /mnt/usr/src`. After `pkg`, run
-   `umount /mnt/usr/src` and
-   `echo '/dev/wd0d /usr/src ufs rw 1 2' >> /mnt/etc/fstab`.
-
-9. SCSI disk only: the new system's `/etc/fstab`, its list of file
-   systems to attach, names `wd0`. Make it `sd0`:
-
-   ```
-   sed s/wd0/sd0/ /mnt/etc/fstab > /tmp/fstab; cp /tmp/fstab /mnt/etc/fstab
-   ```
-
-10. Detach the disk, check it, make it bootable, and restart:
-
-    ```
-    umount /mnt
-    fsck /dev/rwd0a
-    disklabel -B wd0
-    reboot
-    ```
-
-11. Continue with [After installing](#after-installing).
-
-## From a dump
-
-`dump` backs up a whole file system, and `restor` (2.11BSD's spelling)
-puts it back. A full system fills many diskettes, and a dump over more
-than one diskette is untested.
-
-On the running system, as root:
-
-1. Make an install diskette (or use the release's):
-   `flformat /dev/rfl0; sh /usr/src/sys/i286stand/buildmini fl0`
-2. Format each dump diskette with `flformat /dev/rfl0`, then run
-   `dump 0Bf 1440 /dev/rfl0 /dev/rwd0a`. It prompts for each new
-   diskette.
-
-On the new machine:
-
-3. Boot from the install diskette and
-   [partition the disk](#partitioning-a-disk).
-4. Insert the first dump diskette and run:
-
-   ```
-   newfs wd0a                  # format partition a
-   restor rf /dev/rfl0 /dev/rwd0a   # restore the dump onto it
-   fsck /dev/rwd0a             # check it
-   disklabel -B wd0            # make the disk bootable
-   reboot
-   ```
-
+2. Boot from it, and type `install` at the `#` prompt.
+3. Answer its questions. Enter takes the default in brackets.
+   - The disk is `wd0` for IDE or `sd0` for SCSI.
+   - [Partitioning a disk](#partitioning-a-disk) explains swap and the
+     sources partition.
+   - Nothing is erased until you answer `y` to `Write this label`.
+4. When it prints `Done`, remove the diskette and type `reboot`.
 5. Continue with [After installing](#after-installing).
 
-## Copying to a second disk
+The system's own messages, such as `lo swap` and `no disk label`, can
+appear among the questions. They are harmless. If `install` stops with
+an error, type `install` again. It offers your answers as the
+defaults.
 
-As root on a running system, [partition](#partitioning-a-disk) the
-second disk (`wd1` or `sd1`), then run:
+### By hand
 
-```sh
-newfs wd1a                      # format its partition a
-dump 0f - /dev/rwd0a | restor rf - /dev/rwd1a   # copy this system's root to it
-fsck -y /dev/rwd1a              # check it
-disklabel -B wd1                # make the disk bootable
+The same install with 2.11BSD's own commands, typed at the diskette's
+`#` prompt. For a SCSI disk, type `sd0` wherever they say `wd0`, and
+change `wd0` to `sd0` in `/mnt/etc/fstab` before `umount`.
 
-newfs wd1d                      # format its partition d, for the sources
-mount /dev/wd1d /mnt            # attach it at /mnt
-cd /usr/src; tar cf - . | (cd /mnt; tar xpf -)   # copy the sources
-cd /; umount /mnt               # detach it
-fsck -y /dev/rwd1d              # check it
+```
+partition wd0                                # divide the disk
+newfs wd0a                                   # make the root file system
+mount /dev/wd0a /mnt                         # attach it at /mnt
+ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
+route add default 192.168.1.1 1              # the router, 1 hop away
+echo nameserver 192.168.1.1 > /etc/resolv.conf
+pkg -r /mnt install base                     # download the system onto it
+chroot /mnt sh -c "cd /dev; sh MAKEDEV all"  # make its device files
+netsetup /mnt                                # its name and addresses
+umount /mnt
+fsck /dev/rwd0a                              # check it
+disklabel -B wd0                             # make the disk bootable
+reboot
 ```
 
-Takes about 20 minutes on a 10 MHz 286. If the disk will boot as
-`sd0`, change `wd0` to `sd0` in its `/etc/fstab`.
+To add the sources, run `pkg -r /mnt install src` before `umount`.
+
+From a dump on diskettes instead, made on a running system with
+`dump 0Bf 1440 /dev/rfl0 /dev/rwd0a`: after `newfs`, run
+`restor rf /dev/rfl0 /dev/rwd0a`, then the last three lines. Once the
+new system is up, run `netsetup`.
 
 ## Partitioning a disk
 
 The partitions are kept in the disk's label. Partitioning erases the
+disk. `install` runs `partition`; run it yourself to label another
 disk. To share a disk with another operating system through the PC
 partition table, see [PC partitions](disks.md#pc-partitions).
 
@@ -201,8 +122,7 @@ partition table, see [PC partitions](disks.md#pc-partitions).
      is enough.
    - Sources partition: 0 puts the sources on the root. A partition of
      their own, 64 MB or more, keeps a big build from filling the
-     root. The release image has one, so a disk its system is dumped
-     or copied to needs one too.
+     root.
 3. Check the partitions it shows, and type `y`. It prints
    `wd0: labeled`.
 
@@ -215,18 +135,9 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 
 1. Set a root password: `passwd root`. Until you do, root can log in
    over telnet without one.
-2. Installed from the image or a dump on a real machine: set its name
-   and network address in `/etc/rc.conf` (`vi /etc/rc.conf`):
-
-   ```
-   hostname=pc286.example.com
-   address=192.168.1.50
-   gateway=192.168.1.1
-   ```
-
-   Add the name to `/etc/hosts`
-   (`192.168.1.50 pc286.example.com pc286`) and your DNS server to
-   `/etc/resolv.conf` (`nameserver 192.168.1.1`), then `reboot`.
+2. Installed from the image on a real machine: run `netsetup`, answer
+   its questions about the machine's name and addresses, then
+   `reboot`.
 3. Install updates with `pkg upgrade` ([pkg](pkg.md)).
 4. Installed over the network, the system has none of its optional
    parts, such as `games` and `news`: add them with `pkg install games`

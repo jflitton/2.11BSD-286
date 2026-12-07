@@ -30,7 +30,8 @@ The system itself is packages: the `base-` packages hold the system,
 and the `src-` packages its sources in `/usr/src`. So `pkg upgrade`
 also installs fixes to the system as they come out. The `base-`
 packages go together: upgrading one upgrades the rest, and
-`pkg delete` keeps them unless given `-f`.
+`pkg delete` keeps them unless given `-f`. `pkg install src` adds the
+sources to a system without them.
 
 Parts a system can do without are packages of their own, such as
 `games`, `news` and `uucp`: `pkg install games` adds one, and

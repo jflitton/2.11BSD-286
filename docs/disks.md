@@ -385,8 +385,28 @@ disk image, without changing it. It can also print a file from the file
 system or list its contents. The tests use it to see what the kernel
 left on a disk.
 On the running system, a bootable disk is made the way upstream makes
-one, with `disklabel`, `newfs`, `dump`, `restor` and `tar`
-([installing](install.md#copying-to-a-second-disk)).
+one, with `disklabel`, `newfs`, `dump`, `restor` and `tar`.
+
+### Copying the system to another disk
+
+As root, label the second disk with a sources partition
+(`partition wd1`, [partitioning](install.md#partitioning-a-disk)), then:
+
+```sh
+newfs wd1a                      # make its root file system
+dump 0f - /dev/rwd0a | restor rf - /dev/rwd1a   # copy this system's root to it
+fsck -y /dev/rwd1a              # check it
+disklabel -B wd1                # make the disk bootable
+
+newfs wd1d                      # make its sources file system
+mount /dev/wd1d /mnt            # attach it at /mnt
+cd /usr/src; tar cf - . | (cd /mnt; tar xpf -)   # copy the sources
+cd /; umount /mnt               # detach it
+fsck -y /dev/rwd1d              # check it
+```
+
+It takes about 20 minutes on a 10 MHz 286. If the disk will boot as
+`sd0`, change `wd0` to `sd0` in its `/etc/fstab`.
 
 ## Tested, and not
 
@@ -443,7 +463,7 @@ such a machine uses the settings on its switches, and it takes the same
 commands as a CF. No real CP has been tried.
 
 `tests/disk/run.sh` has the system make [another
-disk](install.md#copying-to-a-second-disk), on a blank second drive with
+disk](#copying-the-system-to-another-disk), on a blank second drive with
 no label. `tools/fsck.py` must find nothing wrong with the new disk's
 two file systems, and lists each one (`-l`). The root must have what the
 system's own root has, name for name: each file's contents, mode and

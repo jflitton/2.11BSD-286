@@ -23,8 +23,8 @@ them as they are once they have been changed (docs/pkg-internals.md).
 With --src, PROTO is the sources' proto, as tools/srcmk.py writes it,
 whose paths are under /usr/src, and the packages are SRC_PACKAGES: each
 package's sources, as src- and its name (src-mail for base-mail, src-games
-for games), by SRC_RULES.  pkg install -x '^base-' installs the system
-without them, and without the packages that can be left out.
+for games), by SRC_RULES.  pkg install base installs the system without
+them, and without the packages that can be left out.
 
 With PREVIOUS, a directory of these packages made before (the ones on
 the server), a package whose files are the same as in its newest
@@ -167,7 +167,7 @@ RULES = [
       'usr/spool/mqueue', 'usr/spool/secretmail',
       'var/log/sendmail.st']),
     ('base-net', ['bin/ping'] +
-     files('sbin', 'ifconfig', 'route', 'routed', 'slattach', 'testnet') +
+     files('sbin', 'ifconfig', 'netsetup', 'route', 'routed', 'slattach', 'testnet') +
      files('etc', 'hosts.allow', 'hosts.deny', 'inetd.conf*') +
      files('usr/bin', 'nslookup', 'nsquery', 'nstest') +
      files('usr/ucb', 'f', 'finger', 'netstat', 'ruptime', 'rwho', 'safe_finger', 'talk',
@@ -294,8 +294,8 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-mail', files('bin', 'mail.c', 'rmail.c') +
      files('ucb', 'biff.c', 'from.c', 'Mail', 'msgs', 'sendbug', 'vacation.c') +
      files('libexec', 'comsat', 'popper') + ['usr.sbin/sendmail', 'share/misc/Mail.*']),
-    ('src-net', ['bin/ping'] + files('sbin', 'ifconfig', 'route', 'routed', 'slattach',
-                                     'testnet') +
+    ('src-net', ['bin/ping'] + files('sbin', 'ifconfig', 'netsetup', 'route', 'routed',
+                                     'slattach', 'testnet') +
      files('ucb', 'finger', 'netstat', 'ruptime.c', 'rwho.c', 'talk', 'whois.c') +
      files('libexec', 'fingerd', 'identd', 'talkd', 'tcpd') +
      files('usr.sbin', 'arp', 'inetd', 'mkhosts', 'nc', 'named/tools', 'rwhod', 'timed',

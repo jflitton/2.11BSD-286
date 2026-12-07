@@ -8,8 +8,10 @@
 # system that /boot loads into memory with the kernel.  It has the
 # programs to label a disk, make a file system there and restore a
 # dump of a root to it.  Or, over the network, to install the system's
-# packages there: ifconfig, route, pkg and the gunzip pkg runs, and
-# chroot, to run the installed system's MAKEDEV (docs/install.md).
+# packages there: ifconfig, route, netsetup, pkg and the gunzip pkg
+# runs, and chroot, to run the installed system's MAKEDEV.  install,
+# from install.sh beside this script, does all of that for a network
+# install (docs/install.md).
 #
 #	buildmini [ device ]
 #
@@ -22,6 +24,12 @@ miniroot=${1-fl0}
 minisize=800
 PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin:/etc
 export PATH
+here=`expr "$0" : '\(.*\)/'`
+if test -z "$here"
+then
+	here=.
+fi
+here=`cd $here && pwd`
 
 date
 umount /dev/${miniroot} 2> /dev/null
@@ -36,10 +44,12 @@ do
 	cp /bin/$i bin/$i || exit 1
 done
 for i in newfs mkfs restor fsck mount umount reboot mknod ifconfig route \
-	partition
+	partition netsetup
 do
 	cp /sbin/$i sbin/$i || exit 1
 done
+cp $here/install.sh sbin/install || exit 1
+chmod 755 sbin/install
 ln sbin/reboot sbin/halt
 cp /usr/sbin/chroot sbin/chroot || exit 1
 cp /usr/local/pkg /usr/local/gunzip usr/local || exit 1
@@ -58,6 +68,8 @@ stty erase \^H
 PATH=/bin:/sbin:/usr/local
 EDITOR=ed
 export PATH EDITOR
+echo ""
+echo "To install 2.11BSD over the network, type install."
 EOF
 cp /dev/MAKEDEV dev || exit 1
 (cd dev && sh MAKEDEV std wd0 wd1 sd0 sd1 fl0 fl1 ram com0) || exit 1
