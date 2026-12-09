@@ -73,6 +73,11 @@ these parameters vary with the speed and geometry of the disk,
 as well as the speed of the processor.  
 .BR newfs (8)
 will calculate the correct values in almost all cases from the disklabel.
+.PP
+The new file system is marked clean, so that
+.B fsck \-p
+passes over it until the system has been stopped
+without unmounting it.
 .SH "SEE ALSO"
 fs(5),
 dir(5),

@@ -43,7 +43,9 @@ system reports the sector numbers in its console error messages.)
 Then change back to the root directory, unmount the file system
 and run
 .IR fsck (8)
-on the file system.  The bad sectors should show up in two files
+with
+.B \-f
+on the file system, as it passes over one marked clean.  The bad sectors should show up in two files
 or in the bad sector files and the free list.  Have
 .I fsck
 remove files containing the offending bad sectors, but 

@@ -1790,7 +1790,7 @@ mount /dev/wd1e /tmp/w/m
 mkdir m/BAD
 (cd m/BAD && badsect 1500 && ls)
 umount /dev/wd1e
-fsck -y /dev/rwd1e
+fsck -f -y /dev/rwd1e
 mount /dev/wd1e /tmp/w/m && ls -l m/BAD | awk '{ print $1, $4, $NF }'
 umount /dev/wd1e
 --
@@ -1813,7 +1813,6 @@ SALVAGE?  yes
 
 ** Phase 6 - Salvage Free List
 4 files, 4 used, 979 free
-Marking file system clean
 
 ***** FILE SYSTEM WAS MODIFIED *****
 total  1
@@ -1897,7 +1896,6 @@ SALVAGE?  yes
 
 ** Phase 6 - Salvage Free List
 2 files, 2 used, 981 free
-Marking file system clean
 
 ***** FILE SYSTEM WAS MODIFIED *****
 lost+found
@@ -1925,9 +1923,6 @@ File System: /tmp/w/m
 ** Phase 4 - Check Reference Counts
 ** Phase 5 - Check Free List
 15 files, 3 used, 994 free
-Marking file system clean
-
-***** FILE SYSTEM WAS MODIFIED *****
 ** /dev/rwd1a
 File System: /tmp/w/m
 
@@ -2117,6 +2112,9 @@ File System: /tmp/w/e
 ** Phase 4 - Check Reference Counts
 ** Phase 5 - Check Free List
 10 files, 155 used, 828 free
+Marking file system clean
+
+***** FILE SYSTEM WAS MODIFIED *****
 same
 same files
 == nodump

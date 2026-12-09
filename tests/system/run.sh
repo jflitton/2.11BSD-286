@@ -276,7 +276,7 @@ for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "rw-r--r-- *1 guest *guest .* .cshrc" \
     "guest:\*:100:31:Gus Guest,,,:/home/guest:/bin/tcsh" \
     "newfs: /sbin/mkfs -m 2 -n [0-9]* -i 4096 -s 2000 /dev//*rwd0d" "m/n = 2 " \
-    "\*\* Phase 5 - Check Free List" "FILE SYSTEM WAS MODIFIED" \
+    "\*\* Phase 5 - Check Free List" "\*\* File system is clean; not checking" \
     "^/dev/wd0d .* /mnt" "/dev/rwd0d: file system is clean; not checking" \
     "^5 files, " \
     "selwait .* inetd" " [0-9][0-9]* system calls" " tin tout bps tps msps" \
@@ -365,9 +365,9 @@ if bad:
 EOF
 
 # What the screens showed.  What /etc/rc printed as the system came
-# up: fsck checked the root and found it not clean, then, after the
-# restart, found it clean.  vi's screen, all 25 lines of it, as the
-# console's terminal drew it.  What the keyboard typed, with the
+# up: fsck said it was checking the root, which was not clean, then,
+# after the restart, found it clean.  vi's screen, all 25 lines of it,
+# as the console's terminal drew it.  What the keyboard typed, with the
 # Backspace key erasing a character on the screen too, as root's
 # .profile sets it to.
 python3 -I - "$out/screen.txt" <<'EOF'
@@ -376,7 +376,8 @@ screens = open(sys.argv[1], encoding="utf-8").read().split("=" * 80 + "\n")
 rows = [s.split("\n")[:25] for s in screens]
 lines = {r for s in rows for r in s}
 vi = ["zero", "one", "two", "three"] + ["~"] * 20
-want = ["/dev/wd0a: Marking file system clean",
+want = ["/dev/wd0a: not unmounted cleanly; checking it takes minutes on a large disk",
+        "/dev/wd0a: Marking file system clean",
         "/dev/wd0a: file system is clean; not checking",
         "starting system logger", "clearing /tmp",
         "standard daemons: update cron accounting.",

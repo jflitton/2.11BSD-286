@@ -186,6 +186,14 @@ checkfilesys(filesys)
 		mapfree();	/* 80286: before fsck -p makes a child */
 		return;
 	}
+	/*
+	 * 80286: fsck -p is silent until it is done, and on a 286 a large
+	 * file system takes minutes.  Say what it is doing.
+	 */
+	if (preen) {
+		pwarn("not unmounted cleanly; checking it takes minutes on a large disk\n");
+		fflush(stdout);
+	}
 
 	/*
 	 * 1: scan inodes tallying blocks used

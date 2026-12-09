@@ -19,12 +19,16 @@
 # for root's password, which is given at the keyboard, as passwd reads
 # it from the terminal.  pkg must have installed itself first.  Then the
 # test installs the optional packages there too.  The disk must
-# then check clean and hold what the build's root holds, name for name,
+# then check clean, read by fsck -n, which leaves it as it is, and hold
+# what the build's root holds, name for name,
 # but for pkg's files in /var/db/pkg and /etc/pkg.conf and the settings
 # install wrote, which must be the answers given.  Last, the machine is
 # started from that disk alone.  It must come up with the name given,
 # root must log in with the password given, and pkg there must find
-# every package installed and every file as installed.  marks.txt in
+# every package installed and every file as installed.  The disk must
+# be marked clean before that start, so that it does not check the disk:
+# newfs made it clean, and nothing since has left it otherwise.
+# marks.txt in
 # obj/tests/netinstall-2 has the time at which each of install's steps,
 # and each package, began.
 #
@@ -138,7 +142,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --key "New password:" "Root286x" \
     --key "Retype new password:" "Root286x" \
     --type "netinstall: install" 'mount /dev/wd0a /mnt && pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
-    --type "netinstall: rest" 'umount /mnt && fsck -y /dev/rwd0a; echo "netinstall: ch""eck $?"' \
+    --type "netinstall: rest" 'umount /mnt && fsck -n -f /dev/rwd0a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
@@ -149,11 +153,25 @@ for step in "conf 0" "install 0" "rest 0" "check 0"; do
         exit 1
     fi
 done
+if tr -d '\r' < "$serial" | grep -q '?  no$'; then
+    echo "$name: fsck found something to fix on the disk installed" >&2
+    exit 1
+fi
 if ! grep -q '^\[1/[0-9]*\] Installing pkg-' "$serial"; then
     echo "$name: pkg did not install itself first" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" new.img
+# Marked clean, so that its first start does not check it.
+python3 -I - "$top/tools/fsck.py" new.img "$name" <<'EOF' || exit 1
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("fsck", sys.argv[1])
+fsck = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fsck)
+if not fsck.Fs(fsck.partition(sys.argv[2], "a")).flags & 0x2000:
+    sys.exit("%s: the disk installed is not marked clean, so its first "
+             "start would check it" % sys.argv[3])
+EOF
 if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; then
     echo "$name: the disk does not begin with the boot block" >&2
     exit 1
