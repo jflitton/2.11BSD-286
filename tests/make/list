@@ -263,6 +263,7 @@
 /mdec/fluboot f 644 0.0
 /mdec/sduboot f 644 0.0 = /mdec/sduboot
 /mdec/wduboot f 644 0.0 = /mdec/sduboot
+/memtest f 744 0.0
 /mnt d 755 0.0
 /root d 755 0.0
 /root/.cshrc f 644 0.0
