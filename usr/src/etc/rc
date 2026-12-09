@@ -33,6 +33,7 @@ then
 		exit 1
 		;;
 	4)
+		echo "fsck changed the root file system; starting again"	>/dev/console 2>&1
 		reboot -n
 		;;
 	8)

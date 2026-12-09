@@ -30,6 +30,7 @@ static char sccsid[] = "@(#)restor.c     2.1 (2.11BSD) 2026/9/22";
 #endif
 #include <sys/inode.h>
 #include <sys/fs.h>
+#include <sys/mount.h>
 #include <sys/dir.h>
 #include <sys/file.h>
 #include <protocols/dumprestor.h>
@@ -414,6 +415,12 @@ done:
 		   while (getchar() != '\n');
 		   }
 		dread((daddr_t)SBLOCK, (char *)&sbun, sizeof(sbun));
+		/*
+		 * 80286: newfs marks a new file system clean.  What restor
+		 * writes is to be checked by fsck, as the restore of a root
+		 * ends: mark the file system not clean.
+		 */
+		sblock.fs_flags &= ~MNT_CLEAN;
 		maxi = (sblock.fs_isize-2)*INOPB;
 		if (readhdr(&spcl) == 0) {
 			printf("Missing volume record\n");

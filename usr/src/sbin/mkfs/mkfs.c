@@ -24,6 +24,7 @@ char	*sccsid = "@(#)mkfs.c	2.9 (2.11BSD) 1996/5/8";
 #include <sys/dir.h>
 #include <sys/stat.h>
 #include <sys/fs.h>
+#include <sys/mount.h>
 
 #ifndef STANDALONE
 #include <stdlib.h>
@@ -277,6 +278,12 @@ nolabels:
 	fsinit();
 
 	filsys.fs.fs_time = utime;
+	/*
+	 * 80286: a file system mkfs has just made is consistent: mark it
+	 * clean, so that the first fsck -p after it is mounted and
+	 * unmounted passes over it.
+	 */
+	filsys.fs.fs_flags = MNT_CLEAN;
 	wtfs((long)SBLOCK, (char *)&filsys.fs);
 	exit(0);
 }
