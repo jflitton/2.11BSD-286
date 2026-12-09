@@ -119,7 +119,8 @@ want() {
     done
 }
 if has stand; then
-    want sys/i286stand "$nstand"/*.bin "$nstand"/*.o "$nstand/boot"
+    want sys/i286stand "$nstand"/*.bin "$nstand"/*.o "$nstand/boot" \
+        "$nstand/memtest"
 fi
 # What config writes in sys/PC and sys/h.  The kernel's Makefile has
 # had config write them again here (obj/nPC/config).

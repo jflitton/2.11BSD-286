@@ -341,8 +341,9 @@ given=$(inputs)
 if [ -d "$out/dest" ] && [ -s "$out/meta.5" ] &&
     [ "$given" = "$(cat "$out/built-with" 2>/dev/null)" ]; then
     remake=
-    rm -f "$out/dest/unix" "$out/dest/boot" "$out/dest/mdec/wduboot" \
-        "$out/dest/mdec/sduboot" "$out/dest/mdec/fluboot"
+    rm -f "$out/dest/unix" "$out/dest/boot" "$out/dest/memtest" \
+        "$out/dest/mdec/wduboot" "$out/dest/mdec/sduboot" \
+        "$out/dest/mdec/fluboot"
     cp "$out/meta.5" "$out/meta"
     echo "build: ${out#$top/}/dest as it was: nothing it is made of has changed"
 else
@@ -492,7 +493,8 @@ if [ -n "$remake" ]; then
 fi
 
 # 6.
-for f in "$kernel" "$stand/boot" "$stand/hdboot.bin" "$stand/flboot.bin"; do
+for f in "$kernel" "$stand/boot" "$stand/memtest" "$stand/hdboot.bin" \
+    "$stand/flboot.bin"; do
     if [ ! -f "$f" ]; then
         echo "build: no $f (make -C usr/src/sys/PC and sys/i286stand)" >&2
         exit 1
@@ -501,6 +503,7 @@ done
 step kernel sh -c "PATH='$out/bin:$PATH' && cd '$out' &&
     install -c -o root -g kmem -m 744 '$kernel' /unix &&
     install -c -o root -g wheel -m 744 '$stand/boot' /boot &&
+    install -c -o root -g wheel -m 744 '$stand/memtest' /memtest &&
     install -c -m 644 '$stand/hdboot.bin' /mdec/wduboot &&
     ln /mdec/wduboot /mdec/sduboot &&
     install -c -m 644 '$stand/flboot.bin' /mdec/fluboot"

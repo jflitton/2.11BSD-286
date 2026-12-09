@@ -13,6 +13,8 @@
 #		It starts the boot block of the active partition.
 # fdboot.bin	the first sector of a diskette with no file system and
 #		a kernel on it.  It holds a table of where the kernel is.
+# memtest	a program /boot loads to test the memory.  Installed as
+#		/memtest.  Its segments are GDT slots 1 and 2 (memtest.s).
 #
 # as -b writes only the bytes, with no header.  ld -b writes /boot's code
 # and data as one segment and nothing else.  docs/boot.md explains how
@@ -26,7 +28,7 @@ VPATH=	${CRT}
 CFLAGS=	-O -ms
 BOOTMAX=57344
 
-ALL=	fdboot.bin mbr.bin hdboot.bin flboot.bin boot
+ALL=	fdboot.bin mbr.bin hdboot.bin flboot.bin boot memtest
 
 all: ${ALL}
 
@@ -48,8 +50,12 @@ boot: srt0.o boot.o i4m.o i4d.o
 	@awk '/^image: / && $$2 > ${BOOTMAX} { print "boot: " $$2 " bytes in memory; the limit is ${BOOTMAX}"; exit 1 }' boot.map
 	mv boot.new boot
 
-install: boot hdboot.bin flboot.bin
+memtest: memtest.o
+	ld -ms -gdt 1 -stack 0 -o memtest memtest.o
+
+install: boot hdboot.bin flboot.bin memtest
 	install -c -m 744 boot ${ROOT}/boot
+	install -c -m 744 memtest ${ROOT}/memtest
 	cp hdboot.bin ${ROOT}/mdec/wduboot
 	rm -f ${ROOT}/mdec/sduboot
 	ln ${ROOT}/mdec/wduboot ${ROOT}/mdec/sduboot
@@ -60,6 +66,7 @@ clean:
 
 boot.o:		boot.c
 srt0.o:		srt0.s
+memtest.o:	memtest.s
 i4m.o:		i4m.s
 i4d.o:		i4d.s
 fdboot.bin:	fdboot.s

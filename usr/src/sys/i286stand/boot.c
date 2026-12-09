@@ -15,16 +15,18 @@
  * from 0.  The kernel takes that device as its root.  If nothing is
  * typed for some seconds, the default file is loaded from the device
  * shown.  The last line shows what is being loaded and the size in
- * memory of each of its segments.
+ * memory of each of its segments.  memtest, beside the kernel, tests
+ * the machine's memory (memtest.s).
  *
  * Disks are read through the BIOS, and only the disk booted from is
  * read.  The drive number typed is only passed on to the kernel.  When
  * booted from a diskette, the kernel is told that its root is the first
  * hard disk, unless another device is typed.  But if the diskette has a
  * file miniroot beside the kernel, that file is loaded too, above 1M,
- * and becomes the root.  Which device the kernel will make of the
- * BIOS's drive is a guess, shown in the first line.  docs/boot.md says
- * how the guess is made and when it is wrong.
+ * and becomes the root.  It is not loaded with a small-model program,
+ * such as memtest: the kernel is medium model.  Which device the kernel
+ * will make of the BIOS's drive is a guess, shown in the first line.
+ * docs/boot.md says how the guess is made and when it is wrong.
  *
  * A device with only a drive, such as sd(1), names another disk to start
  * as the BIOS would, such as another system's disk: see chain().
@@ -618,7 +620,7 @@ load(root)
 	bi.bi_drive = drive;
 	bi.bi_rdsect = bi.bi_rdsize = 0;
 	bi.bi_root = root;
-	if ((drive & 0x80) == 0)
+	if ((drive & 0x80) == 0 && x.a_model != A_SMALL)
 		miniroot();
 	printf("\n");
 	startkernel(&bi, bi.bi_seg[x.a_eseg - 1].bs_para, x.a_entry,

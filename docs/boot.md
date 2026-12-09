@@ -89,6 +89,17 @@ puts the file's size in sectors in the table, with no first sector. The
 kernel then uses the file as its RAM disk and its root, as it does with
 an image that it loads itself.
 
+`/boot` loads the miniroot only with the kernel, which is medium model.
+A small-model program is loaded by itself. `/memtest` is one: the
+memory test, on the system's disk and on the install diskette
+(`sys/i286stand/memtest.s`). It is started by typing `memtest` at the
+prompt. It enters protected mode itself, with a descriptor table of its
+own. Its code and data are linked as that table's slots 1 and 2
+(`ld -ms -gdt 1`). It tests the memory below 640K that INT 12h reports
+and the memory above 1M that INT 15h reports, all of it but its own, and
+moves itself after each pass so that the next pass tests where it was.
+Esc restarts the machine.
+
 The miniroot is an 800K root with the programs that install the system
 ([installing](install.md#over-the-network)), made by
 `sys/i286stand/buildmini` as 4.3BSD's is made. They are the system's

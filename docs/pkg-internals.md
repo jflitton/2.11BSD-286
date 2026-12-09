@@ -136,7 +136,7 @@ manual page with its program. The system is the `base-` packages:
 
 | package | what it has |
 |---|---|
-| `base-kernel` | The kernel, and the programs that load it |
+| `base-kernel` | The kernel, the programs that load it, and memtest |
 | `base-runtime` | init, sh, login, mount, ls and the rest of the core commands, and /etc |
 | `base-ufs` | File systems, disks and tapes: fsck, newfs, disklabel, dump, restor and quotas |
 | `base-csh` | The C shells: csh and tcsh |
