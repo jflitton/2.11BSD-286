@@ -1728,7 +1728,7 @@ drivedata: 0
 ..
 lost+found
 == disklabel-fit
-disklabel wd1 | sed '/^  e:/s/ 2000 / 4790 /' > l
+disklabel wd1 | sed -e '/^sectors\/unit:/s/6783/6800/' -e '/^  e:/s/ 2000 / 4790 /' > l
 disklabel -R wd1 l; echo $?
 disklabel wd1 | grep '^  e:' | expand
 --
