@@ -201,11 +201,16 @@ ktrap(tf)
 	case T_SEGNP:
 	case T_STACK:
 	case T_PROT:
-		if (nofault) {
-			tf->tf_ip = (u_int)nofault;
-			return;
-		}
 		/*
+		 * The return from the kernel is looked at before nofault.
+		 * An interrupt may arrive while a copy routine has set
+		 * nofault but not yet loaded ES, and ES may be stale then.
+		 * The fault at tr_popes is that interrupt's return, on its
+		 * frame: sent to nofault it would pop the same selector
+		 * and fault again, for ever, with interrupts off.  For
+		 * the same reason nofault is for a fault in the copy
+		 * routines only (incopy, mch_copy.s).
+		 *
 		 * A selector the process left in its frame could not be
 		 * loaded.  The processor's frame for this fault lies
 		 * directly below the word being popped, so tf_sp here is
@@ -242,6 +247,9 @@ ktrap(tf)
 			enable();
 			exit(SIGSEGV);
 			/* NOTREACHED */
+		} else if (nofault && incopy(tf->tf_cs, ip)) {
+			tf->tf_ip = (u_int)nofault;
+			return;
 		} else
 			break;
 		psignal(u.u_procp, SIGSEGV);

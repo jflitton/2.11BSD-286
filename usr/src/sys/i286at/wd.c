@@ -119,6 +119,7 @@ int	wdmulti = 16;
  * cylinder there (b_cylin).
  */
 struct buf wdtab;
+static char wdwant;		/* wdprobe waits for the queue to empty */
 static struct {
 	daddr_t	x_sect;		/* next sector, counted from the start
 				   of the drive */
@@ -221,6 +222,16 @@ wdprobe(unit)
 	wp->wd_state = WD_ABSENT;
 	bp = geteblk();
 	s = splbio();
+	/*
+	 * The other drive's transfer may be out, and the two drives
+	 * share the controller's registers.  Wait until nothing is
+	 * queued.  Nothing can be queued again before the probe is
+	 * done: it does not sleep, and stays at splbio.
+	 */
+	while (wdtab.b_actf != NULL) {
+		wdwant = 1;
+		sleep((caddr_t)&wdtab, PRIBIO);
+	}
 	/*
 	 * The drive's interrupt requests are kept from the interrupt
 	 * controller while the driver polls it for answers.
@@ -503,6 +514,10 @@ wdstart()
 		bp->b_flags |= B_ERROR;
 		bp->b_error = EIO;
 		wddone(bp);
+	}
+	if (wdwant) {
+		wdwant = 0;
+		wakeup((caddr_t)&wdtab);
 	}
 }
 

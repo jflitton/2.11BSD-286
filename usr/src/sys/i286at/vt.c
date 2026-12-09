@@ -152,6 +152,13 @@ lf(vp)
 		scrollup(vp, vp->v_top, vp->v_bot, 1);
 	else if (vp->v_y < LASTROW)
 		vp->v_y++;
+	/*
+	 * A kernel message printed from an interrupt may have moved the
+	 * cursor down between the test and the step.  Past the last row
+	 * it would never scroll again.
+	 */
+	if (vp->v_y > LASTROW)
+		vp->v_y = LASTROW;
 	vp->v_flags &= ~VT_WRAP;
 }
 
