@@ -503,7 +503,7 @@ flgo()
 			if (flx.x_bounce) {
 				flx.x_now = 1;
 				if ((bp->b_flags & B_READ) == 0)
-					pcopy(flx.x_addr, flbpa, 512);
+					ipcopy(flx.x_addr, flbpa, 512);
 			} else if ((long)flx.x_now << 9 > room)
 				flx.x_now = room >> 9;
 			fldma(bp->b_flags & B_READ ? DMAM_READ : DMAM_WRITE,
@@ -753,7 +753,7 @@ flintr(arg, tf)
 			flx.x_left = 0;
 		else {
 			if (flx.x_bounce && (bp->b_flags & B_READ))
-				pcopy(flbpa, flx.x_addr, 512);
+				ipcopy(flbpa, flx.x_addr, 512);
 			flx.x_sect += flx.x_now;
 			flx.x_addr += (long)flx.x_now << 9;
 			flx.x_left -= flx.x_now;

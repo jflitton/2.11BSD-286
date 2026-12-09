@@ -33,6 +33,25 @@ _nofault:
 
         TEXT
 
+; incopy(cs, ip): is cs:ip in the routines below that set nofault, from
+; here to copyhi?  trap() sends a fault to nofault only if it is.  A
+; fault anywhere else is not theirs, even if one of them had set
+; nofault when an interrupt came.
+ENTRY incopy
+        mov     bx, sp
+        xor     ax, ax
+        mov     cx, cs
+        cmp     cx, [ss:bx+4]
+        jne     .no
+        mov     cx, [ss:bx+6]
+        cmp     cx, copylo
+        jb      .no
+        cmp     cx, copyhi
+        jae     .no
+        inc     ax
+.no:    retf
+
+copylo:
 ; copyin(from, to, count): copy from a process to the kernel.
 ;       uaddr_t from; void __far *to; u_int count;
 ; Returns 0, or EFAULT.
@@ -301,6 +320,7 @@ fufault:
         mov     word [ss:_nofault], 0
         mov     ax, -1
         retf
+copyhi:
 
 ; Point a GDT descriptor at memory.  The selector is in BX, and the
 ; physical address is at [BP+SI].  The descriptor covers the whole 64K
@@ -321,7 +341,7 @@ window: mov     word [_gdt+bx], 0xFFFF
 ; nothing.  They use the two descriptors reserved for them, so only the
 ; top half of the kernel may call them.  An interrupt handler that used
 ; them would move the descriptors out from under the copy it
-; interrupted.
+; interrupted: it calls ipcopy (machdep.c).
 ENTRY pcopy
         push    bp
         mov     bp, sp

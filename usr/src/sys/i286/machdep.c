@@ -66,6 +66,7 @@ size_t	physmem;		/* clicks of memory in the machine */
 extern memaddr bpaddr;		/* where the buffers' data is */
 dev_t	bootdev;		/* what the system was loaded from */
 extern dev_t diskroot;		/* conf.c */
+extern caddr_t nofault;		/* mch_copy.s */
 u_int	extlimit = 0;		/* (patchable) if not 0, the most memory
 				   above 1M to use, in K.  For testing
 				   with less than the machine has */
@@ -271,6 +272,25 @@ pipemove(addr, off, count, uio)
 	dp->sd_base = base;
 	dp->sd_basehi = base >> 16;
 	return (uiomove((void __far *)UADDR(sel, 0), count, uio));
+}
+
+/*
+ * pcopy for an interrupt handler.  The code that was interrupted may be
+ * in pcopy, pclear or copy itself, with the two descriptors they share
+ * pointing at its memory.  So the descriptors are put back as they
+ * were.  The interrupted code's segment registers are loaded from them
+ * again when the interrupt returns.
+ */
+void
+ipcopy(from, to, count)
+	long from, to;
+	u_int count;
+{
+	struct segdesc was[2];
+
+	bcopy((caddr_t)&gdt[GDT_TMP1], (caddr_t)was, sizeof (was));
+	pcopy(from, to, count);
+	bcopy((caddr_t)was, (caddr_t)&gdt[GDT_TMP1], sizeof (was));
 }
 
 /*
@@ -816,6 +836,7 @@ intr(tf)
 	register int irq = tf->tf_vec - T_IRQ0;
 	register u_int bit = 1 << irq;
 	int s;
+	caddr_t nf;
 
 	imask |= bit;
 	setmask(irq);
@@ -834,6 +855,14 @@ intr(tf)
 	s = cpl;
 	intrcpl = s;
 	cpl = irqlevel[irq];
+	/*
+	 * The code interrupted may be a copy routine that has set
+	 * nofault (mch_copy.s).  What runs here must not see it: a fault
+	 * here is not that routine's.  And it must find it again: bcopy
+	 * and pcopy, which a handler may call, clear it as they return.
+	 */
+	nf = nofault;
+	nofault = 0;
 	enable();
 	callirq(irq, tf);
 	disable();
@@ -842,6 +871,7 @@ intr(tf)
 	cpl = s;
 	if (ipending | spending)
 		spllower();
+	nofault = nf;
 }
 
 /*

@@ -229,9 +229,17 @@ no checking themselves:
 
 Either way the result is a fault inside the kernel. Before touching the
 process's memory, the copy routines put a recovery address in
-`nofault`. On a fault in the kernel with `nofault` set, `trap` resumes
-at that address, and the routine returns `EFAULT`. This costs the
-successful path two stores.
+`nofault`. On a fault in those routines with `nofault` set, `trap`
+resumes at that address, and the routine returns `EFAULT`. This costs
+the successful path two stores.
+
+`nofault` belongs to the routine that set it, and an interrupt may
+arrive while it is set. So `intr` clears it while a handler runs and
+puts it back after: a handler's own fault is not the routine's, and
+`bcopy`, which handlers call, clears `nofault` as it returns. A fault
+on the interrupt's way back, when a stale selector in ES will not
+load, is dealt with before `nofault` is looked at. `trap` sends a
+fault to `nofault` only if it happened in the copy routines.
 
 In `tests/user` a process passes every selector of the global
 descriptor table to system calls that read and write through them, and
