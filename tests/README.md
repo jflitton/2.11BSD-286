@@ -676,6 +676,14 @@ CMOS memory is the file in `tests/harness` named for it, here
 `gw286ct.nvr`. `--fda` and `--fdb` work only on the PS/2, whose CMOS
 memory `runtest.py` knows how to change for them.
 
+With `MEM` in the environment, in K, the PS/2 has that much memory in
+place of 4 MB, and its CMOS memory says so, or the BIOS stops at error
+164. `MEM=1024` is the least the system runs in: there `tests/system`
+expects the second read of a file to read the disk, since 64 buffers
+keep no file data. `tests/netinstall` cannot work with 1 MB: the
+install diskette's root is 800K of memory above 1M, where 1 MB has
+384K.
+
 `runtest.py` works with a released 86Box, which opens a window and runs in
 real time. It works better with an 86Box built with the automation socket, a
 build option in 86Box's source that no release has turned on at the time of

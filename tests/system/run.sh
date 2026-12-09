@@ -115,6 +115,12 @@ KDELETE=${ESC}[3~
 # times.
 services=$(cat "$top/usr/src/etc/services"; echo x)
 services=${services%x}
+# With 1 MB (MEM=1024, tests/harness/runtest.py) the kernel has 64
+# buffers, which keep no file data, so the second read reads the disk.
+reread="% 0+"
+if [ "${MEM:-4096}" -le 1024 ]; then
+    reread=sw
+fi
 TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --hd system.img,$geometry,xtide --until halting --resets 1 \
     --net ${NETCARD:-ne2k8} \
@@ -148,7 +154,7 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "[1] " 'kill %1' \
     --type "Terminated" 'time sleep 1' \
     --type "sw" 'cat /usr/share/misc/termcap > /dev/null; time cat /usr/share/misc/termcap > /dev/null' \
-    --type "% 0+" 'exit' \
+    --type "$reread" 'exit' \
     --type "# " 'ex /tmp/e' \
     --type "[New file]" "a${CR}alpha beta${CR}gamma${CR}.${CR}1s/beta/delta/p" \
     --type "alpha delta" 's/a\(/x/' \
