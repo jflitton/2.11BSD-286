@@ -6,8 +6,8 @@
 ;       DS      where the kernel's data segment was loaded
 ;       ES:SI   struct bootinfo: where every segment was loaded
 ;
-; This code asks the BIOS how much memory there is, and enables address
-; line 20.  It describes the kernel's segments in the global descriptor
+; This code asks the BIOS how much memory there is and what display it
+; has, and enables address line 20.  It describes the kernel's segments in the global descriptor
 ; table, and moves the interrupt controllers' vectors clear of the
 ; processor's exceptions.  Then it enters protected mode and calls main.
 ; When main returns, it starts the first process.  Everything before the
@@ -23,7 +23,8 @@
         extern  _main, trapret
         extern  _idt:wrt DGROUP
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
-        global  _bootinfo, _basemem, _extmem, _gdt, _ktss
+        global  _bootinfo, _basemem, _extmem, _crtcport, _isvga
+        global  _gdt, _ktss
         global  pmode           ; where a process's kernel stack begins.
                                 ; adb's $c names it.  The cross build's
                                 ; kernel keeps only global names
@@ -35,6 +36,11 @@ _basemem:
         resw    1               ; K of memory below 640K
 _extmem:
         resw    1               ; K of memory above 1M
+_crtcport:
+        resw    1               ; the display's CRT controller: 3B4h for
+                                ;   monochrome, 3D4h for colour
+_isvga:
+        resw    1               ; 1 if the display is a VGA, 0 if not
 _gdt:   resb    NGDT * 8
 _ktss:  resb    TS_SIZE
         alignb  2
@@ -64,6 +70,31 @@ rdheads:
         jnc     .ext
         xor     ax, ax
 .ext:   mov     [_extmem], ax
+
+; The display.  Every BIOS keeps the CRT controller's port in its data
+; area, at 40:63h.  Only a VGA's BIOS answers INT 10h AX=1A00h.  BL is
+; then the display in use: 7 is a VGA with a monochrome monitor, 8 one
+; with a colour monitor.  The console reads registers back only on a
+; VGA, because an EGA's cannot be read (cons.c).  pusha keeps the
+; registers that some video BIOSes change.
+        pusha
+        push    es
+        mov     ax, 0x40
+        mov     es, ax
+        mov     ax, [es:0x63]
+        pop     es
+        mov     [_crtcport], ax
+        mov     word [_isvga], 0
+        mov     ax, 0x1A00
+        int     0x10
+        cmp     al, 0x1A
+        jne     .novga
+        cmp     bl, 7
+        je      .vga
+        cmp     bl, 8
+        jne     .novga
+.vga:   mov     word [_isvga], 1
+.novga: popa
         call    rdload
         mov     dx, 0x3F2       ; stop the diskette drive's motor now:
         mov     al, 0x0C        ;   the BIOS will not be there to do it

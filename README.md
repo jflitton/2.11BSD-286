@@ -30,7 +30,7 @@ programs that only make sense on a PDP-11 are left out.
 ## What you need
 
 - An AT-compatible 286 with a 287 math coprocessor.
-- A VGA display and keyboard, a terminal on a serial port, or both.
+- An EGA or VGA display and keyboard, a terminal on a serial port, or both.
 - 1 MB of memory; 2 MB or more for several users at once.
 - A hard disk: IDE, or SCSI on an Adaptec AHA-1540/1542.
 - Optional: an NE1000/NE2000-compatible network card, a SCSI tape

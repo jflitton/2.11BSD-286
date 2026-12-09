@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cons.4	6.3 (2.11BSD) 2026/12/6
+.\"	@(#)cons.4	6.4 (2.11BSD) 2026/12/9
 .\"
-.TH CONS 4 "December 6, 2026"
+.TH CONS 4 "December 9, 2026"
 .UC 2
 .SH NAME
 cons \- the display and keyboard
@@ -19,8 +19,8 @@ minor device encoding:
 .ft R
 .SH DESCRIPTION
 The console is a PC's display and keyboard, as four terminals.
-Each is a screen of 25 lines of 80 columns on a VGA, colour or
-monochrome, in the text mode the BIOS left it in.
+Each is a screen of 25 lines of 80 columns on an EGA or a VGA, colour
+or monochrome, in the text mode the BIOS left it in.
 .I /dev/console
 is the first screen, and
 .I /dev/ttyv1
@@ -66,8 +66,9 @@ Any key turns the display on again, and is typed as usual; Shift turns
 it on without typing anything.
 A kernel message also turns it on.
 A program's output does not.
-Off means no picture and no sync: a monitor that knows VESA power
-saving sleeps, and an older one shows black.
+On a VGA, off means no picture and no sync: a monitor that knows VESA
+power saving sleeps, and an older one shows black.
+On an EGA, off means no picture.
 .PP
 The bell is the speaker, for an eighth of a second.
 .SH "THE TERMINAL"

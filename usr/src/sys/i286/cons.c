@@ -5,8 +5,13 @@
  * which one is shown and gets the keystrokes (../i286at/kbd.c).  Minor
  * 0 is /dev/console.  Minors 1 to 3 are /dev/ttyv1 to /dev/ttyv3, just
  * as the PDP-11's console driver also drives its extra DL-11s.  The
- * adapter is a VGA, colour or monochrome, which the BIOS left in its
- * 80 by 25 text mode.
+ * adapter is an EGA or a VGA, colour or monochrome, which the BIOS left
+ * in its 80 by 25 text mode.
+ *
+ * Most of an EGA's registers can only be written: reading one gives
+ * nonsense.  So the start code asks the BIOS which adapter there is
+ * (mch_start.s), and only a VGA's registers are read back.  The CRT
+ * controller's start address and cursor location can be read on both.
  *
  * The kernel prints on the first screen and on the first serial port
  * (../i286at/com.c), without interrupts, so that a message gets out
@@ -34,21 +39,28 @@
 #define	PAGE		2048	/* cells from one screen to the next.
 				   The memory has room for eight */
 
-#define	MISC_READ	0x3CC	/* the VGA's miscellaneous output register */
-#define	MISC_COLOR	0x01	/* CRT controller at 0x3D4, memory at B8000 */
+#define	MONO_CRTC	0x3B4	/* the CRT controller with a monochrome
+				   monitor; memory at B0000 */
+#define	COLOR_CRTC	0x3D4	/* with a colour one; memory at B8000 */
 
 /* The CRT controller's registers. */
-#define	CRTC_CURSTART	0x0A	/* the cursor's first scan line ... */
-#define	CURSOR_OFF	0x20	/*   and the bit that hides it */
 #define	CRTC_START	0x0C	/* the first cell shown, high byte first */
 #define	CRTC_CURSOR	0x0E	/* the cursor's cell, high byte first */
 #define	CRTC_MODE	0x17	/* the mode control register ... */
 #define	SYNC_ON		0x80	/*   and the bit that sends the sync */
+#define	CRTC_STATUS	6	/* input status 1, from the CRT controller's
+				   port.  Reading it readies ATTR for an
+				   index */
 
-/* The sequencer, and its clocking mode register. */
+/* The VGA's sequencer, and its clocking mode register. */
 #define	SEQ		0x3C4
 #define	SEQ_CLOCK	0x01
 #define	PICTURE_OFF	0x20
+
+/* The attribute controller's index register.  With the PALETTE_ON bit
+   clear, the screen shows only the border colour, which is black. */
+#define	ATTR		0x3C0
+#define	PALETTE_ON	0x20
 
 /* The bell: channel 2 of the timer drives the speaker. */
 #define	TIMER2		0x42
@@ -64,8 +76,6 @@ int	ncons;			/* NCONS, or 0 if there is no display.
 				   pstat reads it */
 static	int shown;		/* the screen being displayed */
 static	int crtc;		/* the CRT controller's index register */
-static	int curstart;		/* CRTC_CURSTART as the BIOS left it */
-static	int curoff;		/* the cursor is hidden now */
 static	char ringing;
 static	int offafter;		/* seconds without a key before the display
 				   goes off, 0 for never: machdep.screen_off */
@@ -74,6 +84,8 @@ static	char isoff;		/* the display is off */
 static	char ticking;		/* cnidle is due to run */
 int	cnstart(), ttrstrt();
 extern	char *panicstr;
+extern	u_short crtcport;	/* from the BIOS (mch_start.s) */
+extern	u_short isvga;		/* the BIOS says the display is a VGA */
 
 static
 crtcset(reg, val)
@@ -94,7 +106,9 @@ crtcget(reg)
 /*
  * If screen unit is the one shown, move the hardware cursor to that
  * screen's cursor position.  After a character is written in the last
- * column, the cursor shows in that column.
+ * column, the cursor shows in that column.  A hidden cursor is put
+ * below the last row, in the part of the page that is not shown.  This
+ * works on an EGA as well as a VGA.
  */
 static
 cncursor(unit)
@@ -102,19 +116,18 @@ cncursor(unit)
 {
 	register struct vt *vp = &vt[unit];
 	register u_int pos;
-	int s, off;
+	int s;
 
 	if (unit != shown)
 		return;
-	pos = unit * PAGE + vp->v_y * VT_COLS + vp->v_x;
-	off = (vp->v_flags & VT_TCEM) == 0;
+	pos = unit * PAGE;
+	if (vp->v_flags & VT_TCEM)
+		pos += vp->v_y * VT_COLS + vp->v_x;
+	else
+		pos += VT_ROWS * VT_COLS;
 	s = intsoff();
 	crtcset(CRTC_CURSOR, pos >> 8);
 	crtcset(CRTC_CURSOR + 1, pos);
-	if (off != curoff) {
-		curoff = off;
-		crtcset(CRTC_CURSTART, off ? curstart | CURSOR_OFF : curstart);
-	}
 	intson(s);
 }
 
@@ -133,8 +146,8 @@ cninit()
 #if NCOM > 0
 	comcninit();
 #endif
-	mono = (inb(MISC_READ) & MISC_COLOR) == 0;
-	crtc = mono ? 0x3B4 : 0x3D4;
+	mono = crtcport == MONO_CRTC;
+	crtc = mono ? MONO_CRTC : COLOR_CRTC;
 	mem = (u_short __far *)UADDR(gdtalloc(mono ? 0xB0000L : 0xB8000L,
 	    0x7FFF), 0);
 	/* a display is there if its memory keeps what is written */
@@ -145,7 +158,6 @@ cninit()
 	mem[NCONS * PAGE - 1] = i;
 
 	s = intsoff();
-	curstart = crtcget(CRTC_CURSTART) & ~CURSOR_OFF;
 	pos = crtcget(CRTC_CURSOR) << 8;
 	pos |= crtcget(CRTC_CURSOR + 1);
 	crtcset(CRTC_START, 0);
@@ -161,7 +173,6 @@ cninit()
 		vt[0].v_y = pos / VT_COLS;
 	}
 	ncons = NCONS;
-	curoff = -1;
 	cncursor(0);
 	kbdinit();
 }
@@ -391,9 +402,11 @@ vtbell(vp)
 }
 
 /*
- * Turn the display off: the picture, and the sync.  A monitor that
- * knows the VESA power saving signals sleeps without sync.  An older
- * one shows black.
+ * Turn the display off.  On a VGA, the picture and the sync go off.  A
+ * monitor that knows the VESA power saving signals sleeps without
+ * sync.  An older one shows black.  On an EGA, the registers that hold
+ * those bits cannot be read, so only the picture goes off, through the
+ * attribute controller.
  */
 static
 cnoff()
@@ -401,9 +414,14 @@ cnoff()
 	int s;
 
 	s = intsoff();
-	outb(SEQ, SEQ_CLOCK);
-	outb(SEQ + 1, inb(SEQ + 1) | PICTURE_OFF);
-	crtcset(CRTC_MODE, crtcget(CRTC_MODE) & ~SYNC_ON);
+	if (isvga) {
+		outb(SEQ, SEQ_CLOCK);
+		outb(SEQ + 1, inb(SEQ + 1) | PICTURE_OFF);
+		crtcset(CRTC_MODE, crtcget(CRTC_MODE) & ~SYNC_ON);
+	} else {
+		(void) inb(crtc + CRTC_STATUS);
+		outb(ATTR, 0);
+	}
 	intson(s);
 	isoff = 1;
 }
@@ -415,9 +433,14 @@ cnon()
 	int s;
 
 	s = intsoff();
-	crtcset(CRTC_MODE, crtcget(CRTC_MODE) | SYNC_ON);
-	outb(SEQ, SEQ_CLOCK);
-	outb(SEQ + 1, inb(SEQ + 1) & ~PICTURE_OFF);
+	if (isvga) {
+		crtcset(CRTC_MODE, crtcget(CRTC_MODE) | SYNC_ON);
+		outb(SEQ, SEQ_CLOCK);
+		outb(SEQ + 1, inb(SEQ + 1) & ~PICTURE_OFF);
+	} else {
+		(void) inb(crtc + CRTC_STATUS);
+		outb(ATTR, PALETTE_ON);
+	}
 	intson(s);
 	isoff = 0;
 }

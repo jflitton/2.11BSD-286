@@ -401,15 +401,20 @@ def screen(box):
     cursor's row and column.  The display's start address and the
     cursor's position are read from the CRT controller, and its index
     register is then restored.  The BIOS's data area, which the text
-    request uses, is out of date once a system draws its own screens."""
-    index = box.ask("ior 0x3d4 1")["values"][0]
+    request uses, is out of date once a system draws its own screens.
+    Only its word at 40:63h, the CRT controller's port, is used: 3B4h
+    for a monochrome display, with its memory at B0000."""
+    crtc = int.from_bytes(bytes.fromhex(box.ask("memr %d 2" % 0x463)["data"]), "little")
+    mem = 0xB0000 if crtc == 0x3B4 else 0xB8000
+    crtc = 0x3B4 if crtc == 0x3B4 else 0x3D4
+    index = box.ask("ior %d 1" % crtc)["values"][0]
     regs = []
     for r in (0x0C, 0x0D, 0x0E, 0x0F):
-        box.ask("iow 0x3d4 1 %d" % r)
-        regs.append(box.ask("ior 0x3d5 1")["values"][0])
-    box.ask("iow 0x3d4 1 %d" % index)
+        box.ask("iow %d 1 %d" % (crtc, r))
+        regs.append(box.ask("ior %d 1" % (crtc + 1))["values"][0])
+    box.ask("iow %d 1 %d" % (crtc, index))
     start = regs[0] << 8 | regs[1]
-    data = bytes.fromhex(box.ask("memr %d %d" % (0xB8000 + 2 * start, 25 * 160))["data"])
+    data = bytes.fromhex(box.ask("memr %d %d" % (mem + 2 * start, 25 * 160))["data"])
     rows = [data[i * 160:(i + 1) * 160:2].decode("cp437") for i in range(25)]
     return rows, divmod((regs[2] << 8 | regs[3]) - start, 80)
 
@@ -651,6 +656,12 @@ def free_port():
 CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
         "at": "86box-at.cfg"}
 
+# VIDEO in the environment puts IBM's EGA in place of the machine's own
+# VGA: "ega" with IBM's colour monitor (5154), "ega-mono" with its
+# monochrome one (5151).  The value is 86Box's monitor_type.  --display
+# works only with a VGA, because an EGA's registers cannot be read.
+VIDEOS = {"ega": 0x09, "ega-mono": 0x5B}
+
 
 def find_86box():
     for box in (os.environ.get("BOX86"),
@@ -721,6 +732,12 @@ def machine_config(img, com1, path=os.path.abspath):
         if not mem.isdigit() or int(mem) < 1024:
             sys.exit("MEM is the memory in K, 1024 or more")
         cfg = re.sub(r"(?m)^mem_size = \d+$", "mem_size = " + mem, cfg)
+    video = os.environ.get("VIDEO")
+    if video:
+        if video not in VIDEOS:
+            sys.exit("VIDEO must be one of " + ", ".join(sorted(VIDEOS)))
+        card = re.search(r"(?m)^gfxcard = .*\n", cfg).group(0)
+        cfg = cfg.replace(card, "gfxcard = ega\n")
     scsi = HD[4].split(":")[1:] if HD and HD[4].startswith("scsi") else None
     hdc = re.search(r"(?m)^hdc_1 = .*\n", cfg).group(0)
     if scsi:
@@ -779,6 +796,8 @@ def machine_config(img, com1, path=os.path.abspath):
           "[SLiRP Port Forwarding #1]\n0_protocol = tcp\n"
           "0_external = %d\n0_internal = 23\n"
           % (card, NETCARDS[card], port, irq, hostport))
+    if video:
+        w("\n[IBM EGA]\nmonitor_type = %d\n" % VIDEOS[video])
     return "".join(text)
 
 

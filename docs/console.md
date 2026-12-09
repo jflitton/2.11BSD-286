@@ -30,16 +30,26 @@ COM1 this way, because the harness reads what a system writes there.
 
 ## The screens
 
-`usr/src/sys/i286/cons.c`. The display is a VGA, colour or monochrome,
-which the BIOS leaves in its 80 by 25 text mode. The kernel never calls
-the BIOS, and does not change the mode. The VGA's text memory, 32K at
-B8000 (B0000 for monochrome), has room for eight screens of 4,000
-bytes, and each terminal gets one. Choosing which screen is shown takes
-one write to the CRT controller's start address. Nothing is copied, and
-a screen keeps what is on it while another is shown. One of the
-kernel's segment descriptors covers all of the screens. The first
-screen keeps what the BIOS and the boot programs wrote, and the kernel
-continues below that text. The other screens start clear.
+`usr/src/sys/i286/cons.c`. The display is an EGA or a VGA, colour or
+monochrome, which the BIOS leaves in its 80 by 25 text mode. The kernel
+does not change the mode. Before it leaves real mode, its start code
+(`mch_start.s`) asks the BIOS two things: the CRT controller's port,
+which says whether the display is monochrome, and whether the display
+is a VGA. After that the kernel never calls the BIOS.
+
+Most of an EGA's registers can only be written. Reading one gives
+nonsense, and writing that back scrambles the display. So the kernel
+reads registers back only on a VGA. The two the screens need, the CRT
+controller's start address and cursor location, can be read on both.
+
+The text memory, 32K at B8000 (B0000 for monochrome), has room for
+eight screens of 4,000 bytes, and each terminal gets one. Choosing
+which screen is shown takes one write to the CRT controller's start
+address. Nothing is copied, and a screen keeps what is on it while
+another is shown. One of the kernel's segment descriptors covers all of
+the screens. The first screen keeps what the BIOS and the boot programs
+wrote, and the kernel continues below that text. The other screens
+start clear.
 
 A screen draws text as soon as it is written. The start routine, which
 the tty layer calls when there is output, empties the output queue into
@@ -51,17 +61,22 @@ short. While one call is drawing, `TS_BUSY` keeps out a second call for
 the same screen. The text the second call would have drawn is in the
 queue, and the first call draws it.
 
-The hardware cursor follows the cursor of the screen being shown. The
-bell is the speaker, driven by channel 2 of the timer, for an eighth of
-a second.
+The hardware cursor follows the cursor of the screen being shown. A
+hidden cursor is moved below the last row, into the part of the
+screen's memory that is not shown. That works on an EGA as well as a
+VGA. The bell is the speaker, driven by channel 2 of the timer, for an
+eighth of a second.
 
 The display goes off after `machdep.screen_off` seconds with no key
-pressed or released; cons(4) says what turns it on. The kernel counts
-the seconds itself, apart from the time of day, so setting the clock
-does not turn the display off. 4.3BSD and 4.4BSD had nothing like this;
-the timer is in the kernel, as in FreeBSD's syscons and OpenBSD's
-wscons, because a daemon could not see Shift alone and would poll from
-a process of its own.
+pressed or released; cons(4) says what turns it on. On a VGA the
+picture and the sync go off, so a monitor that knows VESA power saving
+sleeps. On an EGA only the picture goes off, through the attribute
+controller, because the registers that hold the other bits cannot be
+read. The kernel counts the seconds itself, apart from the time of day,
+so setting the clock does not turn the display off. 4.3BSD and 4.4BSD
+had nothing like this; the timer is in the kernel, as in FreeBSD's
+syscons and OpenBSD's wscons, because a daemon could not see Shift
+alone and would poll from a process of its own.
 
 ## The terminal
 

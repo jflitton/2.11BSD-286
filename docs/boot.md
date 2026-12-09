@@ -219,11 +219,12 @@ second disk.
 ## The kernel's start
 
 [`sys/i286/mch_start.s`](../usr/src/sys/i286/mch_start.s) runs in real
-mode until it has asked the BIOS for the memory size, loaded any RAM
-disk image above 1M, enabled address line 20 and moved the interrupt
-controllers' vectors clear of the processor's exceptions. Then it
-enters protected mode and calls `main`, which creates the first process
-and becomes the swapper. Its comments go through each step.
+mode until it has asked the BIOS for the memory size and what display
+it has, loaded any RAM disk image above 1M, enabled address line 20 and
+moved the interrupt controllers' vectors clear of the processor's
+exceptions. Then it enters protected mode and calls `main`, which
+creates the first process and becomes the swapper. Its comments go
+through each step.
 
 The global descriptor table's slots are in
 [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own
