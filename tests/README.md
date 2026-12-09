@@ -245,7 +245,9 @@ say. `tests/memtest` builds the boot programs and memtest as
   the object files from NASM and from the assembler, and reports where they
   differ. Each assembler also makes an image of the boot blocks
   (`nasm -f bin`, `as -b`), and the two images must be identical to the
-  byte.
+  byte. Last, the linker links two files that call each other far, and
+  the calls must be near when the files share a segment and far when
+  they do not.
 - `tests/pm` is a medium-model program that takes the place of the
   kernel's `main` and `trap`, linked with the kernel's own start-up
   (`usr/src/sys/i286`). It checks the descriptor tables, far calls between

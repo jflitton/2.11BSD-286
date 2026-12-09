@@ -29,6 +29,7 @@ static	unsigned wpos[NSECT];	/* and how much of that is written */
 static	long	noff[NSECT];	/* its offset in the file */
 static	char	tmpname[] = "/tmp/asXXXXXX";
 static	unsigned nsym;
+static	int	relflag;	/* R_CALL, for a far call's offset */
 
 #define	even(n)	(((long)(n) + 1) & ~1L)
 
@@ -113,7 +114,7 @@ register struct expr *e;
 		type |= R_EXT;
 	} else
 		r.r_sym = e->e_sect;
-	r.r_type = type;
+	r.r_type = type | relflag;
 	if (sect == STEXT)
 		fwrite((char *)&r, sizeof r, 1, rfp);
 	else {
@@ -141,6 +142,19 @@ register struct expr *e;
 	if (pass == 2 && e->e_sect != SABS)
 		reloc(R_OFF, e);
 	ow((int)e->e_val + (flat && e->e_sect == STEXT ? origin : 0));
+}
+
+/*
+ * Write the offset of a far call, which its segment follows.  The
+ * entry says that it is one, so that the linker can make the call near
+ * when the function is in the segment the call is in (R_CALL, a.out.h).
+ */
+ocall(e)
+struct expr *e;
+{
+	relflag = R_CALL;
+	oword(e);
+	relflag = 0;
 }
 
 obyte(e)

@@ -74,6 +74,12 @@ struct reloc {
 			   at which the word ends */
 #define	R_TYPE	0x0f
 #define	R_EXT	0x10	/* r_sym is a symbol */
+#define	R_CALL	0x20	/* with R_OFF: the word is the offset of a far
+			   call.  The byte before it is the call's
+			   opcode, and the next entry is the R_SEG of
+			   the same target.  The linker makes the call
+			   near when the target is in the segment the
+			   call is in */
 
 /*
  * An object has three segments, the text, the data and the bss.  It

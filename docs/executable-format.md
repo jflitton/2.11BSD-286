@@ -103,4 +103,5 @@ kernel](porting.md#programs-that-read-the-kernel)).
   segments. The linker packs the code into segments of nearly 64K, in
   the order the files are linked, and `tools/cc -packcode N` makes the
   segments smaller. Code that calls itself often would be better in one
-  segment, where the calls could be near calls.
+  segment, where the linker makes its calls near
+  ([the linker](toolchain.md#the-linker)).

@@ -3,7 +3,8 @@
 # syntax it reads.  Each is given the same files, and the two outputs
 # must match (objcmp.py): the text and data byte for byte, and the
 # relocations and symbols in their effect.  Nothing is run, and no
-# emulator is needed.
+# emulator is needed.  Then check what the linker does with a far call
+# (far1.s, far2.s).
 #
 # The files are:
 # - all.s, which has every instruction the assembler knows, with each
@@ -30,6 +31,7 @@ here=$top/tests/as
 out=$top/obj/tests/as
 libc=$top/usr/src/lib/libc/i286
 as=$top/obj/host/ccom/as
+ld=$top/obj/host/ccom/ld
 mkdir -p "$out/stubs"
 make -s -C "$top/usr/src/lib/ccom/i286" host
 
@@ -105,5 +107,28 @@ for f in "$top"/tests/ccom/t_*.c "$top/tests/ccom/prog.c"; do
         done
     done
 done
-echo "as: $n files, $bad not as NASM has them"
+
+# The linker makes a far call near when the function is in the segment
+# the call is in: push cs, a DS prefix and a near call (farcall,
+# usr/src/bin/ld/i286/ld.c).  far1.s calls a function of its own and
+# one of far2.s.  Linked into one segment, both calls are near.  With
+# 12 bytes of text to a segment, far2.s is in the next one, and the
+# call to it stays far.
+# calls FLAGS BYTES: link the two with FLAGS; the program must have
+# BYTES, in hex.
+calls() {
+    n=$((n + 1))
+    if "$ld" -mm -e _main $1 -o "$out/far" "$out/far1.o" "$out/far2.o" &&
+        od -An -v -tx1 "$out/far" | tr -d ' \n' | grep -q "$2"
+    then
+        return
+    fi
+    bad=$((bad + 1))
+    echo "BAD ld $1: the far calls of far1.s"
+}
+"$as" -mm -o "$out/far1.o" "$here/far1.s"
+"$as" -mm -o "$out/far2.o" "$here/far2.s"
+calls "" 0e3ee806000e3ee80200cbcbcb
+calls "-packcode 12" 0e3ee806009a00001700cbcb
+echo "as: $n files, $bad not as NASM has them or not linked right"
 [ $bad = 0 ]

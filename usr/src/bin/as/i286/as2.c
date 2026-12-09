@@ -951,7 +951,10 @@ struct opnd *o;
 	}
 	if (e->e_sect == SABS || e->e_seg)
 		error("far to what has no segment", "");
-	oword(e);
+	if (opc == 0x9A)
+		ocall(e);
+	else
+		oword(e);
 	e->e_seg = 1;
 	oword(e);
 }

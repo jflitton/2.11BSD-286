@@ -43,6 +43,8 @@ In the medium model, where every function is called far, the text is
 as many segments as it takes, 30 at most:
 the text of each file is whole in one of them, and files share a
 segment, in the order they are loaded, until the next would not fit.
+A far call to a function that is in the segment the call is in becomes
+a push of CS and a near call, which is faster and returns the same way.
 The large model's text is the medium's; its pointers are all far, and
 what they point at beyond its data the program is given as it runs.
 .PP
