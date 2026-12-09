@@ -6,11 +6,12 @@ usage: runtest.py NAME SOURCE...
                   [--hd2 IMAGE,CYLINDERS,HEADS,SECTORS[,ID]]
                   [--tape IMAGE,DRIVE,ID[,ro]]...
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
+                  [--end TEXT]
                   [--resets N] [--net CARD[:PORT:IRQ]] [--term TYPE:COLSxROWS]
                   [--slip] [--lpt]
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
-                   --display AFTER STATE]...
+                   --display AFTER STATE | --poke AFTER ADDRESS:BYTES]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -66,6 +67,10 @@ ends the run.  After each reset, until the machine next writes to the
 serial port, its exceptions and resets are the BIOS's and are not
 counted.  (It writes once the BIOS is done and the boot program runs.)
 
+With --end the run ends when the machine has written TEXT, as if the
+program had written "@exit 00": for a program that runs until it is
+stopped, such as memtest (usr/src/sys/i286stand/memtest.s).
+
 With --type, once the machine has written AFTER to the serial port, TEXT
 and a carriage return are typed at it there.  A second --type waits for
 its AFTER in what is written after that, and so on.  --key types on the
@@ -82,6 +87,10 @@ the last --type, and the display is in STATE: "on", or "off" when the
 VGA's picture and sync are both off.  STATE may be followed by a space
 and keys to type then, as for --key.  The steps are taken in the order
 given, whatever their kind.  86Box with the automation socket only.
+
+--poke waits until AFTER is on the screen, then writes BYTES, in hex, to
+the machine's memory at the physical ADDRESS, also in hex: to plant an
+error for a memory test to find.  86Box with the automation socket only.
 
 With --net the machine has one of 86Box's NE1000 or NE2000 cards.  CARD
 is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k or ne2k8), at
@@ -290,6 +299,8 @@ def mkfd(exe, img, out, *options):
 
 def finished(text):
     """The exit status from an "@exit NN" line, or None."""
+    if END is not None and END in text:
+        return 0
     i = text.rfind("@exit ")
     if i < 0 or len(text) < i + 8:
         return None
@@ -300,6 +311,7 @@ def finished(text):
 
 
 UNTIL = None            # --until: what must follow the "@exit" line
+END = None              # --end: what ends the run as "@exit 00" would
 RESETS = 0              # --resets: how many resets are not failures
 TYPE = []               # --type, --key, --telnet: [kind, after, text]
 NET = None              # --net: (card, port, irq, the host's port)
@@ -323,7 +335,7 @@ class Typist:
 
     def kind(self):
         """What the next step types on: "serial", "key", "telnet", or
-        None.  Or "display", for a --display."""
+        None.  Or "display", for a --display, or "poke", for a --poke."""
         return self.todo[0][0] if self.todo else None
 
     def nextnet(self, text):
@@ -361,6 +373,13 @@ class Typist:
               or not rows[cursor[0]][:cursor[1]].endswith(after)):
             return None
         self.before = (rows, cursor)
+        return self.todo.pop(0)[2]
+
+    def nextpoke(self, rows):
+        """ADDRESS:BYTES to write to memory now that the screen is ROWS, or
+        None."""
+        if self.kind() != "poke" or not any(self.todo[0][1] in r for r in rows):
+            return None
         return self.todo.pop(0)[2]
 
     def nextdisplay(self, text, state):
@@ -1016,6 +1035,11 @@ def run_86box_socket(box, img, out):
                 if text is not None:
                     keep(rows)
                     typekeys(auto, text)
+            if typist.kind() == "poke":
+                poke = typist.nextpoke(screen(auto)[0])
+                if poke:
+                    addr, data = poke.split(":")
+                    auto.ask("memw 0x%s %s" % (addr, data))
             if typist.kind() == "display":
                 keys = typist.nextdisplay(raw.decode("latin-1"), display(auto))
                 if keys:
@@ -1087,8 +1111,8 @@ def run_86box_socket(box, img, out):
 
 
 def run_86box_pty(box, img, out):
-    if any(t[0] in ("key", "telnet", "display") for t in TYPE):
-        sys.exit("--key, --telnet and --display need an 86Box with the automation socket")
+    if any(t[0] in ("key", "telnet", "display", "poke") for t in TYPE):
+        sys.exit("--key, --telnet, --display and --poke need an 86Box with the automation socket")
     if MARK or PROFILE:
         sys.exit("--mark and --profile need an 86Box with the automation socket")
     p, vm = start_86box(box, img, out,
@@ -1161,7 +1185,7 @@ def run_86box(img, out):
 
 
 def main():
-    global HD, HD2, UNTIL, RESETS, NET, SLIP, LPT, TERM, MARK, PROFILE
+    global HD, HD2, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK, PROFILE
     global TAPES
     emu = os.environ.get("EMU", "86box")
     if emu not in ("86box", "qemu"):
@@ -1229,6 +1253,9 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--until":
         UNTIL = sys.argv[2]
         del sys.argv[1:3]
+    if len(sys.argv) > 2 and sys.argv[1] == "--end":
+        END = sys.argv[2]
+        del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--resets":
         try:
             RESETS = int(sys.argv[2])
@@ -1281,7 +1308,7 @@ def main():
     if (MARK or PROFILE) and emu != "86box":
         sys.exit("--mark and --profile: need 86Box")
     kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
-             "--display": "display"}
+             "--display": "display", "--poke": "poke"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")

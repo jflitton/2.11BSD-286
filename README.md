@@ -40,7 +40,8 @@ programs that only make sense on a PDP-11 are left out.
 
 Download a [release](../../releases): an 86Box machine with the system
 installed, a disk image for a SCSI disk, and diskettes that install
-over the network. [Installing](docs/install.md) has the steps.
+over the network or test the memory. [Installing](docs/install.md) has
+the steps.
 
 ## Building it
 

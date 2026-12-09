@@ -351,6 +351,15 @@ def diskettes(image):
             card.run(card.PY + [card.tool("fsck.py"), "-x", "/miniroot",
                                 disk], stdout=f)
         card.run(card.PY + [card.tool("fsck.py"), mini])
+        memtest = os.path.join(WORK, "memtest")
+        with open(memtest, "wb") as f:
+            card.run(card.PY + [card.tool("fsck.py"), "-x", "/memtest",
+                                disk], stdout=f)
+        with open(memtest, "rb") as f, open(os.path.join(
+                card.STAND, "memtest"), "rb") as m:
+            if f.read() != m.read():
+                card.fail("the %s MB diskette's /memtest is not the one "
+                          "built" % name)
         made.append(disk)
     return made
 
@@ -395,7 +404,8 @@ Beside the zip:
 
 - `{mini144}` and `{mini12}`: diskettes, of 1.44 MB and 1.2 MB, that
   install the system over the network on a machine with nothing on its
-  disk.
+  disk. Typed at their `:` prompt, `memtest` tests the machine's memory
+  instead.
 - `{sums}`: the SHA-256 of the zip and of each diskette, for
   `shasum -a 256 -c`.
 

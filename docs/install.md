@@ -146,3 +146,12 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
    parts, such as `games`, `news` and the editor `ve`. `pkg search`
    lists them, and `pkg install games` adds one.
 5. Before powering off, run `halt` and wait for `halting`.
+
+## Testing the memory
+
+1. Start the machine from the install diskette, or from its disk.
+2. At the `:` prompt, type `memtest`.
+3. Let it run a pass or two. A pass over 4 MB takes about 5 minutes on
+   a 10 MHz 286, and over 14 MB about 12.
+4. It lists each error with its address. Press Esc to restart the
+   machine.

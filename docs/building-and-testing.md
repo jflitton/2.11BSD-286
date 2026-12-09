@@ -171,6 +171,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
 | the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
+| `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
 
 The build on this machine makes the same files that the system makes from
 the same Makefiles, identical to the byte, except for the few files that

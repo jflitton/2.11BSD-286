@@ -16,6 +16,8 @@
 #	flboot.bin	the first sector of a diskette with a file
 #			system.  It loads /boot.
 #	boot		the file /boot, which loads the kernel
+#	memtest		the file /memtest, which /boot loads to test the
+#			memory
 #
 #	make -C usr/src/sys/i286stand TOOLS=cross
 #
@@ -62,7 +64,7 @@ BOOTMAX=0xE000
 VPATH=	$(CRT)
 
 all:	$(O) $(O)/fdboot.bin $(O)/mbr.bin $(O)/hdboot.bin $(O)/flboot.bin \
-	$(O)/boot
+	$(O)/boot $(O)/memtest
 
 $(O):
 	mkdir -p $(O)
@@ -96,6 +98,11 @@ $(O)/boot: $(addprefix $(O)/,srt0.o boot.o i4m.o i4d.o) $(HOST)/ld
 	    sys.exit("boot: %d bytes in memory; the limit is %d" % (n, $(BOOTMAX)) if n > $(BOOTMAX) else 0)' \
 	    $(O)/boot.map || { rm -f $@; exit 1; }
 
+# memtest's segments are GDT slots 1 and 2 (memtest.s).
+$(O)/memtest: $(O)/memtest.o $(HOST)/ld
+	@echo ld memtest
+	@cd $(O) && $(HOST)/ld -ms -gdt 1 -stack 0 -o memtest memtest.o
+
 $(HOST)/cpp $(HOST)/c0 $(HOST)/c1 $(HOST)/c2 $(HOST)/as $(HOST)/ld:
 	$(MAKE) -C $(TOP)/usr/src/lib/ccom/i286 host
 else
@@ -124,6 +131,14 @@ $(O)/boot: $(addprefix $(O)/,srt0.o boot.o i4m.o i4d.o)
 	    sys.exit("boot: %d bytes in memory; the limit is %d" % (n, $(BOOTMAX)) if n > $(BOOTMAX) else 0)' \
 	    $(O)/boot.map
 	mv $(O)/boot.com $@
+
+# As the kernel is linked (../PC/GNUmakefile), with memtest's segments
+# in GDT slots 1 and 2 (memtest.s).
+$(O)/memtest: $(O)/memtest.o
+	cd $(O) && wlink op q format os2 name memtest.ne disable 1014,1172 \
+	    op nodefaultlibs,stack=2 file memtest.o
+	cd $(O) && python3 -I $(TOP)/tools/ne2aout.py --model s --gdt 1 \
+	    memtest.ne memtest
 endif
 
 clean:

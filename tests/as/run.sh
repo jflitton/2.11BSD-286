@@ -9,7 +9,7 @@
 # - all.s, which has every instruction the assembler knows, with each
 #   form its operands can take, and every directive;
 # - the boot blocks, assembled to flat images by each (as -b, nasm -f
-#   bin), and /boot's start-up code;
+#   bin), /boot's start-up code, and memtest;
 # - the C library's own assembly, with the start-up code, for each
 #   model;
 # - the system call stubs as the library's mkstubs writes them, for
@@ -67,11 +67,12 @@ image() {
 }
 
 both "$here/all.s"
-# the boot blocks, and /boot's start-up
+# the boot blocks, /boot's start-up, and memtest
 for f in fdboot mbr hdboot; do
     image "$top/usr/src/sys/i286stand/$f.s"
 done
 both "$top/usr/src/sys/i286stand/srt0.s"
+both "$top/usr/src/sys/i286stand/memtest.s"
 for f in $(find "$libc" -name '*.s' | sort); do
     both "$f" -I "$libc/crt/"
     both "$f" -I "$libc/crt/" -DFAR

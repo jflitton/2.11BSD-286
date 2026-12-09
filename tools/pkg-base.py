@@ -83,7 +83,7 @@ pkg_publish = load('pkg_publish', 'pkg-publish.py')
 # made by the same build, but are each installed, upgraded and deleted by
 # themselves, and nothing in base- needs them (docs/pkg-internals.md).
 PACKAGES = [
-    ('base-kernel', 'The kernel, and the programs that load it'),
+    ('base-kernel', 'The kernel, the programs that load it, and memtest'),
     ('base-runtime', 'init, sh, login, mount, ls and the rest of the core commands, '
      'and /etc'),
     ('base-ufs', 'File systems, disks and tapes: fsck, newfs, disklabel, dump, '
@@ -149,7 +149,7 @@ def files(d, *names):
 # manual's pages are placed after the rest (MAN_RULES).  Every path of the
 # root but those left out must be in a package: cut says which is not.
 RULES = [
-    ('base-kernel', ['unix', 'boot', 'mdec']),
+    ('base-kernel', ['unix', 'boot', 'memtest', 'mdec']),
     ('base-csh', ['bin/csh', 'bin/tcsh', 'etc/tcsh6.00strgs']),
     ('base-cc', files('bin', 'adb', 'ar', 'as', 'cc', 'ld', 'make', 'nm', 'size', 'strip') +
      files('lib', 'c0', 'c1', 'c2', 'c2l', 'cpp') +

@@ -81,6 +81,10 @@ tests/disk/run.sh       # the system making a disk, as upstream has one
                         # drive, which must have what the system has,
                         # and start it, alone and from the first
                         # disk's /boot (wd(1))
+tests/memtest/run.sh    # memtest, which /boot loads to test the
+                        # memory: from a diskette on the PS/2, two
+                        # passes, with one word changed under it, which
+                        # it must list; and a pass on an AT of 16 MB
 tests/as/run.sh         # the system's assembler against NASM: files
                         # that both are to make the same of, the
                         # kernel's assembly and the boot blocks among
@@ -192,11 +196,12 @@ system's own tools' build. When the system's own tools build only some of
 the parts, `-n` is followed by `k`, `p` and `b` for the parts they build:
 the kernel, the programs, the boot programs (`-nk`, `-np`, `-nkp`).
 
-The four suites that boot a program of their own take the same settings.
+The five suites that boot a program of their own take the same settings.
 `tests/crt` and the process in `tests/user` count as programs; `tests/pm`
 and the other half of `tests/user` count as a kernel. `tests/kernel` builds
 the kernel, its test programs and the boot programs, each as the settings
-say. Their directories are named the same way (`tests/crt` in
+say. `tests/memtest` builds the boot programs and memtest as
+`TOOLS_BOOT` says. Their directories are named the same way (`tests/crt` in
 `obj/tests/crt-n`, and so on).
 
 ## What each suite checks
@@ -267,6 +272,14 @@ say. Their directories are named the same way (`tests/crt` in
   disk. Three of the five boot from the hard disk itself: the BIOS starts
   the boot block, which loads `/boot`, which loads `/unix`
   ([booting](../docs/boot.md)).
+- `tests/memtest` starts memtest as a user would, by typing its name at
+  `/boot`: from a diskette on the PS/2, with a `miniroot` beside it that
+  `/boot` must not load, and from a SCSI disk on the AT with 16 MB
+  (`CPU=at`). memtest must report the memory each machine has. On the PS/2
+  it runs two passes, so that the second tests where it was in the first.
+  While the first waits in its bit fade test, the test changes a word
+  through 86Box's automation socket (`runtest.py --poke`). memtest must
+  list that word, with its address and the bit, and nothing else.
 - `tests/libc` builds the C library and boots the kernel with a program as
   `/etc/init` that calls into each part of the library. The program is built
   for each of the three models. When the small-model one is done, it runs
