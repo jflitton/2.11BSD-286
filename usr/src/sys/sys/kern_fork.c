@@ -279,8 +279,7 @@ again:
 			swapped = 1;
 		}
 	}
-	for (n = 0; n < NSEG; n++)
-		setldt(rpp, n);
+	setldts(rpp);
 
 	/*
 	 * The child's user structure is a copy of this one.  The child
@@ -322,8 +321,7 @@ again:
 			panic("newproc vfork");
 		bcopy(csp, psp, NSEG * sizeof (struct pseg));
 		bzero(csp, NSEG * sizeof (struct pseg));
-		for (n = 0; n < NSEG; n++)
-			setldt(rpp, n);
+		setldts(rpp);
 		u.u_dsize = rip->p_dsize = rpp->p_dsize;
 		rpp->p_dsize = 0;
 		rip->p_textp = rpp->p_textp;

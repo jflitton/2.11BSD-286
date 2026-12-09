@@ -89,11 +89,8 @@ exit(rv)
 	if (p->p_flag & SVFORK)
 		endvfork();
 	else {
-		register int n;
-
 		xfree();
-		for (n = 1; n < NSEG; n++)
-			segfree(n);
+		segfreeall();
 	}
 	mfree(coremap, USIZE, p->p_addr);
 	ufree(p);

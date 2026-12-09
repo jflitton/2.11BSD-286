@@ -87,3 +87,24 @@ segfree(seg)
 	sp->ps_size = 0;
 	setldt(u.u_procp, seg);
 }
+
+/*
+ * Remove every segment from the running process's table, for exec and
+ * exit.  A process uses few of its slots.  A slot that is already as
+ * segfree would leave it is passed over, and setldts then sets every
+ * descriptor.
+ */
+segfreeall()
+{
+	register struct proc *p = u.u_procp;
+	register struct pseg __far *sp;
+	int n;
+
+	sp = PSEG(p);
+	for (n = 1; n < NSEG; n++) {
+		sp++;
+		if (sp->ps_flag || sp->ps_size)
+			segfree(n);
+	}
+	setldts(p);
+}
