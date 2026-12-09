@@ -11,22 +11,6 @@ How to get 2.11BSD running in 86Box or on a real 286.
 Download the zip and install diskettes from
 [Releases](../../../releases).
 
-## Names you'll type
-
-UNIX has no drive letters. Disks and their partitions have names, and
-file systems are attached to directories instead.
-
-| Name | What it is |
-|---|---|
-| `wd0`, `wd1` | the first and second IDE disks |
-| `sd0`, `sd1` | the first and second SCSI disks |
-| `fl0` | the first diskette drive (A:) |
-| `wd0a`, `wd0b`, ... | partitions a, b, ... of `wd0` |
-| `/dev/wd0a`, `/dev/rwd0a` | the same partition as a file; the `r` form reads the disk directly ("raw"), as `fsck` and `restor` need |
-| `/` | the root file system: the main one, like C: |
-| `/mnt` | an empty directory to attach another file system to |
-| `root` | the administrator's account |
-
 ## In 86Box
 
 1. Install 86Box 6.0 or later, with its ROM set.
