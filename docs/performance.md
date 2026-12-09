@@ -300,6 +300,15 @@ System calls:
   16 bits with one hardware divide and a correction
   (`libc/i286/crt/i4d.s`).
 
+Processes:
+
+- `fork`, `exec` and `exit` go through a process's 32 segment slots in
+  one loop (`setldts`, `i286/machdep.c`; `segfreeall`, `sys/vm_proc.c`).
+  They used to call `setldt` or `segfree` for every slot, and a
+  small-model program uses two. Those calls were 17% of `fork` and 15%
+  of `exec`. `fork` went from 13780 to 12150 µs, `exec` from 33940 to
+  30830, and `shell` from 226100 to 218300.
+
 Files and the disk:
 
 - A pipe keeps what is written to it in 8K of memory of its own

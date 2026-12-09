@@ -328,9 +328,10 @@ clear(addr, count)
 
 /*
  * A process's descriptors.  Its segments are listed in its part of pseg.
- * setldt updates the descriptor for one of them to match the list, and
- * sureg does that for all of the running process's segments.  They are
- * called whenever a segment has been created, moved, resized or removed.
+ * setldt updates the descriptor for one of them to match the list.
+ * setldts does that for all of a process's segments, and sureg for all
+ * of the running process's.  They are called whenever a segment has
+ * been created, moved, resized or removed.
  * That is also when the processor's cached copy of a descriptor goes out
  * of date.  The cached copy is replaced when the segment register is
  * next loaded, and every return to the process loads all four.
@@ -369,12 +370,32 @@ setldt(p, n)
 	dp->sd_zero = 0;
 }
 
+/*
+ * A process uses few of its NSEG slots: two for a small-model program.
+ * fork, exec and exit each go through all of them.  So this walks the
+ * two tables itself.  An unused slot gets what setldt would give it,
+ * without the call.
+ */
+setldts(p)
+	register struct proc *p;
+{
+	register struct pseg __far *sp;
+	register struct segdesc __far *dp;
+	int n;
+
+	n = (p - proc) * NSEG;
+	sp = &pseg[n];
+	dp = &ldt[n];
+	for (n = 0; n < NSEG; n++, sp++, dp++)
+		if (sp->ps_flag & PS_USED)
+			setldt(p, n);
+		else
+			dp->sd_access = 0;
+}
+
 sureg()
 {
-	register int n;
-
-	for (n = 1; n < NSEG; n++)
-		setldt(u.u_procp, n);
+	setldts(u.u_procp);
 }
 
 /*

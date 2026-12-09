@@ -611,8 +611,7 @@ getxfile(ip, ep, nargc, uid, gid)
 		endvfork();
 	else
 		xfree();
-	for (n = 1; n < NSEG; n++)
-		segfree(n);
+	segfreeall();
 	fpdrop();
 
 	offset = sizeof (struct exec) + ep->a_nseg * (off_t)sizeof (xs);
