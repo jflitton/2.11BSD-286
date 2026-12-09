@@ -19,7 +19,8 @@
 # sources must be what tools/srcmk.py lists.  Then the machine is
 # started from that disk alone.  It must come up, build /boot and the
 # boot block from the sources it was given, the same as the ones it
-# started from, and give the disk a second kernel, unix2.  Last, the
+# started from when its own tools built those, and give the disk a
+# second kernel, unix2.  Last, the
 # machine is started from the first disk with both disks attached, and
 # the second disk is started from /boot's prompt, as another system's
 # disk is (wd(1), docs/boot.md).  The second disk's boot block and /boot
@@ -120,9 +121,9 @@ fi
 # built here, except for what a running system writes: its logs, the
 # daemons' files and syslogd's and lpd's sockets, who is logged in and
 # the terminals' modes, cron's directory, when atrun last ran, lpd's
-# locks, acctd's configuration, and /tmp.
+# locks, acctd's configuration, sendmail's statistics, and /tmp.
 # newfs gives a file system a lost+found, which the sources lack.
-running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/run/'
+running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/log/sendmail.st \|^/var/run/'
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$running" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$running" > root.got
 python3 -I "$top/tools/fsck.py" -l src.fs > src.want
@@ -137,11 +138,19 @@ for f in root src; do
     fi
 done
 
-# Start from the disk it made, and nothing else.
+# Start from the disk it made, and nothing else.  The system builds
+# /boot and the boot block there.  If the system's own tools built the
+# ones it started from, its build must be the same.  The cross compiler
+# and NASM make other code, so with TOOLS_BOOT=cross they need only be
+# built.
+same=
+if [ "$TOOLS_BOOT" = native ]; then
+    same='cmp boot /boot && cmp hdboot.bin /mdec/wduboot && '
+fi
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --until halting \
     --type "login: " "root" \
-    --type "# " 'mount /dev/wd0d /usr/src; cd /usr/src/sys/i286stand && make && cmp boot /boot && cmp hdboot.bin /mdec/wduboot && cp /unix /unix2 && echo "disk: ma""kes"; df' \
+    --type "# " "mount /dev/wd0d /usr/src; cd /usr/src/sys/i286stand && make && ${same}cp /unix /unix2 && echo \"disk: ma\"\"kes\"; df" \
     --type "# " 'cd /; umount /usr/src; echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-2
 if ! grep -q "^disk: makes" "$top/obj/tests/$name-2/serial.txt"; then

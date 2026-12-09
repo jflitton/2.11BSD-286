@@ -299,6 +299,7 @@
 /sbin/savecore f 755 0.10
 /sbin/shutdown f 4750 0.5
 /sbin/slattach f 755 0.10
+/sbin/swapon f 755 0.10
 /sbin/testnet f 755 0.10
 /sbin/umount f 755 0.10
 /sys l usr/src/sys
@@ -1395,6 +1396,7 @@
 /usr/man/cat2/socketpair.0 f 444 0.10
 /usr/man/cat2/stat.0 f 444 0.10 = /usr/man/cat2/fstat.0
 /usr/man/cat2/statfs.0 f 444 0.10 = /usr/man/cat2/fstatfs.0
+/usr/man/cat2/swapon.0 f 444 0.10
 /usr/man/cat2/symlink.0 f 444 0.10
 /usr/man/cat2/sync.0 f 444 0.10
 /usr/man/cat2/syscall.0 f 444 0.10
@@ -2131,6 +2133,7 @@
 /usr/man/cat8/sendmail.0 f 444 0.10
 /usr/man/cat8/shutdown.0 f 444 0.10
 /usr/man/cat8/slattach.0 f 444 0.10
+/usr/man/cat8/swapon.0 f 444 0.10
 /usr/man/cat8/sync.0 f 444 0.10
 /usr/man/cat8/sysctl.0 f 444 0.10
 /usr/man/cat8/syslogd.0 f 444 0.10
