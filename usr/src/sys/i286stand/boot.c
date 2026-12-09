@@ -50,6 +50,7 @@
 #define	KERNSEG	0x1000		/* where the kernel goes, as a segment */
 #define	WAIT	5		/* seconds before the default is loaded */
 #define	SECTOR	512
+#define	TRKSECT	18		/* sectors read at once: a diskette's track */
 
 #define	FAR(seg, off)	((char __far *)((u_long)(seg) << 16 | (u_int)(off)))
 
@@ -68,6 +69,10 @@ daddr_t	syspart;		/* the first sector of the system's part, */
 daddr_t	fsstart;		/*   and of the file system in it */
 struct	disklabel label;
 int	labelled;		/* a label was found, and is in label */
+
+char	trk[TRKSECT * SECTOR];	/* sectors read from one track, */
+daddr_t	trksn;			/*   the first of them, */
+int	trkn;			/*   and how many */
 
 struct	dinode ino;		/* the file being read, */
 long	fpos;			/*   and the offset read up to */
@@ -240,9 +245,10 @@ printf(char *fmt, ...)
 }
 
 /*
- * The disk.  Read count sectors that are in one track.
+ * The disk.  Read count sectors that are in one track.  Returns 0, the
+ * BIOS's error code, or -1 for a sector the BIOS cannot reach.
  */
-rdsect(sn, count, buf)
+rdtry(sn, count, buf)
 	daddr_t sn;
 	int count;
 	char *buf;
@@ -251,11 +257,8 @@ rdsect(sn, count, buf)
 	int sect = sn % nsect;
 	int tries, error;
 
-	if (track / nhead > 1023) {
-		printf("sector %ld is past the cylinders the BIOS can read\n",
-		    sn);
+	if (track / nhead > 1023)
 		return (-1);
-	}
 	for (tries = 3; tries; tries--) {
 		error = biosread(drive, (int)(track / nhead),
 		    (int)(track % nhead), sect + 1, count, buf);
@@ -263,8 +266,56 @@ rdsect(sn, count, buf)
 			return (0);
 		biosreset(drive);
 	}
-	printf("sector %ld: the BIOS reports error %x\n", sn, error);
+	return (error);
+}
+
+/*
+ * The same, and say what went wrong.
+ */
+rdsect(sn, count, buf)
+	daddr_t sn;
+	int count;
+	char *buf;
+{
+	int error;
+
+	if ((error = rdtry(sn, count, buf)) == 0)
+		return (0);
+	if (error < 0)
+		printf("sector %ld is past the cylinders the BIOS can read\n",
+		    sn);
+	else
+		printf("sector %ld: the BIOS reports error %x\n", sn, error);
 	return (-1);
+}
+
+/*
+ * Find a sector, reading it with those that follow it in its track if
+ * it is not in trk.  A diskette turns once for each call of the BIOS,
+ * so a track is read in one call, not a block at a time.  If the track
+ * cannot be read, the sector is read by itself.  Returns where the
+ * sector is, or 0.
+ */
+char *
+sector(sn)
+	daddr_t sn;
+{
+	int n;
+
+	if (sn < trksn || sn >= trksn + trkn) {
+		trkn = 0;
+		n = nsect - (int)(sn % nsect);
+		if (n > TRKSECT)
+			n = TRKSECT;
+		if (rdtry(sn, n, trk) != 0) {
+			n = 1;
+			if (rdsect(sn, n, trk) < 0)
+				return (0);
+		}
+		trksn = sn;
+		trkn = n;
+	}
+	return (trk + (int)(sn - trksn) * SECTOR);
 }
 
 /*
@@ -290,19 +341,22 @@ flgeom()
 }
 
 /*
- * Read a block of the file system.
+ * Read a block of the file system.  Its sectors may be in two tracks.
  */
 rdblk(bn, buf)
 	daddr_t bn;
 	char *buf;
 {
 	daddr_t sn = fsstart + bn * (DEV_BSIZE / SECTOR);
+	register char *cp;
+	register int i;
 
-	if (sn % nsect != nsect - 1)
-		return (rdsect(sn, 2, buf));
-	if (rdsect(sn, 1, buf) < 0)
-		return (-1);
-	return (rdsect(sn + 1, 1, buf + SECTOR));
+	for (i = 0; i < DEV_BSIZE / SECTOR; i++) {
+		if ((cp = sector(sn + i)) == 0)
+			return (-1);
+		fcopy((char __far *)(buf + i * SECTOR), cp, SECTOR);
+	}
+	return (0);
 }
 
 /*
@@ -525,7 +579,8 @@ fopen(path)
  * A diskette may hold a root file system for the kernel to keep in
  * memory: the file miniroot (made by buildmini).  Copy it above 1M,
  * where the kernel has its RAM disk, a block at a time through the
- * BIOS.  The kernel is in memory by now, so blk is the only buffer used.
+ * BIOS.  The kernel is in memory by now, so blk and trk are the only
+ * buffers used.
  */
 miniroot()
 {

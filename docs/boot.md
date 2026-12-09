@@ -77,6 +77,8 @@ has no partition table to look in. The BIOS reports what the drive can
 hold, not what the diskette in it holds. So the boot block takes the
 number of sectors per track to be the largest of 18, 15 or 9 that the
 first track has a sector numbered, and `/boot` does the same. `/boot`
+reads a track's sectors with one call of the BIOS and keeps them, since
+a diskette turns once for each call. `/boot`
 then prompts as it does from a hard disk, and shows `wd(0,0)`: the
 kernel it loads from the diskette uses the first hard disk's first
 partition as its root unless another device is typed. `tests/floppy`
