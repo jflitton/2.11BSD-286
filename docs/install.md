@@ -47,8 +47,9 @@ Requires an Adaptec AHA-1540/1542.
 
 ## Over the network
 
-Requires an NE1000/NE2000 or clone, more than 1 MB of RAM (tested with
-4 MB), and Internet access. Takes up to 45 minutes on a 10 MHz 286.
+Requires an NE1000/NE2000 or clone, 2 MB of RAM or more (tested with
+2 MB and 4 MB), and Internet access. Takes up to 45 minutes on a 10 MHz
+286.
 
 Have three addresses ready: one for this machine, your router's, and
 your DNS server's (often the router's).

@@ -1,0 +1,57 @@
+.\"	@(#)swapon.2	1.0 (2.11BSD) 2026/12/9
+.\"
+.TH SWAPON 2 "December 9, 2026"
+.UC 7
+.SH NAME
+swapon \- swap on a partition as well
+.SH SYNOPSIS
+.nf
+.ft B
+#include <unistd.h>
+
+int
+swapon(\fIconst char *special\fP)
+.ft R
+.fi
+.SH DESCRIPTION
+.B swapon
+has the system swap on the block device
+.I special
+as well as on the swap it started with.
+If the device's driver reads disk labels, the label must mark the
+partition as swap.
+The system takes up to 3 such partitions, and up to 32 MB of swap in all;
+a partition that would pass that is used in part.
+.PP
+This call is restricted to the super-user.
+.SH "RETURN VALUE
+Upon successful completion, a value of 0 is returned.  Otherwise,
+a value of \-1 is returned and \fIerrno\fP is set to indicate an error.
+.SH ERRORS
+.TP 15
+[EPERM]
+The caller is not the super-user.
+.TP 15
+[ENOENT]
+.I special
+does not exist.
+.TP 15
+[ENOTBLK]
+.I special
+is not a block device.
+.TP 15
+[ENXIO]
+The device does not exist.
+.TP 15
+[EINVAL]
+The partition's label does not mark it as swap.
+.TP 15
+[EBUSY]
+The system already swaps on the device.
+.TP 15
+[ENOSPC]
+The system has 3 partitions added already, or 32 MB of swap.
+.SH "SEE ALSO"
+swapon(8), disklabel(8)
+.SH BUGS
+Swap cannot be taken away again but by starting the system again.

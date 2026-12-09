@@ -9,9 +9,9 @@
 # programs to label a disk, make a file system there and restore a
 # dump of a root to it.  Or, over the network, to install the system's
 # packages there: ifconfig, route, netsetup, pkg and the gunzip pkg
-# runs, and chroot, to run the installed system's MAKEDEV.  install,
-# from install.sh beside this script, does all of that for a network
-# install (docs/install.md).
+# runs, swapon, to swap on the disk too, and chroot, to run the
+# installed system's MAKEDEV.  install, from install.sh beside this
+# script, does all of that for a network install (docs/install.md).
 #
 #	buildmini [ device ]
 #
@@ -44,7 +44,7 @@ do
 	cp /bin/$i bin/$i || exit 1
 done
 for i in newfs mkfs restor fsck mount umount reboot mknod ifconfig route \
-	partition netsetup
+	partition netsetup swapon
 do
 	cp /sbin/$i sbin/$i || exit 1
 done

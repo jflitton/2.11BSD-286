@@ -17,6 +17,126 @@
 #include "vm.h"
 #include "trace.h"
 #include "uio.h"
+#include "inode.h"
+#include "namei.h"
+#include "map.h"
+#include "fcntl.h"
+#include "ioctl.h"
+#include "disklabel.h"
+#include "stat.h"
+
+/*
+ * 80286: the swap area is swapdev's, and after it the partitions swapon
+ * adds, up to the 65535 sectors a swap address reaches.  An added one's
+ * addresses begin a little past the end of those before it, so that the
+ * swap map never makes one piece of two devices' space.
+ */
+#define	NSWDEV	3		/* partitions swapon can add */
+static struct swdevt {
+	dev_t	sw_dev;
+	memaddr	sw_base;	/* its first swap address */
+	u_int	sw_size;	/* and how many it has */
+} swdevt[NSWDEV];
+static int nswdev;
+
+/*
+ * 80286: the device swap address *bnp is on.  *bnp is made the sector
+ * there.
+ */
+dev_t
+swdev(bnp)
+	memaddr *bnp;
+{
+	register int i;
+
+	for (i = nswdev - 1; i >= 0; i--)
+		if (*bnp >= swdevt[i].sw_base) {
+			*bnp -= swdevt[i].sw_base;
+			return (swdevt[i].sw_dev);
+		}
+	return (swapdev);
+}
+
+/*
+ * 80286: swapon(2), as 4.3BSD's: swap on the block device name as well.
+ * If its driver reads labels, the label must mark it as swap.  The
+ * install diskette's swap is in memory and small; install adds the
+ * disk's.
+ */
+swapon()
+{
+	register struct a {
+		char __far *name;
+	} *uap = (struct a *)u.u_ap;
+	register struct inode *ip;
+	register struct swdevt *sw;
+	struct nameidata nd;
+	register struct nameidata *ndp = &nd;
+	struct partinfo dpart;
+	int (*ioctl)();
+	daddr_t size;
+	long base;
+	dev_t dev;
+	int i;
+
+	if (!suser())
+		return;
+	NDINIT(ndp, LOOKUP, FOLLOW, UIO_USERSPACE, uap->name);
+	if ((ip = namei(ndp)) == NULL)
+		return;
+	if ((ip->i_mode & IFMT) != IFBLK) {
+		iput(ip);
+		u.u_error = ENOTBLK;
+		return;
+	}
+	dev = (dev_t)ip->i_rdev;
+	iput(ip);
+	if (major(dev) >= nblkdev) {
+		u.u_error = ENXIO;
+		return;
+	}
+	for (i = 0; i < nswdev; i++)
+		if (swdevt[i].sw_dev == dev)
+			break;
+	if (dev == swapdev || i < nswdev) {
+		u.u_error = EBUSY;
+		return;
+	}
+	if (nswdev == NSWDEV) {
+		u.u_error = ENOSPC;
+		return;
+	}
+	u.u_error = (*bdevsw[major(dev)].d_open)(dev, FREAD|FWRITE, S_IFBLK);
+	if (u.u_error)
+		return;
+	i = blktochr(dev);
+	ioctl = i == NODEV ? NULL : cdevsw[i].d_ioctl;
+	if (ioctl && !(*ioctl)(dev, DIOCGPART, (caddr_t)&dpart, FREAD) &&
+	    dpart.part->p_fstype != FS_SWAP) {
+		u.u_error = EINVAL;
+		return;
+	}
+	size = (*bdevsw[major(dev)].d_psize)(dev);
+	/* past 1 to nswap, the boot's (init_main.c), or the last added */
+	if (nswdev == 0)
+		base = (long)nswap + 1;
+	else
+		base = (long)swdevt[nswdev - 1].sw_base +
+		    swdevt[nswdev - 1].sw_size;
+	base = (base + 2) & ~1L;	/* even: exec's clrnd() */
+	if (size > 65535L - base)
+		size = 65535L - base;
+	if (size <= 0) {
+		u.u_error = ENOSPC;
+		return;
+	}
+	sw = &swdevt[nswdev++];
+	sw->sw_dev = dev;
+	sw->sw_base = base;
+	sw->sw_size = size;
+	nswap += size;
+	mfree(swapmap, (size_t)size, (memaddr)base);
+}
 
 /*
  * swap I/O
@@ -30,6 +150,7 @@ swap(blkno, coreaddr, count, rdflg)
 	register int tcount;
 	int s;
 	long paddr;
+	dev_t dev;
 
 #ifdef UCB_METER
 	if (rdflg) {
@@ -42,10 +163,11 @@ swap(blkno, coreaddr, count, rdflg)
 	}
 #endif
 	bp = geteblk();			/* allocate a buffer header */
+	dev = swdev(&blkno);		/* 80286 */
 
 	while (count) {
 		bp->b_flags = B_BUSY | B_PHYS | B_INVAL | rdflg;
-		bp->b_dev = swapdev;
+		bp->b_dev = dev;
 		tcount = count;
 		if (tcount >= 64)	/* prevent byte-count wrap */
 			tcount = 64;
@@ -55,7 +177,7 @@ swap(blkno, coreaddr, count, rdflg)
 		bp->b_un.b_addr = (caddr_t)loint(paddr);
 		bp->b_xmem = hiint(paddr);
 		trace(TR_SWAPIO);
-		(*bdevsw[major(swapdev)].d_strategy)(bp);
+		(*bdevsw[major(dev)].d_strategy)(bp);
 		s = splbio();
 		while ((bp->b_flags & B_DONE) == 0)
 			sleep((caddr_t)bp, PSWP);

@@ -1,0 +1,49 @@
+.\"	@(#)swapon.8	1.0 (2.11BSD) 2026/12/9
+.\"
+.TH SWAPON 8 "December 9, 2026"
+.UC 7
+.SH NAME
+swapon \- swap on more partitions
+.SH SYNOPSIS
+.B /sbin/swapon
+.B \-a
+.br
+.B /sbin/swapon
+.I special
+\&...
+.SH DESCRIPTION
+The system swaps on the partition it starts with, the
+.B b
+partition of the disk it starts from.
+.B swapon
+has it swap on each
+.I special
+as well, a block device whose label marks it as swap.
+With
+.BR \-a ,
+it swaps on each partition that
+.I /etc/fstab
+marks ``sw'', passing over those already in use.
+.PP
+The install diskette swaps in 256K of memory.
+.I install
+uses
+.B swapon
+to add the swap partition of the disk it installs on.
+.PP
+The system takes up to 3 more partitions, and up to 32 MB of swap in
+all; a partition that would pass that is used in part.
+Swap cannot be taken away again but by starting the system again.
+.SH FILES
+/etc/fstab
+.SH "SEE ALSO"
+swapon(2), fstab(5), pstat(8)
+.SH BUGS
+.B \-a
+reads no more than the first 4K of
+.IR /etc/fstab .
+.PP
+.I ps
+reads a swapped-out process's arguments only from the swap the system
+started with, so for one swapped to a partition added here it shows the
+command's name alone.

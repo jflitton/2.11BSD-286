@@ -130,6 +130,7 @@ int	 setuid(uid_t);
 void	 setusershell(void);
 int	 sleep(int);
 void	 swab(const void *restrict, void *restrict, ssize_t);
+int	 swapon(const char *);
 int	 symlink(const char *, const char *);
 void	 sync(void);
 int	 truncate(const char *, off_t);

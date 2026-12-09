@@ -259,7 +259,11 @@ the new one runs once the system is started again.
 
 `pkg` is a large-model program ([memory model](memory-model.md)): what
 it holds of a package grows with the package, and the system's packages
-have hundreds of files. A record is read and written a line at a time,
+have hundreds of files. Until a package's files are put in place it
+keeps, for each, the entry for its record and the number of its
+temporary, about 80 bytes; the names are made again from the entry.
+`base-cc`, the largest with 846 files, takes it from 64K to 133K. A
+record is read and written a line at a time,
 so it may be any size. A package list is read whole, and may be 32,000
 bytes, some 300 packages. `+PKG` may be 4K. `fe.s` and `b2s.s` take far
 pointers and return far. Packages are unpacked by `/usr/local/gunzip`,

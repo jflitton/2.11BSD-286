@@ -90,7 +90,8 @@ If the boot program loaded a RAM disk image, or named one for the
 kernel to load, that image is the root, and the swap area is the second
 RAM disk. Otherwise the root is the device that the boot program says
 it loaded the kernel from, and the swap area is partition `b` of the
-same drive.
+same drive. `swapon` adds more swap partitions once the system has
+started ([`swapon(8)`](../usr/src/sbin/swapon/swapon.8)).
 
 `/boot`, which loads the kernel from a hard disk, does say which device
 it used. [Booting](boot.md) describes how it decides; the first test is

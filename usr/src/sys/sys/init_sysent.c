@@ -34,6 +34,7 @@ int	sigwait(), kill(), killpg();
 /* 1.4 timing and statistics */
 int	gettimeofday(),settimeofday();
 int	getitimer(),setitimer();
+int	swapon();			/* 80286: vm_swp.c */
 int	adjtime();
 
 /* 1.5 descriptors */
@@ -189,7 +190,7 @@ struct sysent sysent[] = {
 	2, setpgrp,			/*  82 = setpgrp */
 	5, setitimer,			/*  83 = setitimer */
 	0, nosys,			/*  84 = (old wait,wait3) */
-	0, nosys,			/*  85 = unused */
+	2, swapon,			/*  85 = swapon */
 	3, getitimer,			/*  86 = getitimer */
 	0, nosys,			/*  87 = (old gethostname) */
 	0, nosys,			/*  88 = (old sethostname) */

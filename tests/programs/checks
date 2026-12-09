@@ -1750,6 +1750,15 @@ disklabel -B wd1 && dd if=/dev/rwd1a count=1 2>/dev/null | cmp - /mdec/wduboot &
 --
 not the boot block
 the boot block
+== swapon
+swapon -a; echo $?
+swapon /dev/wd0b /dev/wd0a /dev/null; echo $?
+--
+0
+swapon: /dev/wd0b: Device busy
+swapon: /dev/wd0a: not a swap partition
+swapon: /dev/null: Block device required
+1
 == netsetup
 mkdir etc
 echo '# address=192.168.0.40' > etc/rc.conf

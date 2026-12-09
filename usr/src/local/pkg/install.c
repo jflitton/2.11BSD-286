@@ -25,10 +25,19 @@
 
 #define METAMAX	4096
 
+/*
+ * A file read, to be put in place once the whole package has been read. There is one for
+ * each of the package's files, so it holds no names: its target is its entry's path in new,
+ * under root, and its temporary is beside its target.
+ */
 struct pending {
-	char *tmp, *target;	/* target NULL: the file is not to be put in place */
-	int pkgnew;		/* target is a config file's FILE.pkgnew */
+	int entry;		/* its entry in new, which it has once it has been read */
+	int tmp;		/* its temporary is .pkg-PID-TMP; -1: it went straight to its target */
+	char how;		/* PUT, SKIP or PKGNEW */
 };
+#define PUT	0		/* put in place */
+#define SKIP	1		/* not put in place: the config file there is kept */
+#define PKGNEW	2		/* put beside the config file there, as FILE.pkgnew */
 
 struct inst {
 	const char *file, *server, *expect, *prefix;
@@ -38,7 +47,8 @@ struct inst {
 	size_t metalen;
 	struct entry cur;	/* the member being read */
 	long mtime;
-	char *tmp, *target;
+	char *tmp, *target;	/* the member being read's temporary and target */
+	int tmpn;		/* the temporary's number; -1 if it's the target */
 	int fd;
 	uint32_t crc;		/* of the file being read */
 	int knowcrc;		/* crc came with it, in its header */
@@ -232,42 +242,74 @@ in_the_way(struct inst *s, const char *path, const char *target)
 	return -1;
 }
 
-/* s->tmp: the name of a temporary beside s->target */
+/* s->tmp: the name of a temporary beside s->target, numbered s->tmpn */
 static void
 newtmp(struct inst *s)
 {
 	char *dir = xstrdup(s->target);
 
 	*strrchr(dir, '/') = 0;
-	s->tmp = xsprintf("%s/.pkg-%d-%d", dir, (int)getpid(), s->counter++);
+	s->tmpn = s->counter++;
+	s->tmp = xsprintf("%s/.pkg-%d-%d", dir, (int)getpid(), s->tmpn);
 	free(dir);
 }
 
-/* s->tmp and s->target as the next to be put in place */
+/* The member being read as the next to be put in place: its entry is the next in new */
 static void
 pend(struct inst *s)
 {
+	struct pending *pd;
+
 	if (s->npend == s->cappend) {
 		s->cappend = s->cappend ? 2 * s->cappend : 64;
 		s->pend = xrealloc(s->pend, s->cappend * sizeof(*s->pend));
 	}
-	s->pend[s->npend].tmp = s->tmp;
-	s->pend[s->npend].target = s->target;
-	s->pend[s->npend].pkgnew = 0;
-	s->npend++;
-	s->tmp = s->target = NULL;
+	pd = &s->pend[s->npend++];
+	pd->entry = s->new.n;
+	pd->tmp = s->tmpn;
+	pd->how = PUT;
 }
 
-/* The temporary of the file path in the package, read before: NULL if there's none */
+/* The name of pd's target, under root: FILE.pkgnew if it goes there */
 static char *
-tmpof(struct inst *s, const char *path)
+targetof(struct inst *s, struct pending *pd)
 {
-	size_t n = strlen(root) + 1;
-	int i;
+	return xsprintf("%s/%s%s", root, s->new.e[pd->entry].path,
+		pd->how == PKGNEW ? ".pkgnew" : "");
+}
+
+/* The name of pd's temporary: its target if it went straight there */
+static char *
+tmpname(struct inst *s, struct pending *pd)
+{
+	char *dir = xsprintf("%s/%s", root, s->new.e[pd->entry].path), *t;
+
+	if (pd->tmp < 0)
+		return dir;
+	*strrchr(dir, '/') = 0;
+	t = xsprintf("%s/.pkg-%d-%d", dir, (int)getpid(), pd->tmp);
+	free(dir);
+	return t;
+}
+
+static void
+untmp(struct inst *s, struct pending *pd)
+{
+	char *t = tmpname(s, pd);
+
+	unlink(t);
+	free(t);
+}
+
+/* The temporary of the file e in new, read before: NULL if there's none */
+static char *
+tmpof(struct inst *s, struct entry *e)
+{
+	int i, n = e - s->new.e;
 
 	for (i = 0; i < s->npend; i++)
-		if (s->pend[i].target && !strcmp(s->pend[i].target + n, path))
-			return s->pend[i].tmp;
+		if (s->pend[i].entry == n && s->pend[i].how == PUT)
+			return tmpname(s, &s->pend[i]);
 	return NULL;
 }
 
@@ -337,7 +379,8 @@ begin(void *arg, struct tarentry *e)
 		{
 			struct entry *to = e->linkname[0] && !validpath(e->linkname) ?
 			    findentry(&s->new, e->linkname) : NULL;
-			char *from = to && to->type == 'f' ? tmpof(s, e->linkname) : NULL;
+			char *from = to && to->type == 'f' ? tmpof(s, to) : NULL;
+			int r;
 
 			if (!from) {
 				fail(s, "%s is another name of %s, which isn't a file before it",
@@ -348,13 +391,18 @@ begin(void *arg, struct tarentry *e)
 			    metahas(&s->new.m, "config", e->linkname)) {
 				fail(s, "%s and %s are one config file: not allowed", e->name,
 					e->linkname);
+				free(from);
 				return -1;
 			}
-			if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0)
+			if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0) {
+				free(from);
 				return -1;
+			}
 			s->cur.target = e->linkname;
 			newtmp(s);
-			if (link(from, s->tmp) < 0) {
+			r = link(from, s->tmp);
+			free(from);
+			if (r < 0) {
 				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
 				return -1;
 			}
@@ -385,9 +433,10 @@ begin(void *arg, struct tarentry *e)
 				s->cfgsize = -1;	/* unreadable: as if changed */
 		} else if (in_the_way(s, e->name, s->target) < 0)
 			return -1;
-		if (fresh)
+		if (fresh) {
 			s->tmp = xstrdup(s->target);
-		else
+			s->tmpn = -1;
+		} else
 			newtmp(s);
 		if (s->cur.type == 'l') {
 			if (!e->linkname[0]) {
@@ -434,7 +483,7 @@ data(void *arg, const unsigned char *p, size_t n)
 		ssize_t w = write(s->fd, p, n);
 
 		if (w <= 0) {
-			fail(s, "can't write %s: %s", s->pend[s->npend - 1].target,
+			fail(s, "can't write %s: %s", s->target,
 				w < 0 ? strerror(errno) : "disk full?");
 			return -1;
 		}
@@ -478,16 +527,10 @@ config(struct inst *s, struct pending *pd)
 	if (was && s->cfgsize == was->size && s->cfgcrc == was->crc)
 		return;
 	if ((s->cfgsize == s->cur.size && s->cfgcrc == s->cur.crc) ||
-	    (was && was->size == s->cur.size && was->crc == s->cur.crc)) {
-		free(pd->target);
-		pd->target = NULL;
-	} else {
-		char *t = xsprintf("%s.pkgnew", pd->target);
-
-		free(pd->target);
-		pd->target = t;
-		pd->pkgnew = 1;
-	}
+	    (was && was->size == s->cur.size && was->crc == s->cur.crc))
+		pd->how = SKIP;
+	else
+		pd->how = PKGNEW;
 }
 
 static int
@@ -525,10 +568,11 @@ end(void *arg)
 		announce(s);
 		return 0;
 	}
-	free(s->target);
-	s->target = NULL;
-	if (s->cur.type == 'd')
+	if (s->cur.type == 'd') {
+		free(s->target);
+		s->target = NULL;
 		return 0;
+	}
 	pd = &s->pend[s->npend - 1];
 	if (s->cur.type == 'f') {
 		struct timeval tv[2];
@@ -539,18 +583,21 @@ end(void *arg)
 			fchown(s->fd, s->cur.uid, s->cur.gid);
 		if (close(s->fd) < 0) {
 			s->fd = -1;
-			fail(s, "can't write %s: %s", pd->target, strerror(errno));
+			fail(s, "can't write %s: %s", s->target, strerror(errno));
 			return -1;
 		}
 		s->fd = -1;
 		s->cur.crc = s->crc;
 		tv[0].tv_sec = tv[1].tv_sec = s->mtime;
 		tv[0].tv_usec = tv[1].tv_usec = 0;
-		utimes(pd->tmp, tv);
+		utimes(s->tmp, tv);
 		if (s->cfgdisk)
 			config(s, pd);
 	}
 	addentry(&s->new, &s->cur);
+	free(s->tmp);
+	free(s->target);
+	s->tmp = s->target = NULL;
 	return 0;
 }
 
@@ -578,8 +625,11 @@ undo(struct inst *s)
 
 	if (s->fd >= 0)
 		close(s->fd);
+	if (s->tmp)
+		unlink(s->tmp);		/* the member being read's */
 	for (i = 0; i < s->npend; i++)
-		unlink(s->pend[i].tmp);
+		if (s->pend[i].entry < s->new.n)
+			untmp(s, &s->pend[i]);
 	rmdirs(s->made, s->nmade);
 }
 
@@ -939,29 +989,33 @@ install_file(const char *file, const char *from, const char *server, const char 
 
 		for (i = 0; i < s->npend; i++) {
 			struct pending *pd = &s->pend[i];
+			const char *path = s->new.e[pd->entry].path;
+			char *tmp, *target;
 
-			if (!pd->target) {
-				unlink(pd->tmp);
+			if (pd->how == SKIP) {
+				untmp(s, pd);
 				continue;
 			}
-			if (!pd->pkgnew && keepkernel(kern, pd->target))
+			target = targetof(s, pd);
+			if (pd->how == PUT && keepkernel(kern, target))
 				kept = 1;
-			if (strcmp(pd->tmp, pd->target) && rename(pd->tmp, pd->target) < 0) {
-				warn("can't put %s in place: %s; %s is only partly installed",
-					pd->target, strerror(errno), s->new.m.name);
-				for (; i < s->npend; i++)
-					unlink(s->pend[i].tmp);
-				ok = 0;
+			if (pd->tmp >= 0) {
+				tmp = tmpname(s, pd);
+				if (rename(tmp, target) < 0) {
+					warn("can't put %s in place: %s; %s is only partly installed",
+						target, strerror(errno), s->new.m.name);
+					for (; i < s->npend; i++)
+						untmp(s, &s->pend[i]);
+					ok = 0;
+				}
+				free(tmp);
+			}
+			free(target);
+			if (!ok)
 				break;
-			}
-			if (pd->pkgnew) {
-				char *was = xstrdup(pd->target + strlen(root));
-
-				was[strlen(was) - 7] = 0;
-				say("%s was changed here, so it is kept: the package's new one is "
-					"%s.pkgnew\n", was, was);
-				free(was);
-			}
+			if (pd->how == PKGNEW)
+				say("/%s was changed here, so it is kept: the package's new one is "
+					"/%s.pkgnew\n", path, path);
 		}
 		if (ok && kept)
 			for (i = 0; kern[i]; i++)
@@ -992,10 +1046,6 @@ install_file(const char *file, const char *from, const char *server, const char 
 	}
 	free(s->took);
 	free(s->whose);
-	for (i = 0; i < s->npend; i++) {
-		free(s->pend[i].tmp);
-		free(s->pend[i].target);
-	}
 	free(s->pend);
 	for (i = 0; i < s->nmade; i++)
 		free(s->made[i]);
