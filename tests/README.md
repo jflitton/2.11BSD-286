@@ -680,9 +680,9 @@ With `MEM` in the environment, in K, the PS/2 has that much memory in
 place of 4 MB, and its CMOS memory says so, or the BIOS stops at error
 164. `MEM=1024` is the least the system runs in: there `tests/system`
 expects the second read of a file to read the disk, since 64 buffers
-keep no file data. `tests/netinstall` cannot work with 1 MB: the
-install diskette's root is 800K of memory above 1M, where 1 MB has
-384K.
+keep no file data. `tests/netinstall` passes with `MEM=2048`. With
+1 MB it cannot work: the install diskette's root is 800K of memory
+above 1M, where 1 MB has 384K.
 
 `runtest.py` works with a released 86Box, which opens a window and runs in
 real time. It works better with an 86Box built with the automation socket, a

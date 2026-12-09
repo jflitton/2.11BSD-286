@@ -26,6 +26,7 @@
 #include "text.h"
 #include "signalvar.h"
 extern	char	sigprop[];	/* XXX */
+dev_t	swdev();			/* 80286: vm_swp.c */
 
 /*
  * exec system call, with and without environments.
@@ -89,7 +90,8 @@ execve()
 	int indir, uid, gid, psz;
 	char *sharg;
 	struct inode *ip;
-	memaddr bno;
+	memaddr bno, sbno;
+	dev_t sdev;
 	char cfname[MAXCOMLEN + 1];
 #define	SHSIZE	32
 	char cfarg[SHSIZE];
@@ -223,6 +225,9 @@ execve()
 		swkill(u.u_procp, "exec");
 		goto bad;
 	}
+	/* 80286: the device the area is on, and where there (vm_swp.c) */
+	sbno = bno;
+	sdev = swdev(&sbno);
 	/*
 	 * Copy arguments into file in argdev area.
 	 */
@@ -270,7 +275,7 @@ execve()
 					bdwrite(bp);
 				}
 				cc = CLSIZE*NBPG;
-				bp = getblk(swapdev, dbtofsb(clrnd(bno)) + lblkno(nc));
+				bp = getblk(sdev, dbtofsb(clrnd(sbno)) + lblkno(nc));
 				cp = mapin(bp);
 			}
 			if (sharg) {
@@ -311,9 +316,9 @@ badarg:
 		for (cc = 0;cc < nc; cc += CLSIZE * NBPG) {
 			daddr_t blkno;
 
-			blkno = dbtofsb(clrnd(bno)) + lblkno(cc);
-			if (incore(swapdev,blkno)) {
-				bp = bread(swapdev,blkno);
+			blkno = dbtofsb(clrnd(sbno)) + lblkno(cc);
+			if (incore(sdev,blkno)) {
+				bp = bread(sdev,blkno);
 				bp->b_flags |= B_AGE;		/* throw away */
 				bp->b_flags &= ~B_DELWRI;	/* cancel io */
 				brelse(bp);
@@ -361,7 +366,7 @@ badarg:
 					brelse(bp);
 				}
 				cc = CLSIZE*NBPG;
-				bp = bread(swapdev, dbtofsb(clrnd(bno)) + lblkno(nc));
+				bp = bread(sdev, dbtofsb(clrnd(sbno)) + lblkno(nc));
 				bp->b_flags |= B_AGE;		/* throw away */
 				bp->b_flags &= ~B_DELWRI;	/* cancel io */
 				cp = mapin(bp);

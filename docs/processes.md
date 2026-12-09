@@ -341,6 +341,16 @@ from the parent's.
 
 Memory is counted in clicks of 512 bytes, one sector of the swap device.
 
+The swap area is the swap device's, then each partition added since the
+system started ([`swapon(2)`](../usr/src/man/man2/swapon.2), 4.3BSD's
+call, in the slot 2.11BSD left for it). A swap address is a sector. Each
+device's addresses start a little past the end of those before it, so
+the swap map never joins two devices' space into one piece, and `swap`
+and `exec`'s arguments find the device from the address (`swdev`,
+`sys/vm_swp.c`). The addresses reach 65535 sectors, 32 MB, in all. The
+install diskette's swap is 256K of memory, and `install` adds the
+disk's.
+
 ## Interrupts and their priority
 
 The 286 has no interrupt priority levels of its own. `cpl` is a

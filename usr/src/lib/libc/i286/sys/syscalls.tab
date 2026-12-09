@@ -122,6 +122,7 @@ socket		iii
 socketpair	iiip
 stat		pp
 statfs		pp
+swapon		p
 symlink		pp
 sync		-
 truncate	pl

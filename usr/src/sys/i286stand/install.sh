@@ -4,12 +4,14 @@
 # machine's disks.  buildmini puts it on the install diskette as
 # /sbin/install.  It asks for the machine's name and network settings
 # (netsetup), and which disk and how to divide it (partition).  Then,
-# asking nothing more, it makes the file systems, checks that the
-# package server answers, installs the system's packages there (pkg),
-# makes the devices (MAKEDEV), writes the settings and /etc/fstab, and
-# gives the disk the boot block (disklabel -B).  Last, it asks for root's
-# password (passwd).  docs/install.md has the steps around it.  A server other than the project's can be named in
-# /etc/pkg.conf here, and the new system gets the same file.
+# asking nothing more, it swaps on the disk's swap partition (swapon),
+# makes the file systems, checks that the package server answers,
+# installs the system's packages there (pkg), makes the devices
+# (MAKEDEV), writes the settings and /etc/fstab, and gives the disk the
+# boot block (disklabel -B).  Last, it asks for root's password (passwd).
+# docs/install.md has the steps around it.  A server other than the
+# project's can be named in /etc/pkg.conf here, and the new system gets
+# the same file.
 #
 PATH=/bin:/sbin:/usr/local
 export PATH
@@ -84,6 +86,11 @@ kind=`expr $disk : '\(..\)'`
 # From a run that stopped part way.
 umount /dev/${disk}d > /dev/null 2>&1
 umount /dev/${disk}a > /dev/null 2>&1
+# The diskette's swap is 256K of memory, too little for pkg on a machine
+# with less than 4 MB.  Swap on the disk's as well.  Run again, install
+# adds the line again, and swapon -a passes over what it swaps on already.
+echo "/dev/${disk}b	none	swap	sw	0	0" >> /etc/fstab
+swapon -a || exit 1
 newfs ${disk}a > /dev/null || exit 1
 mount /dev/${disk}a /mnt || exit 1
 src=`disklabel $disk | sed -n '/^  d:/p'`

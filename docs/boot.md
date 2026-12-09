@@ -112,7 +112,8 @@ devices in place of the PDP-11's (`usr/src/etc/MAKEDEV`), which also
 makes the root's when `etc`'s `distribution` runs it. Its swap area is
 256K of memory (`rdswap`, `sys/i286/rd.c`). When that fills with the
 texts of programs run before, the kernel says `lo swap`, frees them and
-goes on, as 2.11BSD does.
+goes on, as 2.11BSD does. `install` adds the disk's swap partition
+(`swapon`) before it installs: with less than 4 MB, `pkg` needs more.
 
 Memory while the boot programs run:
 
