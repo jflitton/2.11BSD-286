@@ -79,7 +79,12 @@ nargs(ret)
 	return(0);
 }
 
-/* the function that the call just before ret calls, if known; else 0 */
+/*
+ * The function that the call just before ret calls, if known; else 0.
+ * A far call to a function in the same segment can be push cs and a
+ * near call.  The linkers write it as push cs, a DS prefix and the near
+ * call, so that it takes the five bytes of the far call it replaces.
+ */
 static long
 calltarget(ret)
 	long	ret;
@@ -87,7 +92,8 @@ calltarget(ret)
 	IF far ANDF !nearret ANDF iget(ret - 5) == 0x9a
 	THEN	return(ADDR(get(ret - 2, ISP), get(ret - 4, ISP)));
 	ELIF iget(ret - 3) == 0xe8
-	    ANDF (!far ORF nearret ORF iget(ret - 4) == 0x0e)
+	    ANDF (!far ORF nearret ORF iget(ret - 4) == 0x0e
+		ORF iget(ret - 4) == 0x3e ANDF iget(ret - 5) == 0x0e)
 	THEN	return(ADDR(ASEL(ret), AOFF(ret) + get(ret - 2, ISP)));
 	FI
 	return(0L);
