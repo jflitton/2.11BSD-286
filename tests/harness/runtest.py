@@ -645,7 +645,9 @@ def free_port():
 # fast is the same machine with a 25 MHz 286: for any test but those
 # that time the system.  at is a 25 MHz AT clone with 16 MB, the machine
 # a release ships (tools/release.py).  Each machine's CMOS memory is the
-# file named for it in 86Box (machine = NAME), NAME.nvr.
+# file named for it in 86Box (machine = NAME), NAME.nvr.  MEM in the
+# environment, in K, is how much memory the machine has in place of the
+# file's mem_size: 1024 for the least the system runs in.
 CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
         "at": "86box-at.cfg"}
 
@@ -678,15 +680,22 @@ FD = [None, None]       # --fda, --fdb: (image, 86Box's name for the drive,
 FDTYPES = {1474560: ("35_2hd", 4), 1228800: ("525_2hd", 2)}
 
 
-def cmos_drives(nvr):
-    """Set the machine's CMOS memory to describe the diskette drives FD
-    gives it, as its setup program would: the drives' types, how many
-    there are, and the checksum over bytes 0x10 to 0x31 that the BIOS
+def cmos_setup(nvr, mem):
+    """Set the PS/2's CMOS memory to describe the diskette drives FD
+    gives it and its MEM K of memory, as its setup program would: the
+    drives' types and how many there are; the memory above 1M, which
+    is all but the first 640K, at 0x17 and 0x35, else the BIOS stops at
+    error 164; and the checksum over bytes 0x10 to 0x31 that the BIOS
     checks."""
     d = bytearray(open(nvr, "rb").read())
-    d[0x10] = (FD[0][2] if FD[0] else d[0x10] >> 4) << 4 | \
-        (FD[1][2] if FD[1] else 0)
-    d[0x14] = d[0x14] & 0x3F | (0x40 if FD[1] else 0)
+    if FD[0] or FD[1]:
+        d[0x10] = (FD[0][2] if FD[0] else d[0x10] >> 4) << 4 | \
+            (FD[1][2] if FD[1] else 0)
+        d[0x14] = d[0x14] & 0x3F | (0x40 if FD[1] else 0)
+    if mem:
+        ext = int(mem) - 640
+        d[0x17], d[0x18] = ext & 0xFF, ext >> 8
+        d[0x35], d[0x36] = ext & 0xFF, ext >> 8
     crc = 0xFFFF
     for b in d[0x10:0x32]:
         crc ^= b << 8
@@ -707,6 +716,11 @@ def machine_config(img, com1, path=os.path.abspath):
     if cpu not in CPUS:
         sys.exit("CPU must be one of " + ", ".join(sorted(CPUS)))
     cfg = open(os.path.join(HARNESS, CPUS[cpu])).read()
+    mem = os.environ.get("MEM")
+    if mem:
+        if not mem.isdigit() or int(mem) < 1024:
+            sys.exit("MEM is the memory in K, 1024 or more")
+        cfg = re.sub(r"(?m)^mem_size = \d+$", "mem_size = " + mem, cfg)
     scsi = HD[4].split(":")[1:] if HD and HD[4].startswith("scsi") else None
     hdc = re.search(r"(?m)^hdc_1 = .*\n", cfg).group(0)
     if scsi:
@@ -780,11 +794,12 @@ def start_86box(box, img, out, com1, args=(), env=None):
     nvr = re.search(r"(?m)^machine = (\S+)", cfg).group(1) + ".nvr"
     if os.path.exists(os.path.join(HARNESS, nvr)):
         shutil.copy(os.path.join(HARNESS, nvr), os.path.join(vm, "nvr"))
-    if FD[0] or FD[1]:
+    mem = os.environ.get("MEM")
+    if FD[0] or FD[1] or mem:
         if nvr != "ibmps2_m30_286.nvr":
-            sys.exit("--fda and --fdb: only the PS/2's CMOS memory can be "
-                     "set for them")
-        cmos_drives(os.path.join(vm, "nvr", nvr))
+            sys.exit("--fda, --fdb and MEM: only the PS/2's CMOS memory "
+                     "can be set for them")
+        cmos_setup(os.path.join(vm, "nvr", nvr), mem)
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
                              + list(args), env=env, stdout=o,
