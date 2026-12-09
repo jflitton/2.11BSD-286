@@ -244,8 +244,19 @@ In the medium and large models each file's text stays whole in one
 segment, and files share a segment, in the order they are linked, until
 the next would not fit. A near call or jump from one file to another
 that has ended up in a different segment is an error, so the library's
-system call stubs reach their common error path with a far jump. A
-segment's selector follows from its number, so the linker fills in the
+system call stubs reach their common error path with a far jump.
+
+A far call to a function that has ended up in the segment the call is
+in does not need to load CS again. The assembler marks each far call
+(`R_CALL`, [`a.out.h`](../usr/include/a.out.h)), and the linker makes
+such a call `push cs` and a near call, with a DS prefix that does
+nothing so that it stays five bytes. The function returns far as
+before. That takes 10 clocks in protected mode, where the far call
+takes 26. The cross compiler's linker does the same. Over half of the
+kernel's far calls are to the caller's own segment
+([performance](performance.md#the-systems-own-compiler)).
+
+A segment's selector follows from its number, so the linker fills in the
 selectors and the program is loaded unchanged. With `-b` the program is
 a flat image, as `/boot` is: a PDP-11 program without separate text and
 data, minus the header.

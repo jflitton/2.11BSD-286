@@ -71,6 +71,7 @@ struct	reloc {
 #define	R_PCREL	3	/* add how far it is from here */
 #define	R_TYPE	0x0f
 #define	R_EXT	0x10	/* r_sym is a symbol */
+#define	R_CALL	0x20	/* with R_OFF: the offset of a far call */
 
 #define	N_BADMAG(x) \e
 	((x).a_magic != A_MAGIC && (x).a_magic != A_OBJECT)
@@ -193,6 +194,12 @@ of the segment the symbol is in; and for R_PCREL, which is for a near
 call or jump, the address is added and the place of the word
 subtracted, the word having in the file what is to be added to the
 symbol less the address just after itself.
+An R_OFF entry with R_CALL is for the offset of a far call.
+The byte before the word is the call's opcode, and the next entry is
+the R_SEG for the same symbol or segment.
+When that is in the segment the call is in,
+.IR ld (1)
+makes the call a push of CS and a near call, which is faster.
 .PP
 The layout of a symbol table entry and the principal flag values
 that distinguish symbol types are given in the include file as follows:

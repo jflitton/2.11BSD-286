@@ -15,11 +15,12 @@
  * one segment.  In the medium model, where every function is called
  * far, the text takes as many segments as it needs.  Each file's text
  * lies whole in one segment, and files share a segment, in the order
- * they are linked, until the next file would not fit.  The large model
- * lays out its text the same way.  The program's data, followed by the
- * bss and the common storage, is the segment after the text.  The
- * large model's pointers are far, but any data they point at outside
- * that segment is memory the program obtains as it runs.
+ * they are linked, until the next file would not fit.  A far call to a
+ * function in the segment the call is in is made near (farcall).  The
+ * large model lays out its text the same way.  The program's data,
+ * followed by the bss and the common storage, is the segment after the
+ * text.  The large model's pointers are far, but any data they point
+ * at outside that segment is memory the program obtains as it runs.
  *
  * The program's stack, -stack n bytes, is the bottom of that segment,
  * and the data starts above it.  So a stack that grows too far wraps
@@ -1115,6 +1116,19 @@ register FILE *out;
 		if (fread((char *)&r, sizeof r, 1, fb) != 1 ||
 		    r.r_addr < pos || r.r_addr > size - 2 || size < 2)
 			error(1, "%s: bad relocation", filname);
+		if (r.r_type & R_CALL) {
+			/* a far call: its opcode is the byte before */
+			if (r.r_addr == pos || r.r_addr > size - 4 || n < 2)
+				error(1, "%s: bad relocation", filname);
+			while (pos < r.r_addr - 1) {
+				putc(getc(fa), out);
+				pos++;
+			}
+			farcall(&r, s, out);
+			pos += 5;
+			n--;
+			continue;
+		}
 		while (pos < r.r_addr) {
 			putc(getc(fa), out);
 			pos++;
@@ -1142,6 +1156,48 @@ register FILE *out;
 		putc(0, out);
 		pos++;
 	}
+}
+
+/*
+ * Copy a far call, relocated.  The entry r is for its offset, and the
+ * next entry is for its selector.  A call to a function in the segment
+ * the call is in need not load CS again: it becomes push cs and a near
+ * call, with a prefix that does nothing to keep its five bytes.  The
+ * function's far return finds on the stack what the far call would
+ * have left.  That is 10 clocks in protected mode, where the far call
+ * is 26.
+ */
+farcall(r, s, out)
+register struct reloc *r;
+register FILE *out;
+{
+	struct reloc r2;
+	unsigned off, sel;
+
+	if (getc(fa) != 0x9A || fread((char *)&r2, sizeof r2, 1, fb) != 1 ||
+	    r2.r_addr != r->r_addr + 2 || r2.r_sym != r->r_sym ||
+	    r2.r_type != ((r->r_type & R_EXT) | R_SEG))
+		error(1, "%s: bad relocation", filname);
+	off = getc(fa);
+	off |= getc(fa) << 8;
+	off = relocate(r, off, s);
+	getc(fa);
+	getc(fa);
+	sel = relocate(&r2, 0, s);
+	if (s == 0 && !bflag && sel == selector(tseg)) {
+		off -= tbase + r->r_addr + 4;
+		putc(0x0E, out);		/* push cs */
+		putc(0x3E, out);		/* ds: */
+		putc(0xE8, out);		/* call near */
+		putc(off, out);
+		putc(off >> 8, out);
+		return;
+	}
+	putc(0x9A, out);
+	putc(off, out);
+	putc(off >> 8, out);
+	putc(sel, out);
+	putc(sel >> 8, out);
 }
 
 /*

@@ -396,6 +396,13 @@ in `setldt`. These brought it to the figures above:
   removes a CBW whose AH nothing reads.
 - A static function whose address is never taken returns near ([the
   compiler](toolchain.md#models)), saving 14 clocks per call.
+- **The linker** makes a far call to a function in the caller's own
+  segment `push cs` and a near call ([the
+  linker](toolchain.md#the-linker)), which takes 10 clocks where the far
+  call takes 26. 1777 of the kernel's 3323 far calls are of that kind.
+  `getpid`, `write`, `pipe`, `tcprr`, `fswrite` and `fsread` take 1½ to
+  2% less time and `pty` 3% less. `stat`, `creat`, `exec` and `shell`
+  are as they were.
 
 What is left is a few percent in each test, not in any one place. One
 fix was tried on 2 December and not kept: giving undeclared variables
@@ -433,7 +440,8 @@ with the cross compiler's code, and 1.05 times with the system's own.
 In the order the profile ranks them:
 
 - **Far calls.** A call and return between two kernel functions costs
-  about 50 clocks before any work is done. A 1 ms profile of `write` or
+  about 50 clocks before any work is done, or 35 when the two are in
+  one segment. A 1 ms profile of `write` or
   of TCP shows no single hot spot: the time is spread over every function
   along the path. Short routines called from everywhere are the ones to
   make inline, as the spl routines were.
