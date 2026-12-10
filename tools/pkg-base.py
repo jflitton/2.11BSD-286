@@ -108,6 +108,7 @@ PACKAGES = [
     ('base-text', 'nroff, troff, tbl, eqn and their macros'),
     ('base-man', 'The manual, and man'),
     ('base-utilities', 'sort, find, more, tip, top, window and the rest of the commands'),
+    ('base-gzip', 'gzip and gunzip, with which pkg unpacks packages'),
     ('games', 'The games'),
     ('fortune', 'fortune, and its sayings'),
     ('learn', 'learn, and its lessons on the shell, the editors, eqn and C'),
@@ -122,7 +123,6 @@ PACKAGES = [
     ('kermit', 'kermit, file transfer over a serial line'),
     ('news', 'rn, the news reader, and NNTP'),
     ('rcs', 'RCS, the revision control system'),
-    ('gzip', 'gzip and gunzip'),
     ('less', 'less, the pager'),
     ('ve', 've, a screen editor in the manner of vim'),
     ('mtools', 'mtools, for DOS diskettes'),
@@ -246,7 +246,7 @@ RULES = [
      ['etc/phones', 'etc/remote', 'var/db/find.codes']),
 ] + [(name, ['usr/local/' + name, 'usr/local/lib/' + name + '*']) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'less', 'qterm', 've', 'welcome')] + [
-    ('gzip', ['usr/local/gzip', 'usr/local/gunzip']),
+    ('base-gzip', ['usr/local/gzip', 'usr/local/gunzip']),
     ('mtools', files('usr/local', 'mattrib', 'mcd', 'mcopy', 'mdel', 'mdir', 'mformat',
                      'mkmanifest', 'mlabel', 'mmd', 'mrd', 'mread', 'mren', 'mtype',
                      'mwrite')),
