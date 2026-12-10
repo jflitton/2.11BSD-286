@@ -18,7 +18,7 @@ export PATH
 umask 022
 net=/tmp/net
 
-echo "Install 2.11BSD over the network.  Enter takes the default in brackets."
+echo "2.11BSD for the 286: network installation."
 echo ""
 # The answers are kept in $net, so that install run again offers them.
 if test ! -d $net
@@ -41,7 +41,7 @@ fi
 route add default $gateway 1 > /dev/null || exit 1
 
 echo ""
-echo -n "Install the sources too (about 30 MB)? [n] "
+echo -n "Install the sources (30 MB)? [n] "
 read src || exit 1
 case "$src" in
 y|yes)	sets="base src" ;;
@@ -58,13 +58,13 @@ do
 done
 if test -z "$disks"
 then
-	echo "install: there is no disk to install on" >&2
+	echo "install: no disks found" >&2
 	exit 1
 fi
 first=`expr "$disks" : ' \([^ ]*\)'`
 while :
 do
-	echo -n "Disk to install on [$first]: "
+	echo -n "Install on which disk (`echo $disks`)? [$first] "
 	read disk || exit 1
 	if test -z "$disk"
 	then
@@ -73,13 +73,12 @@ do
 	case " $disks " in
 	*" $disk "*)	break ;;
 	esac
-	echo "The disks here are$disks."
+	echo "install: no disk $disk; the disks are$disks"
 done
 partition $disk || exit 1
 
 echo ""
-echo "Installing.  This takes up to 45 minutes on a 10 MHz 286.  At the end"
-echo "it asks for a password for root."
+echo "Installing; this takes up to an hour."
 # The disk is named in the new system's /etc/fstab as the first of its
 # kind, wd0 or sd0: the disk it will start from.
 kind=`expr $disk : '\(..\)'`
@@ -106,22 +105,22 @@ then
 	cp /etc/pkg.conf /mnt/etc/pkg.conf || exit 1
 fi
 # The package lists go on the new disk: the miniroot has no room.
-echo -n "Checking the network... "
+echo -n "Contacting the package server... "
 if pkg -r /mnt update > /tmp/update 2>&1
 then
 	echo "ok"
 else
 	echo "failed:"
 	cat /tmp/update
-	echo "Check the addresses and the cable, then type install again."
+	echo "Check the network settings and cable, then run \`install' again."
 	exit 1
 fi
 pkg -r /mnt install -U -y $sets || exit 1
 echo ""
-echo "Making the devices..."
+echo "Making devices..."
 # The new system's MAKEDEV, run there: it needs that system's awk.
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all" > /dev/null || exit 1
-echo "Writing the settings..."
+echo "Writing /etc/fstab, /etc/rc.conf, /etc/hosts..."
 netsetup -f $net /mnt || exit 1
 sed "s/wd0/${kind}0/" /mnt/etc/fstab > /tmp/fstab || exit 1
 if test -n "$src"
@@ -134,19 +133,16 @@ then
 	umount /dev/${disk}d || exit 1
 fi
 umount /dev/${disk}a || exit 1
-echo "Making the disk bootable..."
+echo "Installing boot block on $disk..."
 disklabel -B $disk || exit 1
 # The password last, so that once it is typed the install is done.
 # passwd reads the terminal, so it writes there too.  It finishes the
 # password files after it exits: wait for that.
 echo ""
-echo "Choose a password for root, the system's administrator: six or more"
-echo "characters, not all lower case.  Type it twice; it does not show."
-echo "Enter alone leaves root without one."
 mount /dev/${disk}a /mnt || exit 1
 chroot /mnt sh -c 'passwd root > /dev/tty 2>&1
 	while test -f /etc/ptmp; do /usr/bin/sleep 1; done'
 umount /dev/${disk}a || exit 1
 echo ""
-echo "Done.  Remove the diskette and type reboot."
-echo "Then pkg search lists the other software you can add."
+echo "Installation complete.  Remove the diskette and type \`reboot'."
+echo "Then run \`pkg search' for more software."

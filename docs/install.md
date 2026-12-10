@@ -11,22 +11,6 @@ How to get 2.11BSD running in 86Box or on a real 286.
 Download the zip and install diskettes from
 [Releases](../../../releases).
 
-## Names you'll type
-
-UNIX has no drive letters. Disks and their partitions have names, and
-file systems are attached to directories instead.
-
-| Name | What it is |
-|---|---|
-| `wd0`, `wd1` | the first and second IDE disks |
-| `sd0`, `sd1` | the first and second SCSI disks |
-| `fl0` | the first diskette drive (A:) |
-| `wd0a`, `wd0b`, ... | partitions a, b, ... of `wd0` |
-| `/dev/wd0a`, `/dev/rwd0a` | the same partition as a file; the `r` form reads the disk directly ("raw"), as `fsck` and `restor` need |
-| `/` | the root file system: the main one, like C: |
-| `/mnt` | an empty directory to attach another file system to |
-| `root` | the administrator's account |
-
 ## In 86Box
 
 1. Install 86Box 6.0 or later, with its ROM set.
@@ -48,8 +32,7 @@ Requires an Adaptec AHA-1540/1542.
 ## Over the network
 
 Requires an NE1000/NE2000 or clone, 2 MB of RAM or more (tested with
-2 MB and 4 MB), and Internet access. Takes up to 45 minutes on a 10 MHz
-286.
+2 MB and 4 MB), and Internet access. Takes up to an hour.
 
 Have three addresses ready: one for this machine, your router's, and
 your DNS server's (often the router's).
@@ -66,10 +49,10 @@ your DNS server's (often the router's).
    - The disk is `wd0` for IDE or `sd0` for SCSI.
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.
-   - Nothing is erased until you answer `y` to `Write this label`.
+   - Nothing is erased until you answer `y` to `Write label`.
 4. At the end it asks for a password for root. Type it twice; it does
    not show.
-5. When it prints `Done`, remove the diskette and type `reboot`.
+5. When it prints `Installation complete`, remove the diskette and type `reboot`.
 6. Continue with [After installing](#after-installing).
 
 The system's own messages, such as `lo swap` and `no disk label`, can
@@ -124,7 +107,7 @@ partition table, see [PC partitions](disks.md#pc-partitions).
 2. Answer its two questions. Press Enter for the default in brackets.
    - Swap: where programs go when memory is full, 1 to 32 MB. 16 MB
      is enough.
-   - Sources partition: 0 puts the sources on the root. A partition of
+   - Size of /usr/src: 0 puts the sources on the root. A partition of
      their own, 64 MB or more, keeps a big build from filling the
      root.
 3. Check the partitions it shows, and type `y`. It prints

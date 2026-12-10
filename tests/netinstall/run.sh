@@ -129,16 +129,16 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "echo server http://10.0.2.2:$port/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" 'date; install; echo "netinstall: in""stall $?"; date' \
-    --type "machine [pc286]: " "" \
+    --type "Hostname [pc286]: " "" \
     --type "IP address: " "10.0.2.15" \
     --type "[255.255.255.0]: " "" \
-    --type "Router's IP address: " "10.0.2.2" \
+    --type "Default router [10.0.2.1]: " "10.0.2.2" \
     --type "[10.0.2.2]: " "" \
     --type "30 MB)? [n] " "" \
-    --type "[wd0]: " "" \
+    --type "[wd0] " "" \
     --type "[16]: " "" \
-    --type "none [0]: " "" \
-    --type "lost. [n] " "y" \
+    --type "none) [0]: " "" \
+    --type "LOST. [n] " "y" \
     --key "New password:" "Root286x" \
     --key "Retype new password:" "Root286x" \
     --type "netinstall: install" 'mount /dev/wd0a /mnt && pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
