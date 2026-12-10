@@ -71,11 +71,11 @@ then
 	for q in hostname address netmask gateway nameserver
 	do
 		case $q in
-		hostname)	p="Name for this machine" ;;
-		address)	p="This machine's IP address" ;;
+		hostname)	p="Hostname" ;;
+		address)	p="IP address" ;;
 		netmask)	p="Netmask" ;;
-		gateway)	p="Router's IP address" ;;
-		nameserver)	p="DNS server's IP address"
+		gateway)	p="Default router" ;;
+		nameserver)	p="Name server (DNS)"
 				if test -z "$nameserver"
 				then
 					nameserver=$gateway
@@ -101,13 +101,13 @@ then
 				then
 					break
 				fi
-				echo "A name is letters, digits, - and ., such as pc286." ;;
+				echo "netsetup: a hostname is letters, digits, - and ." ;;
 			*)
 				if expr "$v" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' > /dev/null
 				then
 					break
 				fi
-				echo "An address is four numbers with dots between, such as 192.168.1.50." ;;
+				echo "netsetup: an IP address is four numbers with dots, such as 192.168.1.50" ;;
 			esac
 		done
 		eval $q=\$v
@@ -175,6 +175,6 @@ rm -f $t
 if test -z "$from" && test "$root" = /
 then
 	echo "Written to /etc/rc.conf, /etc/hosts and /etc/resolv.conf."
-	echo "They take effect when the system starts again: type reboot."
+	echo "They take effect when the system starts again: type \`reboot'."
 fi
 exit 0

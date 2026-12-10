@@ -32,12 +32,12 @@ else
 fi
 echo "$disk: $size sectors, `expr $size / 2048` MB"
 
-echo -n "Swap, in MB, 1 to 32 [16]: "
+echo -n "Swap size in MB (1-32) [16]: "
 read swap
 case "$swap" in
 "")	swap=16 ;;
 esac
-echo -n "Sources partition, in MB, 0 for none [0]: "
+echo -n "Size of /usr/src in MB (0 for none) [0]: "
 read src
 case "$src" in
 "")	src=0 ;;
@@ -76,7 +76,7 @@ then
 fi
 echo "  c  whole disk  `expr $size / 2048` MB"
 echo ""
-echo -n "Write this label to $disk?  Everything on it is lost. [n] "
+echo -n "Write label to $disk?  ALL DATA ON $disk WILL BE LOST. [n] "
 read ok
 case "$ok" in
 y|yes)	;;

@@ -32,8 +32,7 @@ Requires an Adaptec AHA-1540/1542.
 ## Over the network
 
 Requires an NE1000/NE2000 or clone, 2 MB of RAM or more (tested with
-2 MB and 4 MB), and Internet access. Takes up to 45 minutes on a 10 MHz
-286.
+2 MB and 4 MB), and Internet access. Takes up to an hour.
 
 Have three addresses ready: one for this machine, your router's, and
 your DNS server's (often the router's).
@@ -50,10 +49,10 @@ your DNS server's (often the router's).
    - The disk is `wd0` for IDE or `sd0` for SCSI.
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.
-   - Nothing is erased until you answer `y` to `Write this label`.
+   - Nothing is erased until you answer `y` to `Write label`.
 4. At the end it asks for a password for root. Type it twice; it does
    not show.
-5. When it prints `Done`, remove the diskette and type `reboot`.
+5. When it prints `Installation complete`, remove the diskette and type `reboot`.
 6. Continue with [After installing](#after-installing).
 
 The system's own messages, such as `lo swap` and `no disk label`, can
@@ -108,7 +107,7 @@ partition table, see [PC partitions](disks.md#pc-partitions).
 2. Answer its two questions. Press Enter for the default in brackets.
    - Swap: where programs go when memory is full, 1 to 32 MB. 16 MB
      is enough.
-   - Sources partition: 0 puts the sources on the root. A partition of
+   - Size of /usr/src: 0 puts the sources on the root. A partition of
      their own, 64 MB or more, keeps a big build from filling the
      root.
 3. Check the partitions it shows, and type `y`. It prints
