@@ -201,16 +201,19 @@ tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
     http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ PACKAGE...
 ```
 
-`pkg-publish.py` fetches the server's list and checks its signature,
-checks every package already there against it, adds the new packages
-under `All/`, signs a new list, and runs `tools/pkg-upload.sh`. `-n`
-stops before uploading, leaving the result in `obj/pkg/site`. A package
-already on the server is skipped if it is the same file, and refused if
-not: a new build needs a new version.
+`pkg-publish.py` fetches the server's list and checks its signature.
+The signed list vouches for the packages already there, so they are not
+fetched. It adds a line for each new package to the list's lines, signs
+the new list, and runs `tools/pkg-upload.sh` with the new packages'
+paths. It takes seconds, however many packages the server holds. `-n`
+stops before uploading, leaving the new packages and list in
+`obj/pkg/site`. A package already on the server is skipped if it is the
+same file, and refused if not: a new build needs a new version.
 
-`pkg-upload.sh` uploads the new packages, reads each back through the
-server, then uploads `index.sig` and `index`. It needs the AWS CLI,
-signed in.
+`pkg-upload.sh` checks that each new package is not in the bucket,
+uploads it, reads it back through the server, then uploads `index.sig`
+and `index`. It needs the AWS CLI, signed in. Given no paths, it looks
+for every package of the list in the bucket, as for a new server.
 
 A new server's first list is made by hand: build the packages into
 `SITE/All`, run `tools/pkg-repo.py index SITE .env`, then
