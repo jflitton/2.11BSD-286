@@ -132,7 +132,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "Hostname [pc286]: " "" \
     --type "IP address: " "10.0.2.15" \
     --type "[255.255.255.0]: " "" \
-    --type "Default router: " "10.0.2.2" \
+    --type "Default router [10.0.2.1]: " "10.0.2.2" \
     --type "[10.0.2.2]: " "" \
     --type "30 MB)? [n] " "" \
     --type "[wd0] " "" \

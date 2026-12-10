@@ -74,7 +74,12 @@ then
 		hostname)	p="Hostname" ;;
 		address)	p="IP address" ;;
 		netmask)	p="Netmask" ;;
-		gateway)	p="Default router" ;;
+		gateway)	p="Default router"
+				# Most often the network's first address.
+				if test -z "$gateway"
+				then
+					gateway=`expr "$address" : '\(.*\)\.'`.1
+				fi ;;
 		nameserver)	p="Name server (DNS)"
 				if test -z "$nameserver"
 				then
