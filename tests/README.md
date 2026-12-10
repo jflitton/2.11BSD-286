@@ -342,9 +342,12 @@ say. `tests/memtest` builds the boot programs and memtest as
   `timed`, `ntpd` and `routed` on the Ethernet card, with the programs that
   query them, and `hunt` looking for a game there. For news, `inews` posts
   to a server on the host (`tests/network/nntpd.py`), and `newsetup` and
-  `rn -c` find the articles there. `nntpd` serves news written by hand, with
-  `nntpxmit` offering it articles and `nntpxfer` fetching articles from the
-  host's server. Mail is sent, read, received by SMTP and fetched by POP3.
+  `rn -c` find the articles there. `wget` fetches from a web server on the
+  host (`tests/network/httpd.py`) and from `ftpd`, follows links, and
+  fetches an `https` URL through a proxy there. `nntpd` serves news
+  written by hand, with `nntpxmit` offering it articles and `nntpxfer`
+  fetching articles from the host's server. Mail is sent, read, received
+  by SMTP and fetched by POP3.
   Then root reads the news with `rn`, and uses `rlogin` with and without a
   password. Root also uses `talk` to talk to a user whom the host has logged
   in with `telnet`, and whom `comsat` tells about a new letter ([the
@@ -477,8 +480,8 @@ say. `tests/memtest` builds the boot programs and memtest as
 
 ## Not done, or not tested
 
-- The only large-model programs are `window`, `make`, `gzip` and `c2l`,
-  the large-model build of `c2`. A program moved to the large model
+- The only large-model programs are `window`, `make`, `gzip`, `wget`
+  and `c2l`, the large-model build of `c2`. A program moved to the large model
   needs checking first (`tools/lmlint.py`), and so does each library it
   uses except the C library, which has been checked. A program that
   reads kernel structures with pointers in them, as `top`, `ps` and `w`
