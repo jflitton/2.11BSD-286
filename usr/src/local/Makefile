@@ -8,7 +8,7 @@ LDFLAGS= -i
 # 80286: UPSTREAM are upstream's, without mkovmake, for the PDP-11's
 # overlays.  PORT are this port's own, which `make port' makes alone.
 UPSTREAM= afio cxref ddd less mtools welcome qterm zmodem
-PORT=	adduser bench gzip pkg ve
+PORT=	adduser bench gzip pkg ve wget
 SUBDIR=	${UPSTREAM} ${PORT}
 
 # C programs that live in the current directory and do not need

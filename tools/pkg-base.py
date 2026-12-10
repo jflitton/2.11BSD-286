@@ -133,6 +133,7 @@ PACKAGES = [
     ('ddd', 'ddd, a double-speed dd'),
     ('bench', 'bench, the system\'s benchmarks'),
     ('welcome', 'welcome, a banner for logging in'),
+    ('wget', 'wget, which fetches files over HTTP and FTP'),
 ]
 
 
@@ -250,6 +251,7 @@ RULES = [
                      'mkmanifest', 'mlabel', 'mmd', 'mrd', 'mread', 'mren', 'mtype',
                      'mwrite')),
     ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
+    ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
     # what the directories hold otherwise
     ('base-clibs', ['lib', 'usr/lib']),
     ('base-utilities', ['usr/bin', 'usr/ucb', 'usr/sbin', 'usr/libexec',
@@ -344,7 +346,7 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-pkg', ['local/pkg']),
 ] + [('src-' + name, ['local/' + name]) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 've', 'welcome',
-    'zmodem')] + [
+    'wget', 'zmodem')] + [
     ('src-kernel', ['sys']),
     ('src-clibs', ['lib/libc', 'usr.lib']),
     ('src-utilities', ['ucb', 'usr.bin', 'usr.sbin', 'libexec', 'new',

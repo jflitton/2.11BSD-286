@@ -411,6 +411,8 @@ terminals.
   [`identd`](../usr/src/libexec/identd/README.286);
 - mail and `sendmail`'s SMTP server, in
   [sendmail's notes](../usr/src/usr.sbin/sendmail/README.286);
+- [`wget`](../usr/src/local/wget/README.286), which fetches files over
+  HTTP and FTP, and HTTPS through a proxy;
 - [`rn`](../usr/src/new/rn/README.286), which reads news from an NNTP
   server, and [`nntpd`](../usr/src/new/nntp/README.286), which serves
   it;

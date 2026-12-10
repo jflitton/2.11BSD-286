@@ -105,6 +105,21 @@ These start at boot when `/etc/rc.conf` sets them to `YES`:
 | `timed`, `ntpd` | the clock, from other machines |
 | `sendmail` | mail from other machines ([mail](#mail)) |
 
+## Fetching from the web
+
+`wget` fetches files over HTTP and FTP. Install it with
+`pkg install wget`. It has no HTTPS. To reach HTTPS sites, run a proxy
+made for old computers, such as WebOne, on another machine. Then in
+`/etc/wgetrc`, remove the `#` before this line and change the address
+to the proxy's:
+
+```sh
+http_proxy = http://192.168.0.10:8080/
+```
+
+`wget https://...` then fetches through the proxy ([wget's
+notes](../usr/src/local/wget/README.286)).
+
 ## SLIP
 
 To carry IP over a serial line to one other machine, set these in

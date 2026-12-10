@@ -1,0 +1,376 @@
+.\"	wget.1: the 286 port's own, for GNU wget 1.6
+.\"
+.TH WGET 1 "December 10, 2026"
+.UC 4
+.SH NAME
+wget \- fetch files over HTTP and FTP
+.SH SYNOPSIS
+.B wget
+[
+.I options
+]
+.I "URL \&..."
+.SH DESCRIPTION
+.I Wget
+fetches each
+.I URL
+from its server and saves it in the current directory, under the last
+part of its name, or
+.B index.html
+if that is empty.
+A URL begins with
+.B http://
+or
+.BR ftp:// ;
+one with neither is taken as
+.BR http:// .
+It can follow the links in the HTML pages it fetches, and fetch a site
+or a part of one.
+It runs without a terminal, so it can be left to work in the
+background or from
+.IR cron (8).
+.PP
+A file that exists is not overwritten: the new one gets
+.BR .1 ,
+.B .2
+and so on after its name, unless
+.B \-nc
+or
+.B \-N
+is given.
+.SS HTTPS
+.I Wget
+has no HTTPS of its own.
+Through a proxy that fetches HTTPS for it, given
+.B http://
+URLs, it reaches HTTPS sites too.
+When a proxy is set, in
+.B http_proxy
+in the environment or in a
+.I wgetrc
+file, a URL given as
+.B https://
+is passed to the proxy as
+.BR http:// .
+A proxy for old browsers, such as WebOne, does this; it also gives
+.B http://
+links in the pages it passes on.
+For example, with this line in
+.BR /etc/wgetrc :
+.PP
+.RS
+http_proxy = http://proxyhost:8080/
+.RE
+.SH OPTIONS
+.SS Startup
+.TP
+.B \-V
+print the version and stop.
+.TP
+.B \-h
+print a summary of the options.
+.TP
+.B \-b
+go to the background at once, with the messages in
+.B wget-log
+unless
+.B \-o
+names a file.
+.TP
+.BI \-e " command"
+do
+.IR command ,
+written as a line of a
+.I wgetrc
+file, after the files are read.
+.SS Messages and input
+.TP
+.BI \-o " file"
+write the messages to
+.IR file .
+.TP
+.BI \-a " file"
+add the messages to the end of
+.IR file .
+.TP
+.B \-d
+print debugging messages too.
+.TP
+.B \-q
+print no messages.
+.TP
+.B \-nv
+print one line for each file, and errors.
+.TP
+.BI \-i " file"
+fetch the URLs listed in
+.IR file ,
+one to a line, or
+.B \-
+for the standard input.
+.TP
+.B \-F
+read
+.B \-i
+.IR file 's
+URLs as the links of an HTML page.
+.TP
+.BI \-B " URL"
+put
+.I URL
+before the relative links in a
+.B \-F
+file.
+.SS Fetching
+.TP
+.BI \-t " number"
+try each file
+.I number
+times (20 by default, 0 for no limit).
+.TP
+.BI \-O " file"
+write every file into
+.IR file ,
+one after another, or to the standard output if
+.I file
+is
+.BR \- .
+.TP
+.B \-nc
+fetch no file that already exists.
+.TP
+.B \-c
+go on with a file that was fetched only in part: fetch the rest of it.
+.TP
+.B \-N
+fetch a file only if the server's copy is newer than the one here.
+.TP
+.B \-S
+print the server's response.
+.TP
+.B \-\-spider
+check that each page is there, and save nothing.
+.TP
+.BI \-T " seconds"
+give up on a server that sends nothing for
+.I seconds
+(900 by default).
+.TP
+.BI \-w " seconds"
+wait
+.I seconds
+between files.
+.TP
+.BI \-\-waitretry= seconds
+wait 1 second after the first failure, 2 after the second, and so on
+up to
+.IR seconds .
+.TP
+.BR \-Y " on | off"
+use the proxy, or not.
+.TP
+.BI \-Q " size"
+stop after
+.I size
+bytes in all, written as a number with
+.B k
+or
+.B m
+after it if wanted.
+.TP
+.BI \-\-dot\-style= style
+show the progress in dots of
+.B default
+(1K each),
+.B binary
+(8K),
+.B mega
+(64K),
+.B giga
+(1M) or
+.B micro
+(128 bytes).
+.TP
+.BI \-\-bind\-address= address
+connect from
+.IR address ,
+a name or a number of this machine.
+.SS Directories
+.TP
+.B \-nd
+make no directories: save every file here.
+.TP
+.B \-x
+make the directories of each URL, as a fetch of a site does.
+.TP
+.B \-nH
+leave the server's name out of those directories.
+.TP
+.BI \-P " directory"
+save the files under
+.IR directory .
+.TP
+.BI \-\-cut\-dirs= number
+leave the first
+.I number
+directories of each URL out of the directories made.
+.SS HTTP
+.TP
+.BI \-\-http\-user= user " \-\-http\-passwd=" password
+the name and password to give the server.
+.TP
+.BR \-C " on | off"
+.B off
+asks a proxy for a fresh copy, not one it has kept.
+.TP
+.B \-E
+save a page sent as HTML with
+.B .html
+after its name.
+.TP
+.B \-\-ignore\-length
+fetch until the server closes the connection, whatever length it
+gives.
+.TP
+.BI \-\-header= line
+send
+.I line
+with the request, as
+.B \-\-header='Accept\-Language: en'
+does.
+.TP
+.BI \-\-proxy\-user= user " \-\-proxy\-passwd=" password
+the name and password to give the proxy.
+.TP
+.BI \-\-referer= URL
+send
+.I URL
+as the page that the request came from.
+.TP
+.B \-s
+save the server's headers at the start of each file.
+.TP
+.BI \-U " agent"
+name
+.I agent
+as the program asking, in place of
+.BR Wget/1.6 .
+.SS FTP
+.TP
+.B \-\-retr\-symlinks
+in a fetch of a directory, fetch the files that symbolic links name.
+.TP
+.BR \-g " on | off"
+take
+.BR * ,
+.B ?
+and
+.B [ ]
+in an FTP URL as patterns, or as themselves.
+.TP
+.B \-\-passive\-ftp
+have the server wait for the connection for the data, for a network
+that lets no connection in.
+.SS "Following links"
+.TP
+.B \-r
+fetch the pages that each page links to, and theirs, to a depth of 5.
+.TP
+.BI \-l " depth"
+go no deeper than
+.I depth
+.RB ( inf
+for no limit).
+.TP
+.B \-\-delete\-after
+delete each file once it has been fetched.
+.TP
+.B \-k
+change the links in the pages fetched to point at the files here.
+.TP
+.B \-K
+before changing a page's links, keep it with
+.B .orig
+after its name.
+.TP
+.B \-m
+fetch a copy of a site:
+.B "\-r \-N \-l inf \-nr"
+.TP
+.B \-nr
+keep the
+.B .listing
+files of FTP directories.
+.TP
+.B \-p
+fetch the images and other files that each page needs to be shown.
+.TP
+.BI \-A " list" " \-R " list
+fetch only files whose names end in one of
+.IR list ,
+or none of them, a list with commas between.
+.TP
+.BI \-D " list" " \-\-exclude\-domains=" list
+the domains to go to, or not to.
+.TP
+.B \-\-follow\-ftp
+follow FTP links in HTML pages.
+.TP
+.BI \-\-follow\-tags= list " \-G " list
+the HTML tags whose links are followed, or are not.
+.TP
+.B \-H
+follow links to other servers.
+.TP
+.B \-L
+follow only relative links.
+.TP
+.BI \-I " list" " \-X " list
+the directories to fetch from, or not to.
+.TP
+.B \-np
+never go up to the directory above the first.
+.TP
+.B \-nh
+compare servers by name, without looking up their addresses.
+.SH ENVIRONMENT
+.TP
+.B http_proxy
+the proxy for HTTP, as a URL, such as
+.BR http://proxyhost:8080/ .
+.TP
+.B ftp_proxy
+the proxy for FTP, which must speak HTTP.
+.TP
+.B no_proxy
+a list of domains, with commas between, to reach without the proxy.
+.TP
+.B WGETRC
+a file to read in place of
+.BR ~/.wgetrc .
+.SH FILES
+.TP 20
+/etc/wgetrc
+settings for everyone, read first
+.TP
+~/.wgetrc
+each user's own settings
+.TP
+/usr/local/lib/wget/wget
+wget itself, which
+.B /usr/local/wget
+runs
+.SH "SEE ALSO"
+ftp(1), tftp(1)
+.SH DIAGNOSTICS
+The exit status is 0 when the last URL given was fetched, and 1 when
+it was not.
+.SH BUGS
+A proxy that fails to fetch a page may send its own page saying so,
+and
+.I wget
+saves that page as the file asked for.
+.PP
+Only the first 32767 bytes of an HTML page are read for its links, and
+.B \-k
+leaves a longer page as it is.

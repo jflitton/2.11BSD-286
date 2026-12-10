@@ -1548,6 +1548,16 @@ convert_links (const char *file, urlpos *l)
     }
   /* ...to a buffer.  */
   load_file (fp, &buf, &size);
+  /* 80286: load_file reads at most 32767 bytes.  A longer file is
+     left as it is, not written back cut short.  */
+  if (getc (fp) != EOF)
+    {
+      logprintf (LOG_NOTQUIET, _("Cannot convert links in %s: %s\n"),
+		 file, "longer than 32767 bytes");
+      fclose (fp);
+      free (buf);
+      return;
+    }
   fclose (fp);
 
   downloaded_file_return = downloaded_file(CHECK_FOR_FILE, file);

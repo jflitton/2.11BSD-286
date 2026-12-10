@@ -749,8 +749,12 @@ load_file (FILE *fp, char **buf, long *nread)
   bufsize = 512;
   *nread = 0;
   *buf = NULL;
-  while (!feof (fp) && !ferror (fp))
+  /* 80286: the HTML scanner's sizes and positions are ints, and
+     xrealloc's size is 16 bits, so at most 32767 bytes are read.  */
+  while (!feof (fp) && !ferror (fp) && *nread < 32767)
     {
+      if (bufsize > 32767 - *nread)
+	bufsize = 32767 - *nread;
       *buf = (char *)xrealloc (*buf, bufsize + *nread);
       *nread += fread (*buf + *nread, sizeof (char), bufsize, fp);
       bufsize <<= 1;

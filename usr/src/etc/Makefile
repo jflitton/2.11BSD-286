@@ -32,7 +32,7 @@ SUBDIR= root uucp
 FILES=	acctd.cf aliases crontab disktab fstab ftpusers gettytab group \
 	hosts hosts.allow hosts.deny inetd.conf inetd.conf.nowrappers \
 	motd netstart networks ntp.conf printcap protocols rc rc.conf \
-	remote sendmail.cf services shells syslog.conf ttys
+	remote sendmail.cf services shells syslog.conf ttys wgetrc
 
 # The phones file can contain sensitive information (see phones(5)) so is
 # installed readable only by uucp/tip and group daemon.  A local site can use 
