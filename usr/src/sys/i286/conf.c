@@ -109,7 +109,7 @@ struct bdevsw	bdevsw[] = {
 };
 int	nblkdev = sizeof(bdevsw) / sizeof(bdevsw[0]);
 
-int	cnopen(), cnclose(), cnread(), cnwrite(), cnioctl();
+int	cnopen(), cnclose(), cnread(), cnwrite(), cnioctl(), cnselect();
 extern struct tty cons[];
 
 #include "com.h"
@@ -132,6 +132,16 @@ int	lpopen(), lpclose(), lpwrite();
 #define	lpopen		nodev
 #define	lpclose		nodev
 #define	lpwrite		nodev
+#endif
+
+#include "psm.h"
+#if NPSM > 0
+int	psmopen(), psmclose(), psmread(), psmselect();
+#else
+#define	psmopen		nodev
+#define	psmclose	nodev
+#define	psmread		nodev
+#define	psmselect	nodev
 #endif
 
 int	mmrw();
@@ -168,7 +178,7 @@ int	ttselect(), seltrue();
 struct cdevsw	cdevsw[] = {
 /* cn = 0 */
 	cnopen,		cnclose,	cnread,		cnwrite,
-	cnioctl,	nulldev,	cons,		ttselect,
+	cnioctl,	nulldev,	cons,		cnselect,
 	nulldev,
 /* mem = 1 */
 	nulldev,	nulldev,	mmrw,		mmrw,
@@ -222,6 +232,10 @@ struct cdevsw	cdevsw[] = {
 	stopen,		stclose,	rawrw,		rawrw,
 	stioctl,	nulldev,	0,		seltrue,
 	ststrategy,
+/* psm = 14: the PS/2 mouse */
+	psmopen,	psmclose,	psmread,	nodev,
+	nodev,		nulldev,	0,		psmselect,
+	nulldev,
 };
 int	nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
 
@@ -262,7 +276,7 @@ isdisk(dev, type)
 	return (0);
 }
 
-#define MAXDEV	14
+#define MAXDEV	15
 static char chrtoblktbl[MAXDEV] =  {
       /* CHR */      /* BLK */
 	/* 0 */		NODEV,
@@ -279,6 +293,7 @@ static char chrtoblktbl[MAXDEV] =  {
 	/* 11 */	3,		/* fl */
 	/* 12 */	NODEV,
 	/* 13 */	NODEV,
+	/* 14 */	NODEV,
 };
 
 /*

@@ -150,6 +150,9 @@ tests/slip/run.sh       # SLIP on COM2, whose far end sends each packet
                         # and fetched with rcp
 tests/lp/run.sh         # a printer on the parallel port: printing to
                         # /dev/lp0 and by lpr, and what came out
+tests/mouse/run.sh      # a PS/2 mouse and a serial one: moused copying
+                        # and pasting on the screen, and a click
+                        # reported to a program
 tests/tape/run.sh       # SCSI tapes, QIC and DAT: a tape the host wrote
                         # read, archives written and found again with
                         # mt, a dump restored, a tape taken out
@@ -172,7 +175,7 @@ tests/ve/run.sh         # the editor ve, built for that machine too: what
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
-`tests/slip`, `tests/lp`, `tests/tape`, `tests/uucp`, `tests/fortran`,
+`tests/slip`, `tests/lp`, `tests/mouse`, `tests/tape`, `tests/uucp`, `tests/fortran`,
 `tests/pascal`, `tests/prof`, `tests/bench`, `tests/libc`, `tests/disk`,
 `tests/floppy`, `tests/install`, `tests/netinstall`, `tests/self`, and
 `tests/ccom` with `self.sh`. These can boot either build of the system
@@ -405,6 +408,16 @@ say. `tests/memtest` builds the boot programs and memtest as
   it prints three lines and that file with `lpr`. What the printer printed
   must match `printed`, and what `lpq` and `lpc` print must match `expected`
   ([the console](../docs/console.md#the-parallel-port)).
+- `tests/mouse` boots the system twice, once with 86Box's PS/2 mouse and
+  once with its Microsoft serial mouse on COM2 (`runtest.py --mouse`). Root
+  logs in on the screen and starts `moused`, and the harness works the
+  mouse there (`--point`), from the top left corner, where the pointer stops
+  however far it moves. Three clicks copy a line, which the right button
+  pastes at the prompt and the shell runs. Two clicks copy a word, and a
+  drag along the row copies it without its trailing blanks; each is pasted
+  to `read`. Then a program sets xterm's mode 1000 and reads the report of
+  a click. What these write to COM1 must match `expected`, and the PS/2 run
+  must find the mouse ([the console](../docs/console.md#the-mouse)).
 - `tests/tape` boots the system from a SCSI disk with two of 86Box's tape
   drives on the same Adaptec (`runtest.py --tape`). One is an Archive Viper
   150, a QIC drive with 512-byte blocks, with a blank tape. The other is an

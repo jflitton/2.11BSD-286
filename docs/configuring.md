@@ -38,6 +38,12 @@ one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
 - **The display going off.** It goes off after `screen_off` seconds
   with no key pressed, 600 as shipped, set in `/etc/rc.conf`; 0 keeps
   it on. Shift turns it on without typing anything.
+- **The mouse.** Set `mouse` in `/etc/rc.conf` to its port: `psm0` for a
+  PS/2 mouse, or `tty00` or `tty01` for a serial mouse on COM1 or COM2,
+  whose line in `/etc/ttys` must then be off. `moused` then shows a
+  pointer on the screens. Drag with the left button, or click it twice
+  for a word or three times for a line, to copy; the right button
+  pastes (moused(8)).
 - **Backspace.** It erases only if the user's `.login` or `.profile`
   says so, as root's and those made by `adduser` do: `stty dec` and,
   on the screens, `stty erase ^H`. A terminal emulator over `telnet`

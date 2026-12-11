@@ -1,0 +1,83 @@
+.\" Public Domain.
+.\"
+.\"	@(#)psm.4	1.0 (2.11BSD) 2026/12/10
+.\"
+.TH PSM 4 "December 10, 2026"
+.UC 2
+.SH NAME
+psm \- PS/2 mouse
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NPSM  'u +\w'1  'u
+	NPSM	1	# the PS/2 mouse port: 1, or 0 for none
+.DT
+
+major device number(s):
+	raw: 14
+minor device encoding:
+	0
+.fi
+.ft R
+.SH DESCRIPTION
+.I Psm
+reads a mouse on the PS/2 mouse port, the second port of the
+keyboard controller.
+The system looks for the mouse when it starts, and prints
+.RS
+.nf
+.ft B
+psm0 irq 12
+.ft R
+.fi
+.RE
+if it finds one.
+A mouse plugged in later is not found.
+.PP
+One process at a time may have the device open.
+The mouse sends nothing until it is opened, and stops when it is
+closed.
+Reading gives whole packets, as the mouse sends them, up to 100 a
+second.
+Each is three bytes:
+.TP 8
+0
+the buttons, a bit each, and the moves' signs and overflows:
+.nf
+.ta \w'0x10  'u
+0x01	the left button is down
+0x02	the right button is down
+0x04	the middle button is down
+0x08	always set
+0x10	the move across is negative
+0x20	the move up is negative
+0x40	the move across was too large, and is given as the largest
+0x80	the move up was too large, and is given as the largest
+.fi
+.TP
+1
+the move to the right since the last packet, the low eight bits of a
+nine-bit number whose sign is bit 0x10 of byte 0.
+.TP
+2
+the move up, in the same way, with its sign in bit 0x20.
+.PP
+The mouse counts 4 to a millimetre.
+The driver keeps 16 packets that have not been read; more are lost.
+A read with no packet waiting waits for one, unless the descriptor is
+non-blocking.
+.IR Select (2)
+says when one is waiting.
+.PP
+.IR Moused (8)
+reads this device and moves a pointer on the console's screens.
+.SH FILES
+/dev/psm0
+.SH "SEE ALSO"
+cons(4),
+moused(8)
+.SH BUGS
+The mouse's rate and resolution are its own defaults, and cannot be
+changed.
+A wheel and extra buttons are not read.

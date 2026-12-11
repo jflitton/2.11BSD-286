@@ -598,6 +598,19 @@ modes(void)
 	w("\033[?8l");
 	check(!(v.v_flags & VT_ARM), "keys repeat");
 
+	start("mouse modes", 0);
+	w("\033[?1000h");
+	check((v.v_flags & (VT_MOUSE | VT_MDRAG)) == VT_MOUSE, "flags %04x",
+	    v.v_flags);
+	w("\033[?1002h");
+	check((v.v_flags & (VT_MOUSE | VT_MDRAG)) == VT_MDRAG, "flags %04x",
+	    v.v_flags);
+	w("\033[?1000l");
+	check((v.v_flags & (VT_MOUSE | VT_MDRAG)) == 0, "flags %04x",
+	    v.v_flags);
+	w("\033[?1000h\033c");
+	check((v.v_flags & VT_MOUSE) == 0, "reset left mode 1000");
+
 	start("several modes at once", 0);
 	w("\033[?1;7;25l");
 	check((v.v_flags & (VT_CKM | VT_AWM | VT_TCEM)) == 0, "flags %04x",

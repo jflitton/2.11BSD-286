@@ -131,6 +131,10 @@ echo clearing /tmp				>/dev/console 2>&1
 echo -n standard daemons:			>/dev/console 2>&1
 update;		echo -n ' update'		>/dev/console 2>&1
 cron;		echo -n ' cron'			>/dev/console 2>&1
+if [ -n "$mouse" ]
+then
+	moused $mouse;	echo -n ' moused'	>/dev/console 2>&1
+fi
 
 # accton will not start acctd if acctd.pid is corrupt or truncated (due to
 # an unclean shutdown or crash).

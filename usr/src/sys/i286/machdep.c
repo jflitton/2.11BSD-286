@@ -33,6 +33,7 @@
 #include "sysctl.h"
 #include "../machine/cpu.h"
 #include "lp.h"
+#include "psm.h"
 #include "rd.h"
 #include "sd.h"
 
@@ -199,6 +200,9 @@ startup()
 	loginit();
 #if NLP > 0
 	lpattach();		/* after loginit, so its message is kept */
+#endif
+#if NPSM > 0
+	psmattach();
 #endif
 
 	/*

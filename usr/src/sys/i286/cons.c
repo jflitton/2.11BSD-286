@@ -19,6 +19,15 @@
  * through a serial port.  Making /dev/console that port's device node
  * makes the port the console.  The tests do this.
  *
+ * The mouse's pointer and the text it selects are shown on the screen
+ * shown by exchanging their cells' colours (CONS_MOUSE, console.h).
+ * They are taken off before anything is drawn on that screen and put
+ * back after, and what is drawn ends the selection.  moused(8) reads
+ * the mouse and makes these ioctls, on minor CTL, /dev/consolectl.
+ * That device is no terminal: holding it open leaves the screens as
+ * they are, and it reaches the screens when /dev/console is a serial
+ * port.
+ *
  * A screen draws what is written to it at once, without interrupts.
  * cnstart empties the output queue into the emulator at the priority
  * level it was called at, which is the writing process's own level.
@@ -33,9 +42,11 @@
 #include "systm.h"
 #include "kernel.h"
 #include "../i286at/vt.h"
+#include "console.h"
 #include "com.h"
 
 #define	NCONS		4
+#define	CTL		127	/* the minor of /dev/consolectl */
 #define	PAGE		2048	/* cells from one screen to the next.
 				   The memory has room for eight */
 
@@ -86,6 +97,19 @@ int	cnstart(), ttrstrt();
 extern	char *panicstr;
 extern	u_short crtcport;	/* from the BIOS (mch_start.s) */
 extern	u_short isvga;		/* the BIOS says the display is a VGA */
+extern	int TTYHOG;
+
+/* A cell with its foreground and background colours exchanged. */
+#define	REVERSE(w)	((w) & 0x88FF | (w) >> 4 & 0x0700 | ((w) & 0x0700) << 4)
+
+#define	NCELLS		(VT_ROWS * VT_COLS)
+
+static	short mpointer = -1;	/* the mouse's pointer: a cell of the screen
+				   shown, or -1 for none */
+static	short mfrom, mto = -1;	/* the selection's first and last cells;
+				   mto < mfrom for none */
+static	char marked;		/* they are drawn */
+static	int cnmarks(), cnmouse();
 
 static
 crtcset(reg, val)
@@ -184,6 +208,8 @@ cnopen(dev, flag)
 	register struct tty *tp;
 	register int unit = minor(dev);
 
+	if (unit == CTL && ncons)
+		return (0);
 	if (unit >= ncons)
 		return (ENXIO);
 	tp = &cons[unit];
@@ -206,6 +232,8 @@ cnclose(dev, flag)
 {
 	register struct tty *tp = &cons[minor(dev)];
 
+	if (minor(dev) == CTL)
+		return (0);
 	(*linesw[tp->t_line].l_close)(tp, flag);
 	ttyclose(tp);
 	return (0);
@@ -219,6 +247,8 @@ cnread(dev, uio, flag)
 {
 	register struct tty *tp = &cons[minor(dev)];
 
+	if (minor(dev) == CTL)
+		return (ENODEV);
 	return ((*linesw[tp->t_line].l_read)(tp, uio, flag));
 }
 
@@ -230,6 +260,8 @@ cnwrite(dev, uio, flag)
 {
 	register struct tty *tp = &cons[minor(dev)];
 
+	if (minor(dev) == CTL)
+		return (ENODEV);
 	return ((*linesw[tp->t_line].l_write)(tp, uio, flag));
 }
 
@@ -242,6 +274,13 @@ cnioctl(dev, cmd, addr, flag)
 	register struct tty *tp = &cons[minor(dev)];
 	register int error;
 
+	if (minor(dev) == CTL) {
+		if (cmd != CONS_MOUSE && cmd != CONS_ROW && cmd != CONS_PASTE)
+			return (ENOTTY);
+		if (!suser())
+			return (u.u_error);
+		return (cnmouse(cmd, addr));
+	}
 	error = (*linesw[tp->t_line].l_ioctl)(tp, cmd, addr, flag);
 	if (error >= 0)
 		return (error);
@@ -249,6 +288,118 @@ cnioctl(dev, cmd, addr, flag)
 	if (error < 0)
 		error = ENOTTY;
 	return (error);
+}
+
+/*
+ * Show the mouse's pointer and selection on the screen shown (on 1),
+ * or take them off before the screen is drawn on (on 0).  The pointer
+ * inside the selection shows in the usual colours.
+ */
+static
+cnmarks(on)
+	int on;
+{
+	register u_short __far *p, __far *end;
+
+	if (ncons == 0 || on == marked)
+		return;
+	marked = on;
+	if (mto >= mfrom) {
+		end = vt[shown].v_cells + mto;
+		for (p = vt[shown].v_cells + mfrom; p <= end; p++)
+			*p = REVERSE(*p);
+	}
+	if (mpointer >= 0) {
+		p = vt[shown].v_cells + mpointer;
+		*p = REVERSE(*p);
+	}
+}
+
+/*
+ * The mouse's ioctls (console.h).  A paste is typed only while the
+ * input queues have room for it, as if typed slowly, and cp_len says
+ * how much was.  A screen not open takes it all, as typing there does.
+ */
+static
+cnmouse(cmd, addr)
+	u_int cmd;
+	caddr_t addr;
+{
+	register struct consmouse *cm;
+	register struct tty *tp;
+	register int i;
+	struct consrow *cr;
+	struct conspaste *cp;
+	u_short __far *p;
+	int s;
+
+	if (ncons == 0)
+		return (ENXIO);
+	s = spltty();
+	switch (cmd) {
+	case CONS_MOUSE:
+		cm = (struct consmouse *)addr;
+		cnmarks(0);
+		if (cm->cm_set & CM_POINTER) {
+			i = cm->cm_pointer;
+			mpointer = i >= 0 && i < NCELLS ? i : -1;
+			cnwake();
+		}
+		if (cm->cm_set & CM_SELECT) {
+			mfrom = cm->cm_from;
+			mto = cm->cm_to;
+			if (mfrom < 0 || mto >= NCELLS)
+				mto = -1;
+		}
+		if ((cons[shown].t_state & TS_BUSY) == 0)
+			cnmarks(1);
+		i = vt[shown].v_flags;
+		cm->cm_flags = (i & VT_MOUSE ? CM_REPORT : 0) |
+		    (i & VT_MDRAG ? CM_REPORT | CM_DRAG : 0) |
+		    (kbdshift() ? CM_SHIFT : 0);
+		break;
+	case CONS_ROW:
+		cr = (struct consrow *)addr;
+		if (cr->cr_row < 0 || cr->cr_row >= VT_ROWS) {
+			splx(s);
+			return (EINVAL);
+		}
+		p = vt[shown].v_cells + cr->cr_row * VT_COLS;
+		for (i = 0; i < VT_COLS; i++)
+			cr->cr_text[i] = *p++;
+		break;
+	case CONS_PASTE:
+		cp = (struct conspaste *)addr;
+		tp = &cons[shown];
+		if (cp->cp_len < 0 || cp->cp_len > sizeof (cp->cp_text)) {
+			splx(s);
+			return (EINVAL);
+		}
+		if (tp->t_state & TS_ISOPEN)
+			for (i = 0; i < cp->cp_len; i++) {
+				if (tp->t_rawq.c_cc + tp->t_canq.c_cc >=
+				    TTYHOG - 8)
+					break;
+				(*linesw[tp->t_line].l_rint)
+				    (cp->cp_text[i] & 0377, tp);
+			}
+		else
+			i = cp->cp_len;
+		cp->cp_len = i;
+		break;
+	}
+	splx(s);
+	return (0);
+}
+
+/* select: /dev/consolectl is always ready, for nothing. */
+cnselect(dev, rw)
+	dev_t dev;
+	int rw;
+{
+	if (minor(dev) == CTL)
+		return (1);
+	return (ttselect(dev, rw));
 }
 
 /*
@@ -268,6 +419,10 @@ cnstart(tp)
 	if (tp->t_state & (TS_TIMEOUT | TS_BUSY | TS_TTSTOP))
 		goto out;
 	tp->t_state |= TS_BUSY;
+	if (unit == shown && tp->t_outq.c_cc) {
+		cnmarks(0);
+		mto = -1;
+	}
 	while (tp->t_outq.c_cc && (tp->t_state & TS_TTSTOP) == 0) {
 		n = q_to_b(&tp->t_outq, buf, sizeof (buf));
 		splx(s);
@@ -275,6 +430,8 @@ cnstart(tp)
 		s = spltty();
 	}
 	tp->t_state &= ~TS_BUSY;
+	if (unit == shown)
+		cnmarks(1);
 	cncursor(unit);
 	ttyowake(tp);
 out:
@@ -293,7 +450,13 @@ cnputc(c)
 		cnwake();
 		if (panicstr && shown != 0)
 			cnswitch(0);
+		if (shown == 0) {
+			cnmarks(0);
+			mto = -1;
+		}
 		vtkputc(&vt[0], c & 0377);
+		if (shown == 0 && (cons[0].t_state & TS_BUSY) == 0)
+			cnmarks(1);
 		cncursor(0);
 	}
 #if NCOM > 0
@@ -312,12 +475,16 @@ cnswitch(unit)
 
 	if (unit >= ncons || unit == shown)
 		return;
+	cnmarks(0);
+	mto = -1;
 	shown = unit;
 	s = intsoff();
 	crtcset(CRTC_START, start >> 8);
 	crtcset(CRTC_START + 1, start);
 	intson(s);
 	cncursor(unit);
+	if ((cons[unit].t_state & TS_BUSY) == 0)
+		cnmarks(1);
 }
 
 /*

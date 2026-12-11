@@ -77,6 +77,7 @@
 /dev/MAKEDEV.local f 555 0.0
 /dev/acctlog c 600 0.0 3 2
 /dev/console c 622 0.0 0 0
+/dev/consolectl c 600 0.0 0 127
 /dev/errlog c 600 0.0 3 1
 /dev/fl0 b 640 0.5 3 0
 /dev/fl1 b 640 0.5 3 1
@@ -89,6 +90,7 @@
 /dev/nrmt8 c 666 0.0 13 12
 /dev/nrmt9 c 666 0.0 13 13
 /dev/null c 666 0.0 1 2
+/dev/psm0 c 600 0.0 14 0
 /dev/ptyp0 c 666 0.0 5 0
 /dev/ptyp1 c 666 0.0 5 1
 /dev/ptyp2 c 666 0.0 5 2
@@ -618,6 +620,7 @@
 /usr/include/i286 d 755 0.0
 /usr/include/i286/ansi.h f 444 0.0
 /usr/include/i286/boot.h f 444 0.0
+/usr/include/i286/console.h f 444 0.0
 /usr/include/i286/cpu.h f 444 0.0
 /usr/include/i286/float.h f 444 0.0
 /usr/include/i286/fperr.h f 444 0.0
@@ -1956,6 +1959,7 @@
 /usr/man/cat4/lp.0 f 444 0.10
 /usr/man/cat4/networking.0 f 444 0.10
 /usr/man/cat4/null.0 f 444 0.10
+/usr/man/cat4/psm.0 f 444 0.10
 /usr/man/cat4/pty.0 f 444 0.10
 /usr/man/cat4/st.0 f 444 0.10
 /usr/man/cat4/tcp.0 f 444 0.10
@@ -2105,6 +2109,7 @@
 /usr/man/cat8/mknod.0 f 444 0.10
 /usr/man/cat8/mkpasswd.0 f 444 0.10
 /usr/man/cat8/mount.0 f 444 0.10
+/usr/man/cat8/moused.0 f 444 0.10
 /usr/man/cat8/named.0 f 444 0.10
 /usr/man/cat8/nc.0 f 444 0.10
 /usr/man/cat8/ncheck.0 f 444 0.10
@@ -2282,6 +2287,7 @@
 /usr/sbin/lpd f 6711 0.1
 /usr/sbin/lptest f 755 0.0
 /usr/sbin/makewhatis f 755 0.10
+/usr/sbin/moused f 755 0.10
 /usr/sbin/named f 755 0.10
 /usr/sbin/nc f 755 0.10
 /usr/sbin/ntp f 755 0.0
