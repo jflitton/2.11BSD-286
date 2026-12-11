@@ -186,8 +186,9 @@ fi
 pkgs='^/var/db/pkg/\|^/etc/pkg\.conf \|^/etc/rc\.conf \|^/etc/hosts \|^/etc/resolv\.conf '
 pkgs="$pkgs"'\|^/etc/master\.passwd \|^/etc/passwd '
 pkgs="$pkgs"'\|^/etc/passwd\.dir \|^/etc/passwd\.pag '
-for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^address=10.0.2.15\$" \
-    "/etc/rc.conf:^netmask=255.255.255.0\$" "/etc/rc.conf:^gateway=10.0.2.2\$" \
+for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^interface=ne0\$" \
+    "/etc/rc.conf:^address=10.0.2.15\$" "/etc/rc.conf:^netmask=255.255.255.0\$" \
+    "/etc/rc.conf:^gateway=10.0.2.2\$" \
     "/etc/hosts:^10.0.2.15	pc286\$" "/etc/resolv.conf:^nameserver 10.0.2.2\$"; do
     if ! python3 -I "$top/tools/fsck.py" -x "${want%%:*}" new.img |
         grep -q "${want#*:}"; then

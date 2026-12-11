@@ -4,7 +4,8 @@
 #
 # Set this machine's name and network address.  It asks for each, with
 # the value it has now in brackets, and writes them to /etc/rc.conf,
-# /etc/hosts and /etc/resolv.conf.  /etc/netstart uses them when the
+# /etc/hosts and /etc/resolv.conf, with the Ethernet card the system
+# found.  /etc/netstart uses them when the
 # system starts.  root is the top of the system to set, / if not given.
 # With -f, it asks nothing and copies the settings of the system at
 # from: the install diskette's install uses it.
@@ -64,6 +65,22 @@ fi
 if test -z "$netmask"
 then
 	netmask=255.255.255.0
+fi
+
+# The Ethernet card: the first the system found, in the order it looks
+# for them.
+interface=
+for i in ep0 ec0 ne0
+do
+	if ifconfig $i > /dev/null 2>&1
+	then
+		interface=$i
+		break
+	fi
+done
+if test -z "$interface"
+then
+	echo "netsetup: no Ethernet card found" >&2
 fi
 
 if test -z "$from"
@@ -126,9 +143,13 @@ if test ! -f $f
 then
 	cp /dev/null $f
 fi
-for k in hostname address netmask gateway
+for k in hostname interface address netmask gateway
 do
 	eval v=\$$k
+	if test -z "$v"
+	then
+		continue
+	fi
 	line=`sed -n "/^#* *$k=/p" $f`
 	if test -n "$line"
 	then

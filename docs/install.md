@@ -6,7 +6,7 @@ How to get 2.11BSD running in 86Box or on a real 286.
 |---|---|
 | 86Box | [In 86Box](#in-86box) |
 | Adaptec AHA-1540/1542 with a SCSI disk, ZuluSCSI or BlueSCSI | [On a SCSI disk](#on-a-scsi-disk) |
-| NE1000/NE2000 network card, any disk | [Over the network](#over-the-network) |
+| NE1000/NE2000, 3C503 or 3C509 network card, any disk | [Over the network](#over-the-network) |
 
 Download the zip and install diskettes from
 [Releases](../../../releases).
@@ -31,8 +31,10 @@ Requires an Adaptec AHA-1540/1542.
 
 ## Over the network
 
-Requires an NE1000/NE2000 or clone, 2 MB of RAM or more (tested with
-2 MB and 4 MB), and Internet access. Takes up to an hour.
+Requires an NE1000/NE2000 or clone, a 3Com 3C503 or a 3Com 3C509, 2 MB
+of RAM or more (tested with 2 MB and 4 MB), and Internet access. A
+3C503 must have its shared memory turned on with its jumpers. Takes up
+to an hour.
 
 Have three addresses ready: one for this machine, your router's, and
 your DNS server's (often the router's).
@@ -64,7 +66,8 @@ defaults.
 
 The same install with 2.11BSD's own commands, typed at the diskette's
 `#` prompt. For a SCSI disk, type `sd0` wherever they say `wd0`, and
-change `wd0` to `sd0` in `/mnt/etc/fstab` before `umount`.
+change `wd0` to `sd0` in `/mnt/etc/fstab` before `umount`. For a 3C509,
+type `ep0` where they say `ne0`; for a 3C503, `ec0`.
 
 ```
 partition wd0                                # divide the disk

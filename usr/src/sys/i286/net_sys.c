@@ -24,6 +24,8 @@
 #include "../net/netisr.h"
 
 #include "loop.h"
+#include "ep.h"
+#include "ec.h"
 #include "ne.h"
 #include "sl.h"
 
@@ -39,19 +41,65 @@ netsethz(ticks)
 }
 
 /*
- * Called once by the kernel as it starts (init_main.c).
+ * The I/O ports the Ethernet drivers have taken, so that one driver's
+ * probe leaves another's card alone.
+ */
+static struct ifport {
+	int	ip_port, ip_n;
+} ifports[8];
+
+int
+portbusy(int port, int n)
+{
+	register struct ifport *ip;
+
+	for (ip = ifports; ip < &ifports[8] && ip->ip_n; ip++)
+		if (port < ip->ip_port + ip->ip_n && ip->ip_port < port + n)
+			return (1);
+	return (0);
+}
+
+void
+portclaim(int port, int n)
+{
+	register struct ifport *ip;
+
+	for (ip = ifports; ip < &ifports[8]; ip++)
+		if (ip->ip_n == 0) {
+			ip->ip_port = port;
+			ip->ip_n = n;
+			return;
+		}
+}
+
+/*
+ * Called once by the kernel as it starts (init_main.c).  The Ethernet
+ * cards are looked for in this order: the 3C509, which is found without
+ * touching any card's ports; then the 3C503, whose probe only reads
+ * until it has seen the card's gate array; then the NE1000 and NE2000,
+ * whose probe writes to the ports it tries.
  */
 netstart()
 {
-	register int s;
+	register int s, n = 0;
 
 	mbinit();
 #if NLOOP > 0
 	printf("attaching lo0\n");
 	loattach();
 #endif
+#if NEP > 0
+	n += epattach();
+#endif
+#if NEC > 0
+	n += ecattach();
+#endif
 #if NNE > 0
-	neattach();
+	n += neattach();
+#endif
+#if NEP + NEC + NNE > 0
+	if (n == 0)
+		printf("no Ethernet card found\n");
 #endif
 #if NSL > 0
 	slattach();

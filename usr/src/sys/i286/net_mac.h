@@ -294,6 +294,19 @@ int setirq(int irq, int level, int (*handler)(), int arg);
 	SKcall(setirq, sizeof(int) + sizeof(int) + sizeof(int (*)()) + \
 	    sizeof(int), irq, level, SUPERFUN(fun), arg)
 
+/*
+ * A selector for a card's memory, such as the 3C503's window (if_ec.c).
+ */
+#define	GDTALLOC(paddr, limit) \
+	SKcall(gdtalloc, sizeof(long) + sizeof(u_int), (long)(paddr), \
+	    (u_int)(limit))
+
+/*
+ * The I/O ports the network's drivers have taken (net_sys.c).
+ */
+int	portbusy(int port, int n);
+void	portclaim(int port, int n);
+
 int unpbind(char __far *path, int len, struct inode **ipp,
 	    struct socket *unpsock);
 #define	UNPBIND(path, len, ipp, unpsock) \

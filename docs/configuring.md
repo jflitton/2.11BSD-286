@@ -120,6 +120,18 @@ http_proxy = http://192.168.0.10:8080/
 `wget https://...` then fetches through the proxy ([wget's
 notes](../usr/src/local/wget/README.286)).
 
+## The Ethernet card
+
+The system works with an NE1000, NE2000 or clone (`ne0`), a 3Com 3C503
+(`ec0`) or a 3Com 3C509 (`ep0`). `netsetup` finds the one the machine
+has and names it in `/etc/rc.conf`. A 3C503 needs its shared memory
+turned on with its jumpers.
+
+A kernel can leave out the drivers for cards the machine does not
+have, which saves 1K to 3K of memory each: set their counts, `NEP`,
+`NEC` and `NNE`, to 0 in `/usr/src/sys/conf/PC`, and build the kernel
+([building on the 286](building-on-the-286.md#the-kernel)).
+
 ## SLIP
 
 To carry IP over a serial line to one other machine, set these in

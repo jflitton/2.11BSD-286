@@ -92,10 +92,13 @@ given, whatever their kind.  86Box with the automation socket only.
 the machine's memory at the physical ADDRESS, also in hex: to plant an
 error for a memory test to find.  86Box with the automation socket only.
 
-With --net the machine has one of 86Box's NE1000 or NE2000 cards.  CARD
-is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k or ne2k8), at
-I/O address PORT (hexadecimal) and interrupt request IRQ, 300 and 3 if
-not given.  It is on 86Box's SLiRP, a network of its own, where the
+With --net the machine has one of 86Box's NE1000, NE2000, 3C503 or 3C509B
+cards.  CARD is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k,
+ne2k8, 3c503 or 3c509b), at I/O address PORT (hexadecimal) and interrupt
+request IRQ, 300 and 3 if not given.  The 3C503's are 300 and 5: the
+system chooses 5 for it, and 86Box's card ignores the choice and uses
+its own.  Its memory is at 0xCC000.  The 3C509B's are 300 and 10, what
+its EEPROM says as it ships, and they cannot be changed.  It is on 86Box's SLiRP, a network of its own, where the
 machine must be 10.0.2.15 and 10.0.2.2 answers for the host.  A host port
 that is free when the run starts is forwarded to the machine's port 23,
 the telnet server's.  86Box listens on it on every interface the host
@@ -630,7 +633,9 @@ class Telnet:
 
 NETCARDS = {"novell_ne1k": "Novell NE1000", "ne1k": "NE1000 Compatible",
             "novell_ne2k": "Novell NE2000", "ne2k": "NE2000 Compatible",
-            "ne2k8": "NE2000 Compatible 8-bit"}
+            "ne2k8": "NE2000 Compatible 8-bit", "3c503": "3Com EtherLink II",
+            "3c509b": "3Com EtherLink III ISA (3C509B)"}
+NETPORTS = {"3c503": "300:5", "3c509b": "300:10"}  # the rest: 300:3
 
 
 def free_port():
@@ -792,10 +797,14 @@ def machine_config(img, com1, path=os.path.abspath):
     if NET:
         card, port, irq, hostport = NET
         w("\n[Network]\nnet_01_card = %s\nnet_01_net_type = slirp\n\n"
-          "[%s #1]\nbase = %04X\nirq = %d\nmac = 12:34:56\n\n"
+          "[%s #1]\n" % (card, NETCARDS[card]))
+        if card != "3c509b":
+            w("base = %04X\nirq = %d\n" % (port, irq))
+        if card == "3c503":
+            w("bios_addr = CC000\n")
+        w("mac = 12:34:56\n\n"
           "[SLiRP Port Forwarding #1]\n0_protocol = tcp\n"
-          "0_external = %d\n0_internal = 23\n"
-          % (card, NETCARDS[card], port, irq, hostport))
+          "0_external = %d\n0_internal = 23\n" % hostport)
     if video:
         w("\n[IBM EGA]\nmonitor_type = %d\n" % VIDEOS[video])
     return "".join(text)
@@ -1298,12 +1307,16 @@ def main():
         del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--net":
         try:
-            card, port, irq = (sys.argv[2] + ":300:3").split(":")[:3]
+            card = sys.argv[2].split(":")[0]
+            port, irq = (sys.argv[2] + ":" + NETPORTS.get(card, "300:3")
+                         ).split(":")[1:3]
             if card not in NETCARDS:
                 raise ValueError
             NET = (card, int(port, 16), int(irq), free_port())
         except ValueError:
             sys.exit(__doc__)
+        if card == "3c509b" and NET[1:3] != (0x300, 10):
+            sys.exit("--net 3c509b: its EEPROM gives 300 and 10")
         if emu != "86box":
             sys.exit("--net: needs 86Box")
         del sys.argv[1:3]
