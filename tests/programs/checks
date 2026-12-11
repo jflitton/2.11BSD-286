@@ -1225,7 +1225,7 @@ cp -r /usr/man/cat4 /usr/man/cat7 m
 makewhatis /tmp/w/m
 grep ' ([47]) - ' /usr/man/whatis | cmp - m/whatis && wc -l < m/whatis
 --
-      28
+      29
 =file tab.t
 .TS
 center box;
@@ -1582,8 +1582,12 @@ JST
 GMT+0500
 GMT
 == daily
+# daily rotates the accounting only if rc.conf turns it on.
+cp /etc/rc.conf rc.conf
+sed 's/^accounting=NO/accounting=YES/' rc.conf > /etc/rc.conf
 sh /usr/adm/daily
 sh /usr/adm/daily > /dev/null
+cp rc.conf /etc/rc.conf
 ls /usr/adm /usr/spool/mqueue | grep '[.][0-9]'
 --
 Subject: daily run output
@@ -1773,6 +1777,7 @@ cat etc/resolv.conf
 (echo; echo 192.168.1.61; echo; echo; echo) | netsetup . > /dev/null; echo $?
 sed 's/[ 	][ 	]*/ /g' etc/hosts
 --
+netsetup: no Ethernet card found
 0
 address=192.168.1.60
 netmask=255.255.255.0
@@ -1782,6 +1787,7 @@ gateway=192.168.1.1
 192.168.1.60 bsd.home.lan bsd
 domain home.lan
 nameserver 1.1.1.1
+netsetup: no Ethernet card found
 0
 127.0.0.1 localhost
 192.168.1.61 bsd.home.lan bsd
@@ -2154,10 +2160,16 @@ total  144
 -rw-r--r-- daemon 97
 hello
 == rdump
+# rdump runs rmt through rshd, which /etc/inetd.conf has off.
+cp /etc/inetd.conf inetd.conf
+echo "shell stream tcp nowait root /usr/libexec/tcpd rshd" >> /etc/inetd.conf
+kill -1 `ps ax | grep "[i]netd" | awk '{print $1}'`; sleep 2
 echo "localhost root" > /root/.rhosts
 cp /dev/null /tmp/d2
 rdump 0f localhost:/tmp/d2 /dev/rwd1a 2>&1 | sed -n '/Dumping/p;/DONE/p'
 rm /root/.rhosts
+cp inetd.conf /etc/inetd.conf
+kill -1 `ps ax | grep "[i]netd" | awk '{print $1}'`
 newfs /dev/rwd1e > /dev/null
 echo | restor rf /tmp/d2 /dev/rwd1e > /dev/null
 fsck /dev/rwd1e | sed -n '$p'

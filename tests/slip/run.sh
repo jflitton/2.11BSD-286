@@ -7,10 +7,10 @@
 # as if from sloop, and the system talks to itself across the line.
 # Logged in as root, slip.sh pings sloop with packets that fit the
 # line's 1006 bytes and with packets that IP splits in two.  It copies
-# a program to sloop and back with rcp, through rshd, which .rhosts
-# lets root use from sloop.  The system's output, with the times taken
-# out, must match `expected`, and neither the interface nor IP may
-# count an error.
+# a program to sloop and back with rcp, through rshd, which its
+# /etc/inetd.conf turns on and .rhosts lets root use from sloop.  The
+# system's output, with the times taken out, must match `expected`, and
+# neither the interface nor IP may count an error.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -38,11 +38,13 @@ cd "$out"
 rm -rf etc && mkdir etc
 sed -e 's/^# sladdress=.*/sladdress=10.0.3.1/' \
     -e 's/^# sldest=.*/sldest=10.0.3.2/' "$dest/etc/rc.conf" > etc/rc.conf
+sed -e 's/^#shell/shell/' "$dest/etc/inetd.conf" > etc/inetd.conf
 cp "$dest/etc/hosts" etc/hosts
 echo '10.0.3.2	sloop' >> etc/hosts
 echo 'sloop root' > etc/rhosts
 sed -e "s,^\(f /etc/rc.conf [^ ]*\) .*,\1 $out/etc/rc.conf," \
     -e "s,^\(f /etc/hosts [^ ]*\) .*,\1 $out/etc/hosts," \
+    -e "s,^\(f /etc/inetd.conf [^ ]*\) .*,\1 $out/etc/inetd.conf," \
     "$proto" > root.proto
 echo "f /root/.rhosts 600 $out/etc/rhosts" >> root.proto
 echo "f /root/slip.sh 644 $here/slip.sh" >> root.proto

@@ -7,26 +7,31 @@
 # copies along only if they are there, so that a new system does not
 # mail root an error for each it has not had time to make.  And uucp is
 # a package of its own, so it does uucp's part only if uucp is
-# installed.
+# installed.  And it rotates the accounting only if /etc/rc.conf turns
+# accounting on, since accton would turn it on.
 #
 PATH=/usr/sbin:/usr/ucb:/bin:/usr/bin
 echo "Subject: daily run output"
 echo ""
 msgs -c
 
-echo ""
-echo "Rotating accounting records:"
-cd /usr/adm
-for i in 2 1 0
-do
-	test -f acct.$i.Z && mv -f acct.$i.Z acct.`expr $i + 1`.Z
-done
-mv -f /usr/adm/acct /usr/adm/acct.0
-cp /dev/null /usr/adm/acct
-chmod 644 /usr/adm/acct
-accton /usr/adm/acct
-sa -s -f -v 10 /usr/adm/acct.0 > /dev/null
-compress -f /usr/adm/acct.0
+test -s /etc/rc.conf && . /etc/rc.conf
+if [ "${accounting-NO}" = YES ]
+then
+	echo ""
+	echo "Rotating accounting records:"
+	cd /usr/adm
+	for i in 2 1 0
+	do
+		test -f acct.$i.Z && mv -f acct.$i.Z acct.`expr $i + 1`.Z
+	done
+	mv -f /usr/adm/acct /usr/adm/acct.0
+	cp /dev/null /usr/adm/acct
+	chmod 644 /usr/adm/acct
+	accton /usr/adm/acct
+	sa -s -f -v 10 /usr/adm/acct.0 > /dev/null
+	compress -f /usr/adm/acct.0
+fi
 
 echo ""
 echo "Running calendar:"

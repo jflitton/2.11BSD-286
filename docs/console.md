@@ -127,7 +127,11 @@ in `<machine/console.h>` and described in cons(4), connect them. They
 are made on `/dev/consolectl`, FreeBSD's name, a minor device of the
 console that is not a terminal. Holding it open leaves the screens'
 terminal state alone, and it reaches the screens even when
-`/dev/console` is a serial port.
+`/dev/console` is a serial port. `/etc/rc` starts `moused` for the port
+`rc.conf` names as `mouse`. If it names none, `rc` tries `moused psm0`,
+which fails quietly without a mouse, since `psm0` opens only if the
+kernel found one. FreeBSD's `devd` starts `moused` for `psm0` in the
+same way.
 `CONS_MOUSE` moves the pointer and shows a selection, and returns the
 modes of the program on the screen. `CONS_ROW` reads a row, so `moused` can
 find a word and copy text. `CONS_PASTE` types text on the screen being

@@ -3,7 +3,9 @@
 # install: install the system over the network onto one of this
 # machine's disks.  buildmini puts it on the install diskette as
 # /sbin/install.  It asks for the machine's name and network settings
-# (netsetup), and which disk and how to divide it (partition).  Then,
+# (netsetup), whether to install the sources, which serial port a mouse
+# is on, if one is, and which disk and how to divide it (partition).
+# A PS/2 mouse needs no answer: /etc/rc starts moused for it.  Then,
 # asking nothing more, it swaps on the disk's swap partition (swapon),
 # makes the file systems, checks that the package server answers,
 # installs the system's packages there (pkg), makes the devices
@@ -49,6 +51,16 @@ case "$src" in
 y|yes)	sets="base src" ;;
 *)	sets=base ;;
 esac
+while :
+do
+	echo -n "Serial mouse (com1, com2, none)? [none] "
+	read mouse || exit 1
+	case "$mouse" in
+	com1)		mouse=tty00; break ;;
+	com2)		mouse=tty01; break ;;
+	""|none)	mouse=; break ;;
+	esac
+done
 # The disks there are, and the first of them, to offer.
 disks=
 for d in wd0 wd1 sd0 sd1
@@ -130,6 +142,14 @@ then
 	echo "/dev/${kind}0d	/usr/src	ufs	rw		1	2" >> /tmp/fstab
 fi
 cp /tmp/fstab /mnt/etc/fstab || exit 1
+# A serial mouse: moused reads its port, so no one logs in there.  The
+# edited ttys is made on the new disk: the miniroot has no room.
+if test -n "$mouse"
+then
+	echo "mouse=$mouse" >> /mnt/etc/rc.conf || exit 1
+	sed "s/^\($mouse[ 	].*[ 	]\)on\([ 	]\)/\1off\2/" /mnt/etc/ttys > /mnt/tmp/ttys &&
+	    cp /mnt/tmp/ttys /mnt/etc/ttys && rm /mnt/tmp/ttys || exit 1
+fi
 if test -n "$src"
 then
 	umount /dev/${disk}d || exit 1

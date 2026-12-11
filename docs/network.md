@@ -188,9 +188,9 @@ netcheck does not catch them:
 
 `NLOOP` is 1 (`sys/PC/loop.h`) and `NPTY` is 8 (`sys/conf/PC`).
 `/etc/rc` configures `lo0`
-as 127.0.0.1 and starts `inetd`, which answers `telnet`, `ftp`,
-`rlogin`, `rsh`, `finger` and the other services in
-`usr/src/etc/inetd.conf`. `/etc/hosts` names only
+as 127.0.0.1 and starts `inetd`, which answers `telnet` and `ftp`, and
+the other services in `usr/src/etc/inetd.conf` once their lines are
+turned on. `/etc/hosts` names only
 `localhost`. The pseudo-terminals are `/dev/ptyp0` to `ptyp7` and
 `/dev/ttyp0` to `ttyp7`. `/etc/ttys` lists the `ttyp` devices, marked
 off, so that `who` shows who is logged in on one. `telnetd` gives a
@@ -466,9 +466,10 @@ is:
 - The Bourne shell has no functions, and a here document for a command
   put in the background is gone before the command reads it.
 
-`inetd.conf` is now as upstream's: `ftpd`, `telnetd`, `rshd` and
-`rlogind` are started through `tcpd`, `fingerd` runs as `nobody`, and
-`rexecd`, `tftpd` and `ntalkd` have lines ready to be turned on. `tcpd`
+`inetd.conf` has upstream's lines, but only `ftpd` and `telnetd` are on,
+as FreeBSD ships its file with every line off. `ftpd`, `telnetd`,
+`rshd` and `rlogind` are started through `tcpd`, `fingerd` runs as
+`nobody`, and the rest have lines ready to be turned on. `tcpd`
 goes by `/etc/hosts.allow` and `/etc/hosts.deny`. Upstream's
 `hosts.allow` lets in its example domain and the hosts whose names have
 no dot, and its `hosts.deny` refuses the rest. On a network without

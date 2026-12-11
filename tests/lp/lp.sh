@@ -19,7 +19,9 @@ echo '#page two' | tr '#' '\014' >> /tmp/d
 cat /tmp/d > /dev/lp0
 echo "== lpr"
 # Through lpd and lpf, as /etc/printcap sets up the printer, with no
-# banner.
+# banner.  /etc/rc.conf leaves lpd off.
+rm -f /dev/printer
+lpd
 lptest 40 3 | lpr -h
 lpr -h /tmp/d
 n=0

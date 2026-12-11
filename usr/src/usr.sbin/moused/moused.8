@@ -104,18 +104,24 @@ a Mouse Systems mouse.
 .I /etc/rc
 starts
 .I moused
-when
+for the port that
 .I /etc/rc.conf
-gives the mouse's port as
+gives as
 .BR mouse ,
 for example
 .RS
 .nf
 .ft B
-mouse=psm0
+mouse=tty00
 .ft R
 .fi
 .RE
+.PP
+If it gives none,
+.I rc
+starts it for a PS/2 mouse, if the kernel found one, and
+.B mouse=NO
+keeps it from starting.
 .SH FILES
 .nf
 .ta \w'/dev/consolectl  'u

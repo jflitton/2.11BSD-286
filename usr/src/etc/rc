@@ -128,10 +128,20 @@ echo preserving editor files			>/dev/console 2>&1
 echo clearing /tmp				>/dev/console 2>&1
 (cd /tmp; find . ! -name . ! -name lost+found ! -name quotas -exec rm -r {} \; )
 
+# Start moused for the mouse /etc/rc.conf names, or, if it names none,
+# for a PS/2 mouse if the kernel found one: moused fails, quietly here,
+# if psm0 will not open, as it will not without one.  FreeBSD's devd
+# starts moused for psm0 the same way.  NO is no mouse.
+# Accounting and lpd start only if rc.conf asks: upstream's rc starts
+# both always, FreeBSD's neither.
 echo -n standard daemons:			>/dev/console 2>&1
 update;		echo -n ' update'		>/dev/console 2>&1
 cron;		echo -n ' cron'			>/dev/console 2>&1
-if [ -n "$mouse" ]
+if [ -z "$mouse" ]
+then
+	moused $mouseflags psm0 2>/dev/null &&
+	    echo -n ' moused'				>/dev/console 2>&1
+elif [ "$mouse" != NO ]
 then
 	moused $mouseflags $mouse;	echo -n ' moused'	>/dev/console 2>&1
 fi
@@ -140,12 +150,14 @@ fi
 # an unclean shutdown or crash).
 rm -f /var/run/acctd.pid
 
-accton /usr/adm/acct;	echo -n ' accounting'	>/dev/console 2>&1
+if [ "${accounting-NO}" = YES ]
+then
+	accton /usr/adm/acct;	echo -n ' accounting'	>/dev/console 2>&1
+fi
 echo '.'					>/dev/console 2>&1
 
-# Start inetd, which answers telnet, ftp and the rest (/etc/inetd.conf).
-# Start lpd, the printer spooler (/etc/printcap), always, as upstream's
-# rc does.  Start the other daemons that /etc/rc.conf asks for.
+# Start inetd, which answers telnet and ftp (/etc/inetd.conf), and the
+# other daemons that /etc/rc.conf asks for.
 echo -n starting network daemons:		>/dev/console 2>&1
 if [ "${routed-NO}" = YES ]
 then
@@ -169,7 +181,10 @@ then
 	ntpd;	echo -n ' ntpd'			>/dev/console 2>&1
 fi
 rm -f /dev/printer
-lpd;		echo -n ' printer'		>/dev/console 2>&1
+if [ "${lpd-NO}" = YES ]
+then
+	lpd;	echo -n ' printer'		>/dev/console 2>&1
+fi
 if [ "${sendmail-NO}" = YES ]
 then
 	(cd /usr/spool/mqueue; rm -f lf*)

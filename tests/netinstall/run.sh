@@ -7,32 +7,30 @@
 #
 # Here, the system's packages are made from the root the build made
 # (tools/pkg-base.py), with pkg's own (tools/pkg-self.py), and listed
-# and signed with a key made for the test (tools/pkg-repo.py).  A
-# server on the host gives them out.  Then the machine is started from
-# the diskette, with a disk that has nothing on it, not even a label,
-# and a network card on 86Box's network, SLiRP, where the host is
-# 10.0.2.2.  On the miniroot it names the server and its key in
-# /etc/pkg.conf, and runs install, as docs/install.md says, answering
-# its questions.  install sets up the network, labels the disk, makes a
-# file system there, installs the system there with pkg -r, makes the
-# devices, writes the settings, gives the disk the boot block, and asks
-# for root's password, which is given at the keyboard, as passwd reads
-# it from the terminal.  pkg must have installed itself first, and the
-# system must have gunzip, with which its pkg unpacks packages: the
-# miniroot's pkg runs the miniroot's.  Then the test installs the
-# optional packages there too.  The disk must
-# then check clean, read by fsck -n, which leaves it as it is, and hold
-# what the build's root holds, name for name,
-# but for pkg's files in /var/db/pkg and /etc/pkg.conf and the settings
-# install wrote, which must be the answers given.  Last, the machine is
-# started from that disk alone.  It must come up with the name given,
-# root must log in with the password given, and pkg there must find
-# every package installed and every file as installed.  The disk must
-# be marked clean before that start, so that it does not check the disk:
-# newfs made it clean, and nothing since has left it otherwise.
-# marks.txt in
-# obj/tests/netinstall-2 has the time at which each of install's steps,
-# and each package, began.
+# and signed with a key made for the test (tools/pkg-repo.py).  A server
+# on the host gives them out.  Then the machine is started from the
+# diskette, with a disk that has nothing on it, not even a label, and a
+# network card on 86Box's network, SLiRP, where the host is 10.0.2.2.
+# On the miniroot it names the server and its key in /etc/pkg.conf, and
+# runs install, as docs/install.md says, answering its questions, with a
+# serial mouse on COM2.  install sets up the network, labels the disk,
+# makes a file system there, installs the system there with pkg -r,
+# makes the devices, writes the settings, gives the disk the boot block,
+# and asks for root's password, which is given at the keyboard, as
+# passwd reads it from the terminal.  pkg must have installed itself
+# first, and the system must have gunzip, with which its pkg unpacks
+# packages: the miniroot's pkg runs the miniroot's.  Then the test
+# installs the optional packages there too.  The disk must then check
+# clean, read by fsck -n, which leaves it as it is, and hold what the
+# build's root holds, name for name, but for pkg's files in /var/db/pkg
+# and /etc/pkg.conf and the settings install wrote, which must be the
+# answers given.  Last, the machine is started from that disk alone.  It
+# must come up with the name given, root must log in with the password
+# given, and pkg there must find every package installed and every file
+# as installed.  The disk must be marked clean before that start, so
+# that it does not check the disk: newfs made it clean, and nothing
+# since has left it otherwise.  marks.txt in obj/tests/netinstall-2 has
+# the time at which each of install's steps, and each package, began.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
@@ -137,6 +135,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "Default router [10.0.2.1]: " "10.0.2.2" \
     --type "[10.0.2.2]: " "" \
     --type "30 MB)? [n] " "" \
+    --type "[none] " "com2" \
     --type "[wd0] " "" \
     --type "[16]: " "" \
     --type "none) [0]: " "" \
@@ -188,7 +187,7 @@ pkgs="$pkgs"'\|^/etc/master\.passwd \|^/etc/passwd '
 pkgs="$pkgs"'\|^/etc/passwd\.dir \|^/etc/passwd\.pag '
 for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^interface=ne0\$" \
     "/etc/rc.conf:^address=10.0.2.15\$" "/etc/rc.conf:^netmask=255.255.255.0\$" \
-    "/etc/rc.conf:^gateway=10.0.2.2\$" \
+    "/etc/rc.conf:^gateway=10.0.2.2\$" "/etc/rc.conf:^mouse=tty01\$" \
     "/etc/hosts:^10.0.2.15	pc286\$" "/etc/resolv.conf:^nameserver 10.0.2.2\$"; do
     if ! python3 -I "$top/tools/fsck.py" -x "${want%%:*}" new.img |
         grep -q "${want#*:}"; then

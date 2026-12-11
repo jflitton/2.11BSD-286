@@ -281,14 +281,17 @@ upstream's order, it:
 - clears `/tmp`;
 - starts `update`, which every 30 seconds has the kernel write the disk
   blocks it holds, and `cron`;
-- turns accounting on
+- starts `moused` for the mouse `rc.conf` names, or for a PS/2 mouse the
+  kernel found ([the mouse](console.md#the-mouse));
+- turns accounting on if `rc.conf` asks
   ([the log, and what the clock runs](../usr/src/libexec/acctd/README.286));
-- starts `inetd`, `lpd` ([printers](configuring.md#printers)),
-  and the daemons `rc.conf` asks for
+- starts `inetd`, and `lpd` ([printers](configuring.md#printers))
+  and the other daemons `rc.conf` asks for
   ([the network's programs](network.md#the-networks-programs)). Among them are
   `named`, which it starts before `inetd` as upstream's does, and
   `sendmail`'s daemon ([mail](../usr/src/usr.sbin/sendmail/README.286));
-  both are off as shipped.
+  all are off as shipped. Upstream's `rc` starts accounting and `lpd`
+  always; FreeBSD's starts neither unless asked.
 
 `inetd.conf`, `hosts.allow` and `hosts.equiv` are this port's own, and
 so is a `hosts` file that names only `localhost`. `services`,
