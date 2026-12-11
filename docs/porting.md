@@ -463,7 +463,8 @@ tables instead ([processes](processes.md)):
 
 - While the process occupies one of the kernel's slots, as `slotproc`
   says, the user structure is in that slot. Otherwise it is at
-  `p_addr`. It stays in memory when the process is swapped out.
+  `p_addr`: in memory, or on the swap device when the process is
+  swapped out, as on the PDP-11.
 - The arguments are above the data, in the segment that `u_dseg`
   names. They end at the break the program started with (`u_brk0`).
 - `pseg` says where that segment is, in memory or on the swap device.

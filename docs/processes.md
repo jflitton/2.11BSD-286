@@ -330,21 +330,30 @@ instructions that execute `/etc/init`, as its own code segment.
 A process is swapped as a whole, as in 2.11BSD. Each of its own
 segments is written to the swap device and its memory is freed. The
 code is released if no other process in memory is using it. The user
-structure and kernel stack stay in memory, 7 clicks per process, so the
-kernel always has the process's segment table available.
+structure and kernel stack are written last, 7 clicks, and their memory
+is freed too. So a process that is swapped out has no memory at all,
+and its `p_addr` is where its user structure is on the swap device. The
+kernel needs nothing from there meanwhile: the segment tables are the
+kernel's own.
 
-Swapping a process in takes a piece of memory for its code and for each
-of its own segments, the biggest first (`swapmem`,
-`sys/sys/vm_swap.c`). Memory is taken first-fit, so the small pieces go
-where the big ones leave room, not into the 64K a big one needs.
-2.11BSD's own `swapin` says it would be better to do this.
+A process that is in its slot when it is swapped out is copied out of
+the slot first (`uout`, `sys/i286/machdep.c`). A process that swaps
+itself out is running in its slot. It runs on there until it gives up
+the processor, and comes back at the place it saved before the swap
+(`u_ssave`), as on the PDP-11. A user structure is in memory while
+either `SLOAD` or `SLOCK` is set in `p_flag`, and on the swap device
+when neither is. `ps` and the other programs that read a user structure
+look there for a process that is swapped out, as upstream's do.
 
-Two things stay in memory that 2.11BSD swaps or keeps on disk: the user
-structures, and each pipe's 8K. Either can sit where a process needs
-memory. So when a process does not fit, the user structures move down
-to the lowest free memory that holds them (`ulower`,
-`sys/i286/machdep.c`), most of them to below the kernel, where no 64K
-segment fits. Empty pipes give their memory back (`pipefree`,
+Swapping a process in takes a piece of memory for its code, for each
+of its own segments, the biggest first, and last for its user structure
+(`swapmem`, `sys/sys/vm_swap.c`). Memory is taken first-fit, so the
+small pieces go where the big ones leave room, not into the 64K a big
+one needs. 2.11BSD's own `swapin` says it would be better to do this.
+
+One thing stays in memory that 2.11BSD keeps on disk: each pipe's 8K.
+It can sit where a process needs memory. So when a process does not
+fit, empty pipes give their memory back (`pipefree`,
 `sys/sys/sys_pipe.c`); the next write takes it again. Then `swapin`
 tries once more. If the process still does not fit and nothing in
 memory can be swapped out, the swapper brings in another runnable
@@ -352,14 +361,27 @@ process that fits, so that it can run and give its memory back
 (`swapany`, `sys/sys/vm_sched.c`). 2.11BSD's swapper waits instead,
 which here would stop every process.
 
-With 1 MB this matters. The 16-bit `compress` needs 466K, six pieces of
-it 64K, and 1 MB has room for seven such pieces at most.
+A process may be as large as the memory that is free when the system
+starts, or 2 MB (`MAXMEM`) if that is less. The kernel prints the limit
+as `user mem` (`maxmem`, `sys/sys/init_main.c`). On the PDP-11 the
+limit is 300K, less than any machine's memory, so 2.11BSD never has to
+ask whether a process fits. Here the memory is also in three places,
+below the kernel, after it and above 1M, and each segment must lie in
+one of them. So `exec`, `sbrk`, `segalloc` and `segsize` work out
+whether the process would fit with every other process swapped out,
+placing its pieces as `swapin` would (`memfits`, `sys/sys/vm_proc.c`).
+If not, they fail with `ENOMEM`: a program too large for the machine is
+told there is no memory. Without this it would swap itself out and
+never come back.
+
+With 1 MB this matters. 553K is free, with room for seven pieces of 64K
+at most. The 16-bit `compress` needs 466K, six pieces of it 64K.
 
 A process that cannot get memory to grow a segment, or to load a
 program's code, swaps itself out. It is brought back when there is
 room, with the segment at its new size. When there is no memory for the
 child, `fork` writes the child's segments to the swap device directly
-from the parent's.
+from the parent's, and then the child's user structure.
 
 Memory is counted in clicks of 512 bytes, one sector of the swap device.
 

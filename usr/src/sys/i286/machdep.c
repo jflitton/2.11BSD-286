@@ -646,6 +646,8 @@ icodestart(tf)
 /*
  * Copy count bytes from off bytes into the user structure of a process,
  * which need not be the running one, to somewhere in the kernel's data.
+ * The process must not be swapped out: then p_addr is a place on the
+ * swap device (fill_from_u, kern_sysctl.c).
  */
 ucopy(p, off, to, count)
 	register struct proc *p;
@@ -659,46 +661,28 @@ ucopy(p, off, to, count)
 }
 
 /*
- * Move each process's user structure down to the lowest free memory
- * that holds it, and return how many moved.  A user structure stays in
- * memory while its process is swapped out.  Left between two large free
- * pieces, it can keep a process whose segments need both from ever
- * being swapped in; swapin calls this then.  Most structures end up in
- * the memory below the kernel, which no 64K segment fits in anyway.
- *
- * Only the swapper calls this, and only the swapper copies a structure
- * into or out of a slot (uswitch), so none is being copied meanwhile.
- * A process in its slot has an out-of-date copy at p_addr; it moves all
- * the same.  malloc can sleep, freeing a text, so the process's state
- * is looked at again after it.
+ * Process p is being swapped out, and its user structure and kernel
+ * stack are about to be written to the swap device from p_addr
+ * (swapout).  The copy there is out of date if p is in its slot, so
+ * copy p out of the slot.  usave copies the stack from where u_rsave
+ * was saved.  For the running process that is here.  The process never
+ * continues from this setjmp: swtch saves u_rsave again before anything
+ * goes back to it.
  */
-ulower()
-{
+uout(p)
 	register struct proc *p;
-	memaddr a;
-	int n;
-
-	n = 0;
-	for (p = allproc; p; p = p->p_nxt) {
-		if (p == &proc[0])
-			continue;
-		if ((a = malloc(coremap, USIZE)) == NULL)
-			break;
-		if (p->p_stat && p->p_stat != SIDL && p->p_stat != SZOMB &&
-		    a < p->p_addr) {
-			copy(p->p_addr, a, USIZE);
-			mfree(coremap, USIZE, p->p_addr);
-			p->p_addr = a;
-			n++;
-		} else
-			mfree(coremap, USIZE, a);
-	}
-	return (n);
+{
+	if (slotproc[p->p_slot] != p)
+		return;
+	if (p == u.u_procp)
+		(void) setjmp(&u.u_rsave);
+	usave(p);
 }
 
 /*
- * A process is finished.  Nothing of it is to be copied out of its slot
- * or out of the 287.
+ * A process is finished, or its user structure has been written to the
+ * swap device and p_addr is no longer memory.  Nothing of it is to be
+ * copied out of its slot or out of the 287.
  */
 ufree(p)
 	register struct proc *p;

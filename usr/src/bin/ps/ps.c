@@ -450,7 +450,8 @@ savcom(puid)
  *
  * While the process is the one in its kernel slot, its user structure
  * is in that slot, in the kernel's data segment.  Otherwise it is at
- * p_addr in memory, even when the process is swapped out.  The stack
+ * p_addr: in memory, or on the swap device when the process is swapped
+ * out, as on the PDP-11.  The stack
  * is at the top of the segment that u_dseg names, between the data and
  * the break.  Where that segment is, in memory or on the swap device,
  * is in pseg, the kernel's table of every process's segments.  pseg is
@@ -494,9 +495,12 @@ getu286x()
 		file = kmem;
 		addr = kmemoff((off_t)nl[X_USLOT].n_value +
 		    procp->p_slot * UBYTES);
-	} else {
+	} else if (procp->p_flag & SLOAD) {
 		file = mem;
 		addr = ctob((off_t)procp->p_addr);
+	} else {
+		file = swap;
+		addr = (off_t)procp->p_addr << 9;
 	}
 	lseek(file, addr, 0);
 	if (read(file, (char *)&u, sizeof (u)) != sizeof (u))

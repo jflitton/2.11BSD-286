@@ -985,11 +985,16 @@ fill_from_u(p, rup, ttp, tdp)
 	struct	tty	**ttp;
 	dev_t	*tdp;
 	{
+	register struct	buf	*bp;
 	dev_t	ttyd;
 	uid_t	ruid;
 	struct	tty	*ttyp;
+	struct	user	__far *up;
+	memaddr	a, blk;
+	dev_t	swdev();
 
-	if	(p->p_stat == SZOMB)
+again:
+	if	(p->p_stat == SZOMB || p->p_stat == 0)
 		{
 		ruid = (uid_t)-2;
 		ttyp = NULL;
@@ -997,13 +1002,57 @@ fill_from_u(p, rup, ttp, tdp)
 		goto out;
 		}
 	/*
-	 * A process's user structure stays in memory when the process is
-	 * swapped out, either in its slot or at p_addr.  The machine's
-	 * ucopy knows which.
+	 * 80286: while SLOAD or SLOCK is set, the user structure is in
+	 * memory, in the process's slot or at p_addr.  The machine's ucopy
+	 * knows which.  Otherwise it is on the swap device at p_addr, as
+	 * in 2.11BSD.  An address says which swap device it is on (swdev).
+	 * The process may come back into memory, and even finish, while
+	 * this waits for a buffer or for the disk.  Then what was read is
+	 * not used.
 	 */
-	ucopy(p, offsetof(struct user, u_ttyd), (caddr_t)&ttyd, sizeof (ttyd));
-	ucopy(p, offsetof(struct user, u_ttyp), (caddr_t)&ttyp, sizeof (ttyp));
-	ucopy(p, offsetof(struct user, u_ruid), (caddr_t)&ruid, sizeof (ruid));
+	if	(p->p_flag & (SLOAD|SLOCK))
+		{
+		ucopy(p, offsetof(struct user, u_ttyd), (caddr_t)&ttyd,
+		    sizeof (ttyd));
+		ucopy(p, offsetof(struct user, u_ttyp), (caddr_t)&ttyp,
+		    sizeof (ttyp));
+		ucopy(p, offsetof(struct user, u_ruid), (caddr_t)&ruid,
+		    sizeof (ruid));
+		}
+	else
+		{
+		a = p->p_addr;
+		bp = geteblk();
+		blk = a;
+		bp->b_dev = swdev(&blk);
+		bp->b_blkno = blk;
+		bp->b_bcount = DEV_BSIZE;	/* holds all of struct user */
+		bp->b_flags = B_BUSY | B_INVAL | B_READ;
+
+		(*bdevsw[major(bp->b_dev)].d_strategy)(bp);
+		biowait(bp);
+
+		if	(u.u_error)
+			{
+			ttyd = NODEV;
+			ttyp = NULL;
+			ruid = (uid_t)-2;
+			}
+		else
+			{
+			up = (struct user __far *)mapin(bp);
+			ruid = up->u_ruid;
+			ttyd = up->u_ttyd;
+			ttyp = up->u_ttyp;
+			mapout(bp);
+			}
+		bp->b_flags |= B_AGE;
+		brelse(bp);
+		u.u_error = 0;		/* XXX */
+		if	(p->p_stat == SZOMB || p->p_stat == 0 ||
+			 (p->p_flag & (SLOAD|SLOCK)) || p->p_addr != a)
+			goto again;
+		}
 out:
 	if	(rup)
 		*rup = ruid;

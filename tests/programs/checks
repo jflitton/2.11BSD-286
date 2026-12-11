@@ -236,6 +236,19 @@ f.Z
 same
 piped
 smaller
+== compress-many
+sleep 3000 | cat | cat | cat | cat | cat | cat | cat | cat >/dev/null 2>&1 &
+sleep 3000 | cat | cat | cat | cat | cat | cat | cat | cat >/dev/null 2>&1 &
+cp /etc/termcap f
+compress f
+ls
+ps ax | awk '$NF == "cat" { n++ } END { print n }'
+fstat -p $! | awk '$4 == "wd" { print $2, $4 }'
+exec kill `ps ax | awk '/[s]leep 3000/ { print $1 }'`
+--
+f.Z
+16
+cat wd
 == compress-bits
 awk 'BEGIN { for (i = 0; i < 20000; i++) printf "%d %d\n", i, i % 97 }' >d
 for b in 12 13 16; do compress -b $b -c d | sum; compress -b $b -c d | zcat | cmp - d && echo same; done
@@ -3053,6 +3066,25 @@ main()
 		printf("segfree: %s\n", strerror(errno));
 	exit(0);
 }
+=file toobig.c
+/*
+ * Ask for 64K pieces until the system refuses.  It must refuse while
+ * the process still fits in the machine's memory: a process that grew
+ * past that would be swapped out and never come back.
+ */
+#include <stdio.h>
+#include <segment.h>
+
+main()
+{
+	int n;
+
+	for (n = 0; n < 40; n++)
+		if (segalloc(65536L) == 0)
+			break;
+	printf(n < 40 ? "refused\n" : "not refused\n");
+	exit(0);
+}
 =file edit
 alpha
 beta
@@ -3073,6 +3105,10 @@ sum 449994
 segsize: Cannot allocate memory
 segfree: Invalid argument
      segalloc, segsize, segfree - more data segments for a pro-
+== toobig
+cc -O -o toobig /mnt/d/toobig.c && ./toobig
+--
+refused
 == ve
 cp /mnt/d/edit .
 (echo 'jddGp:%s/a/A/g'; echo 'Onew@:wq') | tr @ '\033' > k

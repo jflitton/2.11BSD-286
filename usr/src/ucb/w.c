@@ -529,8 +529,9 @@ register struct smproc *smp;
  * stack.  Return non-zero if this fails.  ps does the same.
  *
  * While the process is the one in its slot, its user structure is in
- * that slot, in the kernel's data segment.  Otherwise it is at p_addr in
- * memory, even when the process is swapped out.  The stack is at the top
+ * that slot, in the kernel's data segment.  Otherwise it is at p_addr:
+ * in memory, or on the swap device when the process is swapped out, as
+ * on the PDP-11.  The stack is at the top
  * of the segment that u_dseg names, between the data and the break.  The
  * kernel's table of every process's segments, pseg, says where that
  * segment is, in memory or on the swap device.  pseg is in a segment of
@@ -553,9 +554,12 @@ getu286(kp)
 	if (inslot == kp->kp_eproc.e_paddr) {
 		file = kmem;
 		addr = (long)nl[X_USLOT].n_value + p->p_slot * UBYTES;
-	} else {
+	} else if (p->p_flag & SLOAD) {
 		file = swmem;
 		addr = ctob((long)p->p_addr);
+	} else {
+		file = swap;
+		addr = (long)p->p_addr << 9;
 	}
 	lseek(file, addr, L_SET);
 	if (read(file, (char *)&up, sizeof (up)) != sizeof (up))
