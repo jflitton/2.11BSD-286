@@ -8,10 +8,11 @@ usage: runtest.py NAME SOURCE...
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
                   [--end TEXT]
                   [--resets N] [--net CARD[:PORT:IRQ]] [--term TYPE:COLSxROWS]
-                  [--slip] [--lpt]
+                  [--slip] [--lpt] [--mouse ps2|serial]
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
-                   --display AFTER STATE | --poke AFTER ADDRESS:BYTES]...
+                   --display AFTER STATE | --poke AFTER ADDRESS:BYTES |
+                   --point AFTER MOVES | --cells AFTER LABEL]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -92,6 +93,19 @@ given, whatever their kind.  86Box with the automation socket only.
 the machine's memory at the physical ADDRESS, also in hex: to plant an
 error for a memory test to find.  86Box with the automation socket only.
 
+--point waits for AFTER as --key does, then works the mouse that --mouse
+gives the machine.  MOVES are separated by spaces, each DX,DY,BUTTONS or
+DX,DY,BUTTONS,MS: the mouse moves DX counts right and DY down with
+BUTTONS held (1 left, 2 right, 4 middle, added), and the machine runs for
+MS milliseconds, 100 if not given, before the next.  The mouse sends a
+large move over several packets.  86Box with the automation socket only.
+
+--cells waits for AFTER as --key does, then writes a line to cells.txt:
+"cells", LABEL, and how many cells of the screen have a background that
+is not black, as the mouse's pointer and selection have on a screen in
+white on black.  It leaves the screen that the next --key or --point
+must differ from as it was.  86Box with the automation socket only.
+
 With --net the machine has one of 86Box's NE1000, NE2000, 3C503 or 3C509B
 cards.  CARD is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k,
 ne2k8, 3c503 or 3c509b), at I/O address PORT (hexadecimal) and interrupt
@@ -127,6 +141,10 @@ the last character printed at each place on a page, as text.  It prints
 a page when the page is full, at a form feed, or after five seconds with
 no character.  What it printed is in printed.txt in the run's directory
 when the run ends, with a form feed between pages.  86Box only.
+
+With --mouse the machine has a mouse: "ps2", on the PS/2's mouse port,
+or "serial", a two-button Microsoft mouse on COM2, which --slip also
+wants.  86Box only.
 
 With --mark, each time the machine writes TEXT to the serial port, the
 emulated time, to the millisecond, goes to marks.txt as a line: the time
@@ -321,6 +339,8 @@ NET = None              # --net: (card, port, irq, the host's port)
 SLIP = False            # --slip: COM2 is a SLIP line that sends packets back
 SLIPSAID = None         # --slip's report of what it did
 LPT = False             # --lpt: a printer on the parallel port
+MOUSE = None            # --mouse: "ps2" or "serial"
+MICE = {"ps2": "ps2", "serial": "msserial"}     # 86Box's names
 TERM = None             # --term: (type, columns, rows)
 MARK = None             # --mark: the text to time each time it is written
 PROFILE = None          # --profile: (kernel, milliseconds between samples)
@@ -357,7 +377,18 @@ class Typist:
         self.since = len(text)
         return (self.todo.pop(0)[2] + "\r").encode("latin-1")
 
-    def nextkey(self, rows, cursor):
+    def nextcells(self, rows, cursor):
+        """The LABEL of a --cells whose AFTER is now at the cursor, or
+        None.  As nextkey, except that the screen it is judged against
+        stays the one the last --key or --point waited for."""
+        if self.kind() != "cells":
+            return None
+        before = self.before
+        label = self.nextkey(rows, cursor, ("cells",))
+        self.before = before
+        return label
+
+    def nextkey(self, rows, cursor, kinds=("key", "mouse")):
         """What to type on the keyboard now that the screen is ROWS, with
         the cursor at CURSOR, or None.  The screen is judged against the
         one the last --key waited for.  A prompt counts only on a
@@ -365,7 +396,7 @@ class Typist:
         old prompt is still before the cursor.  "*" text counts only if
         it appears more often than on that screen, since the program may
         have drawn it while the typing went on."""
-        if self.kind() != "key":
+        if self.kind() not in kinds:
             return None
         after = self.todo[0][1]
         if after.startswith("*"):
@@ -399,9 +430,10 @@ class Typist:
         return keys
 
 
-def screen(box):
+def screen(box, attributes=False):
     """The text screen as the display shows it: its rows, and the
-    cursor's row and column.  The display's start address and the
+    cursor's row and column; and with ATTRIBUTES, its cells' attribute
+    bytes too.  The display's start address and the
     cursor's position are read from the CRT controller, and its index
     register is then restored.  The BIOS's data area, which the text
     request uses, is out of date once a system draws its own screens.
@@ -419,7 +451,8 @@ def screen(box):
     start = regs[0] << 8 | regs[1]
     data = bytes.fromhex(box.ask("memr %d %d" % (mem + 2 * start, 25 * 160))["data"])
     rows = [data[i * 160:(i + 1) * 160:2].decode("cp437") for i in range(25)]
-    return rows, divmod((regs[2] << 8 | regs[3]) - start, 80)
+    cursor = divmod((regs[2] << 8 | regs[3]) - start, 80)
+    return (rows, cursor, data[1::2]) if attributes else (rows, cursor)
 
 
 def display(box):
@@ -759,6 +792,10 @@ def machine_config(img, com1, path=os.path.abspath):
         cfg = cfg.replace(b, "fdd_02_type = %s\nfdd_02_turbo = 1\n"
                           "fdd_02_fn = %s\n"
                           % (FD[1][1], path(FD[1][0])))
+    if MOUSE:
+        m = "mouse_type = none\n"
+        assert m in cfg
+        cfg = cfg.replace(m, "mouse_type = %s\n" % MICE[MOUSE])
     text = [cfg + ("fdd_01_fn = %s\n" % img if img else "")
             + "\n[Ports (COM & LPT)]\n" + com1
             + ("lpt1_device = text_prt\n" if LPT else "")]
@@ -807,6 +844,8 @@ def machine_config(img, com1, path=os.path.abspath):
           "0_external = %d\n0_internal = 23\n" % hostport)
     if video:
         w("\n[IBM EGA]\nmonitor_type = %d\n" % VIDEOS[video])
+    if MOUSE == "serial":
+        w("\n[Microsoft Serial Mouse]\nport = 1\n")
     return "".join(text)
 
 
@@ -1052,6 +1091,7 @@ def run_86box_socket(box, img, out):
         resets = RESETS
         booting = None          # where the serial output was at a reset
         screens = open(os.path.join(out, "screen.txt"), "w", encoding="utf-8")
+        cells = open(os.path.join(out, "cells.txt"), "w")
         def keep(rows):
             screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
         slippos = 0
@@ -1072,12 +1112,24 @@ def run_86box_socket(box, img, out):
             for c in typist.next(raw.decode("latin-1")) or b"":
                 auto.ask("serial write 1 %02x" % c)
                 advance(20)
-            if typist.kind() == "key":
+            if typist.kind() in ("key", "mouse"):
+                kind = typist.kind()
                 rows, cursor = screen(auto)
                 text = typist.nextkey(rows, cursor)
                 if text is not None:
                     keep(rows)
-                    typekeys(auto, text)
+                    if kind == "key":
+                        typekeys(auto, text)
+                    for move in text.split() if kind == "mouse" else ():
+                        dx, dy, b, *ms = (int(n) for n in move.split(","))
+                        auto.ask("mouse %d %d %d" % (dx, dy, b))
+                        advance(ms[0] if ms else 100)
+            if typist.kind() == "cells":
+                rows, cursor, attrs = screen(auto, True)
+                label = typist.nextcells(rows, cursor)
+                if label is not None:
+                    cells.write("cells %s %d\n" % (label, sum(1 for a in attrs if a & 0x70)))
+                    cells.flush()
             if typist.kind() == "poke":
                 poke = typist.nextpoke(screen(auto)[0])
                 if poke:
@@ -1113,6 +1165,7 @@ def run_86box_socket(box, img, out):
         if typist.before is not None:
             keep(screen(auto)[0])
         screens.close()
+        cells.close()
         if sampler:
             sampler.close()
         if MARK:
@@ -1154,8 +1207,8 @@ def run_86box_socket(box, img, out):
 
 
 def run_86box_pty(box, img, out):
-    if any(t[0] in ("key", "telnet", "display", "poke") for t in TYPE):
-        sys.exit("--key, --telnet, --display and --poke need an 86Box with the automation socket")
+    if any(t[0] in ("key", "telnet", "display", "poke", "mouse", "cells") for t in TYPE):
+        sys.exit("--key, --telnet, --display, --poke, --point and --cells need an 86Box with the automation socket")
     if MARK or PROFILE:
         sys.exit("--mark and --profile need an 86Box with the automation socket")
     p, vm = start_86box(box, img, out,
@@ -1229,7 +1282,7 @@ def run_86box(img, out):
 
 def main():
     global HD, HD2, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK, PROFILE
-    global TAPES
+    global TAPES, MOUSE
     emu = os.environ.get("EMU", "86box")
     if emu not in ("86box", "qemu"):
         sys.exit("EMU must be 86box or qemu")
@@ -1330,6 +1383,14 @@ def main():
             sys.exit("--lpt: needs 86Box")
         LPT = True
         del sys.argv[1]
+    if len(sys.argv) > 2 and sys.argv[1] == "--mouse":
+        if emu != "86box" or sys.argv[2] not in MICE:
+            sys.exit("--mouse: needs 86Box, and one of "
+                     + ", ".join(sorted(MICE)))
+        if sys.argv[2] == "serial" and SLIP:
+            sys.exit("--mouse serial: COM2 is --slip's")
+        MOUSE = sys.argv[2]
+        del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--term":
         try:
             name, size = sys.argv[2].rsplit(":", 1)
@@ -1355,7 +1416,8 @@ def main():
     if (MARK or PROFILE) and emu != "86box":
         sys.exit("--mark and --profile: need 86Box")
     kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
-             "--display": "display", "--poke": "poke"}
+             "--display": "display", "--poke": "poke", "--point": "mouse",
+             "--cells": "cells"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")

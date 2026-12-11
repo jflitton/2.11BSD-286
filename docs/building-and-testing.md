@@ -168,6 +168,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | an Ethernet card's driver, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`); `tests/netinstall` for `netsetup` | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
+| the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 7 minutes when the build rebuilds every program |
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |

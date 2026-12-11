@@ -56,6 +56,9 @@ struct vt {
 #define	VT_TCEM		0x0100	/* the cursor is shown (DECTCEM) */
 #define	VT_ARM		0x0200	/* keys repeat (DECARM) */
 #define	VT_VT52		0x0400	/* VT52 mode: DECANM reset */
+#define	VT_MOUSE	0x0800	/* the mouse's buttons are reported (xterm's
+				   mode 1000) */
+#define	VT_MDRAG	0x1000	/* and its moves while one is held (1002) */
 
 #ifdef KERNEL
 int	vtinit(), vtreset(), vtwrite(), vtkputc();

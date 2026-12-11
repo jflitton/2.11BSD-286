@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cons.4	6.4 (2.11BSD) 2026/12/9
+.\"	@(#)cons.4	6.5 (2.11BSD) 2026/12/10
 .\"
-.TH CONS 4 "December 9, 2026"
+.TH CONS 4 "December 10, 2026"
 .UC 2
 .SH NAME
 cons \- the display and keyboard
@@ -14,7 +14,7 @@ cons \- the display and keyboard
 major device number(s):
 	raw: 0
 minor device encoding:
-	the screen: 0 to 3
+	the screen: 0 to 3; 127, the control device
 .fi
 .ft R
 .SH DESCRIPTION
@@ -63,7 +63,7 @@ sets it from
 in
 .IR /etc/rc.conf .
 Any key turns the display on again, and is typed as usual; Shift turns
-it on without typing anything.
+it on without typing anything, and so does moving the mouse.
 A kernel message also turns it on.
 A program's output does not.
 On a VGA, off means no picture and no sync: a monitor that knows VESA
@@ -76,7 +76,9 @@ Each screen draws what a DEC VT102 would draw, with 25 lines, and has
 these features of later terminals, which programs written for PC
 consoles expect: colours (SGR 30 to 49), erasing in the background
 colour, ICH, ECH, CHA, VPA, CNL, CPL, HPR, VPR, saving and restoring
-the cursor with CSI s and CSI u, and hiding the cursor (DECTCEM).
+the cursor with CSI s and CSI u, hiding the cursor (DECTCEM), and
+xterm's mouse modes 1000 and 1002, which ask for the mouse's buttons
+(THE MOUSE, below).
 A PC's display cannot show the VT102's double-width and double-height
 lines, 132 columns or smooth scrolling, and the screens ignore them.
 The
@@ -189,26 +191,57 @@ and those
 gives, set ^H with
 .IR stty (1)
 on the screens.
+.SH "THE MOUSE"
+.IR Moused (8)
+shows the mouse's pointer on the screen being shown, and copies and
+pastes text with it, through three ioctls on
+.IR /dev/consolectl .
+That device is not a terminal: it can be opened only when there is a
+display, and it takes only these ioctls, which only the super-user may
+make.
+They act on the screen being shown.
+They are in
+.IR <machine/console.h> :
+.TP 8
+CONS_MOUSE
+moves the pointer, and shows or ends a selection, as cells in reverse
+colours.
+Anything written on the screen ends the selection, and so does showing
+another screen.
+Typing hides the pointer until the next CONS_MOUSE that moves it.
+It returns whether the program on the screen has set mode 1000, which
+asks for the mouse's buttons, or 1002, which also asks for its moves
+while a button is held, and whether Shift is held.
+Resetting either mode, or resetting the terminal, ends both.
+.TP
+CONS_ROW
+returns a row's characters.
+.TP
+CONS_PASTE
+types characters on the screen, as many as its input queue has room
+for, and returns how many it took.
 .SH FILES
 .nf
-.ta \w'/dev/ttyv[123]  'u
+.ta \w'/dev/consolectl  'u
 /dev/console	the first screen
 /dev/ttyv[123]	the other screens
+/dev/consolectl	the mouse's ioctls
 /etc/ttys	the screens' logins
 .DT
 .fi
 .SH "SEE ALSO"
 stty(1),
+psm(4),
 tty(4),
 termcap(5),
 ttys(5),
+moused(8),
 sysctl(8)
 .SH BUGS
 The only layout is the US one.
 Ctrl-Alt-Del does nothing.
 .PP
-There is no scrollback, no other font, no more than 25 lines, and no
-mouse.
+There is no scrollback, no other font, and no more than 25 lines.
 .PP
 A kernel message printed from an interrupt while a program's output to
 the first screen is being drawn can appear in the middle of that

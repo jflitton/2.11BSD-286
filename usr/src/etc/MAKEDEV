@@ -23,6 +23,8 @@
 #		kernel has this many (NPTY).
 # Printers:
 #	lp*	parallel ports
+# Mice:
+#	psm0	the PS/2 mouse port
 # Special purpose devices:
 #	ram	memory disks
 
@@ -34,11 +36,12 @@ case $i in
 
 all)
 	sh MAKEDEV std wd0 wd1 sd0 sd1 fl0 fl1 st0 st1 ram vt com0 com1 \
-	    pty0 lp0
+	    pty0 lp0 psm0
 	;;
 
 std)
 	mknod console	c 0 0	; chmod 622 console
+	mknod consolectl c 0 127 ; chmod 600 consolectl
 	mknod kmem	c 1 1	; chmod 640 kmem ; chgrp kmem kmem
 	mknod mem	c 1 0	; chmod 640 mem ; chgrp kmem mem
 	mknod null	c 1 2	; chmod 666 null
@@ -170,6 +173,11 @@ com*)
 	esac
 	;;
 
+psm0)
+	# moused reads it, as root.
+	mknod psm0 c 14 0
+	chmod 600 psm0
+	;;
 lp*)
 	# The port number is the minor number divided by 8 (lp(4)).
 	unit=`expr $i : 'lp\(.*\)'`

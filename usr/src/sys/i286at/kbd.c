@@ -22,6 +22,7 @@
 #include "param.h"
 #include "systm.h"
 #include "vt.h"
+#include "psm.h"
 
 #define	KBD_DATA	0x60
 #define	KBD_STAT	0x64
@@ -129,7 +130,7 @@ static	u_char held;		/* the key last pressed, until released:
 static	u_char ledstep;		/* 1: KB_SETLEDS sent, 2: LED byte sent;
 				   waiting for the keyboard's ACK */
 static	u_char ledsent;		/* the LED byte sent */
-static	int kbdintr();
+int	kbdintr();
 
 /*
  * Write a byte to the keyboard, once the controller can take it.
@@ -165,6 +166,9 @@ kbdinit()
 
 	for (i = 0; i < 16 && (inb(KBD_STAT) & KBS_OBF); i++)
 		(void) inb(KBD_DATA);
+#if NPSM > 0
+	psmprobe();
+#endif
 	setirq(KBD_IRQ, IPL_TTY, kbdintr, 0);
 	kbdleds();
 }
@@ -368,9 +372,18 @@ extended(c)
 }
 
 /*
- * A byte from the keyboard.
+ * Is Shift held?  moused asks, through cons.c: a program that takes
+ * the mouse's buttons leaves them to moused while Shift is held.
  */
-static
+kbdshift()
+{
+	return ((shifts & SH_SHIFT) != 0);
+}
+
+/*
+ * A byte from the keyboard.  Also called by psm.c, for keys pressed
+ * while it waits for the mouse.
+ */
 kbdbyte(c)
 	register int c;
 {
@@ -422,8 +435,11 @@ kbdbyte(c)
 		press(code, k);
 }
 
+/*
+ * The keyboard's interrupt, and the mouse's (psm.c).  Either may find
+ * the other's byte waiting, since they share the data register.
+ */
 /*ARGSUSED*/
-static
 kbdintr(arg, tf)
 	int arg;
 	caddr_t tf;
@@ -435,7 +451,11 @@ kbdintr(arg, tf)
 		if ((st & KBS_OBF) == 0)
 			break;
 		if (st & KBS_AUX)
+#if NPSM > 0
+			psmbyte(inb(KBD_DATA));
+#else
 			(void) inb(KBD_DATA);
+#endif
 		else
 			kbdbyte(inb(KBD_DATA));
 	}

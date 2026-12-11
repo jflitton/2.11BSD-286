@@ -14,7 +14,9 @@
  * for PC consoles expect.  Linux's console has all of them: colours
  * (SGR 30 to 49), erasing in the background colour, ICH, ECH, CHA, VPA,
  * CNL, CPL, HPR, VPR, SCOSC and SCORC (CSI s and u), and hiding the
- * cursor (DECTCEM).  The keyboard half of the terminal is kbd.c.
+ * cursor (DECTCEM).  It also keeps xterm's mouse modes 1000 and 1002,
+ * for moused(8), which reports the mouse's buttons to a program that
+ * sets one.  The keyboard half of the terminal is kbd.c.
  *
  * Nothing here touches the hardware, so tests/vt can test this code on
  * the machine the system is built on.
@@ -715,6 +717,13 @@ setmode(vp, on)
 				break;
 			case 25:
 				bit = VT_TCEM;
+				break;
+			case 1000:	/* xterm's mouse reports: one */
+			case 1002:	/* mode at a time, as xterm has */
+				vp->v_flags &= ~(VT_MOUSE | VT_MDRAG);
+				if (on)
+					vp->v_flags |= vp->v_par[i] == 1000 ?
+					    VT_MOUSE : VT_MDRAG;
 				break;
 			}
 		else

@@ -34,7 +34,8 @@ programs that only make sense on a PDP-11 are left out.
 - 1 MB of memory; 2 MB or more for several users at once.
 - A hard disk: IDE, or SCSI on an Adaptec AHA-1540/1542.
 - Optional: a network card (an NE1000/NE2000 or compatible, a 3Com
-  3C503 or a 3Com 3C509), a SCSI tape drive.
+  3C503 or a 3Com 3C509), a SCSI tape drive, a PS/2 or serial mouse
+  (copy and paste on the screens).
 
 ## Getting it
 

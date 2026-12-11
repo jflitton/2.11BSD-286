@@ -1,0 +1,150 @@
+.\" Public Domain.
+.\"
+.\"	@(#)moused.8	1.0 (2.11BSD) 2026/12/10
+.\"
+.TH MOUSED 8 "December 10, 2026"
+.UC 2
+.SH NAME
+moused \- copy and paste on the console with a mouse
+.SH SYNOPSIS
+.B moused
+[
+.B \-d
+] [
+.B \-a
+.IR x [, y ]
+] [
+.B \-c
+.I console
+] [
+.B \-t
+.I type
+]
+.I port
+.SH DESCRIPTION
+.I Moused
+reads a mouse and moves a pointer on the console's screen being shown.
+The pointer is a cell in reverse colours.
+It shows once the mouse moves, and typing hides it until the mouse
+moves again.
+With the left button, text on the screen is selected:
+.IP \(bu 3
+pressed and dragged, the text from where it was pressed to where it is
+let go;
+.IP \(bu 3
+clicked twice, a word: the characters around it up to a space, or
+the spaces around it if it is a space, on its line;
+.IP \(bu 3
+clicked three times, whole lines.
+.PP
+The selection shows in reverse colours until something is written on
+the screen.
+Its text is copied when the button is let go: each line without its
+trailing blanks, the lines joined by carriage returns.
+The right button, or the middle one, types the copied text on the
+screen being shown, as if it had been typed there.
+A carriage return is then a Return, so a pasted line ends where the
+copied one did, and the program reading takes it as typed.
+.PP
+A program can ask for the mouse's buttons, as xterm gives them, by
+setting mode 1000 or 1002 (cons(4)).
+.I Moused
+then types ESC\ [\ M and three characters for each button pressed or
+let go, and in mode 1002 for each move while a button is held, as
+xterm does, and selects nothing.
+While Shift is held it selects as usual.
+.PP
+.I Port
+is the mouse's device:
+.I psm0
+for a PS/2 mouse (psm(4)), or
+.I tty00
+or
+.I tty01
+for a serial mouse on COM1 or COM2, whose line in
+.I /etc/ttys
+must then be off.
+A name without a / is taken to be in
+.IR /dev .
+.PP
+The options are:
+.TP 8
+.B \-a
+how fast the pointer moves, as a factor: 2 moves it twice as far, 0.5
+half as far.
+.I x
+is across, and
+.I y
+down, which is
+.I x
+if not given; each is from 0.1 to 10.
+As shipped, 8 of the mouse's counts move the pointer a column and 16 a
+row.
+.TP
+.B \-c
+the console's control device, by default
+.IR /dev/consolectl .
+.TP
+.B \-d
+stay in the foreground and print each move, as the pointer's column
+and row and the buttons down, and each copy.
+.TP
+.B \-t
+the kind of mouse:
+.B ps2
+for
+.IR psm0 ,
+and for a serial mouse
+.B microsoft
+(the default), a Microsoft mouse, or a Logitech one, whose middle
+button comes in a fourth byte, or
+.BR mousesystems ,
+a Mouse Systems mouse.
+.PP
+.I /etc/rc
+starts
+.I moused
+when
+.I /etc/rc.conf
+gives the mouse's port as
+.BR mouse ,
+for example
+.RS
+.nf
+.ft B
+mouse=psm0
+.ft R
+.fi
+.RE
+.SH FILES
+.nf
+.ta \w'/dev/consolectl  'u
+/dev/psm0	a PS/2 mouse
+/dev/tty0[01]	a serial mouse
+/dev/consolectl	the console's control device
+.fi
+.SH "SEE ALSO"
+cons(4),
+psm(4),
+rc(8)
+.SH DIAGNOSTICS
+.I Moused
+says so on the standard error and stops if it cannot open the mouse or
+the console's control device, as when there is no display.
+Once it is in the background, it reports a read error from the mouse to
+.IR syslogd (8),
+and stops.
+.SH BUGS
+It must run as root, since it types on whatever screen is shown.
+.PP
+FreeBSD's and Linux's mouse daemons read a Microsoft mouse as 7 data
+bits.  The serial ports here always read 8, and
+.I moused
+drops the eighth, which is the mouse's stop bit.
+Whether every port's UART keeps in step this way has been tried only
+in 86Box.
+.PP
+The pointer moves one column for every 8 of the mouse's counts and one
+row for every 16, with no acceleration.
+.PP
+Pasting text the program does not read stops after five seconds.

@@ -5,7 +5,7 @@
 
 SUBDIR=	ac accton arp chown chroot cron dev_mkdb \
 	edquota flformat inetd \
-	lpr makewhatis mkhosts named nc ntp pstat quot \
+	lpr makewhatis mkhosts moused named nc ntp pstat quot \
 	quotaon repquota rmt rwhod sa sendmail syslogd timed \
 	tracebuf traceroute trpt trsp update vipw
 

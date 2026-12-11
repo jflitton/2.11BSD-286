@@ -1,10 +1,12 @@
 # The console and the terminals
 
-For anyone changing the console, keyboard, serial or printer drivers:
-what each does, and why. Setting up terminals is in
-[configuring](configuring.md#terminals). What the screens, the keyboard
-and the printer port do for a user is in their manual pages,
-[cons(4)](../usr/src/man/man4/cons.4) and
+For anyone changing the console, keyboard, mouse, serial or printer
+drivers: what each does, and why. Setting up terminals is in
+[configuring](configuring.md#terminals). What the screens, the keyboard,
+the mouse and the printer port do for a user is in their manual pages,
+[cons(4)](../usr/src/man/man4/cons.4),
+[psm(4)](../usr/src/man/man4/psm.4),
+[moused(8)](../usr/src/usr.sbin/moused/moused.8) and
 [lp(4)](../usr/src/man/man4/lp.4).
 
 | device | major, minor | what |
@@ -13,6 +15,8 @@ and the printer port do for a user is in their manual pages,
 | `/dev/ttyv1` to `ttyv3` | 0, 1 to 3 | the other three screens |
 | `/dev/tty00`, `tty01` | 10, 0 and 1 | COM1 and COM2 |
 | `/dev/lp0` | 12, 0 | the first parallel port, for a printer ([below](#the-parallel-port)) |
+| `/dev/consolectl` | 0, 127 | the mouse's ioctls ([below](#the-mouse)) |
+| `/dev/psm0` | 14, 0 | the PS/2 mouse ([below](#the-mouse)) |
 
 The screens are minor devices of the console driver, as on the PDP-11
 the console driver also handles the extra DL-11s (`ttyl1` to `ttyl7` in
@@ -115,6 +119,83 @@ Root's, and those `adduser` gives, set `erase ^H` only where `TERM` is
 emulator that logs in with `telnet` sends DEL for Backspace, as a
 VT100's DELETE key does.
 
+## The mouse
+
+As in FreeBSD, the kernel draws the pointer and the selection, and a
+daemon, `moused`, reads the mouse and does the rest. Three ioctls,
+in `<machine/console.h>` and described in cons(4), connect them. They
+are made on `/dev/consolectl`, FreeBSD's name, a minor device of the
+console that is not a terminal. Holding it open leaves the screens'
+terminal state alone, and it reaches the screens even when
+`/dev/console` is a serial port.
+`CONS_MOUSE` moves the pointer and shows a selection, and returns the
+modes of the program on the screen. `CONS_ROW` reads a row, so `moused` can
+find a word and copy text. `CONS_PASTE` types text on the screen being
+shown. The copied text stays in `moused`, so it costs the kernel's data
+segment nothing. The kernel's part is about 2.5K of code and 130 bytes of
+data. Only root may make the ioctls, because a paste types on whatever
+screen is shown.
+
+The pointer and the selection are drawn by swapping the colours of their
+cells. Before anything is drawn on the screen being shown, `cons.c` swaps
+them back, and afterwards draws the pointer again. If it didn't, a
+character written over the pointer would get the swapped colours, and
+swapping them back later would leave a reversed cell. Anything drawn ends
+the selection; `moused` keeps the text it copied. A key typed hides the
+pointer until the mouse moves, as in FreeBSD's syscons (`sckbdevent`), and
+`moused` shows none at its start until the mouse moves. While a screen's output
+is being drawn (`TS_BUSY`), switching screens or a `CONS_MOUSE` call leaves
+the marks off, and the drawing puts them back when it ends.
+
+[`usr/src/sys/i286at/psm.c`](../usr/src/sys/i286at/psm.c) drives the
+PS/2 mouse port, the keyboard controller's second port. The two ports
+share the controller's data register, and the status register says whose
+byte is waiting. So `kbd.c`'s interrupt handler serves both interrupt 1
+and interrupt 12, and passes the mouse's bytes to `psm.c`. Before this,
+`kbd.c` threw them away.
+
+The driver looks for a mouse only if the BIOS found one: bit 2 of the
+equipment word (INT 11h), which the start code reads in real mode, as
+Linux 1.x and 2.0 do (`setup.S`, `psaux.c`). An AT's BIOS never sets it.
+At start-up, `kbd.c` has the driver look for the mouse before it sets
+the keyboard's lights: the keyboard's acknowledgements of those would be
+taken for the controller's answers. The driver turns the keyboard's port
+off, so that no key is taken for one either, and with interrupts held
+off checks that the controller has a mouse port, as Linux does: the
+port's bit in the command byte must follow the commands that turn the
+port off and on. An AT's controller has no mouse port, and on one a byte
+meant for the mouse would go to the keyboard. Then the mouse must
+acknowledge a command. `machdep.c` prints `psm0 irq 12` later, once the
+kernel keeps its messages.
+
+The device gives the mouse's three-byte packets as they come. A
+packet's first byte always has bit 3 set, and `psm.c` drops bytes until
+one does, so bytes out of step do not stay that way.
+
+A serial mouse needs nothing from the kernel. `moused` sets the port to
+1200 bits a second, raw. A Microsoft mouse sends 7 data bits and 1 stop
+bit. FreeBSD's `moused` and gpm set the port to 7 bits (`CS7`), but
+2.11BSD's terminal modes cannot ask for 7 bits without parity. The port
+here always reads 8, takes the stop bit for an eighth data bit, and
+`com.c` passes the byte on even when the next start bit makes a framing
+error. `moused` drops the top bit. That the UART then keeps in step has
+been tried only in 86Box; if a real one doesn't, `com.c` needs a 7-bit
+mode.
+
+`moused` follows FreeBSD's: its packet decoding is that of FreeBSD's
+`moused` (`r_protocol`), including a Logitech mouse's middle button in a
+fourth byte. Its selection follows FreeBSD's syscons (`scmouse.c`): a
+word is a run of non-spaces or of spaces on one line, three clicks take
+the line, each line's trailing blanks are dropped and lines are joined
+by carriage returns, and the right or middle button pastes, as with
+FreeBSD's `moused`. Like Linux's console, anything written to the screen
+ends the selection.
+
+`vt.c` keeps xterm's mouse modes 1000 and 1002 as flags of the screen.
+`moused` reads them through `CONS_MOUSE` with each move, and while one is
+set and Shift is not held, it types xterm's report for each button
+instead of selecting.
+
 ## The serial ports
 
 `usr/src/sys/i286at/com.c` drives COM1 at 3F8 with interrupt request 4,
@@ -151,14 +232,18 @@ It fixes three bugs in upstream's:
 
 ## Tests
 
-`tests/vt`, `tests/system` and `tests/lp` test these ([what each suite
-checks](../tests/README.md#what-each-suite-checks)). The test printer is
+`tests/vt`, `tests/system`, `tests/lp` and `tests/mouse` test these
+([what each suite checks](../tests/README.md#what-each-suite-checks)). The test printer is
 never busy, so the driver's waiting for a busy printer, or for one that
 is off line, is not tested.
 
 ## Not done
 
 - What the screens and the keyboard lack is in cons(4), under BUGS.
+- The mouse has not run on a real machine, and a serial mouse has not
+  run on a real UART. A PS/2 mouse plugged in after
+  start-up is not found, and the mouse's wheel and extra buttons are not
+  read.
 - Modem control on the serial ports, and a 16550's FIFO.
 - The screens, the keyboard and the display going off have run on a
   real machine, but no test can hear the bell, and no printer has been
