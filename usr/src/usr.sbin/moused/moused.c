@@ -137,7 +137,7 @@ main(argc, argv)
 		perror(console);
 		exit(1);
 	}
-	if (consmouse(CM_POINTER) < 0) {
+	if (consmouse(0) < 0) {		/* no pointer until the mouse moves */
 		perror(console);
 		exit(1);
 	}
@@ -362,8 +362,10 @@ event(dx, dy, b)
 	if (debug)
 		printf("%d,%d %d%s\n", px, py, b, flags & CM_REPORT ?
 		    " report" : "");
-	if (moved || pressed || released)
+	if (moved)
 		(void) consmouse(CM_POINTER);
+	else if (pressed || released)
+		(void) consmouse(0);	/* the console's flags only */
 	if ((flags & CM_REPORT) && !(flags & CM_SHIFT) && !selecting) {
 		report(pressed, released, moved);
 		return;
@@ -525,7 +527,11 @@ clearsel()
 		flags = cm.cm_flags;
 }
 
-/* Move the pointer, and learn the console's flags. */
+/*
+ * Learn the console's flags, and move the pointer if set is CM_POINTER.
+ * The pointer shows only once the mouse moves: at the start, and after
+ * typing, which hides it (cons.c).
+ */
 consmouse(set)
 	int set;
 {

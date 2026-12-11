@@ -141,7 +141,9 @@ cells. Before anything is drawn on the screen being shown, `cons.c` swaps
 them back, and afterwards draws the pointer again. If it didn't, a
 character written over the pointer would get the swapped colours, and
 swapping them back later would leave a reversed cell. Anything drawn ends
-the selection; `moused` keeps the text it copied. While a screen's output
+the selection; `moused` keeps the text it copied. A key typed hides the
+pointer until the mouse moves, as in FreeBSD's syscons (`sckbdevent`), and
+`moused` shows none at its start until the mouse moves. While a screen's output
 is being drawn (`TS_BUSY`), switching screens or a `CONS_MOUSE` call leaves
 the marks off, and the drawing puts them back when it ends.
 

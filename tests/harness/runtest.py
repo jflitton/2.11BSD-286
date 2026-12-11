@@ -12,7 +12,7 @@ usage: runtest.py NAME SOURCE...
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
                    --display AFTER STATE | --poke AFTER ADDRESS:BYTES |
-                   --point AFTER MOVES]...
+                   --point AFTER MOVES | --cells AFTER LABEL]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -99,6 +99,12 @@ DX,DY,BUTTONS,MS: the mouse moves DX counts right and DY down with
 BUTTONS held (1 left, 2 right, 4 middle, added), and the machine runs for
 MS milliseconds, 100 if not given, before the next.  The mouse sends a
 large move over several packets.  86Box with the automation socket only.
+
+--cells waits for AFTER as --key does, then writes a line to cells.txt:
+"cells", LABEL, and how many cells of the screen have a background that
+is not black, as the mouse's pointer and selection have on a screen in
+white on black.  It leaves the screen that the next --key or --point
+must differ from as it was.  86Box with the automation socket only.
 
 With --net the machine has one of 86Box's NE1000, NE2000, 3C503 or 3C509B
 cards.  CARD is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k,
@@ -371,7 +377,18 @@ class Typist:
         self.since = len(text)
         return (self.todo.pop(0)[2] + "\r").encode("latin-1")
 
-    def nextkey(self, rows, cursor):
+    def nextcells(self, rows, cursor):
+        """The LABEL of a --cells whose AFTER is now at the cursor, or
+        None.  As nextkey, except that the screen it is judged against
+        stays the one the last --key or --point waited for."""
+        if self.kind() != "cells":
+            return None
+        before = self.before
+        label = self.nextkey(rows, cursor, ("cells",))
+        self.before = before
+        return label
+
+    def nextkey(self, rows, cursor, kinds=("key", "mouse")):
         """What to type on the keyboard now that the screen is ROWS, with
         the cursor at CURSOR, or None.  The screen is judged against the
         one the last --key waited for.  A prompt counts only on a
@@ -379,7 +396,7 @@ class Typist:
         old prompt is still before the cursor.  "*" text counts only if
         it appears more often than on that screen, since the program may
         have drawn it while the typing went on."""
-        if self.kind() not in ("key", "mouse"):
+        if self.kind() not in kinds:
             return None
         after = self.todo[0][1]
         if after.startswith("*"):
@@ -413,9 +430,10 @@ class Typist:
         return keys
 
 
-def screen(box):
+def screen(box, attributes=False):
     """The text screen as the display shows it: its rows, and the
-    cursor's row and column.  The display's start address and the
+    cursor's row and column; and with ATTRIBUTES, its cells' attribute
+    bytes too.  The display's start address and the
     cursor's position are read from the CRT controller, and its index
     register is then restored.  The BIOS's data area, which the text
     request uses, is out of date once a system draws its own screens.
@@ -433,7 +451,8 @@ def screen(box):
     start = regs[0] << 8 | regs[1]
     data = bytes.fromhex(box.ask("memr %d %d" % (mem + 2 * start, 25 * 160))["data"])
     rows = [data[i * 160:(i + 1) * 160:2].decode("cp437") for i in range(25)]
-    return rows, divmod((regs[2] << 8 | regs[3]) - start, 80)
+    cursor = divmod((regs[2] << 8 | regs[3]) - start, 80)
+    return (rows, cursor, data[1::2]) if attributes else (rows, cursor)
 
 
 def display(box):
@@ -1072,6 +1091,7 @@ def run_86box_socket(box, img, out):
         resets = RESETS
         booting = None          # where the serial output was at a reset
         screens = open(os.path.join(out, "screen.txt"), "w", encoding="utf-8")
+        cells = open(os.path.join(out, "cells.txt"), "w")
         def keep(rows):
             screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
         slippos = 0
@@ -1104,6 +1124,12 @@ def run_86box_socket(box, img, out):
                         dx, dy, b, *ms = (int(n) for n in move.split(","))
                         auto.ask("mouse %d %d %d" % (dx, dy, b))
                         advance(ms[0] if ms else 100)
+            if typist.kind() == "cells":
+                rows, cursor, attrs = screen(auto, True)
+                label = typist.nextcells(rows, cursor)
+                if label is not None:
+                    cells.write("cells %s %d\n" % (label, sum(1 for a in attrs if a & 0x70)))
+                    cells.flush()
             if typist.kind() == "poke":
                 poke = typist.nextpoke(screen(auto)[0])
                 if poke:
@@ -1139,6 +1165,7 @@ def run_86box_socket(box, img, out):
         if typist.before is not None:
             keep(screen(auto)[0])
         screens.close()
+        cells.close()
         if sampler:
             sampler.close()
         if MARK:
@@ -1180,8 +1207,8 @@ def run_86box_socket(box, img, out):
 
 
 def run_86box_pty(box, img, out):
-    if any(t[0] in ("key", "telnet", "display", "poke", "mouse") for t in TYPE):
-        sys.exit("--key, --telnet, --display and --poke need an 86Box with the automation socket")
+    if any(t[0] in ("key", "telnet", "display", "poke", "mouse", "cells") for t in TYPE):
+        sys.exit("--key, --telnet, --display, --poke, --point and --cells need an 86Box with the automation socket")
     if MARK or PROFILE:
         sys.exit("--mark and --profile need an 86Box with the automation socket")
     p, vm = start_86box(box, img, out,
@@ -1389,7 +1416,8 @@ def main():
     if (MARK or PROFILE) and emu != "86box":
         sys.exit("--mark and --profile: need 86Box")
     kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
-             "--display": "display", "--poke": "poke", "--point": "mouse"}
+             "--display": "display", "--poke": "poke", "--point": "mouse",
+             "--cells": "cells"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")

@@ -17,8 +17,14 @@
 #   - clicks while a program has asked for xterm's mouse reports
 #     (mode 1000), which the program reads instead.
 #
+# The harness counts the reversed cells on the screen (--cells): none
+# once moused has started, since the pointer shows only when the mouse
+# moves; one, the pointer, after the line is pasted, whose echo ends the
+# selection; and none once Return is typed, since typing hides it.
+#
 # What runs writes to COM1, where the harness reads it, and must match
-# `expected`.  The PS/2 run also wants the kernel's "psm0 irq 12".
+# `expected`, as must those counts.  The PS/2 run also wants the
+# kernel's "psm0 irq 12".
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -65,9 +71,12 @@ for mouse in ps2 serial; do
         --hd mouse.img,$geometry,xtide --mouse $mouse \
         --key "login: " root \
         --key "# " "moused $port; echo moused-st\"\"arted \$? >/dev/tty00" \
+        --cells "# " start \
         --key "# " "clear; echo echo line-pas\"\"ted '>/dev/tty00'" \
         --point "# " "$line" \
+        --cells "# echo line-pasted >/dev/tty00" moved \
         --key "# echo line-pasted >/dev/tty00" "" \
+        --cells "# " typed \
         --key "# " "clear; echo word\"\"x-y.z tail; read w; echo \"got \$w\" >/dev/tty00" \
         --point "*wordx-y.z tail" "$word" \
         --key "*wordx-y.z" "" \
@@ -83,6 +92,7 @@ for mouse in ps2 serial; do
     tr -d '\r' < serial.txt | tr -s ' ' | sed 's/^login: //' |
         grep -e '^moused-started' -e '^line-pasted' -e '^got ' \
             -e '^dragged ' -e '^0000000 ' > got || :
+    cat cells.txt >> got
     if ! diff "$here/expected" got; then
         echo "mouse: with the $mouse mouse, what ran is not as $here/expected has it" >&2
         exit 1
@@ -92,4 +102,4 @@ for mouse in ps2 serial; do
         exit 1
     fi
 done
-echo "mouse: copied and pasted a line, a word and a drag, and reported a click, with a PS/2 and a serial mouse"
+echo "mouse: copied and pasted a line, a word and a drag, reported a click, and hid the pointer until a move and on typing, with a PS/2 and a serial mouse"

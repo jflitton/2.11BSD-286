@@ -489,15 +489,27 @@ cnswitch(unit)
 
 /*
  * Pass characters typed on the keyboard to the screen shown.  Called
- * from the keyboard interrupt.
+ * from the keyboard interrupt.  Typing hides the mouse's pointer until
+ * the mouse moves, as in FreeBSD's syscons (sckbdevent); the selection
+ * stays.
  */
 cninput(cp, n)
 	register char *cp;
 	register int n;
 {
 	register struct tty *tp = &cons[shown];
+	int on;
 
-	if (ncons == 0 || (tp->t_state & TS_ISOPEN) == 0)
+	if (ncons == 0)
+		return;
+	if (mpointer >= 0) {
+		on = marked;
+		cnmarks(0);
+		mpointer = -1;
+		if (on)
+			cnmarks(1);
+	}
+	if ((tp->t_state & TS_ISOPEN) == 0)
 		return;
 	while (--n >= 0)
 		(*linesw[tp->t_line].l_rint)(*cp++ & 0377, tp);

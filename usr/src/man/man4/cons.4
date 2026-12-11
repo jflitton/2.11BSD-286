@@ -208,6 +208,7 @@ moves the pointer, and shows or ends a selection, as cells in reverse
 colours.
 Anything written on the screen ends the selection, and so does showing
 another screen.
+Typing hides the pointer until the next CONS_MOUSE that moves it.
 It returns whether the program on the screen has set mode 1000, which
 asks for the mouse's buttons, or 1002, which also asks for its moves
 while a button is held, and whether Shift is held.
