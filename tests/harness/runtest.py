@@ -700,6 +700,13 @@ CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
 # works only with a VGA, because an EGA's registers cannot be read.
 VIDEOS = {"ega": 0x09, "ega-mono": 0x5B}
 
+# FPU=none in the environment takes the 287 out of the PS/2.  Its CMOS
+# memory then says so too: the BIOS looks for the 287 and stops at
+# error 162 if the CMOS memory disagrees.  The kernel emulates the 287
+# (usr/src/sys/i286/fpsim.c).  FPU=softfloat keeps the 287 and has
+# 86Box work out its results to the bit, with its softfloat code, as
+# the 287 does; by default it works them out in the host's doubles.
+
 
 def find_86box():
     for box in (os.environ.get("BOX86"),
@@ -729,14 +736,16 @@ FD = [None, None]       # --fda, --fdb: (image, 86Box's name for the drive,
 FDTYPES = {1474560: ("35_2hd", 4), 1228800: ("525_2hd", 2)}
 
 
-def cmos_setup(nvr, mem):
+def cmos_setup(nvr, mem, nofpu):
     """Set the PS/2's CMOS memory to describe the diskette drives FD
-    gives it and its MEM K of memory, as its setup program would: the
-    drives' types and how many there are; the memory above 1M, which
-    is all but the first 640K, at 0x17 and 0x35, else the BIOS stops at
-    error 164; and the checksum over bytes 0x10 to 0x31 that the BIOS
-    checks."""
+    gives it, its MEM K of memory and whether it has a 287, as its setup
+    program would: the drives' types and how many there are; the memory
+    above 1M, which is all but the first 640K, at 0x17 and 0x35, else
+    the BIOS stops at error 164; the 287's bit at 0x14; and the checksum
+    over bytes 0x10 to 0x31 that the BIOS checks."""
     d = bytearray(open(nvr, "rb").read())
+    if nofpu:
+        d[0x14] &= ~0x02
     if FD[0] or FD[1]:
         d[0x10] = (FD[0][2] if FD[0] else d[0x10] >> 4) << 4 | \
             (FD[1][2] if FD[1] else 0)
@@ -776,6 +785,13 @@ def machine_config(img, com1, path=os.path.abspath):
             sys.exit("VIDEO must be one of " + ", ".join(sorted(VIDEOS)))
         card = re.search(r"(?m)^gfxcard = .*\n", cfg).group(0)
         cfg = cfg.replace(card, "gfxcard = ega\n")
+    fpu = os.environ.get("FPU")
+    if fpu == "none":
+        cfg = re.sub(r"(?m)^fpu_type = .*$", "fpu_type = none", cfg)
+    elif fpu == "softfloat":
+        cfg = re.sub(r"(?m)^(fpu_type = .*)$", r"\1\nfpu_softfloat = 1", cfg)
+    elif fpu:
+        sys.exit("FPU must be none or softfloat")
     scsi = HD[4].split(":")[1:] if HD and HD[4].startswith("scsi") else None
     hdc = re.search(r"(?m)^hdc_1 = .*\n", cfg).group(0)
     if scsi:
@@ -862,11 +878,12 @@ def start_86box(box, img, out, com1, args=(), env=None):
     if os.path.exists(os.path.join(HARNESS, nvr)):
         shutil.copy(os.path.join(HARNESS, nvr), os.path.join(vm, "nvr"))
     mem = os.environ.get("MEM")
-    if FD[0] or FD[1] or mem:
+    nofpu = os.environ.get("FPU") == "none"
+    if FD[0] or FD[1] or mem or nofpu:
         if nvr != "ibmps2_m30_286.nvr":
-            sys.exit("--fda, --fdb and MEM: only the PS/2's CMOS memory "
-                     "can be set for them")
-        cmos_setup(os.path.join(vm, "nvr", nvr), mem)
+            sys.exit("--fda, --fdb, MEM and FPU: only the PS/2's CMOS "
+                     "memory can be set for them")
+        cmos_setup(os.path.join(vm, "nvr", nvr), mem, nofpu)
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
                              + list(args), env=env, stdout=o,

@@ -51,6 +51,14 @@ UCB_METER	YES			# vmstat performance metering
 # kernel with them.
 QUOTA		NO			# dynamic file system quotas
 
+# The 287 emulator.  On a machine without a 287 it runs each 287
+# instruction a program uses, much more slowly than a 287 would.  It is
+# 16K of code.  On a machine with a 287 it is never used, and NO saves
+# that memory.  Without it and without a 287, a program that uses
+# floating point gets SIGFPE.  2.11BSD's PDP-11 kernel had the same
+# option for its floating point simulator.
+FPSIM		YES			# 287 emulator
+
 # NBUF is the most buffers the cache may have, each with 1K of data.
 # The kernel uses a sixteenth of the memory it finds for buffers, up to
 # this many (param.c).  The buffer headers are in the kernel's data, 28
@@ -93,6 +101,8 @@ NLP		1		# parallel ports, at 0x3BC, 0x378 and 0x278
 LP_MAXCOL	132		# columns a printer prints.  The rest of a
 				# longer line is not sent
 NPSM		1		# the PS/2 mouse port: 1, or 0 for none
+NNPX		1		# the 287, if it is there: 1, or 0 to use
+				# the emulator (FPSIM) even with a 287
 
 #########################################
 # PSEUDO DEVICES, PROTOCOLS, NETWORKING	#

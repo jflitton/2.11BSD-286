@@ -231,7 +231,8 @@ struct	kinfo_file {
 #define	HW_DISKNAMES	 8		/* strings: disk drive names */
 #define	HW_DISKSTATS	 9		/* struct: long diskstats[] */
 #define	HW_TRACEBUF	10		/* struct: long tracebuf[] */
-#define	HW_MAXID	11		/* number of valid hw ids */
+#define	HW_FLOATINGPT	11		/* int: has a 287 */
+#define	HW_MAXID	12		/* number of valid hw ids */
 
 #ifndef	KERNEL
 #define CTL_HW_NAMES { \
@@ -246,6 +247,7 @@ struct	kinfo_file {
 	{ "disknames", CTLTYPE_STRUCT }, \
 	{ "diskstats", CTLTYPE_STRUCT }, \
 	{ "tracebuf", CTLTYPE_STRUCT }, \
+	{ "floatingpoint", CTLTYPE_INT }, \
 }
 #endif
 

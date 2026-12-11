@@ -180,6 +180,40 @@ ENTRY fpclts
         clts
         retf
 
+; The probe for a 287 (npxattach).  fpcw(&w) and fpstw(&w) start a
+; fresh state and store its control word or status word in w.  Neither
+; waits on the 287, which may not be there; each waits a moment instead
+; for a 287 that is there to finish the store.  fpsetpm() tells a 287
+; that was found that the processor is in protected mode.  fpemulate()
+; is for a machine without a 287: it sets EM and TS, so that every 287
+; instruction traps, and every WAIT too, MP being set already.
+ENTRY fpcw
+        mov     bx, sp
+        mov     bx, [bx+4]
+        fninit
+        fnstcw  [bx]
+        pusha
+        popa
+        retf
+
+ENTRY fpstw
+        mov     bx, sp
+        mov     bx, [bx+4]
+        fnstsw  [bx]
+        pusha
+        popa
+        retf
+
+ENTRY fpsetpm
+        fsetpm
+        retf
+
+ENTRY fpemulate
+        smsw    ax
+        or      al, 0x0E
+        lmsw    ax
+        retf
+
 ; intsoff(): turn interrupts off, and return the flags as they were.
 ; intson(flags): restore those flags.
 ENTRY intsoff

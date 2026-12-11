@@ -33,8 +33,9 @@ Why this convention:
   through the arguments in memory. Both habits need every argument on the
   stack, and the caller to remove them.
 - Open Watcom's own `cdecl` returns a `double` through a static buffer,
-  which a signal handler that uses floating point would overwrite. The 287
-  is required here, so results go on its stack.
+  which a signal handler that uses floating point would overwrite.
+  Results go on the 287's stack instead, which the kernel emulates on a
+  machine without a 287 ([processes](processes.md#the-287)).
 
 A plain `char` is signed, because the tree stores small negative numbers
 in `char` variables. Open Watcom's default is unsigned, so `tools/cc286`

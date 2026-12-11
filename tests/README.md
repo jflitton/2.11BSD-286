@@ -153,6 +153,10 @@ tests/lp/run.sh         # a printer on the parallel port: printing to
 tests/mouse/run.sh      # a PS/2 mouse and a serial one: moused copying
                         # and pasting on the screen, and a click
                         # reported to a program
+tests/fpu/run.sh        # the 287 and the kernel's emulator of it: a
+                        # program compiled and run, and awk making /dev,
+                        # on a PS/2 with a 287 and on one without, the
+                        # same to the bit on both
 tests/tape/run.sh       # SCSI tapes, QIC and DAT: a tape the host wrote
                         # read, archives written and found again with
                         # mt, a dump restored, a tape taken out
@@ -175,7 +179,7 @@ tests/ve/run.sh         # the editor ve, built for that machine too: what
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
-`tests/slip`, `tests/lp`, `tests/mouse`, `tests/tape`, `tests/uucp`, `tests/fortran`,
+`tests/slip`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`, `tests/uucp`, `tests/fortran`,
 `tests/pascal`, `tests/prof`, `tests/bench`, `tests/libc`, `tests/disk`,
 `tests/floppy`, `tests/install`, `tests/netinstall`, `tests/self`, and
 `tests/ccom` with `self.sh`. These can boot either build of the system
@@ -419,6 +423,18 @@ say. `tests/memtest` builds the boot programs and memtest as
   to `read`. Then a program sets xterm's mode 1000 and reads the report of
   a click. What these write to COM1 must match `expected`, and the PS/2 run
   must find the mouse ([the console](../docs/console.md#the-mouse)).
+- `tests/fpu` boots the system twice on the PS/2: with 86Box's softfloat
+  287 (`FPU=softfloat`), which works out each result to the bit as a 287
+  does, and with no 287 (`FPU=none`), where the kernel emulates it. Root
+  compiles `fpcheck.c` and runs it: arithmetic in `double` and `float`,
+  conversions to and from integers and text, the math library, and the
+  arithmetic again in each rounding and precision the control word sets,
+  each result printed as the bits of the double. Then `awk` computes, and
+  makes `/dev/fd` and the ptys as `MAKEDEV` does. What they print must
+  match `expected` on both machines. The kernel must say that it found the
+  287 on the first and emulates it on the second, and `sysctl
+  hw.floatingpoint` and `vmstat -s` must agree
+  ([processes](../docs/processes.md#the-287)).
 - `tests/tape` boots the system from a SCSI disk with two of 86Box's tape
   drives on the same Adaptec (`runtest.py --tape`). One is an Archive Viper
   150, a QIC drive with 512-byte blocks, with a blank tape. The other is an
@@ -702,6 +718,12 @@ since swapping makes it slower than 2400 seconds allow. `tests/netinstall`
 passes with `MEM=2048`. With
 1 MB it cannot work: the install diskette's root is 800K of memory
 above 1M, where 1 MB has 384K.
+
+With `FPU=none` in the environment, the PS/2 has no 287, and its CMOS
+memory says so, or the BIOS stops at error 162. The kernel then
+emulates the 287 (`tests/fpu`). With `FPU=softfloat`, 86Box's 287 works
+out each result to the bit, as a 287 does; by default it uses the host's
+doubles, which can differ in the last bit of a long double.
 
 `runtest.py` works with a released 86Box, which opens a window and runs in
 real time. It works better with an 86Box built with the automation socket, a

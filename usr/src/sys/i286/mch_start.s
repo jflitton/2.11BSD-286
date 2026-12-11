@@ -221,7 +221,7 @@ rdheads:
         lgdt    [gdtptr]
         lidt    [idtptr]
         smsw    ax
-        or      al, 3           ; protected mode, and a 287 is present
+        or      al, 3           ; protected mode, and WAIT obeys TS (MP)
         lmsw    ax
         jmp     far pmode       ; empties the prefetch queue and loads CS
 
@@ -237,8 +237,6 @@ pmode:  mov     ax, DGROUP
         lldt    ax
         mov     ax, GDT_TSS << 3
         ltr     ax
-        fninit
-        fsetpm                  ; the 287 has its own protected mode
         call    far _main
 
 ; main returns when there is a first process to run.  It has filled in

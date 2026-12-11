@@ -227,6 +227,21 @@ limit until the user is under it again. Root is never stopped. What is
 counted is a file's size, as 2.11BSD's kernel counts it, not the blocks
 it holds. `quota` and `repquota` show it in kilobytes.
 
+## The 287
+
+The kernel as shipped uses the machine's 287 if it has one, and
+emulates it if not ([processes](processes.md#the-287)). Two lines in
+`/usr/src/sys/conf/PC` change that:
+
+- `FPSIM NO` leaves the emulator out, which saves 16K of the kernel's
+  code. On a machine without a 287, a program that uses floating point
+  then gets `SIGFPE`. `awk` is one, and `MAKEDEV` uses it.
+- `NNPX 0` leaves the 287's driver out, so the kernel emulates the 287
+  on a machine that has one: to see what a program does without it.
+
+Then build the kernel
+([the kernel](building-on-the-286.md#the-kernel)).
+
 ## Crash dumps
 
 To keep the memory dump that a panic leaves:
