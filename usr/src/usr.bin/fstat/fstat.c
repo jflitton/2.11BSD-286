@@ -218,8 +218,9 @@ getu()
 
 	/*
 	 * While the process is the one in its slot, the user structure is
-	 * in that slot in the kernel.  Otherwise it is at p_addr in memory,
-	 * even when the process is swapped out.  ps finds it the same way.
+	 * in that slot in the kernel.  Otherwise it is at p_addr: in
+	 * memory, or on the swap device when the process is swapped out,
+	 * as on the PDP-11.  ps finds it the same way.
 	 */
 	(void)lseek(kmem, (off_t)nl[X_SLOTPROC].n_value +
 	    mproc->p_slot * sizeof (inslot), L_SET);
@@ -230,9 +231,14 @@ getu()
 	if (inslot == (struct proc *)nl[X_PROC].n_value + (mproc - procs)) {
 		fd = kmem;
 		addr = (off_t)nl[X_USLOT].n_value + mproc->p_slot * UBYTES;
-	} else {
+	} else if (mproc->p_flag & SLOAD) {
 		fd = mem;
 		addr = ctob((off_t)mproc->p_addr);
+	} else {
+		if (swap < 0)
+			return(0);
+		fd = swap;
+		addr = (off_t)mproc->p_addr << 9;
 	}
 	(void)lseek(fd, addr, L_SET);
 	if (read(fd, (char *)&user.user, sizeof (user.user)) !=

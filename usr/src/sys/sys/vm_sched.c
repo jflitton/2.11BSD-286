@@ -151,10 +151,9 @@ sched()
 		/*
 		 * 80286: if nothing in memory can be swapped out, the
 		 * process will not fit until memory held by others is given
-		 * back: their user structures and their pipes, which stay in
-		 * memory while they are swapped out.  Bring in another that
-		 * fits, to run and give its memory back, rather than wait
-		 * for ever.
+		 * back: their pipes, which keep their memory while they are
+		 * swapped out.  Bring in another that fits, to run and give
+		 * its memory back, rather than wait for ever.
 		 */
 		if (maxsize == MINFINITY && inage == -1) {
 			(void)_spl0();

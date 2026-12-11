@@ -50,8 +50,8 @@
  * that the symbol table gives _tcb, shifted into place.  A user
  * structure is in one of the kernel's slots, in the kernel's data
  * segment, while its process is the one in that slot (slotproc says
- * which).  Otherwise it is in memory at p_addr, whether or not the
- * process is swapped out.
+ * which).  Otherwise it is at p_addr: in memory, or on the swap device
+ * when the process is swapped out, as on the PDP-11.
  */
 	struct nlist nl[] =
 		{
@@ -364,8 +364,8 @@ k_getuid(faddr, fport, laddr, lport, uid)
 #ifdef i286
 /*
  * Read the user structure of KPP's process into UP: from its slot, if
- * the process is the one there, else from memory at p_addr.
- * Returns 1 if it could be read, else 0.
+ * the process is the one there, else from p_addr, in memory or on the
+ * swap device.  Returns 1 if it could be read, else 0.
  */
 static int
 getu(kpp, up)
@@ -382,8 +382,11 @@ getu(kpp, up)
 	if	(inslot == kpp->kp_eproc.e_paddr)
 		return(getbuf(kmemfd, (off_t)nl[N_USLOT].n_value +
 			(off_t)slot * UBYTES, up, sizeof (*up), "u"));
-	return(getbuf(memfd, ctob((off_t)kpp->kp_proc.p_addr), up,
-		sizeof (*up), "u"));
+	if	(kpp->kp_proc.p_flag & SLOAD)
+		return(getbuf(memfd, ctob((off_t)kpp->kp_proc.p_addr), up,
+			sizeof (*up), "u"));
+	lseek(swapfd, (off_t)kpp->kp_proc.p_addr << 9, L_SET);
+	return(read(swapfd, up, sizeof (*up)) == sizeof (*up));
 	}
 #endif
 

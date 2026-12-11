@@ -541,6 +541,8 @@ getxfile(ip, ep, nargc, uid, gid)
 	u_int ts, startc, at;
 	long size, total, args;
 	off_t offset;
+	u_short sz[NSEG];
+	int nsz;
 
 	if (ep->a_nseg == 0 || ep->a_nseg >= NSEG ||
 	    ep->a_eseg == 0 || ep->a_eseg > ep->a_nseg ||
@@ -576,6 +578,7 @@ getxfile(ip, ep, nargc, uid, gid)
 	args = ctob(btoc((long)nargc));
 	ts = 0;
 	total = 0;
+	nsz = 0;
 	for (n = 1; n <= ep->a_nseg; n++) {
 		if (u.u_error = getxseg(ip, n, &xs))
 			return;
@@ -600,9 +603,18 @@ getxfile(ip, ep, nargc, uid, gid)
 		}
 		if (xs.xs_type == XS_CODE)
 			ts += btoc(size);
+		else
+			sz[nsz++] = btoc(size);
 		total += btoc(size);
 	}
-	if (total + USIZE > maxmem) {
+	/*
+	 * 80286: the program must also fit in this machine's memory:
+	 * its code in one piece, and each other segment (memfits,
+	 * vm_proc.c).
+	 */
+	if (ts)
+		sz[nsz++] = ts;
+	if (total + USIZE > maxmem || !memfits(sz, nsz)) {
 		u.u_error = ENOMEM;
 		return;
 	}

@@ -296,8 +296,19 @@ main()
 	printf("\nphys mem  = %D\n", ctob((long)physmem));
 	printf("buffers   = %D\n", (long)nbuf * MAXBSIZE);
 	printf("avail mem = %D\n", ctob(avail));
+	/*
+	 * 80286: a process may have MAXMEM, or all the memory there is
+	 * if that is less.  A process larger than the memory could
+	 * never be swapped in.  exec, sbrk, segalloc and segsize also
+	 * refuse a process whose pieces would not fit (memfits,
+	 * vm_proc.c), and memsave notes the memory for that.  On the
+	 * PDP-11 MAXMEM is less than any machine's memory.
+	 */
 	maxmem = MAXMEM;
-	printf("user mem  = %D\n", ctob((long)MAXMEM));
+	if (avail < maxmem)
+		maxmem = avail;
+	memsave();
+	printf("user mem  = %D\n", ctob((long)maxmem));
 	printf("\n");
 	}
 

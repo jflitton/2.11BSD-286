@@ -208,8 +208,8 @@ static	int fuser(idx, uid)
  * into up.  Return -1 if that fails.  ps and w do the same.  While the
  * process is the one in its slot (slotproc says which one that is), the
  * structure is in that slot, in the kernel's data segment.  Otherwise it
- * is at p_addr in memory, even when the process is swapped out
- * (docs/processes.md).
+ * is at p_addr: in memory, or on the swap device when the process is
+ * swapped out, as on the PDP-11 (docs/processes.md).
  */
 static	int getu286(pp, up)
 	struct proc	*pp;
@@ -227,10 +227,15 @@ static	int getu286(pp, up)
 		addr = (off_t) nl[X_USLOT].n_value + (long) pp->p_slot * UBYTES;
 		pifile = kmem;
 	}
-	else
+	else if(pp->p_flag & SLOAD)
 	{
 		addr = ctob((off_t) pp->p_addr);
 		pifile = mem;
+	}
+	else
+	{
+		addr = (off_t)pp->p_addr << 9;
+		pifile = swap;
 	}
 	return(readat(pifile, addr, (char *) up, sizeof(*up)));
 }

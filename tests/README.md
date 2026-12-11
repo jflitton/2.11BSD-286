@@ -698,7 +698,11 @@ place of 4 MB, and its CMOS memory says so, or the BIOS stops at error
 164. `MEM=1024` is the least the system runs in: there `tests/system`
 expects the second read of a file to read the disk, since 64 buffers
 keep no file data. `tests/programs` passes there with `TIMEOUT=4800`,
-since swapping makes it slower than 2400 seconds allow. `tests/netinstall`
+since swapping makes it slower than 2400 seconds allow. Two of its
+checks are there for 1 MB, and pass without swapping with more:
+`compress-many` runs the largest program, the 16-bit `compress`, while
+18 other processes wait, and `toobig` asks for memory until it is
+refused. `tests/netinstall`
 passes with `MEM=2048`. With
 1 MB it cannot work: the install diskette's root is 800K of memory
 above 1M, where 1 MB has 384K.

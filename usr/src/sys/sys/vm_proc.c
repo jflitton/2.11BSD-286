@@ -14,6 +14,105 @@
 #include "kernel.h"
 
 /*
+ * 80286: will a process fit in memory?  2.11BSD has no need to ask: a
+ * process may have 300K, less than any machine's memory, and is three
+ * pieces.  Here a process may have 2 MB in up to 31 pieces, and a
+ * machine may have less memory than that, in three places: below the
+ * kernel, after it, and above 1M.  A process that grew larger than
+ * the memory, or into pieces that the three places cannot hold, would
+ * swap itself out and never come back.  So exec, sbrk, segalloc and
+ * segsize refuse a size that would not fit with every other process
+ * swapped out.
+ *
+ * memhole is the free memory as the system starts, in address order:
+ * what a process has when every other process is swapped out.  There
+ * are three or four pieces.  If there were more than NHOLE, the rest
+ * would not be counted.
+ */
+#define	NHOLE	8
+static u_short memhole[NHOLE];
+
+#define	OWNSEG(sp) \
+	(((sp)->ps_flag & (PS_USED|PS_TEXT)) == PS_USED && (sp)->ps_size)
+
+/*
+ * Note the free memory.  init_main calls this before any process has
+ * memory.
+ */
+memsave()
+{
+	register struct mapent *mp;
+	register int i;
+
+	for (mp = coremap->m_map, i = 0; mp->m_size && i < NHOLE; mp++, i++)
+		memhole[i] = mp->m_size;
+}
+
+/*
+ * Would pieces of these sizes fit in memory, with a user structure and
+ * kernel stack, if every other process were swapped out?  sz holds n
+ * sizes in clicks, and is used up.  The pieces are placed as swapin
+ * places them (swapmem, vm_swap.c): the biggest first, each in the
+ * first free piece that holds it, and the user structure last.
+ */
+memfits(sz, n)
+	register u_short *sz;
+	int n;
+{
+	u_short hole[NHOLE];
+	register int i, big;
+
+	for (i = 0; i < NHOLE; i++)
+		hole[i] = memhole[i];
+	for (;;) {
+		big = -1;
+		for (i = 0; i < n; i++)
+			if (sz[i] && (big < 0 || sz[i] > sz[big]))
+				big = i;
+		if (big < 0)
+			break;
+		for (i = 0; i < NHOLE && hole[i] < sz[big]; i++)
+			;
+		if (i == NHOLE)
+			return (0);
+		hole[i] -= sz[big];
+		sz[big] = 0;
+	}
+	for (i = 0; i < NHOLE; i++)
+		if (hole[i] >= USIZE)
+			return (1);
+	return (0);
+}
+
+/*
+ * Would the running process fit in memory if the piece in slots seg to
+ * seg + n - 1 of its segment table were c clicks long?  A piece is cut
+ * into segments of 64K, with what is left over in the last.  The code
+ * is counted even if another process has it in memory now.
+ */
+segfits(seg, n, c)
+	int seg, n;
+	long c;
+{
+	register struct pseg __far *sp;
+	register int i, k;
+	u_short sz[NSEG + 1];
+
+	sp = PSEG(u.u_procp);
+	k = 0;
+	for (i = 0; i < NSEG; i++, sp++)
+		if ((i < seg || i >= seg + n) && OWNSEG(sp))
+			sz[k++] = sp->ps_size;
+	for (; c > 0 && k < NSEG; c -= btoc(0x10000L))
+		sz[k++] = c > btoc(0x10000L) ? btoc(0x10000L) : c;
+	if (c > 0)
+		return (0);
+	if (u.u_tsize)
+		sz[k++] = u.u_tsize;
+	return (memfits(sz, k));
+}
+
+/*
  * Change the size of one of the running process's own segments.  seg is
  * its slot in the process's segment table (machine/seg.h), and newsize
  * is its new size in clicks.  A segment that did not exist has size 0.

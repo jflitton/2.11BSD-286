@@ -173,25 +173,28 @@ Its limits:
 
 The minimum is 1 MB: 640K, plus 384K above 1M, which is the least memory
 such a machine was sold with. 2 MB is the amount to have, so that a few
-users at once do not cause swapping. The kernel, its buffers and the
-network take 422K of 1 MB. Of any more memory, a sixteenth is buffers, up
-to 256K with 4 MB. The buffers beyond the first 64K keep file data, so a
+users at once do not cause swapping. The kernel and the network take
+405K, and with 1 MB the buffers take 64K more. Of any more memory, a
+sixteenth is buffers, up to 256K with 4 MB. The buffers beyond the first 64K keep file data, so a
 file read again does not come from the disk again. The rest of the
 memory is for more users and larger programs:
 
 | memory | buffers | left for programs | free after booting, logged in | four users on telnet |
 |---|---|---|---|---|
-| 1 MB | 64K | 600K | 130 to 165K | within 4% of the speed with 4 MB; 100K swapped out |
+| 1 MB | 64K | 553K | 130 to 165K | within 4% of the speed with 4 MB; 100K swapped out |
 | 2 MB | 128K | 1.5 MB | 895K | nothing swapped |
 | 4 MB | 256K | 3.4 MB | 2.7 MB | nothing swapped |
 
 These figures are for the system in multi-user mode with its daemons,
 including `inetd`: a dozen processes, 470K. The largest program is
-`tcsh`, with 150K of code and data, and a process may have 2 MB. A
-process is swapped out whole, so a machine short of memory waits for its
-disk but does not fail, unless a single program is larger than the
-memory the kernel leaves. A pipe that has been written to takes 8K
-until it is closed. On a machine with memory to spare, more memory
+`tcsh`, with 150K of code and data. A process may have 2 MB, or all
+the memory the kernel leaves if that is less; the kernel prints the
+limit as `user mem` when it starts. A process is swapped out whole, its
+user structure with it, so a machine short of memory waits for its disk
+but does not fail. A program that is larger than the memory the kernel
+leaves is refused: `exec`, or the program's request for more memory,
+fails ([swapping](processes.md#swapping)). A pipe that has been written
+to takes 8K until it is closed. On a machine with memory to spare, more memory
 shows as used than this, because the code of programs that have run is
 kept until something else needs the memory.
 

@@ -46,7 +46,8 @@ sbrk()
 	/* Check resource limits */
 	if (u.u_rlimit[RLIMIT_DATA].rlim_cur != RLIM_INFINITY &&
 	    new > u.u_rlimit[RLIMIT_DATA].rlim_cur ||
-	    d > 0 && (long)p->p_dsize + u.u_tsize + d + USIZE > maxmem) {
+	    d > 0 && ((long)p->p_dsize + u.u_tsize + d + USIZE > maxmem ||
+	    !segfits(u.u_dseg, 1, (long)n))) {
 		u.u_error = ENOMEM;
 		return;
 	}
@@ -75,7 +76,8 @@ sbrk()
  * add belongs to the process just as its data does: it is copied at
  * fork, swapped with the rest, written to a core file, and freed when
  * the process executes another program or exits.  It counts with the
- * data toward the most memory a process may have (maxmem).
+ * data toward the most memory a process may have (maxmem), and the
+ * process must still fit in the machine's memory (segfits, vm_proc.c).
  *
  * A piece larger than 64K takes as many slots of the table as it needs,
  * one after another.  Every segment but the last is full, and the
@@ -198,11 +200,12 @@ segalloc()
 	if (size <= (long)(NSEG - 1) << 16)
 		for (seg = 1; seg < NSEG && n < want; seg++)
 			n = sp[seg].ps_flag & PS_USED ? 0 : n + 1;
-	if (n < want || !segroom((long)btoc(size))) {
+	seg -= want;
+	if (n < want || !segroom((long)btoc(size)) ||
+	    !segfits(seg, want, (long)btoc(size))) {
 		u.u_error = ENOMEM;
 		return;
 	}
-	seg -= want;
 	segset(seg, 0, size);
 	u.u_r.r_val1 = 0;
 	u.u_r.r_val2 = LSEL(seg);
@@ -263,6 +266,10 @@ segsize()
 			u.u_error = ENOMEM;
 			return;
 		}
+	if (d > 0 && !segfits(seg, n, (long)btoc(uap->size))) {
+		u.u_error = ENOMEM;
+		return;
+	}
 	segset(seg, n, uap->size);
 }
 
