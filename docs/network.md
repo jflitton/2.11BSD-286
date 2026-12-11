@@ -7,15 +7,16 @@ beside the 286's kernel, and what the Ethernet and SLIP drivers do.
 The networking is compiled into the kernel: sockets, the Internet
 protocols (IP, ICMP, UDP and TCP), ARP, raw sockets, the routing table
 and Unix-domain sockets. Along with them come the loopback interface,
-SLIP on a serial port, eight pseudo-terminals, and a driver for NE1000
-and NE2000 Ethernet cards and their many clones.
+SLIP on a serial port, eight pseudo-terminals, and drivers for three
+kinds of Ethernet card: the NE1000 and NE2000 and their many clones,
+3Com's 3C503, and 3Com's 3C509.
 
 The code is upstream's, as the PDP-11 runs it, with changes where it
 assumed the PDP-11's address spaces. The 286-specific support it needs
 is in `usr/src/sys/i286`: `net_mac.h`, `mch_net.s`, `net_sys.c`,
 `net_data.c`, and the checksum routine, `mch_cksum.s`, with the C it was
-written from beside it (`in_cksum.c`). The Ethernet card's driver is
-`usr/src/sys/i286if/if_ne.c`.
+written from beside it (`in_cksum.c`). The Ethernet cards' drivers are
+in `usr/src/sys/i286if`.
 
 ## Its data segment
 
@@ -197,43 +198,78 @@ login the client's terminal type and window size
 ([telnetd](../usr/src/libexec/telnetd/README.286)), and the network's
 other programs are [below](#the-networks-programs).
 
-## The Ethernet card
+## The Ethernet cards
 
-`if_ne.c` drives the NE1000, the NE2000, and the cards and emulations
-that clone them. These have a National Semiconductor DP8390, or a clone
-of one, with buffer memory that only the controller can reach. Frames go
-in and out through the card's data port, by what the controller calls
-remote DMA. The driver is compiled with the network and runs as part of
-it, as the PDP-11's interface drivers do.
+Three drivers each make an interface of the cards of one kind:
 
-Cards sold as NE2000-compatible differ from each other and from the
-NE2000, so the driver tests what the card does instead of going by its
-name, and drives the controller as National's later data sheets say,
-which the clones follow. [`if_ne.c`](../usr/src/sys/i286if/if_ne.c)'s
-opening comment says how. It looks for the card at 0x300, 0x280, 0x320,
-0x340 and 0x360 (`neport`), and finds its interrupt line unless `neirq`
-sets it, using 3 if it finds none. It prints what it found:
+| Interface | Cards | Driver | `sys/conf/PC` |
+|---|---|---|---|
+| `ep0` | 3Com EtherLink III: 3C509, 3C509B | `if_ep.c` | `NEP` |
+| `ec0` | 3Com EtherLink II: 3C503 | `if_ec.c`, `dp8390.c` | `NEC` |
+| `ne0` | NE1000, NE2000 and their clones | `if_ne.c`, `dp8390.c` | `NNE` |
 
-    ne0 at 0x300 irq 3: 00:86:b0:12:34:56, 16K, 8-bit
+Each count in `sys/conf/PC` is 1. A count of 0 leaves the driver out
+of the kernel; together the three take about 11K of the kernel's code
+and 1K of the network's data. The drivers are compiled with the
+network and run as part of it, as the PDP-11's interface drivers do.
+They share `if_eth.c`, the routine that puts an Ethernet header on a
+packet and queues it, which each of upstream's drivers has a copy of.
 
-The card's interrupt handler is in the network, so the kernel calls it
+At boot `netstart` (`net_sys.c`) looks for the 3C509s first, which are
+found through a port of their own and without touching any card's
+ports, then the 3C503s, then the NE1000s and NE2000s. Each driver
+claims the ports of the cards it finds (`portclaim`), and the later
+probes leave claimed ports alone (`portbusy`). The 3C503's probe only
+reads until it has seen the card's gate array at 0x400 above the card,
+while the NE2000's writes to the ports it tries. If no card is found the
+kernel says `no Ethernet card found`.
+
+`/etc/rc` runs `/etc/netstart`, which sets up the interface that
+`/etc/rc.conf` names, with the address, netmask and gateway there.
+`netsetup` asks for them and writes them there, with the first
+interface of the three that the system found, the name in `/etc/hosts`
+and the name server in `/etc/resolv.conf`
+([installing](install.md#after-installing)). The install diskette's
+`install` uses the same interface. As shipped, `/etc/rc.conf` has no
+address, and only the loopback interface runs.
+
+Each card's interrupt handler is in the network, so the kernel calls it
 through `KScall`. The driver gives `setirq` the handler marked with
 `SUPERFUN`, in the same way that `timeout` is given a function for
 `softclock`, and `intr` sees the mark ([processes](processes.md)).
 `setirq` refuses a line that already has a handler. The second serial
 port takes its line, 3, when it is first opened, so it fails to open
-with `EBUSY` if a card has that line.
+with `EBUSY` if a card has that line. Every card's request to the 8259
+is edge-triggered, so each driver makes sure a request is not lost
+while the card still wants service, and a watchdog does any work whose
+interrupt was lost, once a second.
+
+### The DP8390: the NE2000 and the 3C503
+
+The NE2000 and the 3C503 are built round a National Semiconductor
+DP8390, or a clone of one, with buffer memory that holds a buffer for
+the frame being sent and a ring where the controller puts the frames it
+receives. `dp8390.c` drives the controller, as National's later data
+sheets say, which the clones follow; the card's driver finds the card
+and moves data to and from its memory, through the routines it puts in
+the `dp_softc` (`dp8390var.h`).
+
+### The NE1000 and NE2000
+
+On these, frames go in and out through the card's data port, by what
+the controller calls remote DMA. Cards sold as NE2000-compatible differ
+from each other and from the NE2000, so the driver tests what the card
+does instead of going by its name.
+[`if_ne.c`](../usr/src/sys/i286if/if_ne.c)'s opening comment says how.
+It looks for the card at 0x300, 0x280, 0x320, 0x340 and 0x360
+(`neport`), and finds its interrupt line unless `neirq` sets it, using
+3 if it finds none. It prints what it found:
+
+    ne0 at 0x300 irq 3: 00:86:b0:12:34:56, 16K, 8-bit
 
 A card at 0x320 uses ports up to 0x33f, which overlap the AHA-1542's
 0x330 and 0x334. The two cannot be in one machine, and the SCSI driver's
 probe goes wrong on such a card.
-
-`/etc/rc` runs `/etc/netstart`, which sets the interface up with the
-address, netmask and gateway in `/etc/rc.conf`. `netsetup` asks for
-them and writes them there, with the name in `/etc/hosts` and the name
-server in `/etc/resolv.conf`
-([installing](install.md#after-installing)). As shipped, `/etc/rc.conf`
-has no address, and only the loopback interface runs.
 
 The driver has run on five kinds of 86Box NE1000 and NE2000, which
 between them are 8 and 16 bits wide and have 8K or 16K of memory. It has
@@ -243,6 +279,49 @@ run at each port in the list, and on lines 3, 5, 7, 10 and 11.
 derived from Bochs's NE2000 do. The PicoMEM has one of these: it is an
 8-bit card whose data port is a byte wide however the controller is
 set. The driver has also run on a real machine.
+
+### The 3C503
+
+The 3C503 has 8K of memory, which shows in a window in the PC's memory,
+at 0xC8000, 0xCC000, 0xD8000 or 0xDC000 as the card's jumpers say.
+`if_ec.c` copies frames through the window, which `gdtalloc` gives a
+segment. A card whose jumpers turn the window off is passed over, as
+NetBSD's driver passes it over: its other way of moving data, a FIFO in
+its gate array, is one that no emulator has, so it could not be tested.
+The 16-bit card, with 16K, is used as the 8-bit one is.
+
+The card's port is one of eight that jumpers choose, and the driver
+looks at each. Its interrupt line is the driver's choice: 5, 9 (2 on an
+8-bit card), 3 or 4, the first without a handler, unless `ecirq` sets
+it. The driver uses the BNC connector unless `ecaui` is 1, which selects
+the AUI connector. It prints what it found:
+
+    ec0 at 0x300 irq 5: 02:60:8c:12:34:56, 8K at 0xCC000, BNC
+
+86Box's 3C503 requests its interrupt on the line its own settings give,
+whatever the driver chose, so `tests/harness/runtest.py` sets it to 5.
+The driver has run on 86Box's 3C503, the 8-bit card, at 0x300 with its
+window at 0xCC000, through all of `tests/network` (`NETCARD=3c503`). It
+has not yet run on a real card.
+
+### The 3C509
+
+The 3C509 has no jumpers: its port, interrupt line and connector are in
+an EEPROM that 3Com's configuration program sets. After a reset it
+answers only at an ID port, 0x110 here as in NetBSD. `if_ep.c` wakes
+every 3C509 in the machine there, then reads each card's EEPROM and
+tells the card to answer at its port. A 3C509B made for Plug and Play
+is found the same way. The driver's opening comment says how. Frames go
+through the card's two FIFOs, 16 bits at a time; an 8-bit slot splits
+each access in two. The card starts to send a frame only when all of it
+is in the FIFO, so a slow 286 cannot leave it short in mid-frame. It
+prints what it found:
+
+    ep0 at 0x300 irq 10: 00:20:af:12:34:56, 10baseT
+
+The driver has run on 86Box's 3C509B, with the EEPROM it ships with:
+port 0x300, line 10 and Plug and Play on, through all of
+`tests/network` (`NETCARD=3c509b`). It has not yet run on a real card.
 
 ## SLIP
 

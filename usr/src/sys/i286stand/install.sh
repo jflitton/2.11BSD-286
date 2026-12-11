@@ -31,9 +31,11 @@ then
 	oldgateway=`sed -n 's/^gateway=//p' $net/etc/rc.conf`
 fi
 netsetup $net || exit 1
+interface=
 . $net/etc/rc.conf
+test -n "$interface" || exit 1
 cp $net/etc/resolv.conf /etc/resolv.conf || exit 1
-ifconfig ne0 inet $address netmask $netmask up || exit 1
+ifconfig $interface inet $address netmask $netmask up || exit 1
 if test -n "$oldgateway"
 then
 	route delete default $oldgateway > /dev/null 2>&1

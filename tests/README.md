@@ -17,9 +17,9 @@ with as the result. It can also:
 - type at the serial port;
 - type on the keyboard once the screen shows a prompt;
 - let the system restart the machine;
-- give the machine an NE1000 or NE2000 on a network inside the emulator, so
-  that the host can telnet to the machine as a terminal of a given type and
-  window size.
+- give the machine an NE1000, NE2000, 3C503 or 3C509B on a network inside
+  the emulator, so that the host can telnet to the machine as a terminal of
+  a given type and window size.
 
 ## The suites
 
@@ -337,7 +337,8 @@ say. `tests/memtest` builds the boot programs and memtest as
   `script`, `lock` and `tset`; `battlestar`, `hack`, `backgammon`, `rogue`,
   `robots` and `hangman`; and `window`, `ve`, `less`, `jove`, `tip`, `qterm`
   and `tk`. Last, it stops the system with `shutdown`.
-- `tests/network` boots the system with the Ethernet card and runs
+- `tests/network` boots the system with the Ethernet card, the 8-bit
+  NE2000 unless `NETCARD` names another, as in `tests/system`, and runs
   checks of the same kind. `finger`, `rsh`, `rcp`, `tftp` and `ftp` are
   tested against their daemons on the loopback interface, as a normal user
   and as the anonymous user. Other checks test `tcpd`'s rules and a

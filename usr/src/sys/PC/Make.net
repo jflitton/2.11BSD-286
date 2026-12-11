@@ -32,8 +32,9 @@ N3O=	if_ether.o in.o in_pcb.o in_proto.o ip_icmp.o ip_input.o	\
 	tcp_subr.o tcp_timer.o tcp_usrreq.o udp_usrreq.o
 
 N6=	../i286if
-N6C=	${N6}/if_ne.c
-N6O=	if_ne.o
+N6C=	${N6}/if_eth.c ${N6}/if_ep.c ${N6}/dp8390.c ${N6}/if_ec.c	\
+	${N6}/if_ne.c
+N6O=	if_eth.o if_ep.o dp8390.o if_ec.o if_ne.o
 
 S=	../sys
 SC=	${S}/sys_socket.c ${S}/uipc_domain.c				\
