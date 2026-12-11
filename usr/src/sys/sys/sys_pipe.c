@@ -310,6 +310,30 @@ pipe_select(fp, which)
 }
 
 /*
+ * 80286: give back the memory of every empty pipe, and return how many
+ * gave theirs back.  swapin calls this when a process does not fit: a
+ * pipe keeps its memory while its processes are swapped out.  A locked
+ * pipe is in the middle of a read or a write and keeps its memory.  The
+ * next write to an empty pipe tries to get memory again.
+ */
+pipefree()
+{
+	register struct inode *ip;
+	int n;
+
+	n = 0;
+	for (ip = inode; ip < inodeNINODE; ip++)
+		if ((ip->i_flag & (IPIPE|IPMEM|ILOCKED)) == (IPIPE|IPMEM) &&
+		    ip->i_size == 0) {
+			mfree(coremap, PIPEMEM, (memaddr)ip->i_pipemem);
+			ip->i_flag &= ~IPMEM;
+			ip->i_pipemem = 0;
+			n++;
+		}
+	return (n);
+}
+
+/*
  * This routine was pulled out of what used to be called 'ino_close'.  Doing
  * so saved a test of the inode belonging to a pipe.   We know this is a pipe
  * because the inode type was DTYPE_PIPE.  The dispatch in closef() can come

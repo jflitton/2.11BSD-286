@@ -24,10 +24,59 @@
 	(((sp)->ps_flag & (PS_USED|PS_TEXT)) == PS_USED && (sp)->ps_size)
 
 /*
+ * 80286: get memory for each of process p's own segments, and ts clicks
+ * at *xa for its text if ts is not 0.  Returns 1, or 0 with none of it
+ * kept.  The pieces are taken biggest first, the text among them.
+ * malloc takes the first free piece that is big enough, so the small
+ * ones then go where the big ones leave room, not into the 64K that a
+ * big one needs.  A segment not yet given memory has a ps_addr of 0,
+ * which is never memory's.
+ */
+static
+swapmem(p, ts, xa)
+	struct proc *p;
+	size_t ts;
+	memaddr *xa;
+{
+	register struct pseg __far *sp, __far *big;
+	register int n;
+
+	*xa = NULL;
+	for (sp = PSEG(p), n = 0; n < NSEG; n++, sp++)
+		if (OWNSEG(sp))
+			sp->ps_addr = 0;
+	for (;;) {
+		big = NULL;
+		for (sp = PSEG(p), n = 0; n < NSEG; n++, sp++)
+			if (OWNSEG(sp) && !sp->ps_addr &&
+			    (!big || sp->ps_size > big->ps_size))
+				big = sp;
+		if (ts && !*xa && (!big || ts >= big->ps_size)) {
+			if ((*xa = malloc(coremap, ts)) == NULL)
+				break;
+		} else if (!big)
+			return (1);
+		else if ((big->ps_addr = malloc(coremap,
+		    (size_t)big->ps_size)) == NULL)
+			break;
+	}
+	for (sp = PSEG(p), n = 0; n < NSEG; n++, sp++)
+		if (OWNSEG(sp) && sp->ps_addr) {
+			mfree(coremap, (size_t)sp->ps_size, sp->ps_addr);
+			sp->ps_addr = 0;
+		}
+	if (*xa)
+		mfree(coremap, ts, *xa);
+	return (0);
+}
+
+/*
  * Swap a process in.
  * Allocate memory for the text, if it is not in memory, and for each of
- * the process's own segments.  If not all of it can be had, none of it
- * is kept.  The user structure and kernel stack never left memory.
+ * the process's own segments (swapmem).  If not all of it can be had,
+ * the user structures are moved out of the way (ulower) and empty pipes
+ * give their memory back (pipefree), for one more try.  The user
+ * structure and kernel stack never left memory.
  */
 swapin(p)
 	register struct proc *p;
@@ -35,36 +84,21 @@ swapin(p)
 	register struct text *xp;
 	register struct pseg __far *sp;
 	register int n;
-	memaddr x = NULL;
+	memaddr x;
+	size_t ts;
 
-	/* Malloc the text segment first, as it tends to be largest. */
 	xp = p->p_textp;
+	ts = 0;
 	if (xp) {
 		xlock(xp);
-		if (!xp->x_caddr && !xp->x_ccount) {
-			x = malloc(coremap, xp->x_size);
-			if (!x) {
-				xunlock(xp);
-				return(0);
-			}
-		}
+		if (!xp->x_caddr && !xp->x_ccount)
+			ts = xp->x_size;
 	}
-	for (sp = PSEG(p), n = 0; n < NSEG; n++, sp++) {
-		if (!OWNSEG(sp))
-			continue;
-		if ((sp->ps_addr = malloc(coremap, (size_t)sp->ps_size)) == NULL) {
-			while (--n >= 0) {
-				--sp;
-				if (OWNSEG(sp))
-					mfree(coremap, (size_t)sp->ps_size,
-					    sp->ps_addr);
-			}
-			if (x)
-				mfree(coremap, xp->x_size, x);
-			if (xp)
-				xunlock(xp);
-			return(0);
-		}
+	if (!swapmem(p, ts, &x) &&
+	    (!(ulower() + pipefree()) || !swapmem(p, ts, &x))) {
+		if (xp)
+			xunlock(xp);
+		return(0);
 	}
 	if (xp) {
 		if (x) {
