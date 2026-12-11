@@ -76,22 +76,21 @@ def package_meta(path):
     return meta
 
 
-def index(top, keyfile, date):
+def entry(full, rel):
+    """The list's line for the package FULL, which the server has at REL."""
+    data = open(full, 'rb').read()
+    m = package_meta(full)
+    if '\t' in rel or '\t' in m['comment']:
+        die('%s: no tabs allowed' % rel)
+    return '\t'.join((m['name'], m['version'], str(len(data)), m['flatsize'],
+                      hashlib.blake2s(data).hexdigest(), rel, m['comment']))
+
+
+def write(top, entries, keyfile, date):
+    """Write TOP/index, listing ENTRIES, and TOP/index.sig, signing it with
+    KEYFILE's keys (or none)."""
     seeds = read_keys(keyfile) if keyfile else []
-    lines = ['pkg-index %d' % FORMAT, 'date %d' % date]
-    for dirpath, dirs, files in os.walk(top):
-        dirs.sort()
-        for name in sorted(files):
-            if not name.endswith('.pkg'):
-                continue
-            full = os.path.join(dirpath, name)
-            rel = os.path.relpath(full, top)
-            data = open(full, 'rb').read()
-            m = package_meta(full)
-            if '\t' in rel or '\t' in m['comment']:
-                die('%s: no tabs allowed' % rel)
-            lines.append('\t'.join((m['name'], m['version'], str(len(data)), m['flatsize'],
-                                    hashlib.blake2s(data).hexdigest(), rel, m['comment'])))
+    lines = ['pkg-index %d' % FORMAT, 'date %d' % date] + list(entries)
     text = ('\n'.join(lines) + '\n').encode('ascii')
     with open(os.path.join(top, 'index'), 'wb') as f:
         f.write(text)
@@ -101,12 +100,23 @@ def index(top, keyfile, date):
         with open(sig_path, 'w') as f:
             for seed in seeds:
                 f.write('ed25519\t%s\t%s\n' % (ed25519.public_key(seed).hex(),
-                                               ed25519.sign(seed, digest).hex()))
+                                                ed25519.sign(seed, digest).hex()))
     elif os.path.exists(sig_path):
         os.remove(sig_path)
     print('%s: %d packages, %s' % (os.path.join(top, 'index'), len(lines) - 2,
                                    'signed by %d keys' % len(seeds) if len(seeds) > 1
                                    else 'signed' if seeds else 'unsigned'))
+
+
+def index(top, keyfile, date):
+    entries = []
+    for dirpath, dirs, files in os.walk(top):
+        dirs.sort()
+        for name in sorted(files):
+            if name.endswith('.pkg'):
+                full = os.path.join(dirpath, name)
+                entries.append(entry(full, os.path.relpath(full, top)))
+    write(top, entries, keyfile, date)
 
 
 def main():

@@ -1128,9 +1128,10 @@ total
 # sh /mnt/d/manroff SOURCE PAGE: check that nroff, run the way manroff
 # runs it, makes PAGE from SOURCE, as the build did.  The build ran the
 # manroff command from the page's Makefile, as tools/build has it.  The
-# date each page was printed on is ignored.
-nroff -man -h $1 | sed 's,^Printed [0-9/]*,Printed,' > a
-sed 's,^Printed [0-9/]*,Printed,' $2 | cmp - a && echo $2
+# date each page was printed on is ignored, with the spaces after it,
+# which are one fewer for a date of one more digit.
+nroff -man -h $1 | sed 's,^Printed [0-9/]* *,Printed ,' > a
+sed 's,^Printed [0-9/]* *,Printed ,' $2 | cmp - a && echo $2
 == nroff
 sh /mnt/d/manroff /mnt/d/ls.1 /usr/man/cat1/ls.0
 sh /mnt/d/manroff /mnt/d/mkdir.1 /usr/man/cat1/mkdir.0

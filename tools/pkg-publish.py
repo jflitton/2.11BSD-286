@@ -6,11 +6,12 @@ the new list and upload it.
 
 Reads the server's index and index.sig and checks the list is signed by KEYFILE's key
 (a key file, or a .env with PKG_KEY, as pkg-repo.py takes; or by its PKG_OLD_KEY, while
-keys are being changed, when the new list is signed with both). Downloads every package the
-list names into obj/pkg/site/, checking each against the list, adds PACKAGE... under All/,
-lists and signs them all with pkg-repo.py, and uploads with pkg-upload.sh, which puts up
-only what's new and reads it back. So the new list names everything the old one did, and
-nothing is taken off the server.
+keys are being changed, when the new list is signed with both). The signed list vouches
+for the packages already there, so they are not fetched: the new list is the old one's
+lines with a line for each new PACKAGE, signed again. obj/pkg/site/ gets the new packages
+under All/, and the new index and index.sig. pkg-upload.sh puts up the new packages, reads
+each back, then the list. So the new list names everything the old one did, and nothing is
+taken off the server. It takes seconds, whatever the server holds.
 
 A package already on the server is fine if it's the same file, and refused if it isn't: a
 new build needs a new version. If every PACKAGE is up already, nothing is uploaded. With
@@ -18,7 +19,8 @@ new build needs a new version. If every PACKAGE is up already, nothing is upload
 
 A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
-import hashlib, importlib.util, os, shutil, subprocess, sys, tarfile, urllib.error, urllib.request
+import hashlib, importlib.util, os, shutil, subprocess, sys, tarfile, time, urllib.error, \
+    urllib.request
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.normpath(os.path.join(TOOLS, '..', 'obj', 'pkg', 'site'))
@@ -63,7 +65,7 @@ def signed_by(index, sig, pubs):
 
 
 def entries(index):
-    """the list's date, and its packages as (name, version, size, hash, path)"""
+    """the list's date, and its packages as (name, version, size, hash, path, line)"""
     lines = index.decode('ascii').splitlines()
     if len(lines) < 2 or lines[0] not in ('pkg-index 1', 'pkg-index 2') or \
             not lines[1].startswith('date '):
@@ -79,7 +81,7 @@ def entries(index):
         parts = path.split('/')
         if path.startswith('/') or '..' in parts or '' in parts or '.' in parts:
             die('the server\'s index has a bad path: %s' % path)
-        out.append((name, version, int(size), sha, path))
+        out.append((name, version, int(size), sha, path, line))
     return int(lines[1][5:]), out
 
 
@@ -105,16 +107,9 @@ def main():
 
     shutil.rmtree(SITE, ignore_errors=True)
     os.makedirs(os.path.join(SITE, 'All'))
-    for name, version, size, sha, path in have:
-        data = fetch(url + path)
-        if len(data) != size or hashlib.blake2s(data).hexdigest() != sha:
-            die('%s%s isn\'t the file the list names' % (url, path))
-        os.makedirs(os.path.dirname(os.path.join(SITE, path)), exist_ok=True)
-        with open(os.path.join(SITE, path), 'wb') as f:
-            f.write(data)
-    print('%s: %d package(s), all as listed' % (url, len(have)))
+    print('%s: %d package(s), signed' % (url, len(have)))
 
-    new = []
+    new, lines = [], []
     for p in packages:
         try:
             data = open(p, 'rb').read()
@@ -132,31 +127,31 @@ def main():
                     'needs a new version' % (meta['name'], meta['version'], same[0][4]))
             print('%s %s is on the server already' % (meta['name'], meta['version']))
             continue
+        if path in [n[0] for n in new]:
+            die('%s is given twice' % path)
         with open(os.path.join(SITE, path), 'wb') as f:
             f.write(data)
-        new.append('%s %s' % (meta['name'], meta['version']))
+        new.append((path, '%s %s' % (meta['name'], meta['version'])))
+        lines.append(pkg_repo.entry(os.path.join(SITE, path), path))
     if not new:
         print('pkg-publish: nothing new')
         return
 
-    subprocess.run([sys.executable, '-I', os.path.join(TOOLS, 'pkg-repo.py'), 'index', SITE,
-                    keyfile], check=True)
-    date, now = entries(open(os.path.join(SITE, 'index'), 'rb').read())
+    date = int(time.time())
     if date < old_date:
-        die('the new list is dated %d, before the old one\'s %d: pkg would refuse it (is '
-            'this machine\'s clock right?)' % (date, old_date))
-    listed = {(e[0], e[1]) for e in now}
-    missing = {(e[0], e[1]) for e in have} - listed
-    if missing:
-        die('the new list leaves out %s' % ', '.join(' '.join(m) for m in sorted(missing)))
+        die('the new list would be dated %d, before the old one\'s %d: pkg would refuse it '
+            '(is this machine\'s clock right?)' % (date, old_date))
+    lines = sorted([e[5] for e in have] + lines, key=lambda l: l.split('\t')[5])
+    pkg_repo.write(SITE, lines, keyfile, date)
+    names = ', '.join(n[1] for n in new)
     if dry:
-        print('pkg-publish: would add %s; %s is ready, not uploaded (-n)' %
-              (', '.join(new), SITE))
+        print('pkg-publish: would add %s; %s is ready, not uploaded (-n)' % (names, SITE))
         return
-    r = subprocess.run(['sh', os.path.join(TOOLS, 'pkg-upload.sh'), SITE, dest, url])
+    r = subprocess.run(['sh', os.path.join(TOOLS, 'pkg-upload.sh'), SITE, dest, url] +
+                       [n[0] for n in new])
     if r.returncode:
         sys.exit(r.returncode)
-    print('pkg-publish: added %s' % ', '.join(new))
+    print('pkg-publish: added %s' % names)
 
 
 if __name__ == '__main__':

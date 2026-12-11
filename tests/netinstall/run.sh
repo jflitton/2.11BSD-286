@@ -17,8 +17,10 @@
 # file system there, installs the system there with pkg -r, makes the
 # devices, writes the settings, gives the disk the boot block, and asks
 # for root's password, which is given at the keyboard, as passwd reads
-# it from the terminal.  pkg must have installed itself first.  Then the
-# test installs the optional packages there too.  The disk must
+# it from the terminal.  pkg must have installed itself first, and the
+# system must have gunzip, with which its pkg unpacks packages: the
+# miniroot's pkg runs the miniroot's.  Then the test installs the
+# optional packages there too.  The disk must
 # then check clean, read by fsck -n, which leaves it as it is, and hold
 # what the build's root holds, name for name,
 # but for pkg's files in /var/db/pkg and /etc/pkg.conf and the settings
@@ -141,12 +143,13 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "LOST. [n] " "y" \
     --key "New password:" "Root286x" \
     --key "Retype new password:" "Root286x" \
-    --type "netinstall: install" 'mount /dev/wd0a /mnt && pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
+    --type "netinstall: install" 'mount /dev/wd0a /mnt && test -x /mnt/usr/local/gunzip; echo "netinstall: gun""zip $?"' \
+    --type "netinstall: gunzip" 'pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
     --type "netinstall: rest" 'umount /mnt && fsck -n -f /dev/rwd0a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "conf 0" "install 0" "rest 0" "check 0"; do
+for step in "conf 0" "install 0" "gunzip 0" "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that ends \"$step\" did" \
             "not" >&2

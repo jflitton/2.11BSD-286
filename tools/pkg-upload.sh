@@ -1,11 +1,16 @@
 #!/bin/sh
 # Put a signed package list and its packages on a server whose files are in an S3 bucket.
 #
-#     tools/pkg-upload.sh SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/
+#     tools/pkg-upload.sh SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/ [PATH...]
 #
 # SITE is a directory tools/pkg-repo.py has listed and signed (docs/release.md). Its files go
 # into the bucket (under DIR, if given), and each is fetched back from the server's URL to check
 # it: the URL pkg uses, wherever it serves the bucket from over plain HTTP.
+#
+# With PATHs, as pkg-publish.py gives them, only those packages of the list are put up, and the
+# list's others are taken to be on the server already: the signed list SITE's was made from
+# names them. Each PATH must be in SITE and in the list. Without them, every package the list
+# names is looked for in the bucket, and those that aren't there are put up.
 #
 # A package never changes once it's up (a new build needs a new version, so a new name; this
 # refuses to put a different file where one is), so packages go up to be cached for a year.
@@ -26,8 +31,9 @@
 set -e
 LONG="public, max-age=31536000, immutable"
 die() { echo "pkg-upload: $*" >&2; exit 1; }
-[ $# -eq 3 ] || { echo "usage: pkg-upload.sh SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/" >&2; exit 2; }
+[ $# -ge 3 ] || { echo "usage: pkg-upload.sh SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/ [PATH...]" >&2; exit 2; }
 SITE=${1%/} DEST=${2%/} URL=${3%/}/
+shift 3
 case $DEST in s3://?*) ;; *) die "$2: not s3://BUCKET[/DIR]" ;; esac
 case $URL in http://?*) ;; *) die "$3: not an http:// URL (pkg can't use HTTPS)" ;; esac
 DEST=${DEST#s3://} BUCKET=${DEST%%/*} PREFIX=
@@ -40,7 +46,15 @@ case $(head -1 "$SITE/index") in
 *) die "$SITE/index isn't a package list" ;;
 esac
 PATHS=$(tail -n +3 "$SITE/index" | grep -v '^#' | cut -f6) || true
-for p in $PATHS; do
+if [ $# -gt 0 ]; then
+    for p; do
+        echo "$PATHS" | grep -qxF "$p" || die "$p isn't in $SITE/index"
+    done
+    CHECK="$*"
+else
+    CHECK=$PATHS
+fi
+for p in $CHECK; do
     case $p in
         *[!A-Za-z0-9._~+/-]*) die "$p: pkg asks for a path as it is, so it can't need %-escaping" ;;
     esac
@@ -48,7 +62,7 @@ for p in $PATHS; do
 done
 
 NEW=
-for p in $PATHS; do
+for p in $CHECK; do
     if err=$(aws s3api head-object --bucket "$BUCKET" --key "$PREFIX$p" 2>&1 >/dev/null); then
         aws s3 cp "s3://$BUCKET/$PREFIX$p" - --only-show-errors | cmp -s - "$SITE/$p" ||
             die "$PREFIX$p is in the bucket already, and different: a new build needs a new version"

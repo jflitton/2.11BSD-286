@@ -1,0 +1,43 @@
+wget
+====
+
+wget fetches files over HTTP and FTP, one URL or a whole site, without
+a terminal. 2.11BSD has ftp and tftp, and nothing for the web.
+
+This is GNU wget 1.6, from 2000, as its files are, with COPYING and the
+sample wgetrc. Left out are its MS-Windows files, OPIE, alloca.c,
+snprintf.c, ansi2knr, its build scripts and its Texinfo manual. 1.6 is
+the last version before HTTPS code spread through the source, and the
+first that follows a redirect to a relative URL and sends Host without
+:80. Many servers now send such redirects.
+
+config.h is this port's own, for what wget's configure would have found
+here. It says so in comments, and has HAVE_LIMITS_H: without it, md5.h
+takes int for its 32-bit type, and digest authentication fails. wget's
+cmpt.c gives the system mktime and strptime, which the C library lacks.
+alloca is the compiler's own (stdlib.h).
+
+Two changes, marked 80286, are for 16-bit sizes. The HTML scanner takes
+its sizes and positions as ints, and xrealloc a 16-bit size, so
+load_file reads at most 32767 bytes of a page (utils.c). Before, a page
+over 64K made it loop for ever. -r and -k look for links in only that
+much of a page, and -k leaves a longer page as it is, where it would
+have written it back cut short (url.c).
+
+wget is a large-model program. In the small or medium model its
+messages and other data leave it 16K, and -r holds each page in memory.
+lmlint (tools/lmlint.py) finds nothing to change.
+
+wget has no HTTPS. A proxy that fetches HTTPS for it, given http URLs,
+reaches HTTPS sites: WebOne, a proxy for old browsers, is one. wget 1.6
+takes an https URL as unknown before it looks at the proxy, so wget is
+installed as /usr/local/lib/wget/wget, and /usr/local/wget is
+wrapper.c, this port's own. It runs wget with the same arguments. When
+a proxy is set, by http_proxy in the environment or in /etc/wgetrc or
+~/.wgetrc, and not turned off by use_proxy or -Y off, it passes an
+https URL as http, without a port of 443. The proxy is set in
+/etc/wgetrc (usr/src/etc/wgetrc, upstream's sample with its path and a
+note on the proxy). wget.1 is this port's own.
+
+tests/network fetches a file over HTTP and over FTP from the machine the
+tests run on, and through a proxy there, an https URL.

@@ -157,6 +157,7 @@ manual page with its program. The system is the `base-` packages:
 | `base-text` | nroff, troff, tbl, eqn and their macros |
 | `base-man` | The manual, and man |
 | `base-utilities` | sort, find, more, tip, top, window and the rest of the commands |
+| `base-gzip` | gzip and gunzip, with which pkg unpacks packages |
 
 The parts a system can do without are packages of their own:
 
@@ -176,7 +177,6 @@ The parts a system can do without are packages of their own:
 | `kermit` | kermit, file transfer over a serial line |
 | `news` | rn, the news reader, and NNTP |
 | `rcs` | RCS, the revision control system |
-| `gzip` | gzip and gunzip |
 | `less` | less, the pager |
 | `ve` | ve, a screen editor in the manner of vim |
 | `mtools` | mtools, for DOS diskettes |
@@ -187,6 +187,7 @@ The parts a system can do without are packages of their own:
 | `ddd` | ddd, a double-speed dd |
 | `bench` | bench, the system's benchmarks |
 | `welcome` | welcome, a banner for logging in |
+| `wget` | wget, which fetches files over HTTP and FTP |
 
 The sources are a package for each of these, named `src-` and the name
 without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s.
@@ -267,7 +268,7 @@ record is read and written a line at a time,
 so it may be any size. A package list is read whole, and may be 32,000
 bytes, some 300 packages. `+PKG` may be 4K. `fe.s` and `b2s.s` take far
 pointers and return far. Packages are unpacked by `/usr/local/gunzip`,
-in a process of its own.
+in a process of its own. It is in `base-gzip`, so every system has it.
 
 On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
 and 0.2 when it has not, and installing a small package a second.

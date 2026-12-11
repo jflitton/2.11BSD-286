@@ -298,6 +298,51 @@ anon-get
 pub/motd
 total 1
 -rw-r--r-- motd
+== wget
+/usr/local/wget -q http://10.0.2.2:8286/hello.txt; echo $?; cat hello.txt
+/usr/local/wget -q http://10.0.2.2:8286/hello.txt; ls
+/usr/local/wget -q -O - http://10.0.2.2:8286/moved | cat
+/usr/local/wget -q http://10.0.2.2:8286/big.bin; cmp big.bin /mnt/d/big.bin && echo big-same
+/usr/local/wget -q http://10.0.2.2:8286/nonesuch; echo $?
+--
+0
+hello-from-the-host
+hello.txt
+hello.txt.1
+hello-from-the-host
+big-same
+1
+== wget-ftp
+/usr/local/wget -q ftp://localhost/pub/motd; cmp motd /etc/motd && echo ftp-same
+--
+ftp-same
+== wget-r
+/usr/local/wget -q -r -nH http://10.0.2.2:8286/site/index.html; find site -type f -print | sort
+/usr/local/wget -q -r -nH http://10.0.2.2:8286/long.html; ls *.txt
+/usr/local/wget -nv -r -k -nH -P k http://10.0.2.2:8286/long.html 2>&1 | grep Cannot
+--
+site/a.txt
+site/index.html
+site/sub/b.txt
+near.txt
+Cannot convert links in k/long.html: longer than 32767 bytes
+Cannot convert links in k/long.html: longer than 32767 bytes
+== wget-proxy
+/usr/local/wget -q https://secure.test/proxied.txt; echo $?
+http_proxy=http://10.0.2.2:8286/ /usr/local/wget -q -O - https://secure.test/proxied.txt | cat
+http_proxy=http://10.0.2.2:8286/ /usr/local/wget -q -O - https://secure.test:443/proxied.txt | cat
+http_proxy=http://10.0.2.2:8286/ /usr/local/wget -q -Y off https://secure.test/proxied.txt; echo $?
+echo "http_proxy = http://10.0.2.2:8286/" > rc
+WGETRC=`pwd`/rc /usr/local/wget -q -O - https://secure.test/proxied.txt | cat
+echo "use_proxy = off" >> rc
+WGETRC=`pwd`/rc /usr/local/wget -q https://secure.test/proxied.txt; echo $?
+--
+1
+fetched-by-the-proxy
+fetched-by-the-proxy
+1
+fetched-by-the-proxy
+1
 == nc
 (echo from-listener | nc -l -p 4000 > out &)
 sleep 2; echo from-caller | nc -w 3 localhost 4000; sleep 1; cat out

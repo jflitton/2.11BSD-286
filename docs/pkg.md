@@ -10,12 +10,12 @@ the network from the project's server. Its commands follow FreeBSD's
 ```sh
 pkg search                  # what the server has to add
 pkg search editor           # those with "editor" in the name or comment
-pkg install gzip            # install a package
+pkg install less            # install a package
 pkg upgrade                 # bring every installed package up to date
-pkg delete gzip             # remove a package
+pkg delete less             # remove a package
 pkg info                    # what is installed
-pkg info -l gzip            # the files a package installed
-pkg which /usr/local/gzip   # which package a file came from
+pkg info -l less            # the files a package installed
+pkg which /usr/local/less   # which package a file came from
 pkg version -v              # installed versions against the server's
 pkg check -s                # check installed files against their checksums
 pkg add hello-1.0.pkg       # install from a package file

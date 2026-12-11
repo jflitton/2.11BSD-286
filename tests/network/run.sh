@@ -11,6 +11,8 @@
 # - rsh, rcp and rexecd;
 # - tftp;
 # - ftp as a user, as users it must refuse, and as the anonymous user;
+# - wget, from a web server on the host (httpd.py), from ftpd, following
+#   links, and with an https URL through a proxy there;
 # - nc, whois and traceroute;
 # - the daemons that keep the network informed (rwhod, timed, ntpd and
 #   routed), with the programs that query them;
@@ -78,6 +80,7 @@ if [ -n "${ONLY:-}" ]; then
 fi
 python3 -I "$top/tests/harness/checks.py" "$top/tests/network/checks" checks
 python3 -I "$top/tools/strip.py" "$made/usr.sbin/ntp/ntest" checks/d/ntest
+python3 -I "$top/tests/network/httpd.py" -w checks/d/big.bin
 printf '0\0guest\0Gu3st-pw\0echo rexec-$USER; echo err >&2\0' > checks/d/rexec.in
 {
     echo "d /t 755"; echo "d /x 755"; echo "d /d 755"
@@ -115,10 +118,13 @@ CTRLD=$(printf '\004')
 # /etc/hosts and rn's server file, then removes it from /etc/hosts, so
 # that telnetd and who still see the host as 10.0.2.2.  The rn step at
 # the terminal adds the name back only while rn runs.
-rm -f posted commands
+# A web server for wget, at 10.0.2.2 port 8286 (httpd.py).
+rm -f posted commands requests
 python3 -I "$top/tests/network/nntpd.py" "$out" &
 nntpd=$!
-trap 'kill $nntpd 2>/dev/null' EXIT
+python3 -I "$top/tests/network/httpd.py" "$out" &
+httpd=$!
+trap 'kill $nntpd $httpd 2>/dev/null' EXIT
 # The steps: log in and run the checks, then the steps that need a
 # terminal, then stop.  With ONLY set, only the checks it names run
 # (tests/harness/checks.py), and then the system stops.

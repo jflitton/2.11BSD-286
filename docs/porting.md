@@ -25,7 +25,7 @@ and root's files.
 Behaviour that users now expect, and that upstream's programs lack, goes
 in separate programs of the port's own, beside upstream's rather than in
 their place: `adduser`, `bench` (a benchmark), `ve` (an editor in the
-style of `vim`), `gzip` and `pkg` ([pkg](pkg.md)). They are kept where
+style of `vim`), `gzip`, `wget` and `pkg` ([pkg](pkg.md)). They are kept where
 2.11BSD keeps a site's own programs:
 
 - Each has a directory in `usr/src/local`, which `usr/src/local/Makefile`
@@ -421,7 +421,7 @@ built by the system's compiler that takes 200K from `malloc`. It also runs
 its checks of the code the compiler generates as a second large-model
 program there. By default the system's own compiler builds every program in
 the root, so it also builds the large-model programs: `window`, `make`,
-`gzip` and `c2l`.
+`gzip`, `wget` and `c2l`.
 
 ## Programs that read the kernel
 
@@ -630,6 +630,7 @@ These may surprise a user, and are as upstream has them:
 | [`local/less`](../usr/src/local/less/README.286) | `less` |
 | [`local/mtools`](../usr/src/local/mtools/README.286) | `mtools` |
 | [`local/ve`](../usr/src/local/ve/README.286) | `ve` |
+| [`local/wget`](../usr/src/local/wget/README.286) | `wget` |
 | [`man`](../usr/src/man/README.286) | the manual, `man`, `whatis` |
 | [`new/ansi`](../usr/src/new/ansi/README.286) | `ansitape`, `vmsprep` |
 | [`new/jove`](../usr/src/new/jove/README.286) | `jove` |
