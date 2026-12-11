@@ -18,7 +18,6 @@ static char sccsid[] = "@(#)moused.c	1.0 (2.11BSD) 2026/12/10";
  * Shift is held.
  */
 #include <stdio.h>
-#include <ctype.h>
 #include <errno.h>
 #include <signal.h>
 #include <sgtty.h>
@@ -33,10 +32,8 @@ static char sccsid[] = "@(#)moused.c	1.0 (2.11BSD) 2026/12/10";
 #define	ROWS		25
 #define	XCOUNTS		8	/* the mouse's counts to a column */
 #define	YCOUNTS		16	/*   and to a row */
-#define	CLICKMS		400	/* the most time between clicks of one
-				   double or triple click */
-#define	MIDDLEMS	50	/* a Microsoft mouse's middle button is up
-				   if no fourth byte comes in this time */
+#define	CLICKMS		500	/* the most time between clicks of one
+				   double or triple click, as FreeBSD's */
 
 /* buttons */
 #define	B_LEFT		1
@@ -73,11 +70,9 @@ char	cut[ROWS * (COLS + 1)];	/* the text copied */
 int	ncut;
 
 int	pkt[5], npkt;		/* the packet coming in */
-int	got4;			/* a Microsoft mouse's fourth byte came */
 
 void	quit();
 long	now();
-char	*index();
 
 main(argc, argv)
 	int argc;
@@ -86,8 +81,6 @@ main(argc, argv)
 	extern char *optarg;
 	extern int optind;
 	char buf[64], name[64];
-	struct timeval tv;
-	fd_set fds;
 	register int c, i, n;
 
 	while ((c = getopt(argc, argv, "c:dt:")) != EOF)
@@ -148,23 +141,6 @@ main(argc, argv)
 	signal(SIGTERM, quit);
 
 	for (;;) {
-		/*
-		 * A Microsoft mouse sends a fourth byte after a packet
-		 * while its middle button is down.
-		 */
-		if (type == MICROSOFT && npkt == 3 && !got4 &&
-		    (buttons & B_MIDDLE)) {
-			FD_ZERO(&fds);
-			FD_SET(mfd, &fds);
-			tv.tv_sec = 0;
-			tv.tv_usec = MIDDLEMS * 1000L;
-			if (select(mfd + 1, &fds, (fd_set *)0, (fd_set *)0,
-			    &tv) == 0) {
-				got4 = 1;
-				event(0, 0, buttons & ~B_MIDDLE);
-				continue;
-			}
-		}
 		n = read(mfd, buf, sizeof (buf));
 		if (n < 0 && errno == EINTR)
 			continue;
@@ -244,7 +220,8 @@ sbyte(c)
 
 /*
  * A byte from the mouse.  Each kind of mouse marks the first byte of a
- * packet, and bytes out of step are thrown away until one comes.
+ * packet, and bytes out of step are thrown away until one comes.  The
+ * packets are decoded as FreeBSD's moused decodes them (r_protocol).
  */
 byte(c)
 	register int c;
@@ -270,24 +247,22 @@ byte(c)
 	case MICROSOFT:
 		/*
 		 * 1 L R Y7 Y6 X7 X6, then 0 X5-X0, then 0 Y5-Y0, down
-		 * being positive; then, from a three-button mouse, 0 M
-		 * 0 0 0 0 0 while the middle button is down.
+		 * being positive.  The middle button of a Logitech mouse
+		 * comes in a fourth byte after a packet, 0 M ..., when it
+		 * is pressed or let go; a packet without one leaves it as
+		 * it was.  Some mice set low bits in that byte too.
 		 */
 		c &= 0177;
 		if (c & 0100) {
 			pkt[0] = c;
 			npkt = 1;
-			got4 = 0;
 			return;
 		}
 		if (npkt == 0 || npkt > 3)
 			return;
 		if (npkt == 3) {
-			got4 = 1;
 			npkt = 4;
-			b = c & 040 ? B_MIDDLE : 0;
-			if (b != (buttons & B_MIDDLE))
-				event(0, 0, buttons & ~B_MIDDLE | b);
+			event(0, 0, buttons & ~B_MIDDLE | (c & 040 ? B_MIDDLE : 0));
 			return;
 		}
 		pkt[npkt++] = c;
@@ -433,11 +408,15 @@ send(code)
 	paste(s, 6);
 }
 
-/* Is c part of a word, for a double click? */
-wordchar(c)
-	register int c;
+/*
+ * Are a and b in the same word, for a double click?  As in FreeBSD's
+ * syscons, a word is a run of characters that are not spaces, or a run
+ * of spaces.
+ */
+sameword(a, b)
+	int a, b;
 {
-	return (isalnum(c) || c && index("_-.~/:@%+", c));
+	return ((a == ' ') == (b == ' '));
 }
 
 /* Row r of the screen, in buf. */
@@ -470,14 +449,13 @@ bounds(fromp, top)
 	to = anchor < extent ? extent : anchor;
 	if (selmode == S_WORD) {
 		row(from / COLS, buf);
-		if (wordchar(buf[from % COLS]))
-			while (from % COLS > 0 && wordchar(buf[from % COLS - 1]))
-				from--;
+		while (from % COLS > 0 &&
+		    sameword(buf[from % COLS - 1], buf[from % COLS]))
+			from--;
 		row(to / COLS, buf);
-		if (wordchar(buf[to % COLS]))
-			while (to % COLS < COLS - 1 &&
-			    wordchar(buf[to % COLS + 1]))
-				to++;
+		while (to % COLS < COLS - 1 &&
+		    sameword(buf[to % COLS + 1], buf[to % COLS]))
+			to++;
 	} else if (selmode == S_LINE) {
 		from -= from % COLS;
 		to += COLS - 1 - to % COLS;

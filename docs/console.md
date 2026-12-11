@@ -152,6 +152,9 @@ byte is waiting. So `kbd.c`'s interrupt handler serves both interrupt 1
 and interrupt 12, and passes the mouse's bytes to `psm.c`. Before this,
 `kbd.c` threw them away.
 
+The driver looks for a mouse only if the BIOS found one: bit 2 of the
+equipment word (INT 11h), which the start code reads in real mode, as
+Linux 1.x and 2.0 do (`setup.S`, `psaux.c`). An AT's BIOS never sets it.
 At start-up, `kbd.c` has the driver look for the mouse before it sets
 the keyboard's lights: the keyboard's acknowledgements of those would be
 taken for the controller's answers. The driver turns the keyboard's port
@@ -169,11 +172,22 @@ one does, so bytes out of step do not stay that way.
 
 A serial mouse needs nothing from the kernel. `moused` sets the port to
 1200 bits a second, raw. A Microsoft mouse sends 7 data bits and 1 stop
-bit, and the port, which always reads 8, takes the stop bit for an eighth
-data bit. A 16450 or 16550 that sees a framing error after that falls back
-into step at the next start bit, and `com.c` passes the byte on anyway.
-`moused` drops the top bit. 2.11BSD's terminal modes cannot ask for 7 bits
-without parity, so this saves adding a mode.
+bit. FreeBSD's `moused` and gpm set the port to 7 bits (`CS7`), but
+2.11BSD's terminal modes cannot ask for 7 bits without parity. The port
+here always reads 8, takes the stop bit for an eighth data bit, and
+`com.c` passes the byte on even when the next start bit makes a framing
+error. `moused` drops the top bit. That the UART then keeps in step has
+been tried only in 86Box; if a real one doesn't, `com.c` needs a 7-bit
+mode.
+
+`moused` follows FreeBSD's: its packet decoding is that of FreeBSD's
+`moused` (`r_protocol`), including a Logitech mouse's middle button in a
+fourth byte. Its selection follows FreeBSD's syscons (`scmouse.c`): a
+word is a run of non-spaces or of spaces on one line, three clicks take
+the line, each line's trailing blanks are dropped and lines are joined
+by carriage returns, and the right or middle button pastes, as with
+FreeBSD's `moused`. Like Linux's console, anything written to the screen
+ends the selection.
 
 `vt.c` keeps xterm's mouse modes 1000 and 1002 as flags of the screen.
 `moused` reads them through `CONS_MOUSE` with each move, and while one is
@@ -224,7 +238,8 @@ is off line, is not tested.
 ## Not done
 
 - What the screens and the keyboard lack is in cons(4), under BUGS.
-- The mouse has not run on a real machine. A PS/2 mouse plugged in after
+- The mouse has not run on a real machine, and a serial mouse has not
+  run on a real UART. A PS/2 mouse plugged in after
   start-up is not found, and the mouse's wheel and extra buttons are not
   read.
 - Modem control on the serial ports, and a 16550's FIFO.

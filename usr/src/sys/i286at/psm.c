@@ -67,6 +67,7 @@ static	char psmfound, psmisopen, psmwait;
 static	char psmcoll;		/* two processes are selecting */
 static	struct proc *psmsel;	/* the process selecting */
 int	kbdintr();
+extern	u_short biosmouse;	/* the BIOS found a mouse (mch_start.s) */
 
 /* Wait until the controller can take a byte. */
 static
@@ -142,9 +143,11 @@ kbcsetcmd(cmd)
 }
 
 /*
- * Find the mouse when the system starts.  kbd.c calls this before it
- * sets the keyboard's lights, whose acknowledgements would be taken for
- * the controller's answers.  The keyboard's port is off meanwhile, so
+ * Find the mouse when the system starts, if the BIOS found one: as in
+ * Linux 2.0, the BIOS's equipment word says (mch_start.s).  An AT's BIOS
+ * never sets that bit, and an AT's controller has no mouse port.  kbd.c
+ * calls this before it sets the keyboard's lights, whose
+ * acknowledgements would be taken for the controller's answers.  The keyboard's port is off meanwhile, so
  * that no key is taken for one either.  A controller with a mouse port shows the port
  * off and on in its command byte as it is turned off and on; an AT's
  * controller has no such port, and a byte sent to the port would go to
@@ -155,6 +158,8 @@ psmprobe()
 	register int cmd;
 	int s, port = 0, found = 0;
 
+	if (!biosmouse)
+		return;
 	s = spltty();
 	kbccmd(KBC_KBDOFF);
 	while (inb(KBD_STAT) & KBS_OBF)		/* what came before */

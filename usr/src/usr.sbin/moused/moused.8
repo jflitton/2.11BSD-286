@@ -27,7 +27,8 @@ With the left button, text on the screen is selected:
 pressed and dragged, the text from where it was pressed to where it is
 let go;
 .IP \(bu 3
-clicked twice, a word: letters, digits and any of _\-.~/:@%+;
+clicked twice, a word: the characters around it up to a space, or
+the spaces around it if it is a space, on its line;
 .IP \(bu 3
 clicked three times, whole lines.
 .PP
@@ -78,8 +79,8 @@ for
 .IR psm0 ,
 and for a serial mouse
 .B microsoft
-(the default), a Microsoft mouse or a Logitech one, which sends the
-middle button as Logitech's do, or
+(the default), a Microsoft mouse, or a Logitech one, whose middle
+button comes in a fourth byte, or
 .BR mousesystems ,
 a Mouse Systems mouse.
 .PP
@@ -118,6 +119,13 @@ Once it is in the background, it reports a read error from the mouse to
 and stops.
 .SH BUGS
 It must run as root, since it types on whatever screen is shown.
+.PP
+FreeBSD's and Linux's mouse daemons read a Microsoft mouse as 7 data
+bits.  The serial ports here always read 8, and
+.I moused
+drops the eighth, which is the mouse's stop bit.
+Whether every port's UART keeps in step this way has been tried only
+in 86Box.
 .PP
 The pointer moves one column for every 8 of the mouse's counts and one
 row for every 16, with no acceleration.
