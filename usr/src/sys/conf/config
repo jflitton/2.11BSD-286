@@ -57,7 +57,7 @@ if [ "$PDP11" ]; then
 	echo "$0: $MACHINE is a PDP-11's, and this is the 286's config."
 	exit 1
 fi
-for i in MAXUSERS LINEHZ NBUF NSLOT NWD NSD NST NFL NRD NCOM NLP NPSM NETHER NEP NEC NNE NSL NPTY
+for i in MAXUSERS LINEHZ NBUF NSLOT NWD NSD NST NFL NRD NCOM NLP NPSM NNPX NETHER NEP NEC NNE NSL NPTY
 do
 	eval v=\$$i
 	if [ ! "$v" ]; then
@@ -118,6 +118,9 @@ fi
 if [ "$QUOTA" = YES ]; then
 	OPTS="$OPTS -DQUOTA"
 fi
+if [ "$FPSIM" = YES ]; then
+	OPTS="$OPTS -DFPSIM"
+fi
 OPTS="$OPTS -DINET"
 echo "#define NLOOP	1"	> ../$MACHINE/loop.h
 
@@ -131,6 +134,7 @@ echo "#define LP_MAXCOL	$LP_MAXCOL"	>> ../$MACHINE/lp.h
 echo "#define NEC	$NEC"		> ../$MACHINE/ec.h
 echo "#define NEP	$NEP"		> ../$MACHINE/ep.h
 echo "#define NNE	$NNE"		> ../$MACHINE/ne.h
+echo "#define NNPX	$NNPX"		> ../$MACHINE/npx.h
 echo "#define NPSM	$NPSM"		> ../$MACHINE/psm.h
 echo "#define NPTY	$NPTY"		> ../$MACHINE/pty.h
 echo "#define NRD	$NRD"		> ../$MACHINE/rd.h

@@ -33,6 +33,7 @@
 #include "sysctl.h"
 #include "../machine/cpu.h"
 #include "lp.h"
+#include "npx.h"
 #include "psm.h"
 #include "rd.h"
 #include "sd.h"
@@ -75,10 +76,9 @@ caddr_t	bootcsr;		/* not used: a PDP-11 device address */
 long	kdbase;			/* physical address of the kernel's data */
 long	ldtbase;		/* and of every process's descriptor tables */
 struct proc *ldtproc;		/* whose table the processor has loaded */
-struct proc *fpproc;		/* whose state is in the 287 */
-#define	FP_IRQ		13	/* the 287's errors (fpintr) */
-#define	FP_BUSY		0xF0	/* a write ends the busy state they cause */
-static int fpintr();
+#if NNPX > 0
+extern struct proc *npxproc;	/* npx.c */
+#endif
 
 /*
  * Machine dependent startup code
@@ -204,6 +204,11 @@ startup()
 #if NPSM > 0
 	psmattach();
 #endif
+#if NNPX > 0
+	npxattach();
+#else
+	fpemulate();		/* no 287 driver: every 287 instruction traps */
+#endif
 
 	/*
 	 * Initialize callouts
@@ -211,8 +216,6 @@ startup()
 	callfree = callout;
 	for (i = 1; i < ncallout; i++)
 		callout[i-1].c_next = &callout[i];
-
-	setirq(FP_IRQ, IPL_CLOCK, fpintr, 0);
 }
 
 /*
@@ -475,9 +478,11 @@ uswitch(p, off)
 			lgdtldt();
 			ldtproc = p;
 		}
-		if (p == fpproc)
+#if NNPX > 0
+		if (p == npxproc)
 			fpclts();
 		else
+#endif
 			fpts();
 	}
 	intson(s);
@@ -512,8 +517,10 @@ usave(q)
 	long kb, base;
 
 	su = (struct user *)uslot[q->p_slot];
-	if (q == fpproc)
-		fpstore(q);
+#if NNPX > 0
+	if (q == npxproc)
+		npxsave(q);
+#endif
 	kb = kdbase + (u_int)su;
 	base = ctob((long)q->p_addr);
 	off = ustack(su, &su->u_rsave);
@@ -575,8 +582,7 @@ unew(rpp)
 	rpp->p_slot = best;
 	cu = (struct user *)uslot[best];
 
-	if (u.u_procp == fpproc)
-		fpstore(fpproc);
+	fpsync();
 	sproc = u.u_procp;
 	sar0 = u.u_ar0;
 	sap = u.u_ap;
@@ -661,69 +667,23 @@ ufree(p)
 {
 	if (slotproc[p->p_slot] == p)
 		slotproc[p->p_slot] = NULL;
-	if (p == fpproc)
-		fpproc = NULL;
+#if NNPX > 0
+	npxexit(p);
+#endif
 	if (p == ldtproc)
 		ldtproc = NULL;
 }
 
 /*
- * The 287.  Its registers belong to fpproc, the last process to use it.
- * When the kernel switches to any other process, it tells the processor
- * to trap on the next 287 instruction.  So the registers are saved and
- * loaded only when a different process really uses the 287.
- *
- * An error belongs to fpproc too (fpintr).  fpproc changes before the
- * registers are saved or loaded, so that an error still pending in them
- * goes with them: saving them clears it from the 287, and loading them
- * raises it again, for their owner.
- *
- * fpstore saves them in the user structure of fpproc, which must be in
- * its slot.
- */
-fpstore(p)
-	register struct proc *p;
-{
-	register struct user *su;
-
-	su = (struct user *)uslot[p->p_slot];
-	fpproc = NULL;
-	fpclts();
-	fpsave((caddr_t)&su->u_fps);
-	su->u_fpsaved = 1;
-	fpts();
-}
-
-/*
- * The trap: the running process used the 287, and the registers in the
- * 287 are not its own.
- */
-fpdna()
-{
-	register struct proc *p = u.u_procp;
-
-	fpclts();
-	if (fpproc == p)
-		return;
-	if (fpproc) {
-		fpstore(fpproc);
-		fpclts();
-	}
-	fpproc = p;
-	if (u.u_fpsaved)
-		fprestore((caddr_t)&u.u_fps);
-	else
-		fpinit();
-}
-
-/*
- * Save the running process's current 287 registers in its user
- * structure.
+ * Put the running process's 287 registers in its user structure, for a
+ * core dump, ptrace or fork.  The emulator keeps them there already.
  */
 fpsync()
 {
-	if (fpproc == u.u_procp)
-		fpstore(fpproc);
+#if NNPX > 0
+	if (npxproc == u.u_procp)
+		npxsave(npxproc);
+#endif
 }
 
 /*
@@ -732,42 +692,10 @@ fpsync()
  */
 fpdrop()
 {
-	if (fpproc == u.u_procp) {
-		fpproc = NULL;
-		fpts();
-	}
+#if NNPX > 0
+	npxexit(u.u_procp);
+#endif
 	u.u_fpsaved = 0;
-}
-
-/*
- * A 287 error: an exception that the control word leaves unmasked.  On
- * an AT-compatible machine, the PS/2 included, the 287's error output is
- * wired to interrupt request 13, not to the processor, so exception 16
- * never comes.  The machine also holds the 287 busy until port 0xF0 is
- * written, and until then the next 287 instruction, whoever runs it,
- * waits.  So that write comes first: fpclex is a 287 instruction too.
- *
- * The error is fpproc's, which need not be the running process.  With
- * no fpproc, the registers holding the error have been saved, and
- * loading them raises it again, or their process has gone.  The
- * exception flags are cleared, so that the process can go on using the
- * 287 and its next error interrupts again.  It gets SIGFPE, with the
- * code that exception 16 gives.  If it is the running process, runrun
- * makes the return to it deliver the signal at once (allintr).
- */
-static
-fpintr()
-{
-	register struct proc *p = fpproc;
-
-	outb(FP_BUSY, 0);
-	if (p == NULL)
-		return;
-	fpclex();
-	((struct user *)uslot[p->p_slot])->u_code = T_FPUERR;
-	psignal(p, SIGFPE);
-	if (p == u.u_procp)
-		runrun++;
 }
 
 /*

@@ -211,6 +211,7 @@ privilege may change the value.
 	HW\_USERMEM	integer	no
 	HW\_PAGESIZE	integer	no
 	HW\_TRACEBUF	struct	no
+	HW\_FLOATINGPT	integer	no
 .\".It HW\_DISKNAMES	integer	no
 .\".It HW\_DISKSTATS	integer	no
 .fi
@@ -247,6 +248,10 @@ HW_PAGESIZE
 HW_TRACEBUF
 .br
 	The I/O statistics.
+.sp
+HW_FLOATINGPT
+.br
+	1 if the machine has a 287, 0 if not.
 .sp
 .\".It Fa HW_DISKNAMES
 .\".It Fa HW_DISKSTATS

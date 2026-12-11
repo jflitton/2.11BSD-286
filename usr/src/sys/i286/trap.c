@@ -13,12 +13,16 @@
 #include "proc.h"
 #include "signalvar.h"
 #include "vm.h"
+#include "npx.h"
 #include <syscall.h>
 
 extern caddr_t nofault;
 extern int sctrace;
 extern int cpl;				/* machdep.c */
 extern u_int ipending, spending;
+#if NNPX > 0
+extern int npx_exists;			/* npx.c */
+#endif
 int	nosys();			/* mch_copy.s */
 extern int trapret(), tr_popes(), tr_popds(), tr_iret();
 
@@ -51,9 +55,34 @@ trap(tf)
 	u.u_ar0 = (int *)tf;
 	switch (tf->tf_vec) {
 
+	/*
+	 * A 287 instruction, or a WAIT, while TS or EM is set.  With a 287,
+	 * npxdna gives the process its registers.  Without one, the
+	 * emulator runs the instruction, and any 287 instructions right
+	 * after it (fpsim.c).  It returns 0, or a signal for the process.
+	 * Without an emulator, the process gets SIGFPE, as on FreeBSD.
+	 */
 	case T_NOFPU:
-		fpdna();
-		goto out;
+#if NNPX > 0
+		if (npxdna())
+			goto out;
+#endif
+#ifdef FPSIM
+		i = fptrap(tf);
+#ifdef UCB_METER
+		if (i != SIGILL)
+			cnt.v_fpsim++;
+#endif
+		if (i == 0)
+			goto out;
+		if (i == SIGTRAP)
+			tf->tf_flags &= ~PSL_T;
+		break;
+#else
+		i = SIGFPE;
+		u.u_code = T_NOFPU;
+		break;
+#endif
 
 	case T_DIVIDE:
 	case T_OFLOW:
@@ -257,8 +286,13 @@ ktrap(tf)
 
 	case T_NOFPU:
 		/* the kernel itself touched the 287, to save or load it */
-		fpclts();
-		return;
+#if NNPX > 0
+		if (npx_exists) {
+			fpclts();
+			return;
+		}
+#endif
+		break;
 	}
 	disable();
 	printf("trap type %d err %x in the kernel\n", tf->tf_vec, tf->tf_err);

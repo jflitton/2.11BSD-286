@@ -59,6 +59,7 @@
 #include <sys/trace.h>
 #include <machine/cpu.h>
 #include <conf.h>
+#include "npx.h"
 
 sysctlfn kern_sysctl;
 sysctlfn hw_sysctl;
@@ -315,6 +316,9 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 	char c[10];
 	char *cpu2str();
 	extern	size_t physmem;			/* machdep2.c */
+#if NNPX > 0
+	extern	int npx_exists;			/* npx.c */
+#endif
 
 	/* all sysctl names at this level are terminal */
 	if (namelen != 1)
@@ -335,6 +339,12 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 		return (sysctl_rdlong(oldp, oldlenp, newp,ctob((long)freemem)));
 	case HW_PAGESIZE:
 		return (sysctl_rdint(oldp, oldlenp, newp, NBPG*CLSIZE));
+	case HW_FLOATINGPT:	/* 80286: 0 without a 287, emulated or not */
+#if NNPX > 0
+		return (sysctl_rdint(oldp, oldlenp, newp, npx_exists));
+#else
+		return (sysctl_rdint(oldp, oldlenp, newp, 0));
+#endif
 #ifdef	UCB_METER
 	case	HW_TRACEBUF:
 		return (sysctl_rdstruct(oldp, oldlenp, newp, tracebuf,

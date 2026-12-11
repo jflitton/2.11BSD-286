@@ -8,14 +8,15 @@ M=	../machine
 CRT=	../../lib/libc/i286/crt
 VPATH=	../machine:${CRT}
 
-CFILES=	${M}/clock.c ${M}/conf.c ${M}/cons.c ${M}/machdep.c ${M}/mem.c \
-	${M}/rd.c ${M}/trap.c
-COBJS=	clock.o conf.o cons.o machdep.o mem.o rd.o trap.o
+CFILES=	${M}/clock.c ${M}/conf.c ${M}/cons.c ${M}/fpsim.c ${M}/machdep.c \
+	${M}/mem.c ${M}/rd.c ${M}/trap.c
+COBJS=	clock.o conf.o cons.o fpsim.o machdep.o mem.o rd.o trap.o
 
 SFILES=	${M}/mch_start.s ${M}/mch_trap.s ${M}/mch_copy.s ${M}/mch_swtch.s \
-	${M}/mch_xxx.s ${M}/mch_net.s ${CRT}/i4m.s ${CRT}/i4d.s
+	${M}/mch_xxx.s ${M}/mch_net.s ${M}/mch_fpsim.s ${CRT}/i4m.s \
+	${CRT}/i4d.s
 SOBJS=	mch_start.o mch_trap.o mch_copy.o mch_swtch.o mch_xxx.o mch_net.o \
-	i4m.o i4d.o
+	mch_fpsim.o i4m.o i4d.o
 
 .c.o:
 	${CC} ${CFLAGS} -c $<

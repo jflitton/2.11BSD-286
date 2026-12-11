@@ -431,6 +431,19 @@ the I/O ports.
 
 ## The 287
 
+When the system starts, the 287's driver, `npx` (`i286at/npx.c`), looks
+for a 287 as FreeBSD's does: it resets it and has it store its control
+word and its status word, without waiting for it. A 287 that is there
+stores what `fninit` leaves in them; without one, the memory keeps what
+it held. The kernel says which:
+
+```
+npx0: at 0xf0 irq 13
+npx0: not found, emulated
+```
+
+`sysctl hw.floatingpoint` is 1 with a 287 and 0 without.
+
 The 287's registers belong to the last process that used it. When the
 kernel switches to any other process, it tells the processor to trap on
 the next 287 instruction. On that trap the kernel saves the registers
@@ -447,9 +460,47 @@ the PS/2 included, the error does not reach the processor as exception
 port 0xF0 is written, so the next 287 instruction of any process waits
 until the kernel has seen the error. The kernel writes the port, clears
 the 287's exception flags, so that the process can go on using the 287,
-and sends the signal (`fpintr`, `i286/machdep.c`). The error belongs to
+and sends the signal (`npxintr`). The error belongs to
 the process whose registers are in the 287. If they were saved before
 the interrupt came, loading them again raises the error again.
+
+### Without a 287
+
+Without a 287, the kernel has the processor trap on every 287
+instruction and every `wait`. The trap goes to the emulator
+(`i286/fpsim.c`, with its arithmetic in `i286/mch_fpsim.s`). It runs the
+instruction on the process's 287 registers, which it keeps in the user
+structure as `fsave` stores them, and goes on with the 287 instructions
+that follow, so that a run of them costs one trap. The instructions
+that compiled programs use most, on ordinary numbers, run in assembly
+(`fpfast`); the rest, and any operand or result that needs more, run in
+the C. 2.11BSD's PDP-11 kernel ran floating point the same way on a
+machine without it (`FPSIM`), and Linux and FreeBSD did on a 386
+without a 387. `vmstat -s` counts the traps as floating point simulator
+faults. A core dump, `ptrace` and `adb` see the registers as they would
+see a 287's.
+
+The emulator gives the 287's results, to the bit: its precision and
+rounding control, its exceptions and their masked responses, and its
+projective infinity. It differs from a 287 in three ways:
+
+- A denormal or unnormal operand is normalized first, as a 387 does.
+- An unmasked exception leaves the destination and the stack as they
+  were. The process gets `SIGFPE` when the instruction ends, with the
+  exception flags cleared, as `npxintr` leaves them.
+- `fptan` leaves 1 in ST(0) and the tangent in ST(1), as a 387 does,
+  and the transcendental instructions take any operand a 387 takes.
+
+An emulated instruction is slower than the 287's. A loop of
+floating point in `awk` takes about 17 times as long as with a 287,
+and `tests/fpu/fpcheck.c` about 11 times. A program that uses
+floating point now and then, as `w` does for the load averages, does
+not notice.
+
+A kernel built without the emulator (`FPSIM NO`,
+[configuring](configuring.md#the-287)) sends `SIGFPE` with code 7, the
+processor's exception, to a process that uses the 287 on a machine
+without one, as FreeBSD does.
 
 ## Not settled
 
