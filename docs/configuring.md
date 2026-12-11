@@ -190,7 +190,12 @@ uusnap; uuq -l; uulog -ssys	what is queued, and what was done
 
 ## Disk quotas
 
-The kernel has upstream's quotas, which come from Melbourne. For each
+The system has upstream's quotas, which come from Melbourne. The kernel
+as shipped leaves them out: they take 9.5K of its code, 9K of memory,
+and room in its data segment, and a machine with one user has no use
+for them. To have them, change `QUOTA` to `YES` in
+`/usr/src/sys/conf/PC` and build the kernel
+([the kernel](building-on-the-286.md#the-kernel)). For each
 user on each file system that has a quota file, there is a soft and a
 hard limit on the kilobytes the user's files may hold, and on how many
 files the user may have. A file system has quotas when `/etc/fstab` says
@@ -200,10 +205,10 @@ files the user may have. A file system has quotas when `/etc/fstab` says
 /dev/wd0d	/home	ufs	rq		1	2
 ```
 
-At each start, `/etc/rc` has `quotacheck -a` count what each user has on
-those file systems, creating the quota file, `quotas` at the top of the
-file system, where there is none. Then `quotaon -a` turns their quotas
-on, as upstream's `rc` does. After that:
+At each start, if `/etc/fstab` marks any, `/etc/rc` has `quotacheck -a`
+count what each user has on those file systems, creating the quota
+file, `quotas` at the top of the file system, where there is none. Then
+`quotaon -a` turns their quotas on, as upstream's `rc` does. After that:
 
 ```
 edquota quser		quser's limits, in an editor ($EDITOR, or vi)

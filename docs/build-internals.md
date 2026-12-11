@@ -256,7 +256,8 @@ because that was done by hand. Then:
 
 - `mount -a` mounts the rest of `fstab`;
 - `quotacheck -a` and `quotaon -a` count and turn on the quotas of the
-  file systems that `fstab` marks `rq` ([quotas](configuring.md#disk-quotas));
+  file systems that `fstab` marks `rq`, if it marks any; the kernel as
+  shipped has no quotas ([quotas](configuring.md#disk-quotas));
 - `dev_mkdb` and `ps -U` make the databases of devices and of the
   kernel's symbols that `ps` reads
   ([programs that read the kernel](porting.md#programs-that-read-the-kernel));

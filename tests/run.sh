@@ -31,8 +31,9 @@
 # line is the count of passes and failures; the exit status is 1 if any
 # failed.
 #
-# It will not start while another tests/run.sh or a build is running:
-# builds share obj/root/root.fs.  It warns if the source tree changed
+# It will not start while another tests/run.sh or a build is running in
+# this checkout: builds share obj/root/root.fs.  Another checkout, such
+# as a git worktree, has its own obj, and runs there go on beside it.  It warns if the source tree changed
 # during a run, because the result may then not match the tree.
 #
 # It can be run from any directory, and sets up the cross toolchain's
@@ -101,7 +102,9 @@ if ! mkdir "$lock" 2>/dev/null; then
 fi
 echo $$ > "$lock/pid"
 
-if pgrep -f 'tools/build/build\.sh' >/dev/null; then
+# tools/build/build.sh writes its process number to obj/build.pid.
+pid=$(cat obj/build.pid 2>/dev/null)
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     rm -rf "$lock"
     echo "run.sh: a build is running; wait for it to finish" >&2
     exit 2

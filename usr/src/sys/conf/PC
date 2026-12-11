@@ -45,7 +45,11 @@ UCB_METER	YES			# vmstat performance metering
 
 # Disk quotas, on the file systems that /etc/fstab marks rq.  Their
 # tables are 9K of far data, and the code reads them through far pointers.
-QUOTA		YES			# dynamic file system quotas
+# Off: with them the kernel has 9.5K more code and 670 bytes less free
+# in its data segment, and a machine with one user has no use for them.
+# FreeBSD's GENERIC kernel leaves them out too.  tests/quota builds a
+# kernel with them.
+QUOTA		NO			# dynamic file system quotas
 
 # NBUF is the most buffers the cache may have, each with 1K of data.
 # The kernel uses a sixteenth of the memory it finds for buffers, up to

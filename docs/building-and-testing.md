@@ -106,7 +106,7 @@ The file sets:
 - the maximum number of buffers;
 - the slots
   ([processes](processes.md#slots-the-user-structure-and-kernel-stack));
-- `UCB_METER` and `QUOTA`, and `INET` for the network;
+- `UCB_METER`, and `QUOTA`, which is off, and `INET` for the network;
 - a count of each device: `NWD` IDE disks, `NSD` SCSI disks, `NST` SCSI
   tapes, `NFL` diskette drives, `NRD` RAM disks, `NCOM` serial ports, `NLP`
   parallel ports, `NEP` 3C509s, `NEC` 3C503s, `NNE` NE1000s and NE2000s,
