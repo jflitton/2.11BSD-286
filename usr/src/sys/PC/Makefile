@@ -82,7 +82,7 @@ NETOBJ=	af.o if.o if_loop.o if_sl.o raw_cb.o raw_usrreq.o route.o \
 	tcp_debug.o tcp_subr.o tcp_timer.o tcp_usrreq.o udp_usrreq.o \
 	net_data.o net_sys.o sys_socket.o uipc_domain.o uipc_mbuf.o \
 	uipc_proto.o uipc_socket.o uipc_socket2.o uipc_usrreq.o \
-	if_ne.o
+	if_eth.o if_ep.o dp8390.o if_ec.o if_ne.o
 
 KERNOBJ=${CONF} ${BASE} ${NETOBJ} vers.o param.o
 

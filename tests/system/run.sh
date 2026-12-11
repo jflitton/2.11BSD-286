@@ -39,12 +39,13 @@
 # NE2000, like the PicoMEM's.  ne2k is a 16-bit NE2000, and
 # novell_ne1k an NE1000, with half the memory (tests/harness/runtest.py
 # describes them, and docs/network.md says how the driver tells which
-# it has).  With TOOLS=cross the system is built by the cross compiler.
-# With TOOLS=native it is built by its own compiler, assembler and
-# linker.  TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT choose for the
-# kernel, the programs or the boot programs alone.  With none of these
-# set it is the default build (tests/harness/system.sh).  Each case has
-# a directory of its own, obj/tests/system-n and so on.
+# it has).  3c503 is a 3C503 and 3c509b a 3C509B.  With TOOLS=cross
+# the system is built by the cross compiler.  With TOOLS=native it is
+# built by its own compiler, assembler and linker.  TOOLS_KERNEL,
+# TOOLS_PROGRAMS and TOOLS_BOOT choose for the kernel, the programs or
+# the boot programs alone.  With none of these set it is the default
+# build (tests/harness/system.sh).  Each case has a directory of its
+# own, obj/tests/system-n and so on.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
@@ -115,6 +116,12 @@ KDELETE=${ESC}[3~
 # times.
 services=$(cat "$top/usr/src/etc/services"; echo x)
 services=${services%x}
+# The card's interface, and what the kernel says when it finds it.
+case ${NETCARD:-ne2k8} in
+3c509b)	iface=ep0 found="ep0 at 0x300 irq 10: " ;;
+3c503)	iface=ec0 found="ec0 at 0x300 irq 5: " ;;
+*)	iface=ne0 found="ne0 at 0x300 irq 3: " ;;
+esac
 # With 1 MB (MEM=1024, tests/harness/runtest.py) the kernel has 64
 # buffers, which keep no file data, so the second read reads the disk.
 reread="% 0+"
@@ -238,7 +245,7 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "Password:" 'N3w-gu3st' \
     --type "% " 'echo "new""-pw-ok"' \
     --type "new-pw-ok" "${CTRLD}" \
-    --type "foreign host" '. /etc/rc.conf; address=10.0.2.15 gateway=10.0.2.2; . /etc/netstart; ifconfig ne0' \
+    --type "foreign host" ". /etc/rc.conf; interface=$iface address=10.0.2.15 gateway=10.0.2.2; . /etc/netstart; ifconfig $iface" \
     --type "broadcast 10.0.2.255" 'ping -c 3 10.0.2.2; route add default 10.0.2.2 1' \
     --type "File exists" 'arp -a; route -f; echo "fl""ushed"' \
     --telnet "login: " 'root' \
@@ -296,7 +303,7 @@ for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "no files in queue" "cronlog-[1-9]" "tabs-guest" "cron-done" \
     "/etc/master.passwd: Permission denied" "Changing password for guest" \
     "new-pw-ok" "Connection closed by foreign host" \
-    "ne0 at 0x300 irq 3: " \
+    "$found" \
     "inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255" \
     "3 packets transmitted, 3 packets received" "File exists" \
     "(10.0.2.2) at " "default  *10.0.2.2  *done" \

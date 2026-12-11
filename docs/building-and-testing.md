@@ -109,8 +109,8 @@ The file sets:
 - `UCB_METER` and `QUOTA`, and `INET` for the network;
 - a count of each device: `NWD` IDE disks, `NSD` SCSI disks, `NST` SCSI
   tapes, `NFL` diskette drives, `NRD` RAM disks, `NCOM` serial ports, `NLP`
-  parallel ports, `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
-  pseudo-terminals.
+  parallel ports, `NEP` 3C509s, `NEC` 3C503s, `NNE` NE1000s and NE2000s,
+  `NSL` SLIP interfaces, `NPTY` pseudo-terminals.
 
 A driver whose count is 0 is left out of the kernel, and its entries in the
 device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
@@ -165,6 +165,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
 | `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
+| an Ethernet card's driver, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`); `tests/netinstall` for `netsetup` | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |

@@ -2,7 +2,8 @@ The checks of tests/network: each is run by the system, as root, in an
 empty directory, once it has a user guest with the password Gu3st-pw and
 a user ftp, and must write what follows its "--", to the byte
 (tests/harness/checks.py).  The first names the machine, brings its
-Ethernet interface up and has inetd start the four daemons that
+Ethernet interface up, the first of the three kinds that the system
+finds, and has inetd start the four daemons that
 /etc/inetd.conf has commented out, and nntpd, which it does not list;
 the rest rely on it.  It starts
 sendmail's daemon too, which /etc/rc.conf leaves off, for its SMTP
@@ -31,7 +32,8 @@ without the file it was read from.
 == setup
 hostname pc286
 echo "10.0.2.15 pc286" >> /etc/hosts
-ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up
+for i in ep0 ec0 ne0; do ifconfig $i >/dev/null 2>&1 && break; done
+ifconfig $i inet 10.0.2.15 netmask 255.255.255.0 up
 route add default 10.0.2.2 1 >/dev/null
 sendmail -bd -q1h
 cat >> /etc/inetd.conf <<END
@@ -46,7 +48,7 @@ sleep 2
 echo "localhost root" > /home/guest/.rhosts
 chown guest /home/guest/.rhosts
 hostname
-ifconfig ne0 | grep -c "inet 10.0.2.15"
+ifconfig $i | grep -c "inet 10.0.2.15"
 --
 pc286
 1
