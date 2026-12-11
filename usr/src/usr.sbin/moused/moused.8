@@ -11,6 +11,9 @@ moused \- copy and paste on the console with a mouse
 [
 .B \-d
 ] [
+.B \-a
+.IR x [, y ]
+] [
 .B \-c
 .I console
 ] [
@@ -64,6 +67,18 @@ A name without a / is taken to be in
 .PP
 The options are:
 .TP 8
+.B \-a
+how fast the pointer moves, as a factor: 2 moves it twice as far, 0.5
+half as far.
+.I x
+is across, and
+.I y
+down, which is
+.I x
+if not given; each is from 0.1 to 10.
+As shipped, 8 of the mouse's counts move the pointer a column and 16 a
+row.
+.TP
 .B \-c
 the console's control device, by default
 .IR /dev/consolectl .

@@ -22,6 +22,7 @@ static char sccsid[] = "@(#)moused.c	1.0 (2.11BSD) 2026/12/10";
 #include <signal.h>
 #include <sgtty.h>
 #include <syslog.h>
+#include <ctype.h>
 #include <sys/types.h>
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -56,7 +57,9 @@ int	mfd, cfd;		/* the mouse, and the console */
 char	*port, *console = "/dev/consolectl";
 
 int	px = COLS / 2, py = ROWS / 2;	/* the pointer */
-int	fx, fy;			/* the counts not yet a whole cell */
+int	ax = 10, ay = 10;	/* -a: the counts multiplied by, in tenths */
+int	fx, fy;			/* the counts not yet a whole cell, times
+				   ax and ay */
 int	buttons;		/* the buttons down */
 int	flags;			/* the console's, from the last CONS_MOUSE */
 
@@ -72,6 +75,7 @@ int	ncut;
 int	pkt[5], npkt;		/* the packet coming in */
 
 void	quit();
+char	*index();
 long	now();
 
 main(argc, argv)
@@ -83,8 +87,15 @@ main(argc, argv)
 	char buf[64], name[64];
 	register int c, i, n;
 
-	while ((c = getopt(argc, argv, "c:dt:")) != EOF)
+	while ((c = getopt(argc, argv, "a:c:dt:")) != EOF)
 		switch (c) {
+		case 'a':
+			ax = ay = tenths(optarg);
+			if ((optarg = index(optarg, ',')) != 0)
+				ay = tenths(optarg + 1);
+			if (ax <= 0 || ay <= 0)
+				usage();
+			break;
 		case 'c':
 			console = optarg;
 			break;
@@ -159,8 +170,32 @@ main(argc, argv)
 usage()
 {
 	fprintf(stderr,
-	    "usage: moused [-d] [-c console] [-t ps2|microsoft|mousesystems] port\n");
+	    "usage: moused [-d] [-a x[,y]] [-c console] [-t ps2|microsoft|mousesystems] port\n");
 	exit(1);
+}
+
+/*
+ * A factor for -a, 0.1 to 10, as tenths: "1.5" is 15.  0 if it is not
+ * one.  Kept in whole numbers, since the 286 may have no 287.
+ */
+tenths(s)
+	register char *s;
+{
+	register int n = 0;
+
+	if (!isdigit(*s) && *s != '.')
+		return (0);
+	while (isdigit(*s) && n <= 100)
+		n = n * 10 + *s++ - '0';
+	n *= 10;
+	if (*s == '.' && isdigit(s[1])) {
+		n += s[1] - '0';
+		for (s += 2; isdigit(*s); s++)
+			;
+	}
+	if (*s && *s != ',' || n > 100)
+		return (0);
+	return (n);
 }
 
 /*
@@ -309,12 +344,12 @@ event(dx, dy, b)
 	int moved, ox = px, oy = py;
 
 	buttons = b;
-	fx += dx;
-	px += fx / XCOUNTS;
-	fx %= XCOUNTS;
-	fy += dy;
-	py += fy / YCOUNTS;
-	fy %= YCOUNTS;
+	fx += dx * ax;
+	px += fx / (XCOUNTS * 10);
+	fx %= XCOUNTS * 10;
+	fy += dy * ay;
+	py += fy / (YCOUNTS * 10);
+	fy %= YCOUNTS * 10;
 	if (px < 0 || px >= COLS) {
 		px = px < 0 ? 0 : COLS - 1;
 		fx = 0;
