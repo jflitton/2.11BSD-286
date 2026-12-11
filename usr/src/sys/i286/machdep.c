@@ -653,6 +653,44 @@ ucopy(p, off, to, count)
 }
 
 /*
+ * Move each process's user structure down to the lowest free memory
+ * that holds it, and return how many moved.  A user structure stays in
+ * memory while its process is swapped out.  Left between two large free
+ * pieces, it can keep a process whose segments need both from ever
+ * being swapped in; swapin calls this then.  Most structures end up in
+ * the memory below the kernel, which no 64K segment fits in anyway.
+ *
+ * Only the swapper calls this, and only the swapper copies a structure
+ * into or out of a slot (uswitch), so none is being copied meanwhile.
+ * A process in its slot has an out-of-date copy at p_addr; it moves all
+ * the same.  malloc can sleep, freeing a text, so the process's state
+ * is looked at again after it.
+ */
+ulower()
+{
+	register struct proc *p;
+	memaddr a;
+	int n;
+
+	n = 0;
+	for (p = allproc; p; p = p->p_nxt) {
+		if (p == &proc[0])
+			continue;
+		if ((a = malloc(coremap, USIZE)) == NULL)
+			break;
+		if (p->p_stat && p->p_stat != SIDL && p->p_stat != SZOMB &&
+		    a < p->p_addr) {
+			copy(p->p_addr, a, USIZE);
+			mfree(coremap, USIZE, p->p_addr);
+			p->p_addr = a;
+			n++;
+		} else
+			mfree(coremap, USIZE, a);
+	}
+	return (n);
+}
+
+/*
  * A process is finished.  Nothing of it is to be copied out of its slot
  * or out of the 287.
  */

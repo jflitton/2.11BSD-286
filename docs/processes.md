@@ -333,6 +333,28 @@ code is released if no other process in memory is using it. The user
 structure and kernel stack stay in memory, 7 clicks per process, so the
 kernel always has the process's segment table available.
 
+Swapping a process in takes a piece of memory for its code and for each
+of its own segments, the biggest first (`swapmem`,
+`sys/sys/vm_swap.c`). Memory is taken first-fit, so the small pieces go
+where the big ones leave room, not into the 64K a big one needs.
+2.11BSD's own `swapin` says it would be better to do this.
+
+Two things stay in memory that 2.11BSD swaps or keeps on disk: the user
+structures, and each pipe's 8K. Either can sit where a process needs
+memory. So when a process does not fit, the user structures move down
+to the lowest free memory that holds them (`ulower`,
+`sys/i286/machdep.c`), most of them to below the kernel, where no 64K
+segment fits. Empty pipes give their memory back (`pipefree`,
+`sys/sys/sys_pipe.c`); the next write takes it again. Then `swapin`
+tries once more. If the process still does not fit and nothing in
+memory can be swapped out, the swapper brings in another runnable
+process that fits, so that it can run and give its memory back
+(`swapany`, `sys/sys/vm_sched.c`). 2.11BSD's swapper waits instead,
+which here would stop every process.
+
+With 1 MB this matters. The 16-bit `compress` needs 466K, six pieces of
+it 64K, and 1 MB has room for seven such pieces at most.
+
 A process that cannot get memory to grow a segment, or to load a
 program's code, swaps itself out. It is brought back when there is
 room, with the segment at its new size. When there is no memory for the

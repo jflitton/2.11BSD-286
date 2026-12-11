@@ -148,10 +148,40 @@ sched()
 		swapout(p, X_FREECORE, X_OLDSIZE, X_OLDSIZE);
 	}
 	else {
+		/*
+		 * 80286: if nothing in memory can be swapped out, the
+		 * process will not fit until memory held by others is given
+		 * back: their user structures and their pipes, which stay in
+		 * memory while they are swapped out.  Bring in another that
+		 * fits, to run and give its memory back, rather than wait
+		 * for ever.
+		 */
+		if (maxsize == MINFINITY && inage == -1) {
+			(void)_spl0();
+			if (swapany(p))
+				continue;
+			(void)_splhigh();
+		}
 		++runin;
 		sleep((caddr_t)&runin, PSWP);
 	}
     }
+}
+
+/*
+ * 80286: swap in a runnable process other than skip, the first that
+ * fits.  Returns 1 if one was.
+ */
+swapany(skip)
+	struct proc *skip;
+{
+	register struct proc *rp;
+
+	for (rp = allproc; rp; rp = rp->p_nxt)
+		if (rp != skip && rp->p_stat == SRUN &&
+		    !(rp->p_flag & SLOAD) && swapin(rp))
+			return (1);
+	return (0);
 }
 
 /*
