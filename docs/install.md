@@ -48,6 +48,8 @@ your DNS server's (often the router's).
      to 13 characters or fewer before `.img`, such as `bsd286.img`.
 2. Boot from it, and type `install` at the `#` prompt.
 3. Answer its questions. Enter takes the default in brackets.
+   - Serial mouse: `com1` or `com2` if a mouse is plugged into that
+     port. A PS/2 mouse needs no answer; it works by itself.
    - The disk is `wd0` for IDE or `sd0` for SCSI.
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.

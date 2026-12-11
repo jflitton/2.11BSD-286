@@ -38,10 +38,11 @@ one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
 - **The display going off.** It goes off after `screen_off` seconds
   with no key pressed, 600 as shipped, set in `/etc/rc.conf`; 0 keeps
   it on. Shift turns it on without typing anything.
-- **The mouse.** Set `mouse` in `/etc/rc.conf` to its port: `psm0` for a
-  PS/2 mouse, or `tty00` or `tty01` for a serial mouse on COM1 or COM2,
-  whose line in `/etc/ttys` must then be off. `moused` then shows a
-  pointer on the screens. Drag with the left button, or click it twice
+- **The mouse.** A PS/2 mouse works by itself: `/etc/rc` starts
+  `moused` when the kernel finds one. For a serial mouse, set `mouse` in
+  `/etc/rc.conf` to its port, `tty00` or `tty01` for COM1 or COM2, whose
+  line in `/etc/ttys` must then be off. `mouse=NO` turns the mouse off.
+  `moused` shows a pointer on the screens once the mouse moves. Drag with the left button, or click it twice
   for a word or three times for a line, to copy; the right button
   pastes (moused(8)).
 - **Backspace.** It erases only if the user's `.login` or `.profile`
@@ -82,15 +83,16 @@ lprm 12         # remove job 12
 - A printer on another machine: an entry with `rm=` that machine's
   name and `rp=` its printer's name, as in the file's last examples.
 
-`lpd`, which prints the jobs, starts at boot. Its errors go to
-`/usr/adm/lpd-errs`.
+`lpd`, which prints the jobs, starts at boot when `/etc/rc.conf` sets
+`lpd=YES`; it is off as shipped. Its errors go to `/usr/adm/lpd-errs`.
 
 ## Network services
 
 `inetd` starts a server when a client connects, for each line in
-`/etc/inetd.conf`. As shipped it serves `ftp`, `telnet`, `rsh`,
-`rlogin` and `finger`. To turn a service on or off, remove or add the
-`#` before its line, then have `inetd` read the file again:
+`/etc/inetd.conf`. As shipped it serves only `ftp` and `telnet`; `rsh`,
+`rlogin`, `finger` and the rest have lines ready to turn on. To turn a
+service on or off, remove or add the `#` before its line, then have
+`inetd` read the file again:
 
 ```sh
 ps ax | grep inetd      # its process number, such as 52
@@ -110,6 +112,8 @@ These start at boot when `/etc/rc.conf` sets them to `YES`:
 | `routed` | routes, from the network's other routers |
 | `timed`, `ntpd` | the clock, from other machines |
 | `sendmail` | mail from other machines ([mail](#mail)) |
+| `lpd` | the printer spooler ([printers](#printers)) |
+| `accounting` | a record of each command as it ends, for `lastcomm` and `sa` |
 
 ## Fetching from the web
 
@@ -186,7 +190,12 @@ uusnap; uuq -l; uulog -ssys	what is queued, and what was done
 
 ## Disk quotas
 
-The kernel has upstream's quotas, which come from Melbourne. For each
+The system has upstream's quotas, which come from Melbourne. The kernel
+as shipped leaves them out: they take 9.5K of its code, 9K of memory,
+and room in its data segment, and a machine with one user has no use
+for them. To have them, change `QUOTA` to `YES` in
+`/usr/src/sys/conf/PC` and build the kernel
+([the kernel](building-on-the-286.md#the-kernel)). For each
 user on each file system that has a quota file, there is a soft and a
 hard limit on the kilobytes the user's files may hold, and on how many
 files the user may have. A file system has quotas when `/etc/fstab` says
@@ -196,10 +205,10 @@ files the user may have. A file system has quotas when `/etc/fstab` says
 /dev/wd0d	/home	ufs	rq		1	2
 ```
 
-At each start, `/etc/rc` has `quotacheck -a` count what each user has on
-those file systems, creating the quota file, `quotas` at the top of the
-file system, where there is none. Then `quotaon -a` turns their quotas
-on, as upstream's `rc` does. After that:
+At each start, if `/etc/fstab` marks any, `/etc/rc` has `quotacheck -a`
+count what each user has on those file systems, creating the quota
+file, `quotas` at the top of the file system, where there is none. Then
+`quotaon -a` turns their quotas on, as upstream's `rc` does. After that:
 
 ```
 edquota quser		quser's limits, in an editor ($EDITOR, or vi)
@@ -258,7 +267,7 @@ the first IDE disk, `wd(0,0)`. For a SCSI disk, type `sd(0,0)unix`
 |---|---|
 | every 15 minutes | `atrun`, for jobs queued with `at` |
 | hourly | `sendmail -q`, to send mail still queued |
-| 00:05 daily | `/usr/adm/daily`: totals the accounting, keeps eight days of the mail and daemon logs, removes old `msgs`, runs each user's `calendar`, lists the mail queue, and cleans UUCP's spool if `uucp` is installed |
+| 00:05 daily | `/usr/adm/daily`: totals the accounting if it is on, keeps eight days of the mail and daemon logs, removes old `msgs`, runs each user's `calendar`, lists the mail queue, and cleans UUCP's spool if `uucp` is installed |
 | 00:15 Sunday | `/usr/adm/weekly`: keeps four weeks of `messages` and `cron`'s log, and rebuilds `whatis` for `man -k` and the list that `find` searches by name |
 | 00:35 on the 1st | `/usr/adm/monthly`: totals each user's login time with `ac -p` and keeps six months of `wtmp` |
 

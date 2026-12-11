@@ -122,6 +122,9 @@ esac
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES
 log=$out/log
 mkdir -p "$log" "$top/obj/root"
+# tests/run.sh reads this, and starts no run while this checkout builds:
+# the tests boot obj/root/root.fs, which the build writes.
+echo $$ > "$top/obj/build.pid"
 
 step() {	# step NAME COMMAND...: run COMMAND, its output in OUT/log/NAME
     n=$1
@@ -168,7 +171,7 @@ killtree() {
     done
     kill -s KILL "$1" 2>/dev/null
 }
-trap '[ -z "$xpid" ] || killtree "$xpid"' EXIT
+trap '[ -z "$xpid" ] || killtree "$xpid"; rm -f "$top/obj/build.pid"' EXIT
 trap 'exit 130' INT TERM
 
 # failed LOG...: if make reported a failure in a LOG, show it and fail

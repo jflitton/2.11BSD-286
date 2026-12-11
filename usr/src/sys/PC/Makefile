@@ -1,4 +1,4 @@
-OPTS= -DUCB_METER -DQUOTA -DINET
+OPTS= -DUCB_METER -DINET
 #
 # Copyright (c) 1988 Regents of the University of California.
 # All rights reserved.

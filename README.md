@@ -7,8 +7,7 @@ all of the machine's memory, up to the 286's 16 MB, and programs can't
 overwrite each other or the system.
 
 - Several users at once: four screens on one monitor (Alt-F1 to
-  Alt-F4), terminals on the serial ports, and `telnet` and `rlogin`
-  over Ethernet.
+  Alt-F4), terminals on the serial ports, and `telnet` over Ethernet.
 - Over 450 programs, among them `vi`, mail, the manual, and C, Fortran
   and Pascal compilers.
 - It compiles itself: the whole system, kernel included, builds on a

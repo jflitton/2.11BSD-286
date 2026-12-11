@@ -1,18 +1,20 @@
 #!/bin/sh
-# Test disk quotas.  The system boots with /home on a file system of
-# its own, which /etc/fstab marks rq.  So /etc/rc has quotacheck make
-# its quota file and quotaon turn its quotas on.  A user, quser, has
-# its home directory there.  As root, quota.sh gives quser limits with
-# edquota (ed.sh is the editor).  Then user.sh, run as quser, fills
-# them: past the soft limits, where the kernel warns, up to the hard
-# limits, where it refuses.  quser then logs in three times.  At each
-# login, login has the kernel print a warning.  At the third the
-# kernel says that the soft limits have become hard, as user.sh finds.
-# Removing files gives their space back.  Root turns the quotas off,
-# gives quser a file, has quotacheck count it, turns the quotas on
-# again and restarts the system.  After the restart the limits and the
-# counts are still there.  What quota, repquota and the kernel print
-# must match `expected`.
+# Test disk quotas.  The kernel as shipped has none (sys/conf/PC), so the
+# test builds one that has, from the same sources and options with
+# QUOTA, and boots that.  The system boots with /home on a file system of
+# its own, which /etc/fstab marks rq.  So /etc/rc has quotacheck make its
+# quota file and quotaon turn its quotas on.  A user, quser, has its home
+# directory there.  As root, quota.sh gives quser limits with edquota
+# (ed.sh is the editor).  Then user.sh, run as quser, fills them: past
+# the soft limits, where the kernel warns, up to the hard limits, where
+# it refuses.  quser then logs in three times.  At each login, login has
+# the kernel print a warning.  At the third the kernel says that the soft
+# limits have become hard, as user.sh finds.  Removing files gives their
+# space back.  Root turns the quotas off, gives quser a file, has
+# quotacheck count it, turns the quotas on again and restarts the
+# system.  After the restart the limits and the counts are still
+# there.  What quota, repquota and the kernel print must match
+# `expected`.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -37,6 +39,10 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
 fi
 cd "$out"
 
+# The kernel with quotas, in kernel/.
+opts="$(sed -n 's/^OPTS=//p' "$top/usr/src/sys/PC/Makefile") -DQUOTA"
+mk -C "$top/usr/src/sys/PC" TOOLS=$TOOLS_KERNEL O="$out/kernel" OPTS="$opts"
+
 # Add quser, with no password, and build the password files again.
 rm -rf etc && mkdir etc
 cp "$dest/etc/master.passwd" etc/master.passwd
@@ -44,7 +50,8 @@ echo 'quser::100:31::0:0:Quota User:/home/quser:/bin/sh' >> etc/master.passwd
 python3 -I "$top/tools/mkpasswd.py" etc/master.passwd etc
 sed 's,^\(/dev/wd0b.*\)$,\1\
 /dev/wd0d	/home	ufs	rq		1	2,' "$top/usr/src/etc/fstab" > etc/fstab
-sed -e "s,^f /etc/fstab .*,f /etc/fstab 644 $out/etc/fstab," \
+sed -e "s,^f /unix \([^ ]*\) .*,f /unix \1 $out/kernel/unix," \
+    -e "s,^f /etc/fstab .*,f /etc/fstab 644 $out/etc/fstab," \
     -e "s,^f /etc/master.passwd .*,f /etc/master.passwd 600 $out/etc/master.passwd," \
     -e "s,^f /etc/passwd .*,f /etc/passwd 644 $out/etc/passwd," \
     -e "s,^f /etc/passwd.dir .*,f /etc/passwd.dir 644 $out/etc/passwd.dir," \

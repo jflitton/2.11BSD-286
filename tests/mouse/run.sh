@@ -3,8 +3,10 @@
 # each read by moused(8), which shows a pointer on the console and
 # copies and pastes with it (cons(4)).  The machine has 86Box's PS/2
 # mouse in one run and its Microsoft serial mouse on COM2 in the other
-# (tests/harness/runtest.py --mouse).  Root logs in on the screen and
-# starts moused.  The mouse then works on the screen (--point): it goes
+# (tests/harness/runtest.py --mouse).  /etc/rc starts moused for the
+# PS/2 mouse by itself, as rc.conf names no mouse, and root checks that
+# it runs; root starts it for the serial mouse.  Root logs in on the
+# screen.  The mouse then works on the screen (--point): it goes
 # to the top left corner, where it stops however far it is moved, and
 # there
 #
@@ -54,8 +56,8 @@ click="$corner 0,0,1 0,0,0"
 
 for mouse in ps2 serial; do
     case $mouse in
-    ps2) port=psm0 ;;
-    serial) port=tty01 ;;
+    ps2) start="ps ax | grep '[m]oused psm0' >/dev/null" ;;
+    serial) start="moused tty01" ;;
     esac
     out=$top/obj/tests/mouse-$mouse$case
     mkdir -p "$out"
@@ -70,7 +72,7 @@ for mouse in ps2 serial; do
     TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
         --hd mouse.img,$geometry,xtide --mouse $mouse \
         --key "login: " root \
-        --key "# " "moused $port; echo moused-st\"\"arted \$? >/dev/tty00" \
+        --key "# " "$start; echo moused-st\"\"arted \$? >/dev/tty00" \
         --cells "# " start \
         --key "# " "clear; echo echo line-pas\"\"ted '>/dev/tty00'" \
         --point "# " "$line" \

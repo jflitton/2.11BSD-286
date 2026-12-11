@@ -17,9 +17,9 @@
 # and the disk's with ps, pstat, vmstat and iostat.  It finds in the
 # log what the kernel printed as it started, a line from logger, and
 # the kernel's complaint when a small file system fills up.  It uses
-# find, and reads the accounting with lastcomm and sa.  It calculates
-# with expr, awk, bc and dc, searches with egrep, and makes a file with
-# make.  It has yacc and lex process awk's grammar and scanner, which
+# find, and reads the accounting, which it turns on, with lastcomm and
+# sa.  It calculates with expr, awk, bc and dc, searches with egrep, and
+# makes a file with make.  It has yacc and lex process awk's grammar and scanner, which
 # must give what the yacc and lex the system was built with gave.
 # It pings the loopback interface and logs in over it with telnet as
 # the new user, in the C shell.  That user looks at its processes, the
@@ -134,7 +134,7 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --term xterm-ghostty:200x80 \
     --key "*Marking file system clean" '{Alt-F1}' \
     --type "login: " "root" \
-    --type "# " 'echo "she""ll-ok" $HOME' \
+    --type "# " 'accton /usr/adm/acct; echo "she""ll-ok" $HOME' \
     --type "shell-ok /root" 'cd /tmp; mkdir dir; cd dir; pwd' \
     --type "/tmp/dir" 'cp /etc/motd m; cmp /etc/motd m && echo "sa""me"' \
     --type "same" 'for i in a b c; do echo "x$i"; done' \
@@ -216,7 +216,7 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " 'ps axl | grep "[i]netd"; vmstat -s | grep "system c""alls"; iostat; pstat -T' \
     --type "# " 'echo dmesg-`dmesg | grep -c "mem  *="`; logger -t test "lo""gged"; sleep 2; grep "t: log""ged" /usr/adm/messages /usr/adm/debuglog' \
     --type "# " 'newfs wd0e >/dev/null; mount /dev/wd0e /mnt; cp /unix /mnt; umount /mnt; logger -t test woken; sleep 2; grep "unix: [a-z/]" /usr/adm/messages' \
-    --type "# " 'find /usr/spool -type d -print; find /tmp -name mp.orig -exec echo "fou""nd" {} \; ; echo acct-`lastcomm stty | grep -c tty00`; sa -m' \
+    --type "# " 'find /usr/spool -type d -print; find /tmp -name mp.orig -exec echo "fou""nd" {} \; ; echo acct-`lastcomm cmp | grep -c tty00`; sa -m' \
     --type "# " 'echo ex-`expr 3 + 4 \* 5`-`expr abcdef : "ab\(.*\)f"`-`expr substr abcdef 2 3`; echo eg-`egrep -c "^(root|daemon):" /etc/passwd`; echo "2^64; scale=10; 4*a(1)" | bc -l; echo "16 o 255 p" | dc' \
     --type "# " 'awk "BEGIN { printf \"%d %5.2f %s|\", 7/2, 22/7, substr(\"awkward\", 1, 3); print sqrt(2), int(exp(1)*100), length(\"four\") }" </dev/null' \
     --type "# " 'awk "\$3 == \"swap\" { print \"awk-\" NR \"-\" NF \"-\" \$1 } { n += length(\$2) } END { print \"len-\" n }" /etc/fstab' \
@@ -387,8 +387,8 @@ want = ["/dev/wd0a: not unmounted cleanly; checking it takes minutes on a large 
         "/dev/wd0a: Marking file system clean",
         "/dev/wd0a: file system is clean; not checking",
         "starting system logger", "clearing /tmp",
-        "standard daemons: update cron accounting.",
-        "starting network daemons: inetd printer.",
+        "standard daemons: update cron.",
+        "starting network daemons: inetd.",
         "# echo abcd", "abcd", "term-pccons", "right",
         "AZ!@#$%^&*()_+{}|:<>?~"]
 bad = [w for w in want if w not in lines]
