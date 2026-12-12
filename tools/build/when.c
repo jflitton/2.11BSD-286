@@ -1,10 +1,11 @@
 /*
  * time(), for the programs a build runs on this machine that write the
  * time into what they make: pi's version, and the Fortran libraries'
- * mkvers (tools/build/sh.py).  It is SOURCE_DATE_EPOCH if that is set,
- * as reproducible builds have it, and the time now if not.  sh.py sets
- * it to when the program's directory last changed in git, so the same
- * sources build the same pi and the same libraries.
+ * mkvers (tools/build/sh.py), and nroff (tools/build/host.mk).  It is
+ * SOURCE_DATE_EPOCH if that is set, as reproducible builds have it, and
+ * the time now if not.  sh.py sets it to when the program's directory
+ * last changed in git, and nroff.py to when the page did, so the same
+ * sources build the same pi, libraries and manual pages.
  */
 #include <stdlib.h>
 #include <sys/time.h>
