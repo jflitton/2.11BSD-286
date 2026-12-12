@@ -107,12 +107,16 @@ that swap area, if its driver can write one
 
 The PC/AT's disk controller was a WD1003, for ST-506 drives (MFM). The
 WD1006 is the same for RLL drives. IDE drives respond at the same ports
-and accept the same commands. The driver handles one controller at
-0x1F0, interrupt request 14, and its two drives.
+and accept the same commands. The driver handles that controller, at
+0x1F0 with interrupt request 14, and its two drives. It also handles
+the two drives of an 8-bit XT-IDE or XT-CF card
+([below](#xt-ide-and-xt-cf-cards)).
 
-- The driver probes for a drive when the drive is first opened. An IDE
-  drive answers the identify command, which reports its size and
-  geometry:
+- The driver looks for all its drives when the first of them is opened.
+  They are numbered in the order the BIOS numbers them: the
+  controller's first drive, its second, then the card's. So a drive on
+  a card is `wd0` if the controller has none. An IDE drive answers the
+  identify command, which reports its size and geometry:
 
   ```
   wd0: 86B_HD00, 20 MB: 615 cylinders, 4 heads, 17 sectors
@@ -178,6 +182,69 @@ These routines take a physical address and point a descriptor reserved
 for this purpose at it. So the driver treats a buffer from the buffer
 pool, a process's memory during raw I/O, and a segment being swapped all
 the same way, and none of them is copied on the way.
+
+### XT-IDE and XT-CF cards
+
+These are 8-bit cards for IDE drives and CompactFlash cards. They were
+made for the PC/XT. In an AT they are fitted for the BIOS in their ROM,
+the XTIDE Universal BIOS, which starts drives that the AT's own BIOS
+does not know. A card only passes the drive's registers through, at
+ports of its own, so the drive takes the same commands, and the kernel
+does not use the card's BIOS. The cards differ in where the registers
+are and in how the drive's 16 data lines cross the 8-bit bus:
+
+| card | registers | data |
+|---|---|---|
+| XT-IDE rev 1 | eight ports in a row, as on the AT's controller | the high byte is held in a latch, 8 ports from the low byte |
+| XT-IDE rev 2 and later, and a rev 1 with the "Chuck mod" | the same with address lines 0 and 3 swapped | the latch is at the next port, so a single string instruction reads a sector |
+| XT-CF, XT-CF-lite | two ports apart | 8 of the 16 lines: the CompactFlash card is put in its 8-bit mode, and gives a byte at a time |
+| Lo-tech 8-bit IDE adapter | as the XT-CF | all 16, the low byte at one port and the high byte at the next |
+
+The layouts, and the way to tell the cards apart, are the XTIDE
+Universal BIOS's.
+
+- The driver looks for one card, at 0x300, 0x320, 0x340 and 0x240 in
+  turn (`wdxtport`). A card has no registers of its own, so what the
+  driver finds is the card's drive. The drive's status can be read at
+  two ports, and which two tells an XT-CF from an XT-IDE. The driver
+  only reads until the status has shown at both. An XT-IDE is a rev 2
+  if a value written to rev 2's port for the sector number reads back.
+  It reports the card it found:
+
+  ```
+  wd: XT-IDE rev 2 at 0x300
+  wd0: 86B_HD00, 20 MB: 615 cylinders, 4 heads, 17 sectors
+  wd0: sectors named by cylinder and head, moved 16 at a time
+  ```
+
+- The XT-CF and the Lo-tech adapter are at the same ports. The driver
+  reads the drive's answer to the identify command 16 bits at a time.
+  If the drive's name in it is not text, the card reaches only 8 of
+  the data lines, and is an XT-CF. A Lo-tech adapter is reported as
+  `8-bit IDE adapter`.
+- If the driver takes a card for another, `wdxttype` names it: 1 for
+  an XT-IDE rev 1, 2 for a rev 2, 3 for an XT-CF and 4 for a Lo-tech
+  adapter. The card is then the one at the first port in `wdxtport`,
+  and nothing is looked for. `tools/kpatch.py` sets both in a kernel
+  file.
+- A card's drives must answer the identify command.
+- The driver does not use a card's interrupt line: many cards have
+  none, and an 8-bit slot has only the lines that a 286's other cards
+  use. It reads the drive's status instead. A CompactFlash card answers
+  a read almost at once, and the processor waits for that, for 1 or 2
+  ms at most. If the drive takes longer, the driver looks again at
+  each tick of the clock, 60 times a second.
+- A card is slower than the AT's controller. An XT-IDE moves each
+  word as two bytes, by instructions of their own except when a rev 2
+  reads, and the processor does nothing else while it waits for the
+  drive. In the emulator, the disk test's work took 63 seconds on a
+  rev 1 card and 47 on the AT's controller.
+- A reset puts a CompactFlash card back in its 16-bit mode. After the
+  driver resets an XT-CF card's drives, it puts them in the 8-bit mode
+  again.
+- `/dev` has `wd0` and `wd1`. A machine with more drives than that on
+  the two controllers needs `wd2` and `wd3` made: `cd /dev; sh MAKEDEV
+  wd2 wd3`.
 
 ## The Adaptec SCSI adapter (`sys/i286at/aha.c`, `sd.c`)
 
@@ -451,11 +518,12 @@ It takes about 20 minutes on a 10 MHz 286. If the disk will boot as
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk seven times. Four of the
+`tests/kernel` runs the kernel on a hard disk twelve times. Five of the
 runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
 read, so those runs load the kernel from a diskette. So does the run
-with a missing drive, whose BIOS then starts nothing else.
+with a missing drive, whose BIOS then starts nothing else, and so do
+the runs with an 8-bit card that has no ROM.
 
 | | disk | system's PC partition | | kernel loaded from |
 |---|---|---|---|---|
@@ -464,6 +532,11 @@ with a missing drive, whose BIOS then starts nothing else.
 | IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt; `wdtest` ignores one interrupt, never gives one command, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | a diskette |
 | MFM | 112 MB, drive type 9, and a second of 20 MB, type 2, with nothing on it | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; `wdtest` ignores one interrupt, never gives one command, asks once for a sector past the end of a track, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | the disk, through the BIOS; `/boot` uses its default |
 | MFM | 40 MB, drive type 17, which the CMOS memory gives in a byte of its own; the CMOS memory also gives drive 1 a type, but there is no drive 1 | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; the BIOS stops to report the missing drive, and F1 is pressed | a diskette |
+| XT-IDE rev 1 | 20 MB | starts at the second track | the card at 0x300, and no AT disk controller; sectors addressed by cylinder, head and sector, 16 at a time | the disk, through the card's BIOS; `/boot` uses its default |
+| MFM and XT-IDE rev 1 | 112 MB, drive type 9, on a WD1003, and a second of 20 MB on the card, with nothing on it | starts at the second track | the AT clone, with both controllers | a diskette |
+| XT-IDE rev 2 | 17 MB | starts at the second track | sectors addressed by number, 16 at a time | a diskette |
+| XT-CF | 20 MB, and a second of 20 MB with nothing on it | starts at the second track | both drives in the 8-bit mode; `wdtest` never gives one command, with the time limit set to 5 seconds | a diskette |
+| Lo-tech 8-bit IDE adapter | 17 MB | the whole disk | sectors addressed by number, one at a time | a diskette |
 | SCSI | 20 MB, ID 0 | starts at the second track | adapter at 0x330, interrupt request 11, DMA channel 5 | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 2.6 GB, ID 5 | starts at sector 5,000,000 | adapter at 0x334, interrupt request 10, DMA channel 6, adapter BIOS off; `ahatest` ignores one interrupt, never sends one command, and fails one command for several transfers, with the time limit set to 5 seconds | a diskette, with `diskroot` changed |
 
@@ -485,7 +558,12 @@ the MFM boot it must have reported the sector it could not find and
 recalibrated the drive, and found both drives with the BIOS's geometry.
 The test writes the second drive's last sector, which must then be the
 last in its image, and at the halt both drives park. On the second MFM
-boot the driver must find no drive 1. On the last SCSI
+boot the driver must find no drive 1. On each boot with a card the
+driver must have reported the card that the machine has. With a WD1003
+beside the card, the card's drive must be `wd1`, and the test writes
+its last sector. On the XT-CF boot the driver must have reported the
+command that timed out, after which it resets the drives and must put
+both in the 8-bit mode again. On the last SCSI
 boot the driver's first command for several transfers is made to fail
 each time it is tried, and the driver must have reported that it then
 tried the transfers one at a time. The disk boots use 64 buffers, as
@@ -502,6 +580,13 @@ gets the XTIDE Universal BIOS, alongside the controller. The kernel's
 driver does not use the XTIDE BIOS. Nor does that machine's BIOS boot
 from a WD1003, so the MFM boot runs on the AT clone (`CPU=at`), whose
 BIOS boots from the drive type in its CMOS memory.
+
+86Box has only the XT-IDE rev 1 card. The other three cards are added
+to it by `tests/harness/86box-xtide.patch`, and the three boots that
+need them are skipped on an 86Box without it. No card has been tried
+in a real machine, and nor has a drive that is slow to answer: the
+emulator's drives answer at once, so the driver's look at each clock
+tick has run only for the command that is never given.
 
 No drive in these runs has FLUSH CACHE: the emulator's IDE drives on the
 AT bus say they meet ATA-3 at most. So `wdtest` has the command sent to

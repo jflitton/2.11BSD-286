@@ -115,10 +115,12 @@ python3 -I "$top/tests/harness/runtest.py" --until halting \
 #   disk:NAME   the same, but the kernel is the file /sys/unix, and NAME
 #               is typed at /boot after a name that is not a file
 #
-# If disk2 is set, to CYLINDERS,HEADS,SECTORS,TYPE, a second drive of
-# that shape and BIOS drive type, with nothing on it, is the slave, and
-# the test writes its last sector.  If biosf1 is set, F1 is pressed when
-# the BIOS stops at a disk it cannot find.
+# If disk2 is set, to CYLINDERS,HEADS,SECTORS[,TYPE], a second drive of
+# that shape, with nothing on it, is the slave, and the test writes its
+# last sector.  TYPE is its BIOS drive type on a WD1003, or card:TYPE
+# to put it on an 8-bit card of its own instead (runtest.py).  If
+# biosf1 is set, F1 is pressed when the BIOS stops at a disk it cannot
+# find.
 #
 # /boot and the boot blocks, and the diskette's boot sector
 # (tests/harness/runtest.py), are built by the tools TOOLS_BOOT names
@@ -267,6 +269,69 @@ fi
 grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
     "$top/obj/tests/$t-mfm17/serial.txt"
 
+# An IDE drive on an XT-IDE rev 1 card: an 8-bit card at 0x300, with
+# no interrupt line, that holds the high byte of the drive's data in a
+# latch.  Nothing is at the AT disk controller's ports.  The XTIDE
+# Universal BIOS in the card's ROM starts the disk.  The kernel must
+# find the card, tell which it is, and make its drive wd0, which /boot
+# has told it is the root.  It asks the drive what an interrupt would
+# have told it.  This is the slowest of the boots, since the card moves
+# the data a byte at a time: with the kernel that the system's own
+# compiler makes it takes 108 of the 120 seconds that a run is allowed,
+# so it is allowed twice that.
+(
+    TIMEOUT=${TIMEOUT:-240}
+    export TIMEOUT
+    diskboot xtide1 wd card:rev1 disk "-p"
+)
+grep -q "^wd: XT-IDE rev 1 at 0x300" "$top/obj/tests/$t-xtide1/serial.txt"
+
+# Both controllers in one machine, the AT clone: an ST-506 drive on the
+# WD1003, with the root, and an IDE drive on the XT-IDE card.  The
+# kernel must number the card's drive after the WD1003's, as the BIOS
+# does, and run the one by its interrupts and the other without.  The
+# kernel comes from a diskette.
+(
+    CPU=at disk2=615,4,17,card:rev1
+    export CPU
+    diskboot mfmxt wd mfm:9 diskette "-p -g 900,15,17"
+)
+serial=$top/obj/tests/$t-mfmxt/serial.txt
+grep -q "^wd0: BIOS type 9, 112 MB" "$serial"
+grep -q "^wd: XT-IDE rev 1 at 0x300" "$serial"
+grep -q "^wd1: 86B_HD01, 20 MB" "$serial"
+
+# The other 8-bit cards, which the emulator has only if they were added
+# to it (tests/harness/86box-xtide.patch).  They have no ROM here, so
+# the kernel comes from a diskette.  An XT-IDE rev 2 has its registers
+# at other ports than rev 1, and the latch beside the data.  An XT-CF
+# card has them at others again, and reaches 8 of the drive's 16 data
+# lines, so the drive must be in its 8-bit mode.  It has two drives
+# here.  A command is never given to a drive, and the driver must reset
+# the drives and put them in that mode again.  A Lo-tech 8-bit IDE
+# adapter is at the XT-CF's ports with all 16 data lines, and its
+# drive must be left in the 16-bit mode.
+cards=$(python3 -I "$top/tests/harness/runtest.py" --cards)
+case $cards in
+*rev2*)
+    diskboot xtide2 wd card:rev2 diskette "-p -g 1024,2,17"
+    grep -q "^wd: XT-IDE rev 2 at 0x300" \
+        "$top/obj/tests/$t-xtide2/serial.txt"
+    (
+        disk2=615,4,17
+        diskboot xtcf wd card:xtcf diskette "-p" wdtest=2 wdtimeout=5
+    )
+    grep -q "^wd: XT-CF at 0x300" "$top/obj/tests/$t-xtcf/serial.txt"
+    grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-xtcf/serial.txt"
+    diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
+    grep -q "^wd: 8-bit IDE adapter at 0x300" \
+        "$top/obj/tests/$t-lotech/serial.txt"
+    boots=thirteen ;;
+*)
+    echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
+    boots=ten ;;
+esac
+
 # A SCSI disk on an Adaptec adapter in its default setup, divided by a
 # partition table, and booted through the adapter's BIOS.  The label
 # says it is a SCSI disk, so /boot tells the kernel its root is sd0a.
@@ -296,4 +361,4 @@ grep -q "aha: timeout after 5 s" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
 
-echo "kernel: all eight boots passed"
+echo "kernel: all $boots boots passed"

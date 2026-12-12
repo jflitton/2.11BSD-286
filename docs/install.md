@@ -51,7 +51,8 @@ your DNS server's (often the router's).
    - Serial mouse: `com1` or `com2` if a mouse is plugged into that
      port. A PS/2 mouse needs no answer; it works by itself.
    - The disk is `wd0` for IDE, MFM or RLL, or `sd0` for SCSI. An MFM
-     or RLL disk needs its drive type set in the BIOS's setup.
+     or RLL disk needs its drive type set in the BIOS's setup. A disk
+     or CompactFlash card on an XT-IDE or XT-CF card is `wd0` too.
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.
    - Nothing is erased until you answer `y` to `Write label`.

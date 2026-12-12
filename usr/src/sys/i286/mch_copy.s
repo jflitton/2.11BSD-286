@@ -433,3 +433,115 @@ ENTRY poutsw
         pop     si
         pop     bp
         retf
+
+; pinsb(port, addr, count), poutsb(port, addr, count): the same for
+; count bytes, for a disk controller whose data port is 8 bits wide.
+ENTRY pinsb
+        push    bp
+        mov     bp, sp
+        push    si
+        push    di
+        mov     bx, GDT_BIO << 3
+        mov     si, 8
+        call    window
+        mov     ax, GDT_BIO << 3
+        mov     es, ax
+        xor     di, di
+        mov     dx, [bp+6]
+        mov     cx, [bp+12]
+        cld
+        rep insb
+        pop     di
+        pop     si
+        pop     bp
+        retf
+
+ENTRY poutsb
+        push    bp
+        mov     bp, sp
+        push    si
+        push    ds
+        mov     bx, GDT_BIO << 3
+        mov     si, 8
+        call    window
+        mov     dx, [bp+6]
+        mov     cx, [bp+12]
+        mov     ax, GDT_BIO << 3
+        mov     ds, ax
+        xor     si, si
+        cld
+        rep outsb
+        pop     ds
+        pop     si
+        pop     bp
+        retf
+
+; pinsw2(port, hiport, addr, count): read count words a byte at a time:
+; each word's low byte from port, then its high byte from hiport.
+; poutsw2(port, hiport, addr, count): write them: each word's high byte
+; to hiport, then its low byte to port.
+;       int port, hiport; long addr; u_int count;
+; These are for an XT-IDE card, which holds the high byte of the drive's
+; 16 data lines in a latch (wd.c).  The order matters: reading the low
+; byte loads the latch, and writing it sends the drive both bytes.  As
+; pinsw and poutsw, but the count must be a multiple of 8, as a sector
+; is, and not 0: the loops move eight words a pass, since each pass
+; costs as much as a word does.
+ENTRY pinsw2
+        push    bp
+        mov     bp, sp
+        push    si
+        push    di
+        mov     bx, GDT_BIO << 3
+        mov     si, 10
+        call    window
+        mov     ax, GDT_BIO << 3
+        mov     es, ax
+        xor     di, di
+        mov     dx, [bp+6]
+        mov     bx, [bp+8]
+        mov     cx, [bp+14]
+        shr     cx, 3
+        cld
+.next:
+%rep 8
+        insb
+        xchg    dx, bx
+        insb
+        xchg    dx, bx
+%endrep
+        loop    .next
+        pop     di
+        pop     si
+        pop     bp
+        retf
+
+ENTRY poutsw2
+        push    bp
+        mov     bp, sp
+        push    si
+        push    ds
+        mov     bx, GDT_BIO << 3
+        mov     si, 10
+        call    window
+        mov     dx, [bp+6]
+        mov     bx, [bp+8]
+        mov     cx, [bp+14]
+        mov     ax, GDT_BIO << 3
+        mov     ds, ax
+        xor     si, si
+        shr     cx, 3
+        cld
+.next:
+%rep 8
+        lodsb
+        xchg    dx, bx
+        outsb
+        xchg    dx, bx
+        out     dx, al
+%endrep
+        loop    .next
+        pop     ds
+        pop     si
+        pop     bp
+        retf

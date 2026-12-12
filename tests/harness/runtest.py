@@ -2,8 +2,9 @@
 """Run a test program in an emulator.
 
 usage: runtest.py NAME SOURCE...
+       runtest.py --cards
        runtest.py [--hd IMAGE,CYLINDERS,HEADS,SECTORS[,BUS]]
-                  [--hd2 IMAGE,CYLINDERS,HEADS,SECTORS[,ID|TYPE]]
+                  [--hd2 IMAGE,CYLINDERS,HEADS,SECTORS[,ID|TYPE|card:TYPE]]
                   [--tape IMAGE,DRIVE,ID[,ro]]...
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
                   [--end TEXT]
@@ -45,13 +46,24 @@ BUS says what the disk is attached to:
          must be that type's.  With TYPE1 the CMOS memory also says that
          drive 1 is of that type, though there is none.  The AT clone
          only (CPU=at): the PS/2's BIOS does not boot from a WD1003.
+  card:TYPE
+         an 8-bit card at 0x300 with no interrupt line, and nothing at
+         the AT disk controller's ports.  TYPE is rev1, an XT-IDE rev 1
+         card, with the XTIDE Universal BIOS in its ROM, which boots
+         from it.  Or it is rev2, an XT-IDE rev 2; xtcf, an XT-CF,
+         which reaches 8 of the drive's data lines; or lotech, a
+         Lo-tech 8-bit IDE adapter.  86Box has only rev 1: the others
+         need the cards added to it (tests/harness/86box-xtide.patch).
+         They have no ROM, so the machine does not boot from them.
+         --cards prints the types this 86Box has.
 
 --hd is 86Box only.  With --hd and no EXECUTABLE there is no diskette, and
 the machine boots from the hard disk as it would by itself.  --hd2 adds a
 second disk, whose contents are IMAGE in the same way.  On the AT disk
 controller it is the slave, and on the WD1003 it is of drive type TYPE.
 On the Adaptec it is at SCSI id ID, by default the id after the first
-disk's.
+disk's.  Beside a WD1003, card:TYPE in place of TYPE puts it on an 8-bit
+card instead, as for --hd.
 
 --tape puts a tape drive at SCSI id ID on the Adaptec, which --hd must
 put the disk on.  IMAGE is the tape in it: a SimH .tap file, which must
@@ -737,11 +749,23 @@ def has_automation(box):
         return m.find(b"--automation-hold") >= 0
 
 
+def has_cards(box):
+    """Whether this 86Box has the 8-bit cards of --hd card: besides the
+    XT-IDE rev 1 (tests/harness/86box-xtide.patch).  The program file
+    is searched for the name of one, as in has_automation."""
+    with open(box, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        return m.find(b"Lo-tech 8-bit IDE adapter") >= 0
+
+
 HD = None               # --hd: (image, cylinders, heads, sectors, bus)
 HD2 = None              # --hd2: (image, cylinders, heads, sectors, id or type)
+HD2CARD = None          # --hd2 card:TYPE: the type
 # The AT's ST-506 drive types 1 to 14, which every AT BIOS has, as
 # (cylinders, heads), with 17 sectors a track.  Also the AT clone's type
 # 17, one of those past 14 that its BIOS adds.
+# --hd card:TYPE: the cards, in the order 86Box numbers their layouts
+# (tests/harness/86box-xtide.patch).
+CARDS = ["rev1", "rev2", "xtcf", "lotech"]
 MFMTYPES = {1: (306, 4), 2: (615, 4), 3: (615, 6), 4: (940, 8), 5: (940, 6),
             6: (615, 4), 7: (462, 8), 8: (733, 5), 9: (900, 15), 10: (820, 3),
             11: (855, 5), 12: (855, 7), 13: (306, 8), 14: (733, 7),
@@ -834,8 +858,11 @@ def machine_config(img, com1, path=os.path.abspath):
         cfg = cfg.replace(hdc, hdc + "scsicard_1 = aha154xcf\n")
     elif HD and HD[4] == "xtide":
         cfg = cfg.replace(hdc, "hdc_1 = xtide_at_ps2_1ch\n")
+    elif HD and HD[4].startswith("card:"):
+        cfg = cfg.replace(hdc, "hdc_1 = xtide\n")
     elif bus == "mfm":
-        cfg = cfg.replace(hdc, "hdc_1 = st506_at\n")
+        cfg = cfg.replace(hdc, "hdc_1 = st506_at\n" +
+                          ("hdc_2 = xtide\n" if HD2CARD else ""))
     if FD[0]:
         a = "fdd_01_type = 35_2hd\n"
         assert a in cfg
@@ -867,13 +894,21 @@ def machine_config(img, com1, path=os.path.abspath):
         if HD2:
             w("hdd_02_parameters = %d, %d, %d, 0, %s\n"
               "hdd_02_fn = %s\n"
-              % (HD2[3], HD2[2], HD2[1], bus, path(HD2[0])))
+              % (HD2[3], HD2[2], HD2[1], "ide" if HD2CARD else bus,
+                 path(HD2[0])))
             if scsi:
                 w("hdd_02_scsi_location = 0:%02d\n" % HD2[4])
+            elif HD2CARD:
+                w("hdd_02_ide_channel = 0:0\n")
             elif bus == "mfm":
                 w("hdd_02_mfm_channel = 1\n")
             else:
                 w("hdd_02_ide_channel = 0:1\n")
+        if HD[4].startswith("card:") or HD2CARD:
+            layout = CARDS.index(HD2CARD or HD[4][5:])
+            w("\n[PC/XT XTIDE]\nbase = 0300\nbios = xt\n"
+              "bios_addr = %05X\nlayout = %d\n"
+              % (0 if layout else 0xD0000, layout))
         if scsi:
             w("\n[Adaptec AHA-154xCF #1]\nbase = %04X\nirq = %d\n"
               "dma = %d\nbios_addr = %05X\n"
@@ -930,7 +965,7 @@ def start_86box(box, img, out, com1, args=(), env=None):
             sys.exit("mfm: only on the AT clone (CPU=at)")
         types = [int(t) for t in HD[4].split(":")[1:]] + [0]
         cmos_disks(os.path.join(vm, "nvr", nvr),
-                   (types[0], HD2[4] if HD2 else types[1]))
+                   (types[0], HD2[4] if HD2 and not HD2CARD else types[1]))
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
                              + list(args), env=env, stdout=o,
@@ -1364,11 +1399,15 @@ def run_86box(img, out):
 
 
 def main():
-    global HD, HD2, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK, PROFILE
+    global HD, HD2, HD2CARD, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK
+    global PROFILE
     global TAPES, MOUSE
     emu = os.environ.get("EMU", "86box")
     if emu not in ("86box", "qemu"):
         sys.exit("EMU must be 86box or qemu")
+    if sys.argv[1:] == ["--cards"]:
+        print(" ".join(CARDS if has_cards(find_86box()) else CARDS[:1]))
+        return
     if len(sys.argv) > 2 and sys.argv[1] == "--hd":
         try:
             image, c, h, s, bus = (sys.argv[2] + ",ide").split(",")[:5]
@@ -1380,6 +1419,11 @@ def main():
                 if MFMTYPES[types[0]] != HD[1:3] or HD[3] != 17:
                     sys.exit("--hd: the geometry is not that of "
                              "drive type %d" % types[0])
+            elif bus.startswith("card:"):
+                if bus[5:] not in CARDS:
+                    raise ValueError
+                if bus != "card:rev1" and not has_cards(find_86box()):
+                    sys.exit("--hd: this 86Box has only the rev1 card")
             elif bus not in ("ide", "xtide") and (
                     bus.count(":") != 5 or not bus.startswith("scsi:")):
                 raise ValueError
@@ -1396,21 +1440,30 @@ def main():
             image, c, h, s = w[:4]
             scsi = HD and HD[4].startswith("scsi")
             mfm = HD and HD[4].startswith("mfm")
+            if len(w) == 5 and w[4].startswith("card:"):
+                HD2CARD = w[4][5:]
+                if HD2CARD not in CARDS:
+                    raise ValueError
+                if HD2CARD != "rev1" and not has_cards(find_86box()):
+                    sys.exit("--hd2: this 86Box has only the rev1 card")
+                del w[4]
             sid = int(w[4]) if len(w) == 5 else \
                 int(HD[4].split(":")[4]) + 1 if scsi else None
             HD2 = (image, int(c), int(h), int(s), sid)
         except ValueError:
             sys.exit(__doc__)
-        if not HD or (sid is None) == bool(scsi or mfm) or \
+        if not HD or (sid is None) == bool(scsi or mfm and not HD2CARD) or \
+                HD2CARD and not mfm or \
                 mfm and HD[4].count(":") > 1 or scsi and (
                 not 0 <= sid <= 6 or sid == int(HD[4].split(":")[4])) or \
-                mfm and (MFMTYPES.get(sid) != HD2[1:3] or HD2[3] != 17) or \
+                mfm and not HD2CARD and (
+                MFMTYPES.get(sid) != HD2[1:3] or HD2[3] != 17) or \
                 os.path.getsize(image) != HD2[1] * HD2[2] * HD2[3] * 512:
             sys.exit("--hd2: needs --hd on the AT disk controller or the "
                      "Adaptec, an id only with the Adaptec, a drive type "
-                     "only with the WD1003, whose geometry is the disk's, "
-                     "and not given in --hd too, and an image of the size "
-                     "its geometry gives")
+                     "or a card only with the WD1003, a type whose "
+                     "geometry is the disk's and is not given in --hd "
+                     "too, and an image of the size its geometry gives")
         del sys.argv[1:3]
     while len(sys.argv) > 2 and sys.argv[1] == "--tape":
         try:

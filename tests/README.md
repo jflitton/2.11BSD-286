@@ -274,13 +274,16 @@ say. `tests/memtest` builds the boot programs and memtest as
   runs twelve
   processes at once in five slots, and 24 processes that together need more
   memory than the kernel has available, so that some are swapped out and
-  back in. The test then boots five more times with the root file system and
-  the swap area on IDE and SCSI hard disks ([disks](../docs/disks.md)). On these
-  boots the test also reads and writes a partition directly and keeps files
-  of 300K, and afterwards `tools/fsck.py` checks what the kernel left on the
-  disk. Three of the five boot from the hard disk itself: the BIOS starts
-  the boot block, which loads `/boot`, which loads `/unix`
-  ([booting](../docs/boot.md)).
+  back in. The test then boots twelve more times with the root file system
+  and the swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit
+  cards, and SCSI ([disks](../docs/disks.md)). On these boots the test
+  also reads and writes a partition directly and keeps files of 300K, and
+  afterwards `tools/fsck.py` checks what the kernel left on the disk. Five
+  of the twelve boot from the hard disk itself: the BIOS starts the boot
+  block, which loads `/boot`, which loads `/unix`
+  ([booting](../docs/boot.md)). Three of them need cards that 86Box
+  lacks, and are skipped unless the cards were added to it
+  ([the emulator](#the-emulator)).
 - `tests/memtest` starts memtest as a user would, by typing its name at
   `/boot`: from a diskette on the PS/2, with a `miniroot` beside it that
   `/boot` must not load, and from a SCSI disk on the AT with 16 MB
@@ -746,3 +749,10 @@ Then set `BOX86` to the program, or link the application as
 `toolchain/86Box.app`. `doc/specifications/automation.md` in 86Box's source
 describes the socket. Adding `-D GDBSTUB=ON` gives a second build for
 debugging, which waits for a GDB client before it runs.
+
+86Box's XT-IDE card is a rev 1. `tests/harness/86box-xtide.patch` adds a
+setting to it that makes it a rev 2, an XT-CF or a Lo-tech 8-bit IDE
+adapter instead, for `runtest.py --hd IMAGE,...,card:TYPE`. Apply it to
+86Box's source before building (`git apply`). It was made against
+86Box's master of November 2026. `tests/kernel` boots from each card
+that the 86Box it runs has (`runtest.py --cards`), and skips the rest.
