@@ -518,7 +518,7 @@ It takes about 20 minutes on a 10 MHz 286. If the disk will boot as
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk twelve times. Five of the
+`tests/kernel` runs the kernel on a hard disk twelve times. Six of the
 runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
 read, so those runs load the kernel from a diskette. So does the run
@@ -528,12 +528,12 @@ the runs with an 8-bit card that has no ROM.
 | | disk | system's PC partition | | kernel loaded from |
 |---|---|---|---|---|
 | IDE | 20 MB | starts at the second track, set by a partition table | sectors addressed by cylinder, head and sector, 16 per interrupt | the disk; `/boot` uses its default |
-| IDE | 17 MB | the whole disk | sectors addressed by number, one per interrupt | the disk; `/boot` is given a name that is not a file, then `wd(0,0)sys/unix` |
+| IDE | 17 MB | the whole disk | sectors addressed by number, one per interrupt; `forkswap` makes every new process on the swap device | the disk; `/boot` is given a name that is not a file, then `wd(0,0)sys/unix` |
 | IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt; `wdtest` ignores one interrupt, never gives one command, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | a diskette |
 | MFM | 112 MB, drive type 9, and a second of 20 MB, type 2, with nothing on it | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; `wdtest` ignores one interrupt, never gives one command, asks once for a sector past the end of a track, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | the disk, through the BIOS; `/boot` uses its default |
 | MFM | 40 MB, drive type 17, which the CMOS memory gives in a byte of its own; the CMOS memory also gives drive 1 a type, but there is no drive 1 | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; the BIOS stops to report the missing drive, and F1 is pressed | a diskette |
 | XT-IDE rev 1 | 20 MB | starts at the second track | the card at 0x300, and no AT disk controller; sectors addressed by cylinder, head and sector, 16 at a time | the disk, through the card's BIOS; `/boot` uses its default |
-| MFM and XT-IDE rev 1 | 112 MB, drive type 9, on a WD1003, and a second of 20 MB on the card, with nothing on it | starts at the second track | the AT clone, with both controllers | a diskette |
+| MFM and XT-IDE rev 1 | 112 MB, drive type 9, on a WD1003, and a second of 20 MB on the card, with nothing on it | starts at the second track | the AT clone, with both controllers | the disk, through the BIOS; `/boot` uses its default |
 | XT-IDE rev 2 | 17 MB | starts at the second track | sectors addressed by number, 16 at a time | a diskette |
 | XT-CF | 20 MB, and a second of 20 MB with nothing on it | starts at the second track | both drives in the 8-bit mode; `wdtest` never gives one command, with the time limit set to 5 seconds | a diskette |
 | Lo-tech 8-bit IDE adapter | 17 MB | the whole disk | sectors addressed by number, one at a time | a diskette |

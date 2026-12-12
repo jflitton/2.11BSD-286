@@ -201,8 +201,11 @@ diskboot wd wd xtide disk "-p"
 # A small drive, all of it the system's, that addresses sectors by
 # number and moves one sector per interrupt.  The BIOS starts the boot
 # block itself.  /boot is told what to load: first a file that is not
-# there, then the kernel by its device and a path.
-diskboot wdlba wd xtide "disk:wd(0,0)sys/unix" "-g 1024,2,17" wdmulti=1
+# there, then the kernel by its device and a path.  Here every new
+# process is made as when there is no memory even for its user
+# structure: on the swap device, the structure from a buffer.
+diskboot wdlba wd xtide "disk:wd(0,0)sys/unix" "-g 1024,2,17" wdmulti=1 \
+    forkswap=1
 grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
 
 # A drive of 2.6 GB, with the system at its end: past the sectors whose
@@ -289,12 +292,11 @@ grep -q "^wd: XT-IDE rev 1 at 0x300" "$top/obj/tests/$t-xtide1/serial.txt"
 # Both controllers in one machine, the AT clone: an ST-506 drive on the
 # WD1003, with the root, and an IDE drive on the XT-IDE card.  The
 # kernel must number the card's drive after the WD1003's, as the BIOS
-# does, and run the one by its interrupts and the other without.  The
-# kernel comes from a diskette.
+# does, and run the one by its interrupts and the other without.
 (
     CPU=at disk2=615,4,17,card:rev1
     export CPU
-    diskboot mfmxt wd mfm:9 diskette "-p -g 900,15,17"
+    diskboot mfmxt wd mfm:9 disk "-p -g 900,15,17"
 )
 serial=$top/obj/tests/$t-mfmxt/serial.txt
 grep -q "^wd0: BIOS type 9, 112 MB" "$serial"

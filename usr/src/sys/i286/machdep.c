@@ -549,6 +549,22 @@ uload(p, off)
 }
 
 /*
+ * Put the frame that the running process entered the kernel with just
+ * below the physical address top.  It is all there is on the kernel
+ * stack of a process the running one creates.
+ */
+static
+uframe(top)
+	long top;
+{
+	top -= sizeof (struct trapframe);
+	if (u.u_procp == &proc[0])
+		pclear(top, sizeof (struct trapframe));
+	else
+		pcopy(kdbase + (u_int)u.u_ar0, top, sizeof (struct trapframe));
+}
+
+/*
  * Set up a new process, created by the running one.  Give it the slot
  * with the fewest processes.  At its p_addr, put a copy of the running
  * process's user structure, changed to be the new process's.  With it
@@ -557,9 +573,14 @@ uload(p, off)
  * copied, because it is full of pointers into the parent's slot.  The
  * new process starts at forkret (mch_swtch.s) with that frame, as if it
  * had called setjmp(&u.u_ssave) there.
+ *
+ * If inbuf is not 0, there was no memory for the two, and p_addr is the
+ * data of a buffer (newproc).  That has room for the structure only.
+ * The frame is put on the swap device with it later (unewout).
  */
-unew(rpp)
+unew(rpp, inbuf)
 	register struct proc *rpp;
+	int inbuf;
 {
 	extern int forkret();
 	register struct proc *p;
@@ -597,16 +618,53 @@ unew(rpp)
 	u.u_ssave.val[4] = (u_int)entry;
 	u.u_ssave.val[5] = (u_int)(entry >> 16);
 	base = ctob((long)rpp->p_addr);
+	if (inbuf) {
+		if (sizeof (struct user) > MAXBSIZE)
+			panic("unew");
+		pclear(base, MAXBSIZE);
+	}
 	pcopy(kdbase + (u_int)uptr, base, sizeof (struct user));
 	u.u_procp = sproc;
 	u.u_ar0 = sar0;
 	u.u_ap = sap;
 	u.u_ssave = ssave;
-	base += UBYTES - sizeof (struct trapframe);
-	if (sproc == &proc[0])
-		pclear(base, sizeof (struct trapframe));
-	else
-		pcopy(kdbase + (u_int)sar0, base, sizeof (struct trapframe));
+	if (!inbuf)
+		uframe(base + UBYTES);
+}
+
+/*
+ * Process p is being swapped out, and a is the place on the swap device
+ * for its user structure and kernel stack (swapout).  If p is a new
+ * process whose user structure is in a buffer (unew), write the two
+ * from buffers, give the buffer back, and return 1: the running process
+ * is p's parent, in newproc.  Otherwise return 0.
+ *
+ * The first clicks written hold the structure, and the last ones the
+ * frame, from a second buffer.  Those between are not written: they are
+ * the part of the stack that is not in use, which nothing reads, on the
+ * swap device or in the memory they are read back to.  The structure
+ * goes last, so that it is in its buffer until p_addr is changed.
+ */
+unewout(p, a)
+	register struct proc *p;
+	memaddr a;
+{
+	register struct buf *tp;
+	long top;
+
+	if (p->p_addr < bpaddr ||
+	    p->p_addr >= bpaddr + btoc((long)nbuf * MAXBSIZE))
+		return (0);
+	tp = geteblk();
+	top = bfpaddr(tp);
+	pclear(top, MAXBSIZE);
+	uframe(top + MAXBSIZE);
+	swap(a + USIZE - btoc(MAXBSIZE), bftopaddr(tp), btoc(MAXBSIZE),
+	    B_WRITE);
+	brelse(tp);
+	swap(a, p->p_addr, btoc(MAXBSIZE), B_WRITE);
+	brelse(&buf[(p->p_addr - bpaddr) / btoc(MAXBSIZE)]);
+	return (1);
 }
 
 /*

@@ -278,8 +278,10 @@ say. `tests/memtest` builds the boot programs and memtest as
   and the swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit
   cards, and SCSI ([disks](../docs/disks.md)). On these boots the test
   also reads and writes a partition directly and keeps files of 300K, and
-  afterwards `tools/fsck.py` checks what the kernel left on the disk. Five
-  of the twelve boot from the hard disk itself: the BIOS starts the boot
+  afterwards `tools/fsck.py` checks what the kernel left on the disk. On
+  one boot every new process is made as when no memory at all is free
+  for it, on the swap device ([processes](../docs/processes.md#swapping)).
+  Six of the twelve boot from the hard disk itself: the BIOS starts the boot
   block, which loads `/boot`, which loads `/unix`
   ([booting](../docs/boot.md)). Three of them need cards that 86Box
   lacks, and are skipped unless the cards were added to it

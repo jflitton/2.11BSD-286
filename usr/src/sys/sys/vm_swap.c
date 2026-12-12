@@ -148,6 +148,8 @@ swapin(p)
  * 2.11BSD, and p_addr becomes their place on the swap device.  Their
  * memory is freed whatever freecore says: a new process's are its own,
  * not its parent's.  uout brings the copy at p_addr up to date first.
+ * A new process that there was no memory for has its user structure in
+ * a buffer, and unewout writes it from there (newproc).
  * A process that swaps itself out is still running in its slot.  It is
  * copied out of the slot and back as usual while the write goes on.
  * After the write nothing more is copied out of the slot (ufree), and
@@ -191,10 +193,12 @@ swapout(p, freecore, gseg, osize)
 		u.u_ru.ru_nswap++;
 	if ((a = malloc(swapmap, ctod(USIZE))) == NULL)
 		panic("out of swap space");
-	uout(p);
-	swap(a, p->p_addr, USIZE, B_WRITE);
-	ufree(p);
-	mfree(coremap, USIZE, p->p_addr);
+	if (!unewout(p, a)) {
+		uout(p);
+		swap(a, p->p_addr, USIZE, B_WRITE);
+		ufree(p);
+		mfree(coremap, USIZE, p->p_addr);
+	}
 	p->p_addr = a;
 	p->p_flag &= ~(SLOAD|SLOCK);
 	p->p_time = 0;
