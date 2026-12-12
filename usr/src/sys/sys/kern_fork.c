@@ -14,6 +14,7 @@
 #include "map.h"
 #include "user.h"
 #include "proc.h"
+#include "buf.h"
 #include "inode.h"
 #include "acct.h"
 #include "file.h"
@@ -70,7 +71,7 @@ fork1(isvfork)
 		goto out;
 	}
 	if ((p2 = newproc(isvfork)) == NULL) {
-		u.u_error = ENOMEM;
+		u.u_error = EAGAIN;
 		goto out;
 	}
 	u.u_r.r_val1 = p2->p_pid;
@@ -102,11 +103,16 @@ forkchild()
 #define	OWNSEG(sp) \
 	(((sp)->ps_flag & (PS_USED|PS_TEXT)) == PS_USED && (sp)->ps_size)
 
+int	forkswap = 0;		/* (patchable) if not 0, every new process
+				   is made on the swap device, as when
+				   there is no memory for its user
+				   structure.  For testing */
+
 /*
  * newproc --
  *	Create a new process -- the internal version of system call fork.
- *	It returns the new process to the old one, or NULL if there
- *	is no memory for the new process's user structure.
+ *	It returns the new process to the old one, or NULL if the
+ *	process table filled while it waited for a buffer.
  */
 struct proc *
 newproc(isvfork)
@@ -118,15 +124,30 @@ newproc(isvfork)
 	struct file *fp;
 	int s, swapped;
 	memaddr a, a2;
+	struct buf *bp;
 	register struct pseg __far *sp;
 	struct pseg __far *psp, __far *csp;
 
 	/*
-	 * The new process's user structure and kernel stack must be in
-	 * memory, whatever becomes of the rest of it.
+	 * 80286: the new process's user structure and kernel stack need
+	 * memory of their own: they are not a copy of this process's, as
+	 * they are in 2.11BSD.  If there is none, the structure is made
+	 * in a buffer (unew), and the process is put on the swap device,
+	 * the structure from there (swapout).  Meanwhile p_addr is the
+	 * buffer's data, for anything that reads the structure.  Another
+	 * process may take the last place in the process table while this
+	 * one waits for the buffer.
 	 */
-	if ((a = malloc(coremap, USIZE)) == NULL)
-		return (NULL);
+	bp = NULL;
+	if ((forkswap && u.u_procp != &proc[0]) ||
+	    (a = malloc(coremap, USIZE)) == NULL) {
+		bp = geteblk();
+		if (freeproc == NULL) {
+			brelse(bp);
+			return (NULL);
+		}
+		a = bftopaddr(bp);
+	}
 
 	/*
 	 * First, just locate a slot for a process
@@ -249,15 +270,17 @@ again:
 	 * it.  Any other child gets a copy of each of the parent's own
 	 * segments.  If there is not enough memory for all of them, the
 	 * copies are made on the swap device and the child starts out
-	 * swapped out.
+	 * swapped out.  So it does if there was none for its user
+	 * structure.  A vfork child is then written from the parent's
+	 * memory, which is freed, as in 2.11BSD.
 	 */
 	rpp->p_addr = a;
 	psp = PSEG(rip);
 	csp = PSEG(rpp);
 	bcopy(psp, csp, NSEG * sizeof (struct pseg));
 	rpp->p_dsize = rip->p_dsize;
-	swapped = 0;
-	if (!isvfork) {
+	swapped = bp != NULL;
+	if (!isvfork && !swapped) {
 		for (sp = csp, n = 0; n < NSEG; n++, sp++) {
 			if (!OWNSEG(sp))
 				continue;
@@ -286,7 +309,7 @@ again:
 	 * starts with the registers this process had when it entered the
 	 * kernel.
 	 */
-	unew(rpp);
+	unew(rpp, bp != NULL);
 
 	if (swapped) {
 		/*
@@ -295,7 +318,8 @@ again:
 		 */
 		rip->p_stat = SIDL;
 		rpp->p_stat = SRUN;
-		swapout(rpp, X_DONTFREE, X_OLDSIZE, X_OLDSIZE);
+		swapout(rpp, isvfork ? X_FREECORE : X_DONTFREE, X_OLDSIZE,
+		    X_OLDSIZE);
 		rip->p_stat = SRUN;
 	} else {
 		s = splhigh();

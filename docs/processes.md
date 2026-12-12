@@ -383,6 +383,18 @@ room, with the segment at its new size. When there is no memory for the
 child, `fork` writes the child's segments to the swap device directly
 from the parent's, and then the child's user structure.
 
+`fork` does not fail for want of memory, as 2.11BSD's does not. There,
+when nothing is free, the parent's user structure and stack are written
+out as the child's. Here the child's are not a copy of the parent's
+([a new process](#a-new-process)), and they need 3,584 bytes to be made
+in. When not even that is free, the structure is made in a buffer from
+the buffer pool and written to the swap device from there, and the one
+frame of its stack from a second buffer (`unewout`,
+`sys/i286/machdep.c`). Until it is written, the buffer is where `ps`
+finds the structure. A `vfork` child is then written from the parent's
+memory, which is freed. `forkswap`, set in a kernel file with
+`tools/kpatch.py`, makes every new process this way, for testing.
+
 Memory is counted in clicks of 512 bytes, one sector of the swap device.
 
 The swap area is the swap device's, then each partition added since the
