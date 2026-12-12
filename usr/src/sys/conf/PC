@@ -75,8 +75,10 @@ NSLOT		6			# slots, the swapper's among them
 # PERIPHERALS: DISK DRIVES		#
 #########################################
 
-NWD		2		# IDE disks on the AT's controller, 0x1F0
-				# and interrupt 14: at most 2
+NWD		4		# IDE, MFM or RLL disks on the AT's
+				# controller, 0x1F0 and interrupt 14, and
+				# IDE disks on an XT-IDE or XT-CF card:
+				# at most 2 on each
 NSD		4		# SCSI disks, on an Adaptec 1540 or 1542
 NST		2		# SCSI tapes, on the same Adaptec: at most 4
 NFL		2		# diskette drives, on the AT's controller:

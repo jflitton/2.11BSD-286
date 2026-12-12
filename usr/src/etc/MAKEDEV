@@ -10,7 +10,7 @@
 #	local	configuration specific devices
 #	fd	file descriptor driver
 # Disks:
-#	wd*	hard disks on the AT disk controller
+#	wd*	hard disks on the AT disk controller, or an XT-IDE card
 #	sd*	SCSI disks on an Adaptec AHA-154x
 #	fl*	diskettes
 # Tapes:

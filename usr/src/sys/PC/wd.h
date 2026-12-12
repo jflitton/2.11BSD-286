@@ -1,1 +1,1 @@
-#define NWD	2
+#define NWD	4

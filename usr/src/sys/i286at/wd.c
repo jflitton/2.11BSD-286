@@ -1,11 +1,26 @@
 /*
  * Hard disks on the PC/AT's disk controller: ST-506 drives, MFM or RLL,
  * on the AT's own WD1003 controller or a WD1006, and IDE drives, which
- * answer at the same ports and take the same commands.  The driver
- * handles one controller, at 0x1F0 with IRQ 14, and its two drives.  An
- * IDE drive reports its geometry (the IDENTIFY command).  An ST-506
- * drive cannot, and its geometry is the one the BIOS has for the drive
- * type set in its setup (wdbios).
+ * answer at the same ports and take the same commands.  That controller
+ * is at 0x1F0 with IRQ 14, and has two drives.  An IDE drive reports
+ * its geometry (the IDENTIFY command).  An ST-506 drive cannot, and its
+ * geometry is the one the BIOS has for the drive type set in its setup
+ * (wdbios).
+ *
+ * Also IDE drives and CompactFlash cards on an XT-IDE or XT-CF card.
+ * These are 8-bit cards, made for the PC/XT and often put in an AT for
+ * the BIOS in their ROM, which knows drives the AT's own BIOS does not.
+ * A card passes the drive's registers through at ports of its own and
+ * does nothing else, so the drive takes the same commands.  The cards
+ * differ in where the registers are (wdports) and in how a drive's 16
+ * data lines cross the 8-bit bus (wdin, wdsend).  A card has no
+ * interrupt line that can be counted on, so the driver polls it
+ * (wdpoll).  The layouts and the way to tell them apart are as in the
+ * XTIDE Universal BIOS (IdeIO.asm, IdeTransfer.asm, IdeAutodetect.asm).
+ *
+ * The drives are numbered in the order the BIOS numbers them: those on
+ * the AT's controller, then those on the card.  All are looked for when
+ * the first is opened.
  *
  * A minor device number has the drive in bits 3 and up and the
  * partition in the low three bits.
@@ -24,28 +39,39 @@
 #include "pcdisk.h"
 #include "dk.h"
 
+#define	NWDC		2	/* the AT's controller, and a card */
 #define	WD_IRQ		14
+#define	WD_PORT		0x1F0
 
-/* The controller's ports. */
-#define	WD_DATA		0x1F0	/* 16 bits wide */
-#define	WD_ERROR	0x1F1	/* read */
-#define	WD_PRECOMP	0x1F1	/* write: the cylinder where writes start
-				   precompensation, divided by 4 */
-#define	WD_SECCNT	0x1F2
-#define	WD_SECTOR	0x1F3
-#define	WD_CYLLO	0x1F4
-#define	WD_CYLHI	0x1F5
-#define	WD_SDH		0x1F6	/* drive, head, and CHS or LBA addressing */
-#define	WD_STATUS	0x1F7	/* read: also clears the interrupt request */
-#define	WD_COMMAND	0x1F7	/* write */
-#define	WD_ALTSTATUS	0x3F6	/* read: the status, leaving the request */
-#define	WD_CTL		0x3F6	/* write */
+/*
+ * A controller's ports.  Each is the port of controller wc: a function
+ * that uses these has the controller in wc.
+ */
+#define	WD_DATA		(wc->wc_reg[0])	/* 16 bits wide on the AT's */
+#define	WD_ERROR	(wc->wc_reg[1])	/* read */
+#define	WD_PRECOMP	(wc->wc_reg[1])	/* write: the cylinder where writes
+					   start precompensation, divided
+					   by 4 */
+#define	WD_FEATURE	(wc->wc_reg[1])	/* write, for WDC_FEATURE */
+#define	WD_SECCNT	(wc->wc_reg[2])
+#define	WD_SECTOR	(wc->wc_reg[3])
+#define	WD_CYLLO	(wc->wc_reg[4])
+#define	WD_CYLHI	(wc->wc_reg[5])
+#define	WD_SDH		(wc->wc_reg[6])	/* drive, head, and CHS or LBA
+					   addressing */
+#define	WD_STATUS	(wc->wc_reg[7])	/* read: also clears the interrupt
+					   request */
+#define	WD_COMMAND	(wc->wc_reg[7])	/* write */
+#define	WD_ALTSTATUS	(wc->wc_ctl)	/* read: the status, leaving the
+					   request */
+#define	WD_CTL		(wc->wc_ctl)	/* write */
 
 #define	WDS_BUSY	0x80
 #define	WDS_READY	0x40
 #define	WDS_WRFAULT	0x20
 #define	WDS_SEEKED	0x10	/* the heads are still, after a seek */
 #define	WDS_DRQ		0x08	/* ready for a data transfer */
+#define	WDS_INDEX	0x02	/* an old drive's index mark is passing */
 #define	WDS_ERR		0x01
 #define	WDS_BITS	"\20\10busy\7ready\6fault\5seeked\4drq\3corrected\2index\1error"
 #define	WDE_BADBLOCK	0x80	/* the sector is marked bad */
@@ -65,6 +91,10 @@
 #define	WDC_SETMULTI	0xC6
 #define	WDC_FLUSH	0xE7	/* write the drive's cache to the disk */
 #define	WDC_IDENTIFY	0xEC
+#define	WDC_FEATURE	0xEF	/* turn on or off what WD_FEATURE names */
+
+#define	WDF_8BIT	0x01	/* WD_FEATURE: data moves 8 bits at a time */
+#define	WDF_16BIT	0x81	/* 16 bits at a time, as after a reset */
 
 #define	WDCTL_HD15	0x08	/* a WD1003 needs this for heads 8 to 15 */
 #define	WDCTL_RESET	0x04
@@ -84,10 +114,14 @@
 /*
  * How many times to read the status before giving up on a drive:
  * several seconds on a 286 when the driver polls, and 10 to 20 ms
- * before a transfer is left to wait for the drive in wdwatch.
+ * before a transfer is left to wait for the drive in wdwatch.  A drive
+ * on a card is given a tenth of that to answer before the driver looks
+ * again at the clock's next tick (wdpoll).  A CompactFlash card answers
+ * a read within it.
  */
 #define	WDPATIENCE	400000L
 #define	WDBRIEF		2000L
+#define	WDSPIN		200
 
 /*
  * Seconds a transfer may wait for a drive before the controller and its
@@ -109,8 +143,74 @@ int	wdtimeout = 30;
  */
 int	wdtest = 0;
 
+/*
+ * What a controller is: the AT's, or which card.
+ */
+#define	WDT_AT		0
+#define	WDT_XTIDE1	1	/* XT-IDE rev 1 */
+#define	WDT_XTIDE2	2	/* XT-IDE rev 2 and later, or a rev 1 with
+				   address lines 0 and 3 swapped */
+#define	WDT_XTCF	3	/* XT-CF: 8 data lines, for a CompactFlash
+				   card in its 8-bit mode */
+#define	WDT_XTCF16	4	/* XT-CF's ports with all 16 data lines:
+				   the Lo-tech 8-bit IDE adapter */
+#define	WDT_XTCFQ	5	/* one of the last two, not yet known */
+static	char *wdtname[] = {
+	"AT", "XT-IDE rev 1", "XT-IDE rev 2", "XT-CF", "8-bit IDE adapter"
+};
+
+/*
+ * wdxtport lists the I/O ports to look at for a card, in order.  The
+ * first card found is used.  A card that the probe gets wrong can be
+ * named: wdxttype, if not 0, is the type (WDT_XTIDE1 to WDT_XTCFQ) of
+ * the card at the first port in the list, and nothing is looked for.
+ * (patchable)
+ */
+int	wdxtport[] = { 0x300, 0x320, 0x340, 0x240, 0 };
+int	wdxttype = 0;
+
+/*
+ * A transfer in progress: the one at the head of a controller's queue.
+ */
+struct wdxfer {
+	daddr_t	x_sect;		/* next sector, counted from the start
+				   of the drive */
+	long	x_addr;		/* physical address of its data */
+	u_int	x_left;		/* sectors still to move */
+	u_int	x_now;		/* of those, how many were sent to the
+				   drive and not yet acknowledged */
+	int	x_tries;
+	int	x_ticks;	/* seconds since the drive was given the
+				   command or last answered */
+	char	x_out;		/* the drive was given the command */
+	char	x_recal;	/* the drive failed it: recalibrate before
+				   trying again */
+};
+
+/*
+ * A controller: its ports, and the queue of transfers for its two
+ * drives, in the order disksort sets.  Until a transfer is done, its
+ * b_resid holds no residual count: disksort keeps the cylinder there
+ * (b_cylin).
+ */
+struct wdc {
+	int	wc_reg[8];	/* the ports of the eight registers */
+	int	wc_ctl;		/* the port of the control register */
+	int	wc_hi;		/* XT-IDE: the port that holds the high byte
+				   of the data */
+	char	wc_type;
+	char	wc_noirq;	/* WDCTL_NOINTR if the driver polls it */
+	char	wc_dead;	/* the drives did not come back from a
+				   reset */
+	char	wc_tick;	/* wdtick is due to run */
+	struct	buf wc_tab;
+	struct	wdxfer wc_x;	/* the progress of the transfer at the
+				   head of the queue */
+} wdc[NWDC];
+
 struct wd {
 	struct	dkdevice wd_dk;
+	struct	wdc *wd_c;	/* its controller */
 	daddr_t	wd_start;	/* start of this system's PC partition */
 	struct	pcgeom wd_geom;
 #define	wd_size		wd_geom.pg_size
@@ -122,17 +222,15 @@ struct wd {
 	u_char	wd_precomp;	/* the BIOS's precompensation cylinder / 4 */
 	u_char	wd_type;	/* the BIOS's drive type, if the geometry
 				   is the BIOS's; 0 for an IDE drive */
+	char	wd_drive;	/* 0 or 1: which drive of its controller */
 	char	wd_multi;	/* sectors per interrupt */
 	char	wd_lba;		/* sectors are addressed by number */
 	char	wd_flush;	/* the drive has FLUSH CACHE */
-	char	wd_state;
 } wd[NWD];
+int	wdcount;		/* how many of them were found */
 #ifdef UCB_METER
 static	int	wd_dkn = -1;	/* number for iostat */
 #endif
-#define	WD_UNKNOWN	0	/* wd_state: not probed yet */
-#define	WD_ABSENT	1
-#define	WD_PRESENT	2
 
 struct disklabel __far wdlabel[NWD];
 
@@ -156,32 +254,101 @@ extern	u_char hdparm[2][16];
  */
 int	wdmulti = 16;
 
-/*
- * The queue of transfers for both drives, in the order disksort sets,
- * and the progress of the one at its head (wdx).  Until a transfer is
- * done, its b_resid holds no residual count: disksort keeps the
- * cylinder there (b_cylin).
- */
-struct buf wdtab;
-static char wdwant;		/* wdprobe waits for the queue to empty */
-static struct {
-	daddr_t	x_sect;		/* next sector, counted from the start
-				   of the drive */
-	long	x_addr;		/* physical address of its data */
-	u_int	x_left;		/* sectors still to move */
-	u_int	x_now;		/* of those, how many were sent to the
-				   drive and not yet acknowledged */
-	int	x_tries;
-	int	x_ticks;	/* seconds since the drive was given the
-				   command or last answered */
-	char	x_out;		/* the drive was given the command */
-	char	x_recal;	/* the drive failed it: recalibrate before
-				   trying again */
-} wdx;
-static	char wddead;		/* the drives did not come back from a reset */
-
 int	wdstrategy();
-static int wdintr(), wdwatch();
+static int wdintr(), wdwatch(), wdtick();
+static char wdname[41];		/* the drive last probed says it is this */
+
+/*
+ * Set where a controller of this type at this port has its registers.
+ * The AT's controller and XT-IDE rev 1 have them at eight ports in a
+ * row.  Rev 2 swaps address lines 0 and 3, which puts the odd registers
+ * 7 ports further on, and the latch for the data's high byte next to
+ * the data, so that one instruction can read both.  An XT-CF card
+ * ignores address line 0, so its registers are two ports apart.
+ */
+static
+wdports(wc, type, base)
+	register struct wdc *wc;
+	int type;
+	register int base;
+{
+	register int r;
+
+	for (r = 0; r < 8; r++)
+		wc->wc_reg[r] = base + (type == WDT_AT || type == WDT_XTIDE1 ?
+		    r : type == WDT_XTIDE2 ? (r & 6) | (r & 1) << 3 : r << 1);
+	switch (type) {
+	case WDT_AT:
+		wc->wc_ctl = base + 0x206;
+		break;
+	case WDT_XTIDE1:
+		wc->wc_ctl = base + 14;
+		wc->wc_hi = base + 8;
+		break;
+	case WDT_XTIDE2:
+		wc->wc_ctl = base + 7;
+		wc->wc_hi = base + 1;
+		break;
+	default:
+		wc->wc_ctl = base + 28;
+		break;
+	}
+	wc->wc_type = type;
+	wc->wc_noirq = type == WDT_AT ? 0 : WDCTL_NOINTR;
+}
+
+/*
+ * Read n sectors from the drive, which has them ready, to physical
+ * address addr.  On an XT-IDE card, reading the data's low byte also
+ * loads the card's latch with the high byte.  Rev 2 has the latch at the
+ * next port, where the bus reads the second byte of a word from an
+ * 8-bit card.  A CompactFlash card on an XT-CF card gives a byte at a
+ * time.
+ */
+static
+wdin(wc, addr, n)
+	register struct wdc *wc;
+	long addr;
+	int n;
+{
+	switch (wc->wc_type) {
+	case WDT_XTIDE1:
+		pinsw2(WD_DATA, wc->wc_hi, addr, n << 8);
+		break;
+	case WDT_XTCF:
+		pinsb(WD_DATA, addr, n << 9);
+		break;
+	default:
+		pinsw(WD_DATA, addr, n << 8);
+		break;
+	}
+}
+
+/*
+ * Write n sectors from physical address addr to the drive, which has
+ * asked for them.  An XT-IDE card sends the drive a word when its low
+ * byte is written, so the high byte goes to the latch first, which is
+ * not the order the bus writes a word in.
+ */
+static
+wdsend(wc, addr, n)
+	register struct wdc *wc;
+	long addr;
+	int n;
+{
+	switch (wc->wc_type) {
+	case WDT_XTIDE1:
+	case WDT_XTIDE2:
+		poutsw2(WD_DATA, wc->wc_hi, addr, n << 8);
+		break;
+	case WDT_XTCF:
+		poutsb(WD_DATA, addr, n << 9);
+		break;
+	default:
+		poutsw(WD_DATA, addr, n << 8);
+		break;
+	}
+}
 
 /*
  * Wait for the controller to be free and, if bits is not 0, for one of
@@ -189,7 +356,8 @@ static int wdintr(), wdwatch();
  * not happen in time.
  */
 static int
-wdwait(bits, patience)
+wdwait(wc, bits, patience)
+	register struct wdc *wc;
 	int bits;
 	register long patience;
 {
@@ -208,15 +376,16 @@ wdwait(bits, patience)
  * drive did it.
  */
 static int
-wdsimple(unit, cmd, count, head)
-	int unit, cmd, count, head;
+wdsimple(wc, drive, cmd, count, head)
+	register struct wdc *wc;
+	int drive, cmd, count, head;
 {
 	register int s;
 
 	outb(WD_SECCNT, count);
-	outb(WD_SDH, WDSD_CHS | unit << 4 | head);
+	outb(WD_SDH, WDSD_CHS | drive << 4 | head);
 	outb(WD_COMMAND, cmd);
-	s = wdwait(0, WDPATIENCE);
+	s = wdwait(wc, 0, WDPATIENCE);
 	return (s < 0 || (s & WDS_ERR));
 }
 
@@ -224,12 +393,14 @@ wdsimple(unit, cmd, count, head)
  * Reset the controller and its drives, and give each drive that is
  * present its geometry and sectors per interrupt again.  An ST-506
  * drive also recalibrates, since the controller no longer knows which
- * cylinder its heads are on, as Linux's hd.c does after a reset.  The
- * drives' interrupt requests are kept off.  Returns -1 if a drive does
- * not become ready.
+ * cylinder its heads are on, as Linux's hd.c does after a reset.  A
+ * CompactFlash card is back in its 16-bit mode, and an XT-CF card needs
+ * it in the other.  The drives' interrupt requests are kept off.
+ * Returns -1 if a drive does not become ready.
  */
 static int
-wdreset()
+wdreset(wc)
+	register struct wdc *wc;
 {
 	register struct wd *wp;
 	register int i;
@@ -245,20 +416,25 @@ wdreset()
 	 */
 	for (i = 0; i < 10; i++)
 		(void) inb(WD_CTL);
-	if (wdwait(0, WDPATIENCE) < 0)
+	if (wdwait(wc, 0, WDPATIENCE) < 0)
 		return (-1);
-	for (i = 0; i < NWD; i++) {
-		wp = &wd[i];
-		if (wp->wd_state != WD_PRESENT)
+	for (wp = wd; wp < &wd[wdcount]; wp++) {
+		if (wp->wd_c != wc)
 			continue;
+		i = wp->wd_drive;
 		outb(WD_SDH, WDSD_CHS | i << 4);
-		if (wdwait(WDS_READY, WDPATIENCE) < 0)
+		if (wdwait(wc, WDS_READY, WDPATIENCE) < 0)
 			return (-1);
-		(void) wdsimple(i, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
+		if (wc->wc_type == WDT_XTCF) {
+			outb(WD_FEATURE, WDF_8BIT);
+			(void) wdsimple(wc, i, WDC_FEATURE, 0, 0);
+		}
+		(void) wdsimple(wc, i, WDC_SETGEOM, wp->wd_sects,
+		    wp->wd_heads - 1);
 		if (wp->wd_type)
-			(void) wdsimple(i, WDC_RECAL, 0, 0);
+			(void) wdsimple(wc, i, WDC_RECAL, 0, 0);
 		if (wp->wd_multi > 1 &&
-		    wdsimple(i, WDC_SETMULTI, wp->wd_multi, 0))
+		    wdsimple(wc, i, WDC_SETMULTI, wp->wd_multi, 0))
 			wp->wd_multi = 1;
 	}
 	return (0);
@@ -274,18 +450,18 @@ wdreset()
  * Returns the type, or 0 if there is no drive.
  */
 static int
-wdbios(unit)
-	int unit;
+wdbios(wp)
+	register struct wd *wp;
 {
-	register struct wd *wp = &wd[unit];
-	register u_char *p = hdparm[unit];
+	register struct wdc *wc = wp->wd_c;
+	register u_char *p = hdparm[wp->wd_drive];
 	int type;
 
 	outb(RTC_ADDR, RTC_HDTYPE);
 	type = inb(RTC_DATA);
-	type = unit ? type & 15 : type >> 4 & 15;
+	type = wp->wd_drive ? type & 15 : type >> 4 & 15;
 	if (type == 15) {
-		outb(RTC_ADDR, RTC_HDTYPE0 + unit);
+		outb(RTC_ADDR, RTC_HDTYPE0 + wp->wd_drive);
 		type = inb(RTC_DATA);
 	}
 	wp->wd_cyls = HP_WORD(p, HP_CYLS);
@@ -297,66 +473,142 @@ wdbios(unit)
 	wp->wd_precomp = HP_WORD(p, HP_PRECOMP) >> 2;
 	wp->wd_park = HP_WORD(p, HP_PARK);
 	outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) | WDCTL_NOINTR);
-	(void) wdsimple(unit, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
-	if (wdsimple(unit, WDC_RECAL, 0, 0))
+	(void) wdsimple(wc, wp->wd_drive, WDC_SETGEOM, wp->wd_sects,
+	    wp->wd_heads - 1);
+	if (wdsimple(wc, wp->wd_drive, WDC_RECAL, 0, 0))
 		return (0);
 	return (type);
 }
 
 /*
- * Is the drive there, and what is it?
+ * Ask the selected drive what it is, and read its answer into bp.
+ * Returns 1 if it answered, 0 if nothing is there, -1 if the drive does
+ * not have the command, and -2 if the controller stays busy.
  */
-static
-wdprobe(unit)
-	int unit;
+static int
+wdidentify(wc, bp)
+	register struct wdc *wc;
+	struct buf *bp;
 {
-	register struct wd *wp = &wd[unit];
-	register struct buf *bp;
-	u_short __far *id;
-	char model[41];
-	static char first = 1;
-	int s, i, m;
+	register int s;
 
-	wp->wd_state = WD_ABSENT;
-	bp = geteblk();
-	s = splbio();
-	/*
-	 * The other drive's transfer may be out, and the two drives
-	 * share the controller's registers.  Wait until nothing is
-	 * queued.  Nothing can be queued again before the probe is
-	 * done: it does not sleep, and stays at splbio.
-	 */
-	while (wdtab.b_actf != NULL) {
-		wdwant = 1;
-		sleep((caddr_t)&wdtab, PRIBIO);
+	outb(WD_COMMAND, WDC_IDENTIFY);
+	if (inb(WD_STATUS) == 0)
+		return (0);		/* nothing drives the bus */
+	s = wdwait(wc, WDS_DRQ | WDS_ERR, WDPATIENCE);
+	if (s < 0)
+		return (-2);
+	if (s & WDS_ERR)
+		return (-1);
+	wdin(wc, bfpaddr(bp), 1);
+	return (1);
+}
+
+/*
+ * Take the drive's name from its answer to IDENTIFY, in bp, two
+ * characters a word.  Returns 1 if all 40 characters can be printed,
+ * as a drive's are.
+ */
+static int
+wdmodel(bp)
+	struct buf *bp;
+{
+	register u_short __far *id = (u_short __far *)mapin(bp);
+	register int i;
+	int ok = 1;
+
+	for (i = 0; i < 40; i += 2) {
+		wdname[i] = id[27 + i / 2] >> 8;
+		wdname[i + 1] = id[27 + i / 2];
 	}
+	mapout(bp);
+	for (i = 0; i < 40; i++)
+		if (wdname[i] < ' ' || wdname[i] > '~')
+			ok = 0;
+	while (i > 0 && (wdname[i - 1] == ' ' || wdname[i - 1] == 0))
+		i--;
+	wdname[i] = 0;
+	return (ok);
+}
+
+/*
+ * Is a drive of controller wc there, and what is it?  Returns 1 if it
+ * is, with wp filled in.  bp is a buffer to use.
+ */
+static int
+wdprobe(wc, drive, wp, bp)
+	register struct wdc *wc;
+	int drive;
+	register struct wd *wp;
+	struct buf *bp;
+{
+	u_short __far *id;
+	int s, i, m, found = 0;
+	int asked = wc->wc_type == WDT_XTCFQ;
+
+	wp->wd_c = wc;
+	wp->wd_drive = drive;
+	wp->wd_type = 0;
+	wp->wd_precomp = 0;
+	wp->wd_park = 0;
+	wp->wd_multi = 1;
+	s = splbio();		/* for wdin */
 	/*
 	 * The drive's interrupt requests are kept from the interrupt
 	 * controller while the driver polls it for answers.
 	 */
 	outb(WD_CTL, WDCTL_NOINTR);
-	outb(WD_SDH, WDSD_CHS | unit << 4);
-	if (inb(WD_SDH) != (WDSD_CHS | unit << 4) ||
-	    wdwait(0, WDPATIENCE) < 0)
+	outb(WD_SDH, WDSD_CHS | drive << 4);
+	if (inb(WD_SDH) != (WDSD_CHS | drive << 4) ||
+	    wdwait(wc, 0, WDPATIENCE) < 0)
 		goto out;		/* no controller, or a dead one */
-	outb(WD_COMMAND, WDC_IDENTIFY);
-	if (inb(WD_STATUS) == 0)
-		goto out;		/* nothing drives the bus: no drive */
-	wp->wd_multi = 1;
-	i = wdwait(WDS_DRQ | WDS_ERR, WDPATIENCE);
-	if (i < 0 || (i & WDS_ERR)) {
-		/* No IDENTIFY.  A controller left busy is reset first. */
-		if (i < 0 && wdreset() < 0)
+	if (asked) {
+		/*
+		 * Two cards have their registers at these ports.  An
+		 * XT-CF card connects 8 of the drive's 16 data lines,
+		 * and so reads every other byte of the answer unless the
+		 * drive is in its 8-bit mode.  A Lo-tech 8-bit IDE
+		 * adapter connects all 16, and sends the drive data only
+		 * when the second byte of a word is written, so it
+		 * cannot use that mode.  So the answer is read 16 bits
+		 * at a time, and the card is an XT-CF if no drive's name
+		 * comes of that.
+		 */
+		outb(WD_FEATURE, WDF_16BIT);
+		(void) wdsimple(wc, drive, WDC_FEATURE, 0, 0);
+		wc->wc_type = WDT_XTCF16;
+		if (wdidentify(wc, bp) <= 0 || !wdmodel(bp))
+			wc->wc_type = WDT_XTCF;
+	}
+	if (wc->wc_type == WDT_XTCF) {
+		outb(WD_FEATURE, WDF_8BIT);
+		if (wdsimple(wc, drive, WDC_FEATURE, 0, 0)) {
+			/* Not a CompactFlash card, so no XT-CF either. */
+			if (!asked)
+				goto out;
+			wc->wc_type = WDT_XTCF16;
+		}
+	}
+	i = wdidentify(wc, bp);
+	if (i == 0)
+		goto out;
+	if (i < 0) {
+		/*
+		 * No IDENTIFY.  Only the AT's controller has such
+		 * drives.  A controller left busy is reset first.
+		 */
+		if (wc->wc_type != WDT_AT || (i == -2 && wdreset(wc) < 0))
 			goto out;
-		if ((wp->wd_type = wdbios(unit)) == 0)
+		if ((wp->wd_type = wdbios(wp)) == 0)
 			goto out;
 		wp->wd_spc = wp->wd_heads * wp->wd_sects;
 		wp->wd_size = (long)wp->wd_cyls * wp->wd_spc;
+		wp->wd_lba = 0;
+		wp->wd_flush = 0;
 		wp->wd_geom.pg_type = DTYPE_ST506;
-		wp->wd_state = WD_PRESENT;
+		found = 1;
 		goto out;
 	}
-	pinsw(WD_DATA, bfpaddr(bp), 256);
 	id = (u_short __far *)mapin(bp);
 	wp->wd_cyls = id[1];
 	wp->wd_heads = id[3];
@@ -374,14 +626,8 @@ wdprobe(unit)
 	wp->wd_flush = ((id[83] & 0xC000) == 0x4000 && (id[83] & 0x1000)) ||
 	    (id[80] != 0xFFFF && (id[80] & 0x7FF0));
 	m = id[47] & 0xFF;
-	for (i = 0; i < 40; i += 2) {	/* its name, two characters a word */
-		model[i] = id[27 + i / 2] >> 8;
-		model[i + 1] = id[27 + i / 2];
-	}
 	mapout(bp);
-	while (i > 0 && (model[i - 1] == ' ' || model[i - 1] == 0))
-		i--;
-	model[i] = 0;
+	(void) wdmodel(bp);
 	if (wp->wd_spc == 0 || wp->wd_size == 0)
 		goto out;
 	/*
@@ -389,40 +635,129 @@ wdprobe(unit)
 	 * drive may not do so until told.  Then have it move as many
 	 * sectors per interrupt as it can.
 	 */
-	(void) wdsimple(unit, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
+	(void) wdsimple(wc, drive, WDC_SETGEOM, wp->wd_sects,
+	    wp->wd_heads - 1);
 	if (m > wdmulti)
 		m = wdmulti;
 	while (m & (m - 1))		/* round down to a power of 2 */
 		m &= m - 1;
-	if (m > 1 && wdsimple(unit, WDC_SETMULTI, m, 0) == 0)
+	if (m > 1 && wdsimple(wc, drive, WDC_SETMULTI, m, 0) == 0)
 		wp->wd_multi = m;
 	wp->wd_geom.pg_type = DTYPE_ESDI;
-	wp->wd_state = WD_PRESENT;
+	found = 1;
 out:
 	(void) inb(WD_STATUS);
 	splx(s);
-	bp->b_flags = B_INVAL | B_AGE;
-	brelse(bp);
-	if (wp->wd_state != WD_PRESENT)
-		return;
+	if (asked && !found)
+		wc->wc_type = WDT_XTCFQ;
+	return (found);
+}
+
+/*
+ * Look for an XT-IDE or XT-CF card at a port, the way the XTIDE
+ * Universal BIOS's setup program does.  A card has no registers of its
+ * own, so what shows is its drive: the drive's status can be read at
+ * two ports, and which two tells the cards apart.  Nothing is written
+ * until the status has shown at both.  Returns the card's type, or -1.
+ */
+static int
+wdxtfind(base)
+	register int base;
+{
+	register int s;
+
+	/* Every card has the status, or the copy of it, at this port. */
+	s = inb(base + 14) & ~WDS_INDEX;
+	if ((s & (WDS_BUSY | WDS_DRQ)) || (s & WDS_READY) == 0)
+		return (-1);
+	/*
+	 * An XT-CF card ignores address line 0, so the next port is the
+	 * same register.  Its copy is 14 ports on.
+	 */
+	if ((inb(base + 15) & ~WDS_INDEX) == s &&
+	    (inb(base + 28) & ~WDS_INDEX) == s)
+		return (WDT_XTCFQ);
+	if ((inb(base + 7) & ~WDS_INDEX) != s)
+		return (-1);
+	/*
+	 * XT-IDE.  Rev 2 has the sector number register at port 10, where
+	 * rev 1 has no register.  The sector count is at port 2 on both,
+	 * and is written last, so that port 10 on a rev 1 does not read
+	 * back what was just written to it.
+	 */
+	outb(base + 10, 0x55);
+	outb(base + 2, 0xAA);
+	if (inb(base + 2) != 0xAA)
+		return (-1);
+	return (inb(base + 10) == 0x55 ? WDT_XTIDE2 : WDT_XTIDE1);
+}
+
+/*
+ * A drive was found, and is the next unit.
+ */
+static
+wdfound()
+{
+	register int unit = wdcount++;
+	register struct wd *wp = &wd[unit];
+
+	wp->wd_dk.dk_label = &wdlabel[unit];
 	if (wp->wd_type)
 		printf("wd%d: BIOS type %d", unit, wp->wd_type);
 	else
-		printf("wd%d: %s", unit, model);
+		printf("wd%d: %s", unit, wdname);
 	printf(", %D MB: %d cylinders, %d heads, %d sectors\n",
 	    wp->wd_size / 2048, wp->wd_cyls, wp->wd_heads, wp->wd_sects);
 	printf("wd%d: sectors named by %s, moved %d at a time\n", unit,
 	    wp->wd_lba ? "number" : "cylinder and head", wp->wd_multi);
-	if (first) {
-		first = 0;
-		setirq(WD_IRQ, IPL_BIO, wdintr, 0);
-		timeout(wdwatch, (caddr_t)0, hz);
-	}
 #ifdef UCB_METER
 	/* words per second, for a drive at 3600 rpm */
 	if (wd_dkn < 0)
 		dk_alloc(&wd_dkn, NWD, "wd", 60L * wp->wd_sects * 256L);
 #endif
+}
+
+/*
+ * Find the drives: the two of the AT's controller, then those of a
+ * card.
+ */
+static
+wdfind()
+{
+	register struct wdc *wc;
+	register struct buf *bp;
+	register int *pp;
+	int drive, type, first;
+
+	bp = geteblk();
+	wc = &wdc[0];
+	wdports(wc, WDT_AT, WD_PORT);
+	for (drive = 0; drive < 2; drive++)
+		if (wdprobe(wc, drive, &wd[wdcount], bp))
+			wdfound();
+	if (wdcount)
+		setirq(WD_IRQ, IPL_BIO, wdintr, 0);
+	wc = &wdc[1];
+	pp = wdxtport;
+	if ((type = wdxttype) == 0)
+		for (type = -1; *pp; pp++)
+			if ((type = wdxtfind(*pp)) >= 0)
+				break;
+	if (type > 0) {
+		wdports(wc, type, *pp);
+		first = wdcount;
+		for (drive = 0; drive < 2 && wdcount < NWD; drive++)
+			if (wdprobe(wc, drive, &wd[wdcount], bp)) {
+				if (wdcount == first)
+					printf("wd: %s at 0x%x\n",
+					    wdtname[wc->wc_type], *pp);
+				wdfound();
+			}
+	}
+	if (wdcount)
+		timeout(wdwatch, (caddr_t)0, hz);
+	bp->b_flags = B_INVAL | B_AGE;
+	brelse(bp);
 }
 
 wdopen(dev, flag, mode)
@@ -431,21 +766,19 @@ wdopen(dev, flag, mode)
 {
 	register int unit = dkunit(dev);
 	register struct wd *wp;
+	static char found;	/* 1 while wdfind runs, 2 once it has */
 
-	if (unit >= NWD)
+	while (found == 1)
+		sleep((caddr_t)&found, PRIBIO);
+	if (found == 0) {
+		found = 1;
+		wdfind();
+		found = 2;
+		wakeup((caddr_t)&found);
+	}
+	if (unit >= wdcount)
 		return (ENXIO);
 	wp = &wd[unit];
-	while (wp->wd_dk.dk_flags & DKF_OPENING)
-		sleep((caddr_t)&wp->wd_dk, PRIBIO);
-	if (wp->wd_state == WD_UNKNOWN) {
-		wp->wd_dk.dk_flags |= DKF_OPENING;
-		wp->wd_dk.dk_label = &wdlabel[unit];
-		wdprobe(unit);
-		wp->wd_dk.dk_flags &= ~DKF_OPENING;
-		wakeup((caddr_t)&wp->wd_dk);
-	}
-	if (wp->wd_state != WD_PRESENT)
-		return (ENXIO);
 	return (pcdkopen(&wp->wd_dk, dev, mode, wdstrategy, "wd",
 	    &wp->wd_geom, &wp->wd_start));
 }
@@ -482,33 +815,38 @@ wdioctl(dev, cmd, data, flag)
  * Send the drive the next sectors of a write, which it has asked for.
  */
 static
-wdout(wp)
-	register struct wd *wp;
+wdout(wc, wp)
+	register struct wdc *wc;
+	struct wd *wp;
 {
-	wdx.x_now = wdx.x_left < wp->wd_multi ? wdx.x_left : wp->wd_multi;
-	poutsw(WD_DATA, wdx.x_addr, wdx.x_now << 8);
+	register struct wdxfer *xp = &wc->wc_x;
+
+	xp->x_now = xp->x_left < wp->wd_multi ? xp->x_left : wp->wd_multi;
+	wdsend(wc, xp->x_addr, xp->x_now);
 }
 
 /*
- * Give the controller the address of sector sect, counted from the
- * start of the drive, for the command that follows.  ctl holds any
+ * Give the drive's controller the address of sector sect, counted from
+ * the start of the drive, for the command that follows.  ctl holds any
  * other bits for the control register.  Returns -1 if the drive is not
  * ready after patience reads of its status.
  */
 static int
-wdsect(unit, sect, ctl, patience)
-	int unit, ctl;
+wdsect(wp, sect, ctl, patience)
+	register struct wd *wp;
 	daddr_t sect;
+	int ctl;
 	long patience;
 {
-	register struct wd *wp = &wd[unit];
+	register struct wdc *wc = wp->wd_c;
+	int sdh = wp->wd_drive << 4;
 	u_int cyl, r;
 
-	outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) | ctl);
+	outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) | wc->wc_noirq | ctl);
 	outb(WD_PRECOMP, wp->wd_precomp);
 	if (wp->wd_lba) {
-		outb(WD_SDH, WDSD_LBA | unit << 4 | (int)(sect >> 24) & 0x0F);
-		if (wdwait(WDS_READY, patience) < 0)
+		outb(WD_SDH, WDSD_LBA | sdh | (int)(sect >> 24) & 0x0F);
+		if (wdwait(wc, WDS_READY, patience) < 0)
 			return (-1);
 		outb(WD_SECTOR, (int)sect);
 		outb(WD_CYLLO, (int)(sect >> 8));
@@ -516,8 +854,8 @@ wdsect(unit, sect, ctl, patience)
 	} else {
 		cyl = sect / wp->wd_spc;
 		r = sect % wp->wd_spc;
-		outb(WD_SDH, WDSD_CHS | unit << 4 | r / wp->wd_sects);
-		if (wdwait(WDS_READY, patience) < 0)
+		outb(WD_SDH, WDSD_CHS | sdh | r / wp->wd_sects);
+		if (wdwait(wc, WDS_READY, patience) < 0)
 			return (-1);
 		outb(WD_SECTOR, r % wp->wd_sects + 1);
 		outb(WD_CYLLO, cyl);
@@ -532,19 +870,20 @@ wdsect(unit, sect, ctl, patience)
  * drive is busy, or -1 if the drive refuses it.
  */
 static int
-wdcmd(bp)
+wdcmd(wc, bp)
+	register struct wdc *wc;
 	register struct buf *bp;
 {
 	register struct wd *wp = &wd[dkunit(bp->b_dev)];
 	int s;
 	static int count, count4;
 
-	if (wdsect(dkunit(bp->b_dev), wdx.x_sect, 0, WDBRIEF) < 0)
+	if (wdsect(wp, wc->wc_x.x_sect, 0, WDBRIEF) < 0)
 		return (1);
 	if ((wdtest & 4) && !wp->wd_lba && ++count4 == 40)
 		outb(WD_SECTOR, wp->wd_sects + 1);
-	outb(WD_SECCNT, wdx.x_left);
-	wdx.x_now = 0;
+	outb(WD_SECCNT, wc->wc_x.x_left);
+	wc->wc_x.x_now = 0;
 	if ((wdtest & 2) && ++count == 30)
 		return (0);
 	if (bp->b_flags & B_READ) {
@@ -556,12 +895,12 @@ wdcmd(bp)
 	 * The drive asks for the first sectors without an interrupt.  If it
 	 * does not ask soon, wdwatch looks again each second.
 	 */
-	s = wdwait(WDS_DRQ | WDS_ERR | WDS_WRFAULT, WDBRIEF);
+	s = wdwait(wc, WDS_DRQ | WDS_ERR | WDS_WRFAULT, WDBRIEF);
 	if (s < 0)
 		return (0);
 	if (s & (WDS_ERR | WDS_WRFAULT))
 		return (-1);
-	wdout(wp);
+	wdout(wc, wp);
 	return (0);
 }
 
@@ -570,12 +909,13 @@ wdcmd(bp)
  * an error.
  */
 static
-wddone(bp)
+wddone(wc, bp)
+	register struct wdc *wc;
 	register struct buf *bp;
 {
-	wdtab.b_active = 0;
-	wdtab.b_actf = bp->av_forw;
-	bp->b_resid = wdx.x_left << 9;
+	wc->wc_tab.b_active = 0;
+	wc->wc_tab.b_actf = bp->av_forw;
+	bp->b_resid = wc->wc_x.x_left << 9;
 #ifdef UCB_METER
 	if (wd_dkn >= 0)
 		dk_busy &= ~(1 << (wd_dkn + dkunit(bp->b_dev)));
@@ -584,29 +924,31 @@ wddone(bp)
 }
 
 /*
- * Start the transfer at the head of the queue, or restart it after an
- * error.  When it has been tried WDTRIES times with nothing moved,
- * report the error and go on to the next transfer.  If the drive is
- * busy, leave the transfer for wdwatch to start.  Called at splbio.
+ * Start the transfer at the head of a controller's queue, or restart
+ * it after an error.  When it has been tried WDTRIES times with nothing
+ * moved, report the error and go on to the next transfer.  If the drive
+ * is busy, leave the transfer for wdwatch to start.  Called at splbio.
  */
 static
-wdstart()
+wdstart(wc)
+	register struct wdc *wc;
 {
 	register struct buf *bp;
-	register struct wd *wp;
+	register struct wdxfer *xp = &wc->wc_x;
+	struct wd *wp;
 	int status, error;
 
-	while ((bp = wdtab.b_actf) != NULL) {
+	while ((bp = wc->wc_tab.b_actf) != NULL) {
 		wp = &wd[dkunit(bp->b_dev)];
-		if (wdtab.b_active == 0) {
-			wdtab.b_active = 1;
-			wdx.x_sect = bp->b_blkno + wp->wd_start +
+		if (wc->wc_tab.b_active == 0) {
+			wc->wc_tab.b_active = 1;
+			xp->x_sect = bp->b_blkno + wp->wd_start +
 			    wp->wd_dk.dk_parts[dkpart(bp->b_dev)].p_offset;
-			wdx.x_addr = bfpaddr(bp);
-			wdx.x_left = bp->b_bcount >> 9;
-			wdx.x_tries = 0;
-			wdx.x_ticks = 0;
-			wdx.x_recal = 0;
+			xp->x_addr = bfpaddr(bp);
+			xp->x_left = bp->b_bcount >> 9;
+			xp->x_tries = 0;
+			xp->x_ticks = 0;
+			xp->x_recal = 0;
 #ifdef UCB_METER
 			if (wd_dkn >= 0) {
 				int dkn = wd_dkn + dkunit(bp->b_dev);
@@ -617,46 +959,103 @@ wdstart()
 			}
 #endif
 		}
-		if (wdx.x_tries < WDTRIES && !wddead) {
-			wdx.x_out = 0;
-			if (wdx.x_recal) {
+		if (xp->x_tries < WDTRIES && !wc->wc_dead) {
+			xp->x_out = 0;
+			if (xp->x_recal) {
 				/*
 				 * Polled, with the drive's interrupt off,
 				 * since nothing waits for it.
 				 */
-				wdx.x_recal = 0;
+				xp->x_recal = 0;
 				outb(WD_CTL, WDCTL_NOINTR);
-				(void) wdsimple(dkunit(bp->b_dev), WDC_RECAL,
+				(void) wdsimple(wc, wp->wd_drive, WDC_RECAL,
 				    0, 0);
 			}
-			if ((status = wdcmd(bp)) > 0)
+			if ((status = wdcmd(wc, bp)) > 0)
 				return;
-			wdx.x_tries++;
+			xp->x_tries++;
 			if (status < 0)
 				continue;
-			wdx.x_out = 1;
-			wdx.x_ticks = 0;
+			xp->x_out = 1;
+			xp->x_ticks = 0;
 			return;
 		}
 		status = inb(WD_STATUS);
 		error = inb(WD_ERROR);
 		harderr(bp, "wd");
 		printf("(sector %D of the drive) status=%b error=%b\n",
-		    wdx.x_sect, status, WDS_BITS, error, WDE_BITS);
+		    xp->x_sect, status, WDS_BITS, error, WDE_BITS);
 		bp->b_flags |= B_ERROR;
 		bp->b_error = EIO;
-		wddone(bp);
+		wddone(wc, bp);
 	}
-	if (wdwant) {
-		wdwant = 0;
-		wakeup((caddr_t)&wdtab);
+}
+
+/*
+ * Has the drive done what an interrupt would say: finished, failed, or
+ * got to where data can move?  st is its status.  A write's sectors
+ * that are out are done when the drive is no longer busy.
+ */
+#define	WDANSWERED(xp, st) \
+	(((st) & WDS_BUSY) == 0 && \
+	    (((st) & (WDS_DRQ | WDS_ERR | WDS_WRFAULT)) || (xp)->x_now))
+
+/*
+ * A card's drive raises no interrupt, so the driver looks at its status
+ * instead, here.  As long as the drive answers within patience reads of
+ * its status, the answer is dealt with as an interrupt is, and the next
+ * is waited for.  A CompactFlash card mostly does answer.  When a drive
+ * does not, or was busy when its command was due, wdtick looks again at
+ * the clock's next tick.  Called at splbio, after anything that may
+ * have started a transfer.
+ */
+static
+wdpoll(wc, patience)
+	register struct wdc *wc;
+	register int patience;
+{
+	register int st;
+
+	while (wc->wc_tab.b_active && wc->wc_x.x_out) {
+		/* The drive is busy within 400 ns of its command. */
+		(void) inb(WD_ALTSTATUS);
+		for (;;) {
+			st = inb(WD_ALTSTATUS);
+			if (WDANSWERED(&wc->wc_x, st))
+				break;
+			if (--patience <= 0)
+				goto later;
+		}
+		(void) wdintr(wc - wdc, (caddr_t)0);
+		patience = WDSPIN;
 	}
+	if (wc->wc_tab.b_active == 0)
+		return;
+later:
+	if (!wc->wc_tick) {
+		wc->wc_tick = 1;
+		timeout(wdtick, (caddr_t)wc, 1);
+	}
+}
+
+static
+wdtick(wc)
+	register struct wdc *wc;
+{
+	register int s = splbio();
+
+	wc->wc_tick = 0;
+	if (wc->wc_tab.b_active && wc->wc_x.x_out == 0)
+		wdstart(wc);
+	wdpoll(wc, 1);
+	splx(s);
 }
 
 wdstrategy(bp)
 	register struct buf *bp;
 {
 	register struct wd *wp;
+	register struct wdc *wc;
 	register int s;
 
 	if (dkunit(bp->b_dev) >= NWD ||
@@ -679,10 +1078,14 @@ wdstrategy(bp)
 	}
 	bp->b_cylin = (bp->b_blkno + wp->wd_start +
 	    wp->wd_dk.dk_parts[dkpart(bp->b_dev)].p_offset) / wp->wd_spc;
+	wc = wp->wd_c;
 	s = splbio();
-	disksort(&wdtab, bp);
-	if (wdtab.b_active == 0)
-		wdstart();
+	disksort(&wc->wc_tab, bp);
+	if (wc->wc_tab.b_active == 0) {
+		wdstart(wc);
+		if (wc->wc_noirq)
+			wdpoll(wc, WDSPIN);
+	}
 	splx(s);
 	return;
 bad:
@@ -707,7 +1110,8 @@ wddump(dev, blkno, addr, count)
 {
 	register int unit = dkunit(dev);
 	register struct wd *wp = &wd[unit];
-	register int s;
+	register struct wdc *wc = wp->wd_c;
+	int s;
 	struct partition *pp;
 	static char reset;
 
@@ -718,21 +1122,21 @@ wddump(dev, blkno, addr, count)
 		return (EINVAL);
 	if (!reset) {
 		reset = 1;
-		if (wdreset() < 0)
+		if (wdreset(wc) < 0)
 			return (EFAULT);
 	}
-	if (wdsect(unit, blkno + wp->wd_start + pp->p_offset,
+	if (wdsect(wp, blkno + wp->wd_start + pp->p_offset,
 	    WDCTL_NOINTR, WDPATIENCE) < 0)
 		return (EFAULT);
 	outb(WD_SECCNT, count);
 	outb(WD_COMMAND, WDC_WRITE);
 	for (; count > 0; count--, addr += 512) {
-		s = wdwait(WDS_DRQ | WDS_ERR | WDS_WRFAULT, WDPATIENCE);
+		s = wdwait(wc, WDS_DRQ | WDS_ERR | WDS_WRFAULT, WDPATIENCE);
 		if (s < 0 || (s & (WDS_ERR | WDS_WRFAULT)))
 			return (EIO);
-		poutsw(WD_DATA, addr, 256);
+		wdsend(wc, addr, 1);
 	}
-	s = wdwait(0, WDPATIENCE);
+	s = wdwait(wc, 0, WDPATIENCE);
 	if (s < 0 || (s & (WDS_ERR | WDS_WRFAULT)))
 		return (EIO);
 	return (0);
@@ -751,20 +1155,26 @@ wdshutdown(howto)
 	int howto;
 {
 	register struct wd *wp;
-	register int unit, s;
+	register struct wdc *wc;
+	register int s;
+	int unit;
 
-	if (wdtab.b_active && wdreset() < 0)
-		return;
-	for (unit = 0; unit < NWD; unit++) {
+	for (unit = 0; unit < wdcount; unit++) {
 		wp = &wd[unit];
-		if (wp->wd_state != WD_PRESENT)
+		wc = wp->wd_c;
+		if (wc->wc_tab.b_active) {
+			wc->wc_tab.b_active = 0;
+			if (wdreset(wc) < 0)
+				wc->wc_dead = 1;
+		}
+		if (wc->wc_dead)
 			continue;
 		outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) |
 		    WDCTL_NOINTR);
 		if (wp->wd_flush || (wdtest & 8)) {
-			outb(WD_SDH, WDSD_CHS | unit << 4);
+			outb(WD_SDH, WDSD_CHS | wp->wd_drive << 4);
 			outb(WD_COMMAND, WDC_FLUSH);
-			s = wdwait(0, WDPATIENCE);
+			s = wdwait(wc, 0, WDPATIENCE);
 			if (s < 0 || ((s & WDS_ERR) &&
 			    (inb(WD_ERROR) & WDE_ABORTED) == 0))
 				printf("wd%d: cache not written\n", unit);
@@ -776,32 +1186,36 @@ wdshutdown(howto)
 		if ((howto & RB_HALT) && wp->wd_type && wp->wd_park) {
 			outb(WD_CYLLO, wp->wd_park);
 			outb(WD_CYLHI, wp->wd_park >> 8);
-			if (wdsimple(unit, WDC_SEEK, 0, 0) == 0 &&
-			    wdwait(WDS_SEEKED, WDPATIENCE) >= 0)
+			if (wdsimple(wc, wp->wd_drive, WDC_SEEK, 0, 0) == 0 &&
+			    wdwait(wc, WDS_SEEKED, WDPATIENCE) >= 0)
 				printf("wd%d: parked\n", unit);
 		}
 	}
 }
 
 /*
- * Interrupt: the drive has the sectors a read asked for, or has written
- * the ones it was given, or has failed.
+ * Interrupt from controller arg: the drive has the sectors a read asked
+ * for, or has written the ones it was given, or has failed.  wdwatch
+ * and wdpoll call this with no tf when they find the same without an
+ * interrupt.
  */
 static
 wdintr(arg, tf)
 	int arg;
 	caddr_t tf;
 {
-	register struct buf *bp = wdtab.b_actf;
-	register struct wd *wp;
-	register int status;
+	register struct wdc *wc = &wdc[arg];
+	register struct buf *bp = wc->wc_tab.b_actf;
+	register struct wdxfer *xp = &wc->wc_x;
+	struct wd *wp;
+	int status;
 	u_int n;
 	static int count;
 
 	if ((wdtest & 1) && tf && ++count == 20)
 		return;
 	status = inb(WD_STATUS);
-	if (wdtab.b_active == 0 || bp == NULL || wdx.x_out == 0)
+	if (wc->wc_tab.b_active == 0 || bp == NULL || xp->x_out == 0)
 		return;			/* nothing was asked of it */
 	if (status & WDS_BUSY)
 		return;			/* not finished: not its interrupt */
@@ -815,80 +1229,88 @@ wdintr(arg, tf)
 		 */
 		n = inb(WD_ERROR);
 		if (n & WDE_BADBLOCK)
-			wdx.x_tries = WDTRIES;
-		else if (wdx.x_tries < WDTRIES) {
+			xp->x_tries = WDTRIES;
+		else if (xp->x_tries < WDTRIES) {
 			printf("wd%d: sector %D: error=%b, recalibrating\n",
-			    dkunit(bp->b_dev), wdx.x_sect, n, WDE_BITS);
-			wdx.x_recal = 1;
+			    dkunit(bp->b_dev), xp->x_sect, n, WDE_BITS);
+			xp->x_recal = 1;
 		}
 		goto again;
 	}
 	if (bp->b_flags & B_READ) {
 		if ((status & WDS_DRQ) == 0)
 			goto again;
-		n = wdx.x_left < wp->wd_multi ? wdx.x_left : wp->wd_multi;
-		pinsw(WD_DATA, wdx.x_addr, n << 8);
+		n = xp->x_left < wp->wd_multi ? xp->x_left : wp->wd_multi;
+		wdin(wc, xp->x_addr, n);
 	} else
-		n = wdx.x_now;
-	wdx.x_sect += n;
-	wdx.x_addr += (long)n << 9;
-	wdx.x_left -= n;
+		n = xp->x_now;
+	xp->x_sect += n;
+	xp->x_addr += (long)n << 9;
+	xp->x_left -= n;
 	/* Progress was made, so start the retry count again. */
 	if (n > 0)
-		wdx.x_tries = 1;
-	wdx.x_ticks = 0;
-	if (wdx.x_left == 0) {
-		wddone(bp);
-		wdstart();
+		xp->x_tries = 1;
+	xp->x_ticks = 0;
+	if (xp->x_left == 0) {
+		wddone(wc, bp);
+		wdstart(wc);
 	} else if ((bp->b_flags & B_READ) == 0) {
 		if ((status & WDS_DRQ) == 0)
 			goto again;
-		wdout(wp);
+		wdout(wc, wp);
 	}
 	return;
 again:
-	wdstart();
+	wdstart(wc);
 }
 
 /*
- * Runs once a second.  Has the drive finished, or asked for the first
- * sectors of a write, with no interrupt?  Has the transfer waited too
- * long for the drive?  Is a drive that was busy ready now?
+ * Runs once a second, for each controller.  Has the drive finished, or
+ * asked for the first sectors of a write, with no interrupt?  Has the
+ * transfer waited too long for the drive?  Is a drive that was busy
+ * ready now?
  */
 static
 wdwatch()
 {
+	register struct wdc *wc;
+	register struct wdxfer *xp;
 	register struct buf *bp;
-	register int s = splbio();
+	int s = splbio();
 	int st;
 	static char warned;
 
-	bp = wdtab.b_actf;
-	if (wdtab.b_active && bp != NULL) {
-		wdx.x_ticks++;
+	for (wc = wdc; wc < &wdc[NWDC]; wc++) {
+		bp = wc->wc_tab.b_actf;
+		if (wc->wc_tab.b_active == 0 || bp == NULL)
+			continue;
+		xp = &wc->wc_x;
+		xp->x_ticks++;
 		st = inb(WD_ALTSTATUS);
-		if (wdx.x_out && wdx.x_ticks >= 2 && (st & WDS_BUSY) == 0 &&
-		    ((st & (WDS_DRQ | WDS_ERR | WDS_WRFAULT)) || wdx.x_now)) {
+		if (!wc->wc_noirq && xp->x_out && xp->x_ticks >= 2 &&
+		    WDANSWERED(xp, st)) {
 			/* A write's first sectors come with no interrupt. */
-			if ((wdx.x_now || (bp->b_flags & B_READ)) && !warned) {
+			if ((xp->x_now || (bp->b_flags & B_READ)) && !warned) {
 				warned = 1;
 				printf("wd%d: lost interrupt\n",
 				    dkunit(bp->b_dev));
 			}
-			wdintr(0, (caddr_t)0);
-		} else if (wdx.x_ticks >= wdtimeout) {
+			(void) wdintr(wc - wdc, (caddr_t)0);
+		} else if (xp->x_ticks >= wdtimeout) {
 			printf("wd%d: timeout after %d s, resetting\n",
-			    dkunit(bp->b_dev), wdx.x_ticks);
-			if (wdx.x_out == 0)
-				wdx.x_tries++;	/* the drive never took it */
-			wdx.x_ticks = 0;
-			if (wdreset() < 0) {
+			    dkunit(bp->b_dev), xp->x_ticks);
+			if (xp->x_out == 0)
+				xp->x_tries++;	/* the drive never took it */
+			xp->x_ticks = 0;
+			if (wdreset(wc) < 0) {
 				printf("wd: reset failed\n");
-				wddead = 1;
+				wc->wc_dead = 1;
 			}
-			wdstart();
-		} else if (wdx.x_out == 0)
-			wdstart();
+			wdstart(wc);
+		} else if (xp->x_out == 0)
+			wdstart(wc);
+		if (wc->wc_noirq)
+			wdpoll(wc, 1);
 	}
 	splx(s);
 	timeout(wdwatch, (caddr_t)0, hz);
