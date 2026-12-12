@@ -75,7 +75,7 @@ python3 -I "$top/tests/programs/pkgfiles.py" checks/d
         echo "f /${f#checks/} 644 $f"
     done
 } > checks.proto
-python3 -I "$top/tools/mkfs.py" -s 1000 checks.proto checks.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 1500 checks.proto checks.fs >/dev/null
 
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" programs.img a=root.fs b=swap:4000 d=checks.fs | tail -1)

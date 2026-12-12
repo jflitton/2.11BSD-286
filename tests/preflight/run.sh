@@ -3,9 +3,14 @@
 # (tests/preflight/prog).  The program has one of each problem preflight
 # looks for across files, and correct calls, about which it must say
 # nothing.
-# Run from the top of the repository after `. tools/env.sh`, with the
-# libraries built.
+# Run from the top of the repository after `. tools/env.sh`.
 top=$(cd "$(dirname "$0")/../.." && pwd)
+# preflight links with tools/cc, the cross compiler, so it needs the
+# cross compiler's C library (obj/lib).  A native build does not make it.
+if ! make -s -C "$top/usr/src/lib/libc/i286" TOOLS=cross > /dev/null; then
+    echo "tests/preflight: the cross compiler's C library did not build" >&2
+    exit 1
+fi
 out=$(python3 -I "$top/tools/preflight.py" -v "$top/tests/preflight/prog")
 fail=0
 while read -r want; do

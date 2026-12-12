@@ -1097,6 +1097,7 @@ def run_86box_socket(box, img, out):
     mirror = SlipMirror() if SLIP else None
     raw = b""
     seen = None
+    tel = None
     try:
         auto = Automation(path, p)
         # The BIOS is done with its own exceptions and resets once the
@@ -1117,17 +1118,20 @@ def run_86box_socket(box, img, out):
         cells = open(os.path.join(out, "cells.txt"), "w")
         def keep(rows):
             screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
+        # The machine runs a slice at a time until then: a wait as long
+        # as TIMEOUT would outlast the socket's own limit (Automation).
         # A --key may answer the BIOS before it loads the boot sector,
         # such as a prompt to press F1 after an error.  While one waits,
-        # the machine runs a slice at a time, and the screen is looked at
-        # between slices.
+        # the slices are short, and the screen is looked at between them.
         limit = auto.ask("status")["ms"] + TIMEOUT * 1000
         while True:
             now = auto.ask("status")["ms"]
-            ms = max(1, min(limit - now, 500 if typist.kind() == "key" else limit))
+            ms = max(1, min(limit - now, 500 if typist.kind() == "key" else 10000))
             loaded = auto.ask("wait mem %d 0x7c00 %s" % (ms, boot))["matched"]
-            if loaded or typist.kind() != "key" or now + ms >= limit:
+            if loaded or now + ms >= limit:
                 break
+            if typist.kind() != "key":
+                continue
             rows, cursor = screen(auto)
             text = typist.nextkey(rows, cursor)
             if text is not None:
@@ -1140,7 +1144,6 @@ def run_86box_socket(box, img, out):
             seen = ("the BIOS did not load the %s\n" % ("diskette" if img else "disk")
                     + describe(auto, None))
         pos = 0
-        tel = None
         marks = []              # (emulated ms, where in the output)
         markpos = 0
         sampler = None

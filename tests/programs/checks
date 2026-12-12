@@ -1698,7 +1698,7 @@ drivedata: 0
   a:    56000        0   2.11BSD     1024  1024         # (Cyl.    0 - 658*)
   b:     4000    56000      swap                        # (Cyl.  658*- 705*)
   c:    83028        0    unused        0     0         # (Cyl.    0 - 976*)
-  d:     2000    60000   2.11BSD     1024  1024         # (Cyl.  705*- 729*)
+  d:     3000    60000   2.11BSD     1024  1024         # (Cyl.  705*- 741*)
 == disklabel-r
 disklabel -r wd0 | sed 1d > r
 disklabel wd0 | sed 1d | cmp - r && echo same
