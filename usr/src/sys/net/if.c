@@ -333,6 +333,7 @@ ifconf(cmd, data)
 	register struct ifnet *ifp = ifnet;
 	register struct ifaddr *ifa;
 	register char KSPACE *cp, KSPACE *ep;	/* in ifr, on the stack */
+	register char *np;
 	struct ifreq ifr;
 	struct ifreq __far *ifrp;		/* in the process */
 	int space = ifc->ifc_len, error = 0;
@@ -340,9 +341,13 @@ ifconf(cmd, data)
 	ifrp = ifc->ifc_req;
 	ep = (char KSPACE *)ifr.ifr_name + sizeof (ifr.ifr_name) - 2;
 	for (; space > sizeof (ifr) && ifp; ifp = ifp->if_next) {
-		bcopy(ifp->if_name, ifr.ifr_name, sizeof (ifr.ifr_name) - 2);
-		for (cp = (char KSPACE *)ifr.ifr_name; cp < ep && *cp; cp++)
-			;
+		/*
+		 * 80286: copy the name up to its end, not 14 bytes.  A
+		 * short name at the end of a segment faulted.
+		 */
+		np = ifp->if_name;
+		for (cp = (char KSPACE *)ifr.ifr_name; cp < ep && *np; )
+			*cp++ = *np++;
 		*cp++ = '0' + ifp->if_unit; *cp = '\0';
 		if ((ifa = ifp->if_addrlist) == 0) {
 			bzero(&ifr.ifr_addr, sizeof(ifr.ifr_addr));
