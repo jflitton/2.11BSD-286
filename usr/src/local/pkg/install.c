@@ -5,8 +5,10 @@
  * temporary name in its own directory (.pkg-PID-N) and only renamed into place once the
  * whole package has been read, its checksum matched and no file found in the way; until
  * then nothing visible changes, and on any failure the temporaries, and directories made
- * for them, are removed again. A file in the way is one that exists and doesn't belong to
- * an older version of the same package. There is no --force.
+ * for them, are removed again. In a directory the install itself made there is nothing to
+ * replace, so a file, a link or another name of a file goes straight to its place there,
+ * and is removed with the directory on a failure. A file in the way is one that exists and
+ * doesn't belong to an older version of the same package. There is no --force.
  *
  * The system's packages (origin system/...) are cut from one build, and a later build may
  * move a file from one to another. So one of them takes over what another of them from the
@@ -121,7 +123,10 @@ parents(struct inst *s, const char *target)
 		} else {
 			free(s->lastdir);
 			s->lastdir = dir;
-			s->lastmade = s->nmade && !strcmp(s->made[s->nmade - 1], dir);
+			for (r = s->nmade; r-- > 0;)
+				if (!strcmp(s->made[r], dir))
+					break;
+			s->lastmade = r >= 0;
 			return 0;
 		}
 	}
@@ -274,15 +279,16 @@ pend(struct inst *s)
 static char *
 targetof(struct inst *s, struct pending *pd)
 {
-	return xsprintf("%s/%s%s", root, s->new.e[pd->entry].path,
-		pd->how == PKGNEW ? ".pkgnew" : "");
+	if (pd->how != PKGNEW)
+		return pathjoin(root, s->new.e[pd->entry].path);
+	return xsprintf("%s/%s.pkgnew", root, s->new.e[pd->entry].path);
 }
 
 /* The name of pd's temporary: its target if it went straight there */
 static char *
 tmpname(struct inst *s, struct pending *pd)
 {
-	char *dir = xsprintf("%s/%s", root, s->new.e[pd->entry].path), *t;
+	char *dir = pathjoin(root, s->new.e[pd->entry].path), *t;
 
 	if (pd->tmp < 0)
 		return dir;
@@ -305,11 +311,19 @@ untmp(struct inst *s, struct pending *pd)
 static char *
 tmpof(struct inst *s, struct entry *e)
 {
-	int i, n = e - s->new.e;
+	int n = e - s->new.e, lo = 0, hi = s->npend - 1, i;
 
-	for (i = 0; i < s->npend; i++)
-		if (s->pend[i].entry == n && s->pend[i].how == PUT)
-			return tmpname(s, &s->pend[i]);
+	/* The pending are in the order of their entries.  A package may have
+	   hundreds of hard links, each of which looks for its file. */
+	while (lo <= hi) {
+		i = lo + (hi - lo) / 2;
+		if (s->pend[i].entry < n)
+			lo = i + 1;
+		else if (s->pend[i].entry > n)
+			hi = i - 1;
+		else
+			return s->pend[i].how == PUT ? tmpname(s, &s->pend[i]) : NULL;
+	}
 	return NULL;
 }
 
@@ -345,7 +359,7 @@ begin(void *arg, struct tarentry *e)
 	s->cur.gid = e->gid;
 	s->cur.size = e->size;
 	s->mtime = e->mtime;
-	s->target = xsprintf("%s/%s", root, e->name);
+	s->target = pathjoin(root, e->name);
 
 	switch (e->type) {
 	case '5':
@@ -394,12 +408,19 @@ begin(void *arg, struct tarentry *e)
 				free(from);
 				return -1;
 			}
-			if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0) {
+			/* In a directory this install made, the name goes straight
+			   to its place, as a file does below. */
+			if (parents(s, s->target) < 0 ||
+			    (!s->lastmade && in_the_way(s, e->name, s->target) < 0)) {
 				free(from);
 				return -1;
 			}
 			s->cur.target = e->linkname;
-			newtmp(s);
+			if (s->lastmade) {
+				s->tmp = xstrdup(s->target);
+				s->tmpn = -1;
+			} else
+				newtmp(s);
 			r = link(from, s->tmp);
 			free(from);
 			if (r < 0) {

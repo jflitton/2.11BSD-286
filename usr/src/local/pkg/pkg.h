@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.12"
+#define PKG_VERSION	"0.13"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -42,6 +42,7 @@ void *xmalloc(size_t n);		/* these exit if out of memory */
 void *xrealloc(void *p, size_t n);
 char *xstrdup(const char *s);
 char *xsprintf(const char *fmt, ...);
+char *pathjoin(const char *a, const char *b);	/* a/b */
 char *rootpath(const char *path);	/* root + path, path starting with / */
 char *readfile(const char *path, size_t *len, size_t max);	/* NUL-terminated */
 int writefile(const char *path, const char *data, size_t n);	/* via a temporary */

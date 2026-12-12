@@ -99,13 +99,34 @@ xsprintf(const char *fmt, ...)
 	char *p;
 	int n;
 
+	char buf[320];
+
+	/* Most of what it makes is short, and is made once, here.  Longer, it is
+	   made again in memory of its length. */
 	va_start(ap, fmt);
-	n = measure(fmt, ap);
+	n = vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
 	p = xmalloc(n + 1);
+	if (n < (int)sizeof(buf)) {
+		memcpy(p, buf, n + 1);
+		return p;
+	}
 	va_start(ap, fmt);
 	vsnprintf(p, n + 1, fmt, ap);
 	va_end(ap);
+	return p;
+}
+
+/* a, a / and b: what xsprintf("%s/%s", a, b) makes, without printf */
+char *
+pathjoin(const char *a, const char *b)
+{
+	size_t la = strlen(a), lb = strlen(b);
+	char *p = xmalloc(la + lb + 2);
+
+	memcpy(p, a, la);
+	p[la] = '/';
+	memcpy(p + la + 1, b, lb + 1);
 	return p;
 }
 

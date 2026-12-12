@@ -69,9 +69,12 @@ static int	making;			/* oname is to be removed on a signal */
  * The CRC-32 of the output, in two halves.  A long shifted here is
  * shifted one bit at a time, and an int is 16 bits, so the table and
  * the CRC are kept as their low and high words.  crcblock.s adds a
- * block to it.
+ * block to it, two bytes at a time: crclo1 and crchi1 are the table
+ * for the first byte of two, which the second byte's eight shifts
+ * follow.
  */
 unsigned	crclo[256], crchi[256];
+unsigned	crclo1[256], crchi1[256];
 static unsigned	crc[2];
 void	crcblock(unsigned *, unsigned char *, unsigned);
 
@@ -525,7 +528,7 @@ flush(void *desc, unsigned char *buf, unsigned len)
 }
 
 /*
- * The table for CRC-32, with gzip's polynomial, 0xedb88320 as it is
+ * The tables for CRC-32, with gzip's polynomial, 0xedb88320 as it is
  * applied low bit first.
  */
 static void
@@ -548,6 +551,12 @@ mkcrc(void)
 		}
 		crclo[n] = lo;
 		crchi[n] = hi;
+	}
+	/* an entry moved down a byte, as the CRC is for the byte after */
+	for (n = 0; n < 256; n++) {
+		k = crclo[n] & 0xff;
+		crclo1[n] = (crclo[n] >> 8 | crchi[n] << 8) ^ crclo[k];
+		crchi1[n] = crchi[n] >> 8 ^ crchi[k];
 	}
 }
 

@@ -327,14 +327,23 @@ writerecord(struct record *r)
 		for (i = 0; i < r->n; i++) {
 			struct entry *e = &r->e[i];
 
-			if (e->type == 'f')
-				put(&w, xsprintf("f\t%s\t%o\t%d\t%d\t%ld\t%08lx\n", e->path,
+			char t[3], num[48];
+
+			/* a line for each of hundreds of files: only a file's
+			   numbers go through printf */
+			t[0] = e->type, t[1] = '\t', t[2] = 0;
+			wputs(&w, t);
+			wputs(&w, e->path);
+			if (e->type == 'f') {
+				snprintf(num, sizeof(num), "\t%o\t%d\t%d\t%ld\t%08lx",
 					(int)(e->mode & 07777), e->uid, e->gid, e->size,
-					(unsigned long)e->crc));
-			else if (e->type == 'l' || e->type == 'h')
-				put(&w, xsprintf("%c\t%s\t%s\n", e->type, e->path, e->target));
-			else
-				put(&w, xsprintf("d\t%s\n", e->path));
+					(unsigned long)e->crc);
+				wputs(&w, num);
+			} else if (e->type == 'l' || e->type == 'h') {
+				wputs(&w, "\t");
+				wputs(&w, e->target);
+			}
+			wputs(&w, "\n");
 		}
 		ret = closewriter(&w);
 	}
