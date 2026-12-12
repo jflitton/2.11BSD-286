@@ -50,7 +50,8 @@ your DNS server's (often the router's).
 3. Answer its questions. Enter takes the default in brackets.
    - Serial mouse: `com1` or `com2` if a mouse is plugged into that
      port. A PS/2 mouse needs no answer; it works by itself.
-   - The disk is `wd0` for IDE or `sd0` for SCSI.
+   - The disk is `wd0` for IDE, MFM or RLL, or `sd0` for SCSI. An MFM
+     or RLL disk needs its drive type set in the BIOS's setup.
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.
    - Nothing is erased until you answer `y` to `Write label`.
@@ -102,8 +103,8 @@ disk. `install` runs `partition`; run it yourself to label another
 disk. To share a disk with another operating system through the PC
 partition table, see [PC partitions](disks.md#pc-partitions).
 
-1. Run `partition` with the disk's name: `wd0` for IDE, `sd0` for
-   SCSI, or `wd1`/`sd1` for a second disk.
+1. Run `partition` with the disk's name: `wd0` for IDE, MFM or RLL,
+   `sd0` for SCSI, or `wd1`/`sd1` for a second disk.
 
    ```
    partition wd0

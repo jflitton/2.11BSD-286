@@ -1,9 +1,11 @@
 /*
- * Hard disks on the PC/AT's disk controller: IDE drives, which answer
- * at the ports of the AT's WD1003 controller and take its commands.
- * The driver handles one controller, at 0x1F0 with IRQ 14, and its two
- * drives.  A drive must support the IDENTIFY command, which the ST-506
- * drives on a real WD1003 cannot.
+ * Hard disks on the PC/AT's disk controller: ST-506 drives, MFM or RLL,
+ * on the AT's own WD1003 controller or a WD1006, and IDE drives, which
+ * answer at the same ports and take the same commands.  The driver
+ * handles one controller, at 0x1F0 with IRQ 14, and its two drives.  An
+ * IDE drive reports its geometry (the IDENTIFY command).  An ST-506
+ * drive cannot, and its geometry is the one the BIOS has for the drive
+ * type set in its setup (wdbios).
  *
  * A minor device number has the drive in bits 3 and up and the
  * partition in the low three bits.
@@ -16,6 +18,7 @@
 #include "buf.h"
 #include "conf.h"
 #include "kernel.h"
+#include "reboot.h"
 #include "disklabel.h"
 #include "disk.h"
 #include "pcdisk.h"
@@ -26,6 +29,8 @@
 /* The controller's ports. */
 #define	WD_DATA		0x1F0	/* 16 bits wide */
 #define	WD_ERROR	0x1F1	/* read */
+#define	WD_PRECOMP	0x1F1	/* write: the cylinder where writes start
+				   precompensation, divided by 4 */
 #define	WD_SECCNT	0x1F2
 #define	WD_SECTOR	0x1F3
 #define	WD_CYLLO	0x1F4
@@ -39,25 +44,41 @@
 #define	WDS_BUSY	0x80
 #define	WDS_READY	0x40
 #define	WDS_WRFAULT	0x20
+#define	WDS_SEEKED	0x10	/* the heads are still, after a seek */
 #define	WDS_DRQ		0x08	/* ready for a data transfer */
 #define	WDS_ERR		0x01
 #define	WDS_BITS	"\20\10busy\7ready\6fault\5seeked\4drq\3corrected\2index\1error"
+#define	WDE_BADBLOCK	0x80	/* the sector is marked bad */
+#define	WDE_ABORTED	0x04	/* the drive does not take the command */
 #define	WDE_BITS	"\20\10badblock\7ecc\5noid\3aborted\2track0\1mark"
 
 #define	WDSD_CHS	0xA0	/* address by cylinder, head and sector */
 #define	WDSD_LBA	0xE0	/* address by sector number (LBA) */
 
+#define	WDC_RECAL	0x10	/* recalibrate: find cylinder 0 */
 #define	WDC_READ	0x20
 #define	WDC_WRITE	0x30
+#define	WDC_SEEK	0x70
 #define	WDC_SETGEOM	0x91
 #define	WDC_READM	0xC4	/* several sectors per interrupt */
 #define	WDC_WRITEM	0xC5
 #define	WDC_SETMULTI	0xC6
+#define	WDC_FLUSH	0xE7	/* write the drive's cache to the disk */
 #define	WDC_IDENTIFY	0xEC
 
 #define	WDCTL_HD15	0x08	/* a WD1003 needs this for heads 8 to 15 */
 #define	WDCTL_RESET	0x04
 #define	WDCTL_NOINTR	0x02
+
+/*
+ * The clock chip's CMOS memory, where the BIOS's setup keeps the drive
+ * types.  A type of 15 in RTC_HDTYPE means that the type is in
+ * RTC_HDTYPE0 + the drive.
+ */
+#define	RTC_ADDR	0x70
+#define	RTC_DATA	0x71
+#define	RTC_HDTYPE	0x12	/* drive 0 in the high four bits */
+#define	RTC_HDTYPE0	0x19
 
 #define	WDTRIES		4	/* times a transfer is tried */
 /*
@@ -79,6 +100,11 @@ int	wdtimeout = 30;
  * The value is a sum of these bits:
  *	1	the 20th interrupt is ignored, as if it never arrived.
  *	2	the 30th command is never given to the drive.
+ *	4	the 40th command to a drive that is given cylinder and
+ *		head asks for a sector past the end of the track, which
+ *		the drive cannot find.
+ *	8	every drive is sent FLUSH CACHE when the system stops,
+ *		as if it had a write cache.
  * (patchable)
  */
 int	wdtest = 0;
@@ -92,8 +118,13 @@ struct wd {
 #define	wd_heads	wd_geom.pg_heads
 #define	wd_sects	wd_geom.pg_sects
 	u_int	wd_spc;		/* sectors per cylinder */
+	u_int	wd_park;	/* the BIOS's landing zone, or 0 */
+	u_char	wd_precomp;	/* the BIOS's precompensation cylinder / 4 */
+	u_char	wd_type;	/* the BIOS's drive type, if the geometry
+				   is the BIOS's; 0 for an IDE drive */
 	char	wd_multi;	/* sectors per interrupt */
 	char	wd_lba;		/* sectors are addressed by number */
+	char	wd_flush;	/* the drive has FLUSH CACHE */
 	char	wd_state;
 } wd[NWD];
 #ifdef UCB_METER
@@ -104,6 +135,19 @@ static	int	wd_dkn = -1;	/* number for iostat */
 #define	WD_PRESENT	2
 
 struct disklabel __far wdlabel[NWD];
+
+/*
+ * The BIOS's table for each of the two drives (an FDPT), which the
+ * kernel copied as it started (mch_start.s).  The words in it are not
+ * aligned, so they are taken a byte at a time.
+ */
+extern	u_char hdparm[2][16];
+#define	HP_WORD(p, i)	((u_int)(p)[i] | (u_int)(p)[(i) + 1] << 8)
+#define	HP_CYLS		0	/* word */
+#define	HP_HEADS	2
+#define	HP_PRECOMP	5	/* word: 0xFFFF for none */
+#define	HP_PARK		12	/* word: the landing zone */
+#define	HP_SECTS	14
 
 /*
  * The most sectors to move per interrupt, for a drive that can move
@@ -131,6 +175,8 @@ static struct {
 	int	x_ticks;	/* seconds since the drive was given the
 				   command or last answered */
 	char	x_out;		/* the drive was given the command */
+	char	x_recal;	/* the drive failed it: recalibrate before
+				   trying again */
 } wdx;
 static	char wddead;		/* the drives did not come back from a reset */
 
@@ -176,9 +222,11 @@ wdsimple(unit, cmd, count, head)
 
 /*
  * Reset the controller and its drives, and give each drive that is
- * present its geometry and sectors per interrupt again.  The drives'
- * interrupt requests are kept off.  Returns -1 if a drive does not
- * become ready.
+ * present its geometry and sectors per interrupt again.  An ST-506
+ * drive also recalibrates, since the controller no longer knows which
+ * cylinder its heads are on, as Linux's hd.c does after a reset.  The
+ * drives' interrupt requests are kept off.  Returns -1 if a drive does
+ * not become ready.
  */
 static int
 wdreset()
@@ -190,6 +238,15 @@ wdreset()
 	for (i = 0; i < 10; i++)	/* at least 5 us */
 		(void) inb(WD_CTL);
 	outb(WD_CTL, WDCTL_NOINTR);
+	/*
+	 * The controller is busy until its reset is over, and takes no
+	 * other register until then, as Linux's hd.c and NetBSD's wdc.c
+	 * wait for.  It is busy within 400 ns.
+	 */
+	for (i = 0; i < 10; i++)
+		(void) inb(WD_CTL);
+	if (wdwait(0, WDPATIENCE) < 0)
+		return (-1);
 	for (i = 0; i < NWD; i++) {
 		wp = &wd[i];
 		if (wp->wd_state != WD_PRESENT)
@@ -198,11 +255,52 @@ wdreset()
 		if (wdwait(WDS_READY, WDPATIENCE) < 0)
 			return (-1);
 		(void) wdsimple(i, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
+		if (wp->wd_type)
+			(void) wdsimple(i, WDC_RECAL, 0, 0);
 		if (wp->wd_multi > 1 &&
 		    wdsimple(i, WDC_SETMULTI, wp->wd_multi, 0))
 			wp->wd_multi = 1;
 	}
 	return (0);
+}
+
+/*
+ * A drive that does not answer IDENTIFY: an ST-506 drive, or an IDE
+ * drive made before the command.  Or no drive at all, since an absent
+ * drive on a WD1003 answers the same.  The BIOS knows the drive if its
+ * setup gave it a type, in the CMOS memory, as Linux's hd.c checks.  The
+ * BIOS's table for that type gives the geometry.  The drive must then
+ * recalibrate, as NetBSD's wdc.c checks of a drive with no IDENTIFY.
+ * Returns the type, or 0 if there is no drive.
+ */
+static int
+wdbios(unit)
+	int unit;
+{
+	register struct wd *wp = &wd[unit];
+	register u_char *p = hdparm[unit];
+	int type;
+
+	outb(RTC_ADDR, RTC_HDTYPE);
+	type = inb(RTC_DATA);
+	type = unit ? type & 15 : type >> 4 & 15;
+	if (type == 15) {
+		outb(RTC_ADDR, RTC_HDTYPE0 + unit);
+		type = inb(RTC_DATA);
+	}
+	wp->wd_cyls = HP_WORD(p, HP_CYLS);
+	wp->wd_heads = p[HP_HEADS];
+	wp->wd_sects = p[HP_SECTS];
+	if (type == 0 || wp->wd_cyls == 0 || wp->wd_heads == 0 ||
+	    wp->wd_heads > 16 || wp->wd_sects == 0)
+		return (0);
+	wp->wd_precomp = HP_WORD(p, HP_PRECOMP) >> 2;
+	wp->wd_park = HP_WORD(p, HP_PARK);
+	outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) | WDCTL_NOINTR);
+	(void) wdsimple(unit, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
+	if (wdsimple(unit, WDC_RECAL, 0, 0))
+		return (0);
+	return (type);
 }
 
 /*
@@ -244,9 +342,20 @@ wdprobe(unit)
 	outb(WD_COMMAND, WDC_IDENTIFY);
 	if (inb(WD_STATUS) == 0)
 		goto out;		/* nothing drives the bus: no drive */
+	wp->wd_multi = 1;
 	i = wdwait(WDS_DRQ | WDS_ERR, WDPATIENCE);
-	if (i < 0 || (i & WDS_ERR))
+	if (i < 0 || (i & WDS_ERR)) {
+		/* No IDENTIFY.  A controller left busy is reset first. */
+		if (i < 0 && wdreset() < 0)
+			goto out;
+		if ((wp->wd_type = wdbios(unit)) == 0)
+			goto out;
+		wp->wd_spc = wp->wd_heads * wp->wd_sects;
+		wp->wd_size = (long)wp->wd_cyls * wp->wd_spc;
+		wp->wd_geom.pg_type = DTYPE_ST506;
+		wp->wd_state = WD_PRESENT;
 		goto out;
+	}
 	pinsw(WD_DATA, bfpaddr(bp), 256);
 	id = (u_short __far *)mapin(bp);
 	wp->wd_cyls = id[1];
@@ -257,6 +366,13 @@ wdprobe(unit)
 	wp->wd_lba = (id[49] & 0x200) != 0;
 	if (wp->wd_lba && (id[60] | id[61]))
 		wp->wd_size = (long)id[61] << 16 | id[60];
+	/*
+	 * Whether the drive has FLUSH CACHE, as NetBSD's wd.c decides:
+	 * word 83 says so, or word 80 says the drive meets ATA-4, where
+	 * the command began.  Words of all 0s or all 1s say nothing.
+	 */
+	wp->wd_flush = ((id[83] & 0xC000) == 0x4000 && (id[83] & 0x1000)) ||
+	    (id[80] != 0xFFFF && (id[80] & 0x7FF0));
 	m = id[47] & 0xFF;
 	for (i = 0; i < 40; i += 2) {	/* its name, two characters a word */
 		model[i] = id[27 + i / 2] >> 8;
@@ -274,7 +390,6 @@ wdprobe(unit)
 	 * sectors per interrupt as it can.
 	 */
 	(void) wdsimple(unit, WDC_SETGEOM, wp->wd_sects, wp->wd_heads - 1);
-	wp->wd_multi = 1;
 	if (m > wdmulti)
 		m = wdmulti;
 	while (m & (m - 1))		/* round down to a power of 2 */
@@ -290,9 +405,12 @@ out:
 	brelse(bp);
 	if (wp->wd_state != WD_PRESENT)
 		return;
-	printf("wd%d: %s, %D MB: %d cylinders, %d heads, %d sectors\n",
-	    unit, model, wp->wd_size / 2048, wp->wd_cyls, wp->wd_heads,
-	    wp->wd_sects);
+	if (wp->wd_type)
+		printf("wd%d: BIOS type %d", unit, wp->wd_type);
+	else
+		printf("wd%d: %s", unit, model);
+	printf(", %D MB: %d cylinders, %d heads, %d sectors\n",
+	    wp->wd_size / 2048, wp->wd_cyls, wp->wd_heads, wp->wd_sects);
 	printf("wd%d: sectors named by %s, moved %d at a time\n", unit,
 	    wp->wd_lba ? "number" : "cylinder and head", wp->wd_multi);
 	if (first) {
@@ -387,6 +505,7 @@ wdsect(unit, sect, ctl, patience)
 	u_int cyl, r;
 
 	outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) | ctl);
+	outb(WD_PRECOMP, wp->wd_precomp);
 	if (wp->wd_lba) {
 		outb(WD_SDH, WDSD_LBA | unit << 4 | (int)(sect >> 24) & 0x0F);
 		if (wdwait(WDS_READY, patience) < 0)
@@ -418,10 +537,12 @@ wdcmd(bp)
 {
 	register struct wd *wp = &wd[dkunit(bp->b_dev)];
 	int s;
-	static int count;
+	static int count, count4;
 
 	if (wdsect(dkunit(bp->b_dev), wdx.x_sect, 0, WDBRIEF) < 0)
 		return (1);
+	if ((wdtest & 4) && !wp->wd_lba && ++count4 == 40)
+		outb(WD_SECTOR, wp->wd_sects + 1);
 	outb(WD_SECCNT, wdx.x_left);
 	wdx.x_now = 0;
 	if ((wdtest & 2) && ++count == 30)
@@ -485,6 +606,7 @@ wdstart()
 			wdx.x_left = bp->b_bcount >> 9;
 			wdx.x_tries = 0;
 			wdx.x_ticks = 0;
+			wdx.x_recal = 0;
 #ifdef UCB_METER
 			if (wd_dkn >= 0) {
 				int dkn = wd_dkn + dkunit(bp->b_dev);
@@ -497,6 +619,16 @@ wdstart()
 		}
 		if (wdx.x_tries < WDTRIES && !wddead) {
 			wdx.x_out = 0;
+			if (wdx.x_recal) {
+				/*
+				 * Polled, with the drive's interrupt off,
+				 * since nothing waits for it.
+				 */
+				wdx.x_recal = 0;
+				outb(WD_CTL, WDCTL_NOINTR);
+				(void) wdsimple(dkunit(bp->b_dev), WDC_RECAL,
+				    0, 0);
+			}
 			if ((status = wdcmd(bp)) > 0)
 				return;
 			wdx.x_tries++;
@@ -607,6 +739,51 @@ wddump(dev, blkno, addr, count)
 }
 
 /*
+ * The system is stopping, and has written out its buffers (machdep.c,
+ * boot).  A drive with a write cache is told to write it to the disk,
+ * so that none of it is lost when the power goes off, as NetBSD's wd.c
+ * does at shutdown.  When the machine halts, an ST-506 drive's heads go
+ * to the landing zone in the BIOS's table, where turning the power off
+ * cannot harm the data, as DOS's PARK programs did.  IDE drives park
+ * their heads themselves.  Called with interrupts off.
+ */
+wdshutdown(howto)
+	int howto;
+{
+	register struct wd *wp;
+	register int unit, s;
+
+	if (wdtab.b_active && wdreset() < 0)
+		return;
+	for (unit = 0; unit < NWD; unit++) {
+		wp = &wd[unit];
+		if (wp->wd_state != WD_PRESENT)
+			continue;
+		outb(WD_CTL, (wp->wd_heads > 8 ? WDCTL_HD15 : 0) |
+		    WDCTL_NOINTR);
+		if (wp->wd_flush || (wdtest & 8)) {
+			outb(WD_SDH, WDSD_CHS | unit << 4);
+			outb(WD_COMMAND, WDC_FLUSH);
+			s = wdwait(0, WDPATIENCE);
+			if (s < 0 || ((s & WDS_ERR) &&
+			    (inb(WD_ERROR) & WDE_ABORTED) == 0))
+				printf("wd%d: cache not written\n", unit);
+		}
+		/*
+		 * The seek command ends before the heads have stopped
+		 * moving: they have when the drive says it has seeked.
+		 */
+		if ((howto & RB_HALT) && wp->wd_type && wp->wd_park) {
+			outb(WD_CYLLO, wp->wd_park);
+			outb(WD_CYLHI, wp->wd_park >> 8);
+			if (wdsimple(unit, WDC_SEEK, 0, 0) == 0 &&
+			    wdwait(WDS_SEEKED, WDPATIENCE) >= 0)
+				printf("wd%d: parked\n", unit);
+		}
+	}
+}
+
+/*
  * Interrupt: the drive has the sectors a read asked for, or has written
  * the ones it was given, or has failed.
  */
@@ -629,8 +806,23 @@ wdintr(arg, tf)
 	if (status & WDS_BUSY)
 		return;			/* not finished: not its interrupt */
 	wp = &wd[dkunit(bp->b_dev)];
-	if (status & (WDS_ERR | WDS_WRFAULT))
+	if (status & (WDS_ERR | WDS_WRFAULT)) {
+		/*
+		 * A sector marked bad, when the drive was formatted, stays
+		 * bad, so the transfer is not tried again, as in Linux's
+		 * hd.c.  Otherwise the drive recalibrates first, in case
+		 * its heads are not on the cylinder it thinks they are.
+		 */
+		n = inb(WD_ERROR);
+		if (n & WDE_BADBLOCK)
+			wdx.x_tries = WDTRIES;
+		else if (wdx.x_tries < WDTRIES) {
+			printf("wd%d: sector %D: error=%b, recalibrating\n",
+			    dkunit(bp->b_dev), wdx.x_sect, n, WDE_BITS);
+			wdx.x_recal = 1;
+		}
 		goto again;
+	}
 	if (bp->b_flags & B_READ) {
 		if ((status & WDS_DRQ) == 0)
 			goto again;

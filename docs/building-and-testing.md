@@ -34,7 +34,7 @@ change.
 |---|---|
 | `usr/src/` | the 2.11BSD source tree, at its real path |
 | `usr/src/sys/i286/` | the 286 kernel: start-up, traps, system calls, segments, context switching, the 287, the clock, the console ([processes](processes.md)) |
-| `usr/src/sys/i286at/` | drivers for AT devices: IDE and SCSI disks, SCSI tapes, diskettes, serial and parallel ports, the keyboard ([disks](disks.md), [the console](console.md)) |
+| `usr/src/sys/i286at/` | drivers for AT devices: IDE, MFM, RLL and SCSI disks, SCSI tapes, diskettes, serial and parallel ports, the keyboard ([disks](disks.md), [the console](console.md)) |
 | `usr/src/sys/i286if/` | network card drivers ([the network](network.md)) |
 | `usr/src/sys/i286stand/` | the programs that load the kernel ([booting](boot.md)) |
 | `usr/src/sys/conf/PC`, `usr/src/sys/PC/` | the kernel's configuration, and what `config` makes of it ([below](#configuring-the-kernel)) |
@@ -107,10 +107,11 @@ The file sets:
 - the slots
   ([processes](processes.md#slots-the-user-structure-and-kernel-stack));
 - `UCB_METER`, and `QUOTA`, which is off, and `INET` for the network;
-- a count of each device: `NWD` IDE disks, `NSD` SCSI disks, `NST` SCSI
-  tapes, `NFL` diskette drives, `NRD` RAM disks, `NCOM` serial ports, `NLP`
-  parallel ports, `NEP` 3C509s, `NEC` 3C503s, `NNE` NE1000s and NE2000s,
-  `NSL` SLIP interfaces, `NPTY` pseudo-terminals.
+- a count of each device: `NWD` disks on the AT disk controller, `NSD`
+  SCSI disks, `NST` SCSI tapes, `NFL` diskette drives, `NRD` RAM disks,
+  `NCOM` serial ports, `NLP` parallel ports, `NEP` 3C509s, `NEC` 3C503s,
+  `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
+  pseudo-terminals.
 
 A driver whose count is 0 is left out of the kernel, and its entries in the
 device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
