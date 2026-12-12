@@ -24,6 +24,7 @@
         extern  _idt:wrt DGROUP
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
         global  _bootinfo, _basemem, _extmem, _crtcport, _isvga, _biosmouse
+        global  _hdparm
         global  _gdt, _ktss
         global  pmode           ; where a process's kernel stack begins.
                                 ; adb's $c names it.  The cross build's
@@ -43,6 +44,9 @@ _isvga:
         resw    1               ; 1 if the display is a VGA, 0 if not
 _biosmouse:
         resw    1               ; 1 if the BIOS found a PS/2 mouse
+_hdparm:
+        resb    32              ; the BIOS's tables for the AT disk
+                                ;   controller's two drives (wd.c)
 _gdt:   resb    NGDT * 8
 _ktss:  resb    TS_SIZE
         alignb  2
@@ -72,6 +76,25 @@ rdheads:
         jnc     .ext
         xor     ax, ax
 .ext:   mov     [_extmem], ax
+
+; The BIOS's table for each drive on the AT disk controller: 16 bytes,
+; at the address in INT 41h's vector for drive 0 and in INT 46h's for
+; drive 1.  wd.c takes a drive's geometry from it when the drive cannot
+; report its own, as an ST-506 drive cannot.  Linux 1.x and 2.0 copy the
+; same tables (setup.S, hd.c).  A table may be in memory that the kernel
+; uses later, so it is copied now.  ES is the kernel's data segment.
+        push    ds
+        mov     di, _hdparm
+        xor     ax, ax
+        mov     ds, ax
+        lds     si, [0x104]     ; INT 41h
+        mov     cx, 16
+        rep movsb
+        mov     ds, ax
+        lds     si, [0x118]     ; INT 46h
+        mov     cx, 16
+        rep movsb
+        pop     ds
 
 ; The display.  Every BIOS keeps the CRT controller's port in its data
 ; area, at 40:63h.  Only a VGA's BIOS answers INT 10h AX=1A00h.  BL is

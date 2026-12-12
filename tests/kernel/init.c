@@ -552,7 +552,8 @@ hogs()
  * A hard disk.  run.sh boots the kernel again from one that
  * tools/mkdisk.py made, with this file system in partition a, the swap
  * area in b and nothing in d, and names the driver in the file
- * /etc/disk: "wd" or "sd".
+ * /etc/disk: "wd" or "sd".  "wd2" says the drive has a second drive
+ * beside it, with nothing on it, not even a label.
  */
 #define	DIOCGDINFO	0x40D86465L	/* _IOR('d', 101, struct disklabel) */
 #define	RAWSIZE		20480		/* more than the drive moves at once */
@@ -578,6 +579,8 @@ disk()
 
 	static char rawd[] = "/dev/rXX0d", blkd[] = "/dev/XX0d";
 	static char raw1[] = "/dev/rXX1a";
+	static char last[] = "written by init on the second drive's last sector\n";
+	char two[3];
 
 	if ((fd = open("/etc/disk", O_RDONLY, 0)) < 0) {
 		check(open("/dev/rwd0d", O_RDWR, 0) == -1 && errno == ENXIO,
@@ -586,8 +589,10 @@ disk()
 		    "and no SCSI adapter");
 		return;
 	}
-	read(fd, rawd + 6, 2);
+	i = read(fd, two, 3);
 	close(fd);
+	rawd[6] = two[0];
+	rawd[7] = two[1];
 	blkd[5] = raw1[6] = rawd[6];
 	blkd[6] = raw1[7] = rawd[7];
 	raw = open(rawd, O_RDWR, 0);
@@ -637,8 +642,29 @@ disk()
 	close(raw);
 	close(blk);
 	sbrk(-(2 * RAWSIZE + 2));
-	check(open(raw1, O_RDONLY, 0) == -1 && errno == ENXIO,
-	    "there is no second drive");
+	if (i < 3)
+		check(open(raw1, O_RDONLY, 0) == -1 && errno == ENXIO,
+		    "there is no second drive");
+	else {
+		/*
+		 * With no label, partition a is all of the drive.  run.sh
+		 * finds this sector at the end of the drive's image.
+		 */
+		raw = open(raw1, O_RDWR, 0);
+		check(raw >= 0 && ioctl(raw, DIOCGDINFO, &label) == 0,
+		    "open the second drive");
+		size = (label.d_partitions[0].p_size - 1) << 9;
+		for (k = 0; k < 512; k++)
+			buf[k] = k < sizeof (last) - 1 ? last[k] : 0;
+		check(lseek(raw, size, 0) == size && write(raw, buf, 512) == 512,
+		    "write its last sector");
+		for (k = 0; k < 512; k++)
+			buf[k] = 0;
+		check(lseek(raw, size, 0) == size && read(raw, buf, 512) == 512 &&
+		    buf[0] == last[0] && buf[sizeof (last) - 2] == '\n',
+		    "read it back");
+		close(raw);
+	}
 
 	/* A file big enough to need the second level of indirect blocks. */
 	fd = open("/tmp/big", O_RDWR|O_CREAT|O_TRUNC, 0644);

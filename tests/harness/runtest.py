@@ -3,7 +3,7 @@
 
 usage: runtest.py NAME SOURCE...
        runtest.py [--hd IMAGE,CYLINDERS,HEADS,SECTORS[,BUS]]
-                  [--hd2 IMAGE,CYLINDERS,HEADS,SECTORS[,ID]]
+                  [--hd2 IMAGE,CYLINDERS,HEADS,SECTORS[,ID|TYPE]]
                   [--tape IMAGE,DRIVE,ID[,ro]]...
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
                   [--end TEXT]
@@ -38,12 +38,18 @@ BUS says what the disk is attached to:
          interrupt request IRQ and DMA channel DMA.  The disk is at SCSI
          id ID, and the adapter's BIOS at address BIOS (hexadecimal, such
          as DC000), or off if BIOS is 0.
+  mfm:TYPE
+         an ST-506 drive on a WD1003, the AT's own disk controller, which
+         the machine's CMOS memory says is of the BIOS's drive type TYPE,
+         1 to 14.  The disk's geometry must be that type's.  The AT clone
+         only (CPU=at): the PS/2's BIOS does not boot from a WD1003.
 
 --hd is 86Box only.  With --hd and no EXECUTABLE there is no diskette, and
 the machine boots from the hard disk as it would by itself.  --hd2 adds a
 second disk, whose contents are IMAGE in the same way.  On the AT disk
-controller it is the slave.  On the Adaptec it is at SCSI id ID, by
-default the id after the first disk's.
+controller it is the slave, and on the WD1003 it is of drive type TYPE.
+On the Adaptec it is at SCSI id ID, by default the id after the first
+disk's.
 
 --tape puts a tape drive at SCSI id ID on the Adaptec, which --hd must
 put the disk on.  IMAGE is the tape in it: a SimH .tap file, which must
@@ -728,7 +734,12 @@ def has_automation(box):
 
 
 HD = None               # --hd: (image, cylinders, heads, sectors, bus)
-HD2 = None              # --hd2: (image, cylinders, heads, sectors, id)
+HD2 = None              # --hd2: (image, cylinders, heads, sectors, id or type)
+# The AT's ST-506 drive types 1 to 14, which every AT BIOS has, as
+# (cylinders, heads), with 17 sectors a track.
+MFMTYPES = {1: (306, 4), 2: (615, 4), 3: (615, 6), 4: (940, 8), 5: (940, 6),
+            6: (615, 4), 7: (462, 8), 8: (733, 5), 9: (900, 15), 10: (820, 3),
+            11: (855, 5), 12: (855, 7), 13: (306, 8), 14: (733, 7)}
 TAPES = []              # --tape: (image, drive, id, write protected)
 TAPETYPES = {"viper": 1, "python": 3}   # 86Box's numbers for them
 FD = [None, None]       # --fda, --fdb: (image, 86Box's name for the drive,
@@ -763,6 +774,18 @@ def cmos_setup(nvr, mem, nofpu):
     open(nvr, "wb").write(d)
 
 
+def cmos_disks(nvr, types):
+    """Set the AT clone's CMOS memory to give its two ST-506 drives the
+    BIOS's drive TYPES, 0 for none, as its setup program would: at 0x12,
+    drive 0 in the high four bits, and the sum of bytes 0x10 to 0x2D at
+    0x2E, high byte first, which the BIOS checks."""
+    d = bytearray(open(nvr, "rb").read())
+    d[0x12] = types[0] << 4 | types[1]
+    total = sum(d[0x10:0x2E])
+    d[0x2E], d[0x2F] = total >> 8, total & 0xFF
+    open(nvr, "wb").write(d)
+
+
 def machine_config(img, com1, path=os.path.abspath):
     """The harness's machine as an 86Box configuration, as text.  The
     diskette image IMG, if there is one, is in drive A.  COM1 is set up
@@ -793,11 +816,15 @@ def machine_config(img, com1, path=os.path.abspath):
     elif fpu:
         sys.exit("FPU must be none or softfloat")
     scsi = HD[4].split(":")[1:] if HD and HD[4].startswith("scsi") else None
+    bus = "scsi" if scsi else "mfm" if HD and HD[4].startswith("mfm") \
+        else "ide"
     hdc = re.search(r"(?m)^hdc_1 = .*\n", cfg).group(0)
     if scsi:
         cfg = cfg.replace(hdc, hdc + "scsicard_1 = aha154xcf\n")
     elif HD and HD[4] == "xtide":
         cfg = cfg.replace(hdc, "hdc_1 = xtide_at_ps2_1ch\n")
+    elif bus == "mfm":
+        cfg = cfg.replace(hdc, "hdc_1 = st506_at\n")
     if FD[0]:
         a = "fdd_01_type = 35_2hd\n"
         assert a in cfg
@@ -819,18 +846,21 @@ def machine_config(img, com1, path=os.path.abspath):
     if HD:
         w("\n[Hard disks]\nhdd_01_parameters = %d, %d, %d, 0, %s\n"
           "hdd_01_fn = %s\n"
-          % (HD[3], HD[2], HD[1], "scsi" if scsi else "ide", path(HD[0])))
+          % (HD[3], HD[2], HD[1], bus, path(HD[0])))
         if scsi:
             w("hdd_01_scsi_location = 0:%02d\n" % int(scsi[3]))
+        elif bus == "mfm":
+            w("hdd_01_mfm_channel = 0\n")
         else:
             w("hdd_01_ide_channel = 0:0\n")
         if HD2:
             w("hdd_02_parameters = %d, %d, %d, 0, %s\n"
               "hdd_02_fn = %s\n"
-              % (HD2[3], HD2[2], HD2[1], "scsi" if scsi else "ide",
-                 path(HD2[0])))
+              % (HD2[3], HD2[2], HD2[1], bus, path(HD2[0])))
             if scsi:
                 w("hdd_02_scsi_location = 0:%02d\n" % HD2[4])
+            elif bus == "mfm":
+                w("hdd_02_mfm_channel = 1\n")
             else:
                 w("hdd_02_ide_channel = 0:1\n")
         if scsi:
@@ -884,6 +914,11 @@ def start_86box(box, img, out, com1, args=(), env=None):
             sys.exit("--fda, --fdb, MEM and FPU: only the PS/2's CMOS "
                      "memory can be set for them")
         cmos_setup(os.path.join(vm, "nvr", nvr), mem, nofpu)
+    if HD and HD[4].startswith("mfm:"):
+        if nvr != "gw286ct.nvr":
+            sys.exit("mfm: only on the AT clone (CPU=at)")
+        cmos_disks(os.path.join(vm, "nvr", nvr),
+                   (int(HD[4][4:]), HD2[4] if HD2 else 0))
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
                              + list(args), env=env, stdout=o,
@@ -1307,7 +1342,11 @@ def main():
         try:
             image, c, h, s, bus = (sys.argv[2] + ",ide").split(",")[:5]
             HD = (image, int(c), int(h), int(s), bus)
-            if bus not in ("ide", "xtide") and (
+            if bus.startswith("mfm:"):
+                if MFMTYPES.get(int(bus[4:])) != HD[1:3] or HD[3] != 17:
+                    sys.exit("--hd: the geometry is not that of "
+                             "drive type " + bus[4:])
+            elif bus not in ("ide", "xtide") and (
                     bus.count(":") != 5 or not bus.startswith("scsi:")):
                 raise ValueError
         except ValueError:
@@ -1322,17 +1361,20 @@ def main():
                 raise ValueError
             image, c, h, s = w[:4]
             scsi = HD and HD[4].startswith("scsi")
+            mfm = HD and HD[4].startswith("mfm")
             sid = int(w[4]) if len(w) == 5 else \
                 int(HD[4].split(":")[4]) + 1 if scsi else None
             HD2 = (image, int(c), int(h), int(s), sid)
         except ValueError:
             sys.exit(__doc__)
-        if not HD or (sid is None) == bool(scsi) or scsi and (
+        if not HD or (sid is None) == bool(scsi or mfm) or scsi and (
                 not 0 <= sid <= 6 or sid == int(HD[4].split(":")[4])) or \
+                mfm and (MFMTYPES.get(sid) != HD2[1:3] or HD2[3] != 17) or \
                 os.path.getsize(image) != HD2[1] * HD2[2] * HD2[3] * 512:
             sys.exit("--hd2: needs --hd on the AT disk controller or the "
-                     "Adaptec, an id only with the Adaptec, and an image of "
-                     "the size its geometry gives")
+                     "Adaptec, an id only with the Adaptec, a drive type "
+                     "only with the WD1003, whose geometry is the disk's, "
+                     "and an image of the size its geometry gives")
         del sys.argv[1:3]
     while len(sys.argv) > 2 and sys.argv[1] == "--tape":
         try:

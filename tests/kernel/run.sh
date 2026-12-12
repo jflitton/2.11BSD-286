@@ -115,6 +115,10 @@ python3 -I "$top/tests/harness/runtest.py" --until halting \
 #   disk:NAME   the same, but the kernel is the file /sys/unix, and NAME
 #               is typed at /boot after a name that is not a file
 #
+# If disk2 is set, to CYLINDERS,HEADS,SECTORS,TYPE, a second drive of
+# that shape and BIOS drive type, with nothing on it, is the slave, and
+# the test writes its last sector.
+#
 # /boot and the boot blocks, and the diskette's boot sector
 # (tests/harness/runtest.py), are built by the tools TOOLS_BOOT names
 # (usr/src/sys/i286stand).
@@ -131,7 +135,7 @@ cp "$stand/boot" boot
 diskboot() {
     name=$1 driver=$2 bus=$3 from=$4 options=$5
     shift 5
-    printf $driver > disk
+    printf $driver${disk2:+2} > disk
     cp "$kernel" unix.$name
     python3 -I "$top/tools/kpatch.py" unix.$name extlimit=384 "$@"
     (cat "$here/proto"; echo "f /etc/disk 644 disk") > proto.$name
@@ -159,8 +163,15 @@ diskboot() {
     python3 -I "$top/tools/mkfs.py" -s 2000 proto.$name root.$name
     geometry=$(python3 -I "$top/tools/mkdisk.py" $options $name.img \
         a=root.$name b=swap:6000 d=2000 | tail -1)
+    hd2=
+    if [ -n "$disk2" ]; then
+        rm -f $name-2.img
+        dd if=/dev/zero of=$name-2.img bs=512 count=0 \
+            seek=$(echo $disk2 | awk -F, '{ print $1 * $2 * $3 }') 2>/dev/null
+        hd2="--hd2 $name-2.img,$disk2"
+    fi
     python3 -I "$top/tests/harness/runtest.py" \
-        --hd $name.img,$geometry,$bus --until halting "$@"
+        --hd $name.img,$geometry,$bus $hd2 --until halting "$@"
     if [ $from != diskette ]; then
         grep -q "^Boot from $driver(0,0)" "$top/obj/tests/$t-$name/serial.txt"
     fi
@@ -168,6 +179,10 @@ diskboot() {
     python3 -I "$top/tools/fsck.py" -x /persist $name.img |
         grep -q "written by init, to be found on the disk"
     python3 -I "$here/swapused.py" $name.img
+    if [ -n "$disk2" ]; then
+        tail -c 512 $name-2.img |
+            grep -a -q "written by init on the second drive's last sector"
+    fi
 }
 
 # An IDE drive the size of a PC/AT's, divided by a partition table, that
@@ -188,11 +203,50 @@ grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
 # numbers fit in 16 bits, and past the bytes whose offsets fit in 31
 # bits.  That is also past what a BIOS can read, so the kernel comes from
 # a diskette.  Here an interrupt is ignored, and a command is never
-# given to the drive.  The driver must notice both and carry on.
+# given to the drive.  The driver must notice both and carry on.  When
+# the kernel halts, the drive is told to write its cache, which no drive
+# in the emulator says it has.  It takes the command.
 diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000" \
-    wdtest=3 wdtimeout=5
+    wdtest=11 wdtimeout=5
 grep -q "wd0: lost interrupt" "$top/obj/tests/$t-wdbig/serial.txt"
 grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-wdbig/serial.txt"
+if grep -q "cache not written" "$top/obj/tests/$t-wdbig/serial.txt"; then
+    exit 1
+fi
+
+# An ST-506 drive on the AT's own disk controller, a WD1003, that the
+# machine boots from, divided by a partition table.  The machine is the
+# AT clone (CPU=at), since the PS/2's BIOS does not boot from a WD1003.
+# The drive cannot report its geometry, so the kernel takes it from the
+# BIOS's table for the drive type that the CMOS memory gives it: type
+# 9, with 15 heads, more than the controller reaches unless told.  A
+# second drive, of type 2, is the slave.  Its table is another, which
+# also says to precompensate writes from cylinder 300.  Here an
+# interrupt is ignored, a command is never given to the drive, and a
+# command asks for a sector that is not on the track.  The driver must
+# notice the first two and carry on, and must have the drive
+# recalibrate and try the last again.  It must give the drives their
+# geometry again after it resets them.  When the kernel halts, the
+# drives park their heads, and are told to write their caches, which a
+# WD1003 refuses.  The driver must not report that.
+(
+    CPU=at disk2=615,4,17,2
+    export CPU
+    diskboot mfm wd mfm:9 disk "-p -g 900,15,17" wdtest=15 wdtimeout=5
+)
+serial=$top/obj/tests/$t-mfm/serial.txt
+grep -q "^wd0: BIOS type 9, 112 MB: 900 cylinders, 15 heads, 17 sectors" \
+    "$serial"
+grep -q "^wd1: BIOS type 2, 20 MB: 615 cylinders, 4 heads, 17 sectors" \
+    "$serial"
+grep -q "wd0: lost interrupt" "$serial"
+grep -q "wd0: timeout after 5 s" "$serial"
+grep -q "wd0: sector [0-9]*: error=10<noid>, recalibrating" "$serial"
+grep -q "^wd0: parked" "$serial"
+grep -q "^wd1: parked" "$serial"
+if grep -q "cache not written" "$serial"; then
+    exit 1
+fi
 
 # A SCSI disk on an Adaptec adapter in its default setup, divided by a
 # partition table, and booted through the adapter's BIOS.  The label
@@ -223,4 +277,4 @@ grep -q "aha: timeout after 5 s" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
 
-echo "kernel: all six boots passed"
+echo "kernel: all seven boots passed"

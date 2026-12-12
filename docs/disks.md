@@ -105,32 +105,72 @@ that swap area, if its driver can write one
 
 ## The AT disk controller (`sys/i286at/wd.c`)
 
-The PC/AT's disk controller was a WD1003. IDE drives respond at its
-ports and accept its commands. The driver is for IDE drives: one
-controller at 0x1F0, interrupt request 14, two drives.
+The PC/AT's disk controller was a WD1003, for ST-506 drives (MFM). The
+WD1006 is the same for RLL drives. IDE drives respond at the same ports
+and accept the same commands. The driver handles one controller at
+0x1F0, interrupt request 14, and its two drives.
 
-- The driver probes for a drive when the drive is first opened. The
-  drive must answer the identify command, which reports its size and
-  geometry. The ST-506 drives of a real WD1003 cannot, so they are not
-  supported.
+- The driver probes for a drive when the drive is first opened. An IDE
+  drive answers the identify command, which reports its size and
+  geometry:
+
+  ```
+  wd0: 86B_HD00, 20 MB: 615 cylinders, 4 heads, 17 sectors
+  wd0: sectors named by cylinder and head, moved 16 at a time
+  ```
+
+- An ST-506 drive cannot answer it. Its geometry is the BIOS's, for the
+  drive type set in the BIOS's setup, which the BIOS keeps in the CMOS
+  memory. The BIOS's table for each drive is at the address in the INT
+  41h vector for drive 0 and in INT 46h for drive 1. The kernel copies
+  both as it starts, while the BIOS is still there
+  (`sys/i286/mch_start.s`). A drive with no type is not there, and nor
+  is one that then fails to recalibrate. Linux's `hd.c` and NetBSD's
+  `wdc.c` decide the same way. An IDE drive too old to answer the
+  identify command is treated as an ST-506 drive.
+
+  ```
+  wd0: BIOS type 9, 112 MB: 900 cylinders, 15 heads, 17 sectors
+  wd0: sectors named by cylinder and head, moved 1 at a time
+  ```
+
+- The WD1007, for ESDI drives, answers the identify command as an IDE
+  drive does. No WD1007 has been tried.
 - Sectors are addressed by number if the drive supports it, and by
-  cylinder, head and sector if not.
+  cylinder, head and sector if not. A drive with more than 8 heads has
+  the controller's fourth head line turned on, which a WD1003 needs.
+- Writes to an ST-506 drive are precompensated from the cylinder in the
+  BIOS's table.
 - A drive that can transfer several sectors per interrupt is set to do
   so, up to 16 (`wdmulti`). A file system block then takes one command
-  and one interrupt.
+  and one interrupt. An ST-506 drive transfers one sector per interrupt.
 - A transfer is one command, however long it is. The queue is sorted by
   cylinder (`disksort`), with reads before writes.
 - A failed transfer is tried four times in all, and then reported. The
-  count starts again whenever part of the transfer succeeds.
+  count starts again whenever part of the transfer succeeds. Before it
+  is tried again, the drive recalibrates, in case its heads are not on
+  the cylinder it thinks, and the error is reported:
+  `wd0: sector 61: error=10<noid>, recalibrating`. A sector that was
+  marked bad when the drive was formatted is reported at once, without
+  being tried again.
+  `badsect` keeps a file system from using it.
 - Once a second the driver checks the transfer in progress. If the
   drive has finished but its interrupt was lost, the driver carries on
   and reports this once. If the drive has not answered for longer than
   its time limit, 30 seconds (`wdtimeout`), the controller and both
   drives are reset, and the transfer is tried again, as after an error.
-  If a drive is not ready after the reset, every transfer fails from
-  then on.
+  After the reset each drive is given its geometry again, and an ST-506
+  drive recalibrates. If a drive is not ready after the reset, every
+  transfer fails from then on.
 - The processor waits at most 10 to 20 ms for a busy drive. The
   transfer then waits for the next check.
+- When the system stops (`boot` in `sys/i286/machdep.c`), after its last
+  write, a drive with a write cache is told to write it to the disk
+  (FLUSH CACHE), as NetBSD does. A drive has the command if its identify
+  data says so, or says the drive meets ATA-4 or later. When the system
+  halts, an ST-506 drive's heads are moved to the landing zone in the
+  BIOS's table, as DOS's PARK programs did (`wd0: parked`). IDE drives
+  park their heads themselves.
 
 Data moves between the controller's port and memory with a single
 string instruction, in `pinsw` and `poutsw` (`sys/i286/mch_copy.s`).
@@ -411,7 +451,7 @@ It takes about 20 minutes on a 10 MHz 286. If the disk will boot as
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk five times. Three of the
+`tests/kernel` runs the kernel on a hard disk six times. Four of the
 runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
 read, so those runs load the kernel from a diskette.
@@ -420,7 +460,8 @@ read, so those runs load the kernel from a diskette.
 |---|---|---|---|---|
 | IDE | 20 MB | starts at the second track, set by a partition table | sectors addressed by cylinder, head and sector, 16 per interrupt | the disk; `/boot` uses its default |
 | IDE | 17 MB | the whole disk | sectors addressed by number, one per interrupt | the disk; `/boot` is given a name that is not a file, then `wd(0,0)sys/unix` |
-| IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt; `wdtest` ignores one interrupt and never gives one command, with the time limit set to 5 seconds | a diskette |
+| IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt; `wdtest` ignores one interrupt, never gives one command, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | a diskette |
+| MFM | 112 MB, drive type 9, and a second of 20 MB, type 2, with nothing on it | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; `wdtest` ignores one interrupt, never gives one command, asks once for a sector past the end of a track, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | the disk, through the BIOS; `/boot` uses its default |
 | SCSI | 20 MB, ID 0 | starts at the second track | adapter at 0x330, interrupt request 11, DMA channel 5 | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 2.6 GB, ID 5 | starts at sector 5,000,000 | adapter at 0x334, interrupt request 10, DMA channel 6, adapter BIOS off; `ahatest` ignores one interrupt, never sends one command, and fails one command for several transfers, with the time limit set to 5 seconds | a diskette, with `diskroot` changed |
 
@@ -436,13 +477,17 @@ In each run the test program:
 It runs 24 processes, which do not all fit in memory, and they are
 swapped to the disk. After the kernel has halted, `fsck.py` must find nothing
 wrong with the file system and must find the last file the test wrote.
-On the last boot the driver must also have reported that an interrupt
-was lost and that a command timed out. The driver's first command for
-several transfers is made to fail each time it is tried, and the driver
-must have reported that it then tried the transfers one at a time. The
-disk boots use 64 buffers, as on a machine with 1 MB, except the first
-SCSI boot, which has 128 so that some buffers hold file data
-(docs/performance.md). That boot also makes the driver see each
+On the boots with `wdtest` or `ahatest` set, the driver must also have
+reported that an interrupt was lost and that a command timed out. On
+the MFM boot it must have reported the sector it could not find and
+recalibrated the drive, and found both drives with the BIOS's geometry.
+The test writes the second drive's last sector, which must then be the
+last in its image, and at the halt both drives park. On the last SCSI
+boot the driver's first command for several transfers is made to fail
+each time it is tried, and the driver must have reported that it then
+tried the transfers one at a time. The disk boots use 64 buffers, as
+on a machine with 1 MB, except the first SCSI boot, which has 128 so
+that some buffers hold file data (docs/performance.md). That boot also makes the driver see each
 command's end only at the next clock tick (`ahatest`), which acts as a
 slow disk. The emulator's own disk answers before a second transfer can
 be queued. Without `ahatest`, no write is ever joined to another, and
@@ -451,7 +496,14 @@ nothing arrives while a command for several transfers is outstanding.
 The emulated machine's BIOS, as the tests set it up, does not boot from
 a drive on an IDE controller. So for the IDE boots the emulator also
 gets the XTIDE Universal BIOS, alongside the controller. The kernel's
-driver does not use the XTIDE BIOS.
+driver does not use the XTIDE BIOS. Nor does that machine's BIOS boot
+from a WD1003, so the MFM boot runs on the AT clone (`CPU=at`), whose
+BIOS boots from the drive type in its CMOS memory.
+
+No drive in these runs has FLUSH CACHE: the emulator's IDE drives on the
+AT bus say they meet ATA-3 at most. So `wdtest` has the command sent to
+every drive on the 2.6 GB IDE boot and the MFM boot. The IDE drive takes
+it and the WD1003 refuses it, and the driver must report neither.
 
 The emulator's adapter is a 1542CF, and so is the adapter the system
 has booted from on a real machine. On the real machine, the transfer

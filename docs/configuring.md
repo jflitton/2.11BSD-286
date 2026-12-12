@@ -271,8 +271,8 @@ dd if=/mdec/fluboot of=/dev/rfl0 count=1
 ```
 
 At its `:` prompt, Enter starts the diskette's kernel with its root on
-the first IDE disk, `wd(0,0)`. For a SCSI disk, type `sd(0,0)unix`
-([booting](boot.md#from-a-diskette-with-a-file-system)).
+the first IDE, MFM or RLL disk, `wd(0,0)`. For a SCSI disk, type
+`sd(0,0)unix` ([booting](boot.md#from-a-diskette-with-a-file-system)).
 
 ## What runs by itself
 

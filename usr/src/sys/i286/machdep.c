@@ -37,6 +37,7 @@
 #include "psm.h"
 #include "rd.h"
 #include "sd.h"
+#include "wd.h"
 
 struct user *uptr;		/* the running process's user structure */
 /*
@@ -1129,13 +1130,24 @@ boot(dev, howto)
 		printf("done\n");
 	}
 	(void) _splhigh();
+	/*
+	 * Have the disks write their caches, and at a halt park the
+	 * heads of those that do not park them themselves (wd.c).  This
+	 * comes after the last write to them, a crash dump's included.
+	 */
 	if (howto & RB_HALT) {
+#if NWD > 0
+		wdshutdown(howto);
+#endif
 		printf("halting\n");
 		halt();
 		/*NOTREACHED*/
 	}
 	if (howto & RB_DUMP)
 		dumpsys();
+#if NWD > 0
+	wdshutdown(howto);
+#endif
 	doboot();
 	/*NOTREACHED*/
 }
