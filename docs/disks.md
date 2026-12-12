@@ -451,10 +451,11 @@ It takes about 20 minutes on a 10 MHz 286. If the disk will boot as
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk six times. Four of the
+`tests/kernel` runs the kernel on a hard disk seven times. Four of the
 runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
-read, so those runs load the kernel from a diskette.
+read, so those runs load the kernel from a diskette. So does the run
+with a missing drive, whose BIOS then starts nothing else.
 
 | | disk | system's PC partition | | kernel loaded from |
 |---|---|---|---|---|
@@ -462,6 +463,7 @@ read, so those runs load the kernel from a diskette.
 | IDE | 17 MB | the whole disk | sectors addressed by number, one per interrupt | the disk; `/boot` is given a name that is not a file, then `wd(0,0)sys/unix` |
 | IDE | 2.6 GB | starts at sector 5,000,000 | sectors addressed by number, 16 per interrupt; `wdtest` ignores one interrupt, never gives one command, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | a diskette |
 | MFM | 112 MB, drive type 9, and a second of 20 MB, type 2, with nothing on it | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; `wdtest` ignores one interrupt, never gives one command, asks once for a sector past the end of a track, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | the disk, through the BIOS; `/boot` uses its default |
+| MFM | 40 MB, drive type 17, which the CMOS memory gives in a byte of its own; the CMOS memory also gives drive 1 a type, but there is no drive 1 | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; the BIOS stops to report the missing drive, and F1 is pressed | a diskette |
 | SCSI | 20 MB, ID 0 | starts at the second track | adapter at 0x330, interrupt request 11, DMA channel 5 | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 2.6 GB, ID 5 | starts at sector 5,000,000 | adapter at 0x334, interrupt request 10, DMA channel 6, adapter BIOS off; `ahatest` ignores one interrupt, never sends one command, and fails one command for several transfers, with the time limit set to 5 seconds | a diskette, with `diskroot` changed |
 
@@ -482,7 +484,8 @@ reported that an interrupt was lost and that a command timed out. On
 the MFM boot it must have reported the sector it could not find and
 recalibrated the drive, and found both drives with the BIOS's geometry.
 The test writes the second drive's last sector, which must then be the
-last in its image, and at the halt both drives park. On the last SCSI
+last in its image, and at the halt both drives park. On the second MFM
+boot the driver must find no drive 1. On the last SCSI
 boot the driver's first command for several transfers is made to fail
 each time it is tried, and the driver must have reported that it then
 tried the transfers one at a time. The disk boots use 64 buffers, as

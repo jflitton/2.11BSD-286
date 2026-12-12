@@ -38,10 +38,12 @@ BUS says what the disk is attached to:
          interrupt request IRQ and DMA channel DMA.  The disk is at SCSI
          id ID, and the adapter's BIOS at address BIOS (hexadecimal, such
          as DC000), or off if BIOS is 0.
-  mfm:TYPE
+  mfm:TYPE[:TYPE1]
          an ST-506 drive on a WD1003, the AT's own disk controller, which
-         the machine's CMOS memory says is of the BIOS's drive type TYPE,
-         1 to 14.  The disk's geometry must be that type's.  The AT clone
+         the machine's CMOS memory says is of the BIOS's drive type TYPE:
+         1 to 14, which every AT BIOS has, or 17.  The disk's geometry
+         must be that type's.  With TYPE1 the CMOS memory also says that
+         drive 1 is of that type, though there is none.  The AT clone
          only (CPU=at): the PS/2's BIOS does not boot from a WD1003.
 
 --hd is 86Box only.  With --hd and no EXECUTABLE there is no diskette, and
@@ -87,8 +89,10 @@ it waits until the rest of AFTER is on the screen more often than it was
 when the last --key began.  TEXT is typed and then Return, except that a
 TEXT that is only a key's name in braces, such as {Alt-F2}, is that key
 alone.  TEXT can name keys this way anywhere (keyname() says which), and
-its control characters are typed with Ctrl.  Each screen a --key waited
-for is saved in screen.txt, and so is the last one when the run ends.
+its control characters are typed with Ctrl.  A --key can answer the
+BIOS too, before it loads the boot sector, such as with {F1} after an
+error.  Each screen a --key waited for is saved in screen.txt, and so is
+the last one when the run ends.
 --display waits until AFTER has been written to the serial port since
 the last --type, and the display is in STATE: "on", or "off" when the
 VGA's picture and sync are both off.  STATE may be followed by a space
@@ -736,10 +740,12 @@ def has_automation(box):
 HD = None               # --hd: (image, cylinders, heads, sectors, bus)
 HD2 = None              # --hd2: (image, cylinders, heads, sectors, id or type)
 # The AT's ST-506 drive types 1 to 14, which every AT BIOS has, as
-# (cylinders, heads), with 17 sectors a track.
+# (cylinders, heads), with 17 sectors a track.  Also the AT clone's type
+# 17, one of those past 14 that its BIOS adds.
 MFMTYPES = {1: (306, 4), 2: (615, 4), 3: (615, 6), 4: (940, 8), 5: (940, 6),
             6: (615, 4), 7: (462, 8), 8: (733, 5), 9: (900, 15), 10: (820, 3),
-            11: (855, 5), 12: (855, 7), 13: (306, 8), 14: (733, 7)}
+            11: (855, 5), 12: (855, 7), 13: (306, 8), 14: (733, 7),
+            17: (977, 5)}
 TAPES = []              # --tape: (image, drive, id, write protected)
 TAPETYPES = {"viper": 1, "python": 3}   # 86Box's numbers for them
 FD = [None, None]       # --fda, --fdb: (image, 86Box's name for the drive,
@@ -777,10 +783,15 @@ def cmos_setup(nvr, mem, nofpu):
 def cmos_disks(nvr, types):
     """Set the AT clone's CMOS memory to give its two ST-506 drives the
     BIOS's drive TYPES, 0 for none, as its setup program would: at 0x12,
-    drive 0 in the high four bits, and the sum of bytes 0x10 to 0x2D at
-    0x2E, high byte first, which the BIOS checks."""
+    drive 0 in the high four bits, where 15 means that the type is at
+    0x19 for drive 0 or 0x1A for drive 1; and the sum of bytes 0x10 to
+    0x2D at 0x2E, high byte first, which the BIOS checks."""
     d = bytearray(open(nvr, "rb").read())
-    d[0x12] = types[0] << 4 | types[1]
+    nibbles = [t if t < 15 else 15 for t in types]
+    d[0x12] = nibbles[0] << 4 | nibbles[1]
+    for unit, t in enumerate(types):
+        if t >= 15:
+            d[0x19 + unit] = t
     total = sum(d[0x10:0x2E])
     d[0x2E], d[0x2F] = total >> 8, total & 0xFF
     open(nvr, "wb").write(d)
@@ -917,8 +928,9 @@ def start_86box(box, img, out, com1, args=(), env=None):
     if HD and HD[4].startswith("mfm:"):
         if nvr != "gw286ct.nvr":
             sys.exit("mfm: only on the AT clone (CPU=at)")
+        types = [int(t) for t in HD[4].split(":")[1:]] + [0]
         cmos_disks(os.path.join(vm, "nvr", nvr),
-                   (int(HD[4][4:]), HD2[4] if HD2 else 0))
+                   (types[0], HD2[4] if HD2 else types[1]))
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
                              + list(args), env=env, stdout=o,
@@ -1100,14 +1112,34 @@ def run_86box_socket(box, img, out):
                 f.seek(struct.unpack_from("<L", first, 454)[0] * 512)
                 first = f.read(512)
         boot = first[:16].hex()
-        if auto.ask("wait mem %d 0x7c00 %s" % (TIMEOUT * 1000, boot))["matched"]:
+        typist = Typist()
+        screens = open(os.path.join(out, "screen.txt"), "w", encoding="utf-8")
+        cells = open(os.path.join(out, "cells.txt"), "w")
+        def keep(rows):
+            screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
+        # A --key may answer the BIOS before it loads the boot sector,
+        # such as a prompt to press F1 after an error.  While one waits,
+        # the machine runs a slice at a time, and the screen is looked at
+        # between slices.
+        limit = auto.ask("status")["ms"] + TIMEOUT * 1000
+        while True:
+            now = auto.ask("status")["ms"]
+            ms = max(1, min(limit - now, 500 if typist.kind() == "key" else limit))
+            loaded = auto.ask("wait mem %d 0x7c00 %s" % (ms, boot))["matched"]
+            if loaded or typist.kind() != "key" or now + ms >= limit:
+                break
+            rows, cursor = screen(auto)
+            text = typist.nextkey(rows, cursor)
+            if text is not None:
+                keep(rows)
+                typekeys(auto, text)
+        if loaded:
             mark = scan = events(auto, 1 << 62)[1]
         else:
             mark = None
             seen = ("the BIOS did not load the %s\n" % ("diskette" if img else "disk")
                     + describe(auto, None))
         pos = 0
-        typist = Typist()
         tel = None
         marks = []              # (emulated ms, where in the output)
         markpos = 0
@@ -1142,10 +1174,6 @@ def run_86box_socket(box, img, out):
             return now
         resets = RESETS
         booting = None          # where the serial output was at a reset
-        screens = open(os.path.join(out, "screen.txt"), "w", encoding="utf-8")
-        cells = open(os.path.join(out, "cells.txt"), "w")
-        def keep(rows):
-            screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
         slippos = 0
         while not seen and not ended(raw.decode("latin-1")):
             # A packet on the SLIP line comes back within 20 ms.
@@ -1343,9 +1371,12 @@ def main():
             image, c, h, s, bus = (sys.argv[2] + ",ide").split(",")[:5]
             HD = (image, int(c), int(h), int(s), bus)
             if bus.startswith("mfm:"):
-                if MFMTYPES.get(int(bus[4:])) != HD[1:3] or HD[3] != 17:
+                types = [int(t) for t in bus.split(":")[1:]]
+                if len(types) > 2 or not all(t in MFMTYPES for t in types):
+                    raise ValueError
+                if MFMTYPES[types[0]] != HD[1:3] or HD[3] != 17:
                     sys.exit("--hd: the geometry is not that of "
-                             "drive type " + bus[4:])
+                             "drive type %d" % types[0])
             elif bus not in ("ide", "xtide") and (
                     bus.count(":") != 5 or not bus.startswith("scsi:")):
                 raise ValueError
@@ -1367,14 +1398,16 @@ def main():
             HD2 = (image, int(c), int(h), int(s), sid)
         except ValueError:
             sys.exit(__doc__)
-        if not HD or (sid is None) == bool(scsi or mfm) or scsi and (
+        if not HD or (sid is None) == bool(scsi or mfm) or \
+                mfm and HD[4].count(":") > 1 or scsi and (
                 not 0 <= sid <= 6 or sid == int(HD[4].split(":")[4])) or \
                 mfm and (MFMTYPES.get(sid) != HD2[1:3] or HD2[3] != 17) or \
                 os.path.getsize(image) != HD2[1] * HD2[2] * HD2[3] * 512:
             sys.exit("--hd2: needs --hd on the AT disk controller or the "
                      "Adaptec, an id only with the Adaptec, a drive type "
                      "only with the WD1003, whose geometry is the disk's, "
-                     "and an image of the size its geometry gives")
+                     "and not given in --hd too, and an image of the size "
+                     "its geometry gives")
         del sys.argv[1:3]
     while len(sys.argv) > 2 and sys.argv[1] == "--tape":
         try:

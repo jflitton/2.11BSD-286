@@ -117,7 +117,8 @@ python3 -I "$top/tests/harness/runtest.py" --until halting \
 #
 # If disk2 is set, to CYLINDERS,HEADS,SECTORS,TYPE, a second drive of
 # that shape and BIOS drive type, with nothing on it, is the slave, and
-# the test writes its last sector.
+# the test writes its last sector.  If biosf1 is set, F1 is pressed when
+# the BIOS stops at a disk it cannot find.
 #
 # /boot and the boot blocks, and the diskette's boot sector
 # (tests/harness/runtest.py), are built by the tools TOOLS_BOOT names
@@ -160,6 +161,9 @@ diskboot() {
                 --type "no such file" "${from#disk:}" --boot $t-$name
         fi ;;
     esac
+    if [ -n "$biosf1" ]; then
+        set -- --key "*Press <F1> to continue" "{F1}" "$@"
+    fi
     python3 -I "$top/tools/mkfs.py" -s 2000 proto.$name root.$name
     geometry=$(python3 -I "$top/tools/mkdisk.py" $options $name.img \
         a=root.$name b=swap:6000 d=2000 | tail -1)
@@ -248,6 +252,21 @@ if grep -q "cache not written" "$serial"; then
     exit 1
 fi
 
+# Another ST-506 drive, of type 17, past the 14 types that every AT BIOS
+# has, which the CMOS memory therefore gives in a byte of its own.  Its
+# table also says to precompensate writes from cylinder 300.  The CMOS
+# memory says too that drive 1 is of type 2, but there is no drive 1,
+# as when one has failed.  The BIOS stops to say so and goes on when F1
+# is pressed, but then starts only a diskette, so the kernel comes from
+# one.  The driver must find no drive 1 (init.c).
+(
+    CPU=at biosf1=1
+    export CPU
+    diskboot mfm17 wd mfm:17:2 diskette "-p -g 977,5,17"
+)
+grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
+    "$top/obj/tests/$t-mfm17/serial.txt"
+
 # A SCSI disk on an Adaptec adapter in its default setup, divided by a
 # partition table, and booted through the adapter's BIOS.  The label
 # says it is a SCSI disk, so /boot tells the kernel its root is sd0a.
@@ -277,4 +296,4 @@ grep -q "aha: timeout after 5 s" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
 
-echo "kernel: all seven boots passed"
+echo "kernel: all eight boots passed"
