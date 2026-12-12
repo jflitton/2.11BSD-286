@@ -782,6 +782,37 @@ def main():
     check(code == 0 and not os.path.exists(a) and not os.path.exists(c), 'delete takes both',
           out)
 
+    # In a directory the install makes, files and links go straight to their places,
+    # also after another directory has been made in it.
+    nd = os.path.join(ROOT, 'usr', 'local', 'nd')
+    made = {'usr/local/nd/a': (b'one\n', 0o755),
+            'usr/local/nd/b': ('hard', 'usr/local/nd/a'),
+            'usr/local/nd/sub/s': b'sub\n',
+            'usr/local/nd/y': ('link', 'a'),
+            'usr/local/nd/z': ('hard', 'usr/local/nd/a')}
+    newdir1 = build('newdir', '1', made, repo=local)
+    code, out = pkg('add', newdir1)
+    check(code == 0 and os.path.samefile(os.path.join(nd, 'a'), os.path.join(nd, 'b')) and
+          os.path.samefile(os.path.join(nd, 'a'), os.path.join(nd, 'z')) and
+          os.readlink(os.path.join(nd, 'y')) == 'a' and
+          open(os.path.join(nd, 'sub', 's')).read() == 'sub\n' and
+          pkg('check', 'newdir')[0] == 0 and not temporaries(),
+          'files and links in a directory the install makes', out + str(temporaries()))
+    code, out = pkg('delete', '-y', 'newdir')
+    check(code == 0 and not os.path.exists(nd), '...and delete takes them and it', out)
+    # A package that fails after them leaves nothing.
+    build('inway', '1', {'usr/local/zz/f': b'mine\n'}, repo=local)
+    code, out = pkg('add', os.path.join(local, 'All', 'inway-1.pkg'))
+    before = files_under(ROOT)
+    newbad1 = build('newbad', '1', dict(made, **{'usr/local/zz/f': b'theirs\n'}), repo=local)
+    code, bad = pkg('add', newbad1)
+    check(code == 1 and 'already there, from package inway' in bad and
+          files_under(ROOT) == before and not record('newbad'),
+          'one that fails after them leaves nothing',
+          bad + str(set(files_under(ROOT)) ^ set(before)))
+    code, out = pkg('delete', '-y', 'inway')
+    check(code == 0, '...and the package in its way goes', out)
+
     spec = importlib.util.spec_from_file_location('pkg_build',
                                                   os.path.join(TOOLS, 'pkg-build.py'))
     pkg_build = importlib.util.module_from_spec(spec)

@@ -49,7 +49,11 @@ with `+`. `pkg` will not install a file where there is one already,
 unless an older version of the same package put it there. It writes
 each file under a temporary name in its own directory, and renames them
 into place only once the whole package has been read and checked: a
-package that fails leaves nothing behind.
+package that fails leaves nothing behind. In a directory the install
+itself made there is nothing to replace, so a file, a symbolic link or
+a hard link goes straight to its place there, and is removed with the
+directory if the package fails. A rename in a directory of hundreds of
+names costs the kernel three searches of it.
 
 ### Making one
 
@@ -271,7 +275,13 @@ pointers and return far. Packages are unpacked by `/usr/local/gunzip`,
 in a process of its own. It is in `base-gzip`, so every system has it.
 
 On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
-and 0.2 when it has not, and installing a small package a second.
+and 0.2 when it has not, and installing a small package a second. The
+system's 23 packages install over the network in 12 minutes on the
+emulated one. Seven tenths of fetching a package is its hash, and most
+of unpacking one is gunzip. Once fetched, `base-cc` installs in 89
+seconds. With `pkg` 0.12 it took 140: each of its 287 hard links was
+made under a temporary name and renamed, every string `pkg` formatted
+was formatted twice, and gunzip took its CRC a byte at a time.
 
 ## Tests
 

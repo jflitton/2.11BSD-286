@@ -27,7 +27,7 @@ where it took 394 with zlib's C alone. gzip -1 makes 328K in 140 seconds
 and gzip -9 267K in 250. compress makes 383K in 124 seconds.
 
 gunzip is a small-model program. zlib's inflateBack uses its 32K window
-as its output buffer, so everything fits in the program's own data: 43K
+as its output buffer, so everything fits in the program's own data: 44K
 of data and BSS with the window, zlib's 7K of tables, and the 8K stack.
 Its inner loop, zlib's inflate_fast, is in assembly (fastloop.s, called
 from fastinf.c). It keeps its place in the input as a byte and a bit,
@@ -35,5 +35,7 @@ where zlib's C shifts a 32-bit buffer, two registers and a carry on the
 286. What the loop does not take, such as the last few bytes of input,
 goes to zlib's own (inffast.c, compiled as inflate_fast_c). The CRC of
 the output is in assembly too (crcblock.s), kept in two registers. On
-the emulated 286, gunzip expands fortune's package, 694K to 1620K, in
-36 seconds, where it took 113 with zlib's C alone.
+the emulated 286, gunzip expanded fortune's package, 694K to 1620K, in
+36 seconds, where it took 113 with zlib's C alone. The CRC was 13 of
+those seconds. It now takes two bytes at a time, with a second table of
+1K, and is 8.5.
