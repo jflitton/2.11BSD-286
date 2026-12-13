@@ -155,6 +155,10 @@ for step in "conf 0" "install 0" "gunzip 0" "rest 0" "check 0"; do
         exit 1
     fi
 done
+if grep -q 'file system full' "$serial"; then
+    echo "$name: a file system filled up during the install" >&2
+    exit 1
+fi
 if tr -d '\r' < "$serial" | grep -q '?  no$'; then
     echo "$name: fsck found something to fix on the disk installed" >&2
     exit 1
