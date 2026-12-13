@@ -29,7 +29,14 @@ then
 	echo "netsetup: ${root}etc is not a directory" >&2
 	exit 1
 fi
+# The edits are made in root's /tmp.  The install diskette's own /tmp
+# has too little room for rc.conf: sed wrote part of it, and said
+# nothing.
 t=/tmp/ns$$
+if test -d ${root}tmp
+then
+	t=${root}tmp/ns$$
+fi
 
 # The settings now, from root's files, or from's.
 get=$root
@@ -164,6 +171,12 @@ do
 	if test -n "$line"
 	then
 		sed "s/^#* *$k=.*/$k=$v/" $f > $t || exit 1
+		if test "`sed -n '$=' $t`" != "`sed -n '$=' $f`"
+		then
+			echo "netsetup: can't write $t" >&2
+			rm -f $t
+			exit 1
+		fi
 		cp $t $f || exit 1
 	else
 		echo "$k=$v" >> $f
