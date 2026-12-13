@@ -2,15 +2,15 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)adb.1	6.2 (2.11BSD) 2026/11/25
+.\"	@(#)adb.1	6.3 (2.11BSD) 2026/12/13
 .\"
-.TH ADB 1 "November 25, 2026"
+.TH ADB 1 "December 13, 2026"
 .UC 2
 .SH NAME
 adb \- debugger (2BSD)
 .SH SYNOPSIS
 .B adb
-[\fB\-w\fR] [ \fB\-k\fR ] [ \fB-I\fRdir ] [ objfil [ corfil ] ]
+[\fB\-w\fR] [ \fB\-k\fR ] [ \fB\-I\fR dir ] [ objfil [ corfil ] ]
 .ds TW \v'.25m'\s+2~\s-2\v'-.25m'
 .ds ST *
 .ds IM \v'.1m'=\v'-.1m'\s-2\h'-.1m'>\h'.1m'\s+2
@@ -67,7 +67,8 @@ saves them (see
 and
 .IR crash (8)).
 .PP
-The \fB\-I\fP option specifies a directory where files to be read
+The \fB\-I\fP option, followed by a directory as the next argument,
+specifies a directory where files to be read
 with $< or $<< (see below) will be sought; the default is
 .IR /usr/share/adb .
 .PP
@@ -148,7 +149,8 @@ or
 .BR #ff .
 .TP 7.2n
 .IB integer . fraction
-A 32 bit floating point number.
+A 32 bit floating point number, when integers are read in decimal
+($d) or the integer is 0.
 .TP 7.2n
 .I \'cccc\|\'
 The ASCII value of up to 4 characters.
@@ -191,20 +193,15 @@ In C, the `true name' of an external symbol begins with _.
 It may be necessary to utter this name to distinguish it
 from internal or hidden variables of a program.
 .TP 7.2n
-.IB routine . name
-The address of the variable
-.I name
-in the specified C routine.  Both
-.I routine
-and
-.I name
-are
-.IR symbols .
-If
-.I name
-is omitted the value is the address of the most recently activated C stack frame
+.IB routine .
+The address of the most recently activated C stack frame
 corresponding to
-.IR routine .
+.IR routine ,
+which is a
+.IR symbol .
+The symbol table has no local variables, so
+.IB routine . name
+is an error.
 .TP 7.2n
 .RI ( exp \|)
 The value of the expression
@@ -396,9 +393,9 @@ Print the addressed character.
 .TP
 .BR C "	1"
 Print the addressed character using
-the following escape convention.
-the standard escape convention where control characters
-are printed as ^X and the delete character is printed as ^?.
+an escape convention: a control character or delete is printed as
+@ followed by the character exclusive-ored with 0140, so that
+control-A is @a, and @ itself is printed as @@.
 .br
 .ns
 .TP
@@ -408,7 +405,7 @@ Print the addressed characters until a zero character is reached.
 .ns
 .TP
 .BI S "	n"
-Print a string using the ^\fIX\fR escape convention (see \fBC\fR above).
+Print a string using the @ escape convention (see \fBC\fR above).
 .I n
 is the length of the string including its zero terminator.
 .br
@@ -816,7 +813,7 @@ knows.
 .ns
 .TP
 s
-The stack segment size.
+The size of the stack, at the bottom of the data segment.
 .br
 .ns
 .TP
@@ -845,7 +842,10 @@ to
 .I e
 of it are in the file from
 .I f
-on.
+on, and, where it is beyond
+.IR e ,
+.IR z ,
+where the segment ends in memory.
 For
 .I objfil
 they are the program's segments, from its header (see
@@ -930,9 +930,10 @@ core
 .br
 /dev/kmem
 .br
-/usr/crash	crash dumps, as /etc/rc has savecore save them
+/etc/crash	crash dumps, from
+.IR savecore (8)
 .br
-/usr/share/adb	scripts for $< that print the kernel's structures
+/usr/share/adb	scripts for $< to print kernel structures
 .SH SEE\ ALSO
 as(1),
 cc(1),
@@ -951,9 +952,6 @@ Exit status is 0, unless last command failed or returned nonzero status.
 .SH BUGS
 When single stepping, system calls do not count as an
 executed instruction.
-.br
-Local variables whose names are the same as an external
-variable may foul up the accessing of the external.
 .br
 A function that keeps no frame in
 .B bp

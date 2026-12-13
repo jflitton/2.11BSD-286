@@ -43,9 +43,9 @@ return values in the range 0. through 1.0 .
 .SH "SEE ALSO"
 random(3F), rand(3C)
 .SH BUGS
-The algorithm returns a 15 bit quantity on the PDP11; a 31 bit quantity
-on the VAX.
+The algorithm returns a 15 bit quantity on the PDP11 and the 80286;
+a 31 bit quantity on the VAX.
 .I Irand
-on the PDP11 calls
+on the PDP11 and the 80286 calls
 .IR rand (3C)
 twice to form a 31 bit quantity, but bit 15 will always be 0.

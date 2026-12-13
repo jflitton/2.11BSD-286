@@ -22,7 +22,11 @@ by specifying
 to the link editor
 .BR ld (1).
 .sp
-The C library also includes all the functions described in section 2.
+The C library also includes all the functions described in section 2,
+but recvmsg and sendmsg (see
+.BR recv (2)
+and
+.BR send (2)).
 .PP
 A subset of these functions are available from Fortran;
 they are described separately in
@@ -43,8 +47,9 @@ option to the link editor \fBld\fP.
 .nf
 /lib/libc.a		the C library
 /usr/lib/libm.a		the math library
-/usr/lib/libc_p.a		the C library compiled for profiling
-/usr/lib/libm_p.a		the math library compiled for profiling
+/usr/lib/libc_p.a		the C library compiled for profiling, small model only
+/lib/m, /lib/l		the C library for the medium and large models
+/usr/lib/m, /usr/lib/l		the other libraries for those models
 .fi
 .SH SEE ALSO
 stdio(3),
@@ -63,16 +68,13 @@ nm(1)
 abort	abort.3	generate a fault
 abs	abs.3	integer absolute value
 acos	sin.3	inverse trigonometric function
-acosh	asinh.3	inverse hyperbolic function
 alarm	alarm.3	schedule signal after specified time
 alloca	malloc.3	memory allocator
 arc	plot.3	graphics interface
 asctime	ctime.3	convert date and time to ASCII
 asin	sin.3	inverse trigonometric function
-asinh	asinh.3	inverse hyperbolic function
 assert	assert.3	program verification
 atan	sin.3	inverse trigonometric function
-atanh	asinh.3	inverse hyperbolic function
 atan2	sin.3	inverse trigonometric function
 atof	atof.3	convert ASCII to numbers
 atoi	atof.3	convert ASCII to numbers
@@ -213,7 +215,6 @@ jn	j0.3	bessel function
 label	plot.3	graphics interface
 ldexp	frexp.3	split into mantissa and exponent
 lgamma	lgamma.3	log gamma function
-lib2648	lib2648.3	subroutines for the HP 2648 graphics terminal
 line	plot.3	graphics interface
 linemod	plot.3	graphics interface
 localtime	ctime.3	convert date and time to ASCII

@@ -101,6 +101,7 @@ the list of pages awaiting reallocation.
 ru_majflt
 the number of page faults serviced that required I/O activity.
 .TP 15
+ru_ovly
 the number of times a process requested a text overlay switch \-
 only available under 2_10BSD.
 .TP 15
@@ -133,6 +134,14 @@ the number of times a context switch resulted due to a higher
 priority process becoming runnable or because the current process
 exceeded its time slice.
 .SH NOTES
+On the 80286,
+.I ru_maxrss
+through
+.I ru_majflt
+and
+.I ru_ovly
+are always 0.
+.PP
 The numbers 
 .I ru_inblock
 and 

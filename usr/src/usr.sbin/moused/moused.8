@@ -1,8 +1,8 @@
 .\" Public Domain.
 .\"
-.\"	@(#)moused.8	1.0 (2.11BSD) 2026/12/10
+.\"	@(#)moused.8	1.1 (2.11BSD) 2026/12/13
 .\"
-.TH MOUSED 8 "December 10, 2026"
+.TH MOUSED 8 "December 13, 2026"
 .UC 2
 .SH NAME
 moused \- copy and paste on the console with a mouse
@@ -122,6 +122,15 @@ If it gives none,
 starts it for a PS/2 mouse, if the kernel found one, and
 .B mouse=NO
 keeps it from starting.
+.B mouseflags
+gives its options, for example
+.RS
+.nf
+.ft B
+mouseflags="\-a 2"
+.ft R
+.fi
+.RE
 .SH FILES
 .nf
 .ta \w'/dev/consolectl  'u
@@ -150,7 +159,8 @@ drops the eighth, which is the mouse's stop bit.
 Whether every port's UART keeps in step this way has been tried only
 in 86Box.
 .PP
-The pointer moves one column for every 8 of the mouse's counts and one
-row for every 16, with no acceleration.
+The pointer moves at the fixed rate that
+.B \-a
+sets, with no acceleration.
 .PP
 Pasting text the program does not read stops after five seconds.

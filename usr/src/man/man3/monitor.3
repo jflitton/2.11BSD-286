@@ -32,12 +32,12 @@ with default parameters;
 .I monitor
 need not be called explicitly except to gain fine control over profil 
 buffer allocation.
-An executable program created by:
-.IP  "	cc \-pg . . ."
-.LP
-automatically includes calls for the
-.IR gprof (1)
-monitor.
+The other form,
+.B cc \-pg
+for
+.IR gprof ,
+is not on this system.
+Profiling works only in the small model.
 .PP
 .I Monstartup
 is a high level interface to
@@ -87,10 +87,8 @@ can be used to examine the results.
 .PP
 .I Moncontrol
 is used to selectively control profiling within a program.
-This works with either 
+This works with
 .IR prof (1)
-or
-.IR gprof (1)
 type profiling.
 When the program starts, profiling begins.
 To stop the collection of histogram ticks and call counts use
@@ -139,4 +137,4 @@ To profile the entire program, it is sufficient to use
 .SH FILES
 mon.out
 .SH "SEE ALSO"
-cc(1), prof(1), gprof(1), profil(2), sbrk(2)
+cc(1), prof(1), profil(2), sbrk(2)

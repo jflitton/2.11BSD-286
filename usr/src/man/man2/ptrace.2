@@ -16,7 +16,9 @@ ptrace \- process trace
 .PP
 .ft B
 ptrace(request, pid, addr, data)
-int request, pid, *addr, data;
+int request, pid;
+long addr;
+int data;
 .fi
 .SH DESCRIPTION
 .I Ptrace
@@ -28,6 +30,10 @@ There are four arguments whose interpretation
 depends on a
 .I request
 argument.
+On the 80286
+.I addr
+is a far address in the traced process, in every memory model:
+the offset in its low 16 bits and the selector in its high 16 bits.
 Generally,
 .I pid
 is the process ID of the traced process,
@@ -71,11 +77,10 @@ word in the child process's address space
 at
 .I addr
 is returned.
-If I and D space are separated (e.g. historically
-on a pdp-11), request PT_READ_I indicates I space,
-PT_READ_D D space.
-.I Addr
-must be even on some machines.
+On the 80286 the two requests are the same:
+the selector in
+.I addr
+names the segment.
 The child must be stopped.
 The input
 .I data
@@ -87,7 +92,7 @@ of the system's per-process data area corresponding to
 .I addr
 is returned.
 .I Addr
-must be even on some machines and less than 512.
+must be less than 3584 on the 80286.
 This space contains the registers and other information about
 the process;
 its layout corresponds to the
@@ -102,18 +107,19 @@ is written at the word in the process's address space corresponding to
 .I addr,
 which must be even on some machines.
 No useful value is returned.
-If I and D space are separated, request PT_WRITE_I indicates I space, 
-PT_WRITE_D D space.
+On the 80286 PT_WRITE_I is for a code segment, which is made writable
+while it is written, and PT_WRITE_D for a data segment.
 Attempts to write in pure procedure
 fail if another process is executing the same file.
 .TP 4
 PT_WRITE_U
 The process's system data is written,
 as it is read with request PT_READ_U.
-Only a few locations can be written in this way:
-the general registers,
-the floating point status and registers,
-and certain bits of the processor status word.
+Only these can be written:
+AX, BX, CX, DX, SI, DI, BP, SP and IP;
+CS, SS, DS and ES, with a selector the process could load itself;
+the flags, whose interrupt and I/O bits stay as the system sets them;
+and the 287's registers.
 .TP 4
 PT_CONTINUE
 The
@@ -131,7 +137,8 @@ process's image indicating which signal caused
 the stop.
 If
 .I addr
-is (int *)1 then execution continues from where it stopped.
+is 1 then execution continues from where it stopped;
+otherwise it is a far address in one of the process's code segments.
 .TP 4
 PT_KILL
 The traced process terminates.
@@ -142,7 +149,7 @@ however, as soon as possible after execution of at least one instruction,
 execution stops again.
 The signal number from the stop is
 SIGTRAP.
-(On the VAX-11 the T-bit is used and just one instruction
+(The processor's trap flag is used, and just one instruction
 is executed.)
 This is part of the mechanism for implementing breakpoints.
 .PP
@@ -171,8 +178,8 @@ If a traced process calls
 it will stop before executing the first instruction of the new image
 showing signal SIGTRAP.
 .PP
-On a VAX-11, \*(lqword\*(rq also means a 32-bit integer,
-but the \*(lqeven\*(rq
+On the 80286 a \*(lqword\*(rq is a 16-bit integer,
+and the \*(lqeven\*(rq
 restriction does not apply.
 .SH "RETURN VALUE
 A 0 value is returned if the call succeeds.  If the call fails
@@ -196,12 +203,6 @@ The specified address is out of bounds.
 The specified process cannot be traced.
 .SH "SEE ALSO"
 wait(2), sigvec(2), adb(1)
-.SH "NOTES  (PDP-11)"
-On the PDP-11 the PT_WRITE_U request may also write the child process's
-current overlay number in the system data area; the T-bit is used to single
-step the processor and just one instruction is executed for the PT_STEP
-request; a \*(lqword\*(rq means a 16-bit integer, and the \*(lqeven\*(rq
-restriction \fIdoes\fP apply.
 .SH BUGS
 .I Ptrace
 is unique and arcane; it should be replaced with a special file that

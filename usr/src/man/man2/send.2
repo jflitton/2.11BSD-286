@@ -127,3 +127,7 @@ This generally indicates that the interface has stopped sending,
 but may be caused by transient congestion.
 .SH SEE ALSO
 fcntl(2), recv(2), select(2), getsockopt(2), socket(2), write(2)
+.SH BUGS
+The C library has no
+.I sendmsg
+function, although the kernel has the system call.

@@ -125,13 +125,13 @@ notify by means similar to a
 .I wall(1)
 all of the operators in the group \*(lqoperator\*(rq.
 .PP
-If no arguments are given,
-the
+A
 .I key
-is assumed to be
-.B 9u
-and a default file system is dumped
-to the default tape.
+and a file system must be given.
+Without the
+.B f
+key the dump is written to the default tape,
+.IR /dev/rmt8 .
 .PP
 .I Dump
 requires operator intervention on these conditions:
@@ -182,8 +182,7 @@ and will be for some time.
 .SH FILES
 .nf
 .ta \w'/etc/dumpdates\ \ 'u
-/dev/rxp0a	default filesystem to dump from
-/dev/rmt0	default tape unit to dump to
+/dev/rmt8	default tape unit to dump to
 /etc/dumpdates	dump date record 
 /etc/fstab	Dump table: file systems and frequency
 /etc/group	to find group \fIoperator\fP

@@ -15,6 +15,15 @@ its rules.
 .PP
 To terminate a game, type `quit';
 to save a game for later resumption, type `suspend'.
+.PP
+On this system the game is made once, by root:
+.RS
+.nf
+cd /usr/games/lib/adventure; make install
+.fi
+.RE
+Until then there is no
+.IR /usr/games/adventure .
 .SH BUGS
 .PP
 Saving a game creates a large executable file instead of just

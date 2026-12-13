@@ -14,8 +14,9 @@
 # IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
 # WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 #
-#	@(#)Makefile	5.4.2 (2.11BSD) 2025/11/25
+#	@(#)Makefile	5.4.3 (2.11BSD) 2026/12/13
 #
+# 80286: no trapov(3F): libF77 does not have it.
 MDIR=	/usr/man/cat3f
 
 .SUFFIXES: .3 .0
@@ -24,14 +25,14 @@ SRCS=	abort.3 access.3 alarm.3 bessel.3 bit.3 chdir.3 chmod.3 etime.3 \
 	getcwd.3 getenv.3 getlog.3 getpid.3 getuid.3 hostnm.3 idate.3 \
 	index.3 intro.3 ioinit.3 kill.3 link.3 loc.3 long.3 malloc.3 \
 	perror.3 plot.3 putc.3 qsort.3 rand.3 random.3 rename.3 signal.3 \
-	sleep.3 stat.3 system.3 time.3 topen.3 traper.3 trapov.3 trpfpe.3 \
+	sleep.3 stat.3 system.3 time.3 topen.3 traper.3 trpfpe.3 \
 	ttynam.3 unlink.3 wait.3
 OBJS=	abort.0 access.0 alarm.0 bessel.0 bit.0 chdir.0 chmod.0 etime.0 \
 	exit.0 fdate.0 flmin.0 flush.0 fork.0 fseek.0 getarg.0 getc.0 \
 	getcwd.0 getenv.0 getlog.0 getpid.0 getuid.0 hostnm.0 idate.0 \
 	index.0 intro.0 ioinit.0 kill.0 link.0 loc.0 long.0 malloc.0 \
 	perror.0 plot.0 putc.0 qsort.0 rand.0 random.0 rename.0 signal.0 \
-	sleep.0 stat.0 system.0 time.0 topen.0 traper.0 trapov.0 trpfpe.0 \
+	sleep.0 stat.0 system.0 time.0 topen.0 traper.0 trpfpe.0 \
 	ttynam.0 unlink.0 wait.0
 
 .3.0:

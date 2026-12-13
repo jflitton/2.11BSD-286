@@ -20,9 +20,10 @@ above the initialized data region, and
 .B end
 above the uninitialized data region.
 .PP
-When execution begins, the program break coincides with
-.B end,
-but it is reset by the routines
+When execution begins, the program break lies above
+.BR end :
+the system puts the program's arguments and environment between them.
+The break is reset by the routines
 .BR brk (2),
 .BR malloc (3), 
 standard input/output

@@ -1966,7 +1966,7 @@ BSD resource limit functions.
 %k	The number of signals received.
 %w	Number of voluntary context switches (waits).
 %c	Number of involuntary context switches.
-%V	Number of user mode overlay changes (2BSD only).
+%V	Number of user mode overlay changes (2BSD only; always 0 on the 286).
 .RE
 .DT
 .fi
@@ -1976,6 +1976,7 @@ systems that support resource usage reporting and "%Uu %Ss %E %P" for
 systems that do not.
 .sp
 On 2BSD the default is "%Uu %Ss %E %P %I+%Oio %Vov %Wsw".
+On the 286, which has no overlays, it is "%Uu %Ss %E %P %I+%Oio %Wsw".
 .SH "28. WINDOW SIZE TRACKING"
 On systems that support SIGWINCH or SIGWINDOW,
 .I tcsh

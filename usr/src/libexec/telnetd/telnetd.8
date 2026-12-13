@@ -60,6 +60,9 @@ and
 from the remote client.
 If the remote client is willing, the remote terminal type is
 propagated in the environment of the created login process.
+A type the termcap lacks is shortened at each \- , from the end, until
+the termcap knows it, so that xterm\-256color becomes xterm.
+A type the termcap never knows is passed on as the client sent it.
 The pseudo-terminal allocated to the client is configured
 to operate in \*(lqcooked\*(rq mode, and with XTABS and CRMOD
 enabled (see
