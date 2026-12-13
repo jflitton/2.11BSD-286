@@ -81,7 +81,9 @@ What `release.py` does, in order:
   `resolv.conf` with `find`, and halts.
 - Boots copies of the image on the test harness's PS/2, which has
   diskette drives, and has the system make the install diskettes with
-  `buildmini`. They must check clean.
+  `buildmini`. They must check clean, begin with the boot block and
+  hold the `memtest` that was built, and the miniroot on each must check
+  clean.
 - Writes the zip, the diskettes, the checksums and the notes. The
   notes are `README.txt` with each paragraph on one line, because
   GitHub breaks a release's notes where the text breaks.
@@ -121,7 +123,7 @@ Beside the zip:
 
 | File | What it is |
 |---|---|
-| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system over the network ([Installing](install.md#over-the-network)) |
+| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system over the network ([Installing](install.md#over-the-network)); `memtest` at its `:` prompt tests the memory ([Installing](install.md#testing-the-memory)) |
 | `2.11BSD-286-VERSION-install-1.2.img` | the same, for a 5.25 inch drive |
 | `2.11BSD-286-VERSION.sha256` | the SHA-256 of the zip and of each diskette, for `shasum -a 256 -c` |
 

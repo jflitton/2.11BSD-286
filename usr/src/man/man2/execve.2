@@ -157,8 +157,8 @@ A component of the path prefix is not a directory.
 The pathname contains a character with the high-order bit set.
 .TP 15
 [ENAMETOOLONG]
-A component of a pathname exceeded 255 characters,
-or an entire path name exceeded 1023 characters.
+A component of a pathname exceeded 63 characters,
+or an entire path name exceeded 255 characters.
 .TP 15
 [ENOENT]
 The new process file does not exist.
@@ -184,13 +184,14 @@ The new process file is a pure procedure (shared text)
 file that is currently open for writing or reading by some process.
 .TP 15
 [ENOMEM]
-The new process requires more virtual memory than
-is allowed by the imposed maximum
-.RB ( getrlimit (2)).
+The new process would need more memory than one process may have,
+or its segments would not fit in memory.
 .TP 15
 [E2BIG]
 The number of bytes in the new process's argument list
-is larger than the system-imposed limit.
+is larger than the system-imposed limit,
+or the stack, data, arguments and environment together would be more
+than the 64K bytes of a segment.
 The limit in the system as released is 5120 bytes
 (NCARGS in
 .BR <sys/param.h> .

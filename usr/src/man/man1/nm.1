@@ -43,15 +43,22 @@ and one of the letters
 .SM
 .B C
 (common symbol),
+.SM
+.B S
+(the name of a named segment),
+.SM
+.B G
+(the name of a segment group),
 or
 .SM
 .B f
 file name.
 If the symbol is local (non-external) the type letter is in lower case.
-If the file is an overlaid executable, the overlay number is printed
-after the name.  The number is printed if the symbol is in an overlay
-or if it is the entry point (in the base segment) for a subroutine in
-an overlay.
+In a program, the number of the segment the symbol is in is printed
+after the name.
+In an object file, so is the number of the named segment that a symbol
+is in, or that a segment name or group name stands for (see
+.IR a.out (5)).
 The output is sorted alphabetically.
 .PP
 Options are:

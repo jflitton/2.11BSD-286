@@ -53,7 +53,8 @@ system call.
 RLIMIT_STACK
 the maximum size, in bytes, of the stack segment for a process;
 this defines how far a program's stack segment may be extended.
-Stack extension is performed automatically by the system.
+On the 286 this limit has no effect: a program's stack has the fixed
+size given in its executable, and does not grow.
 .TP 17
 RLIMIT_CORE
 the largest size, in bytes, of a 
@@ -66,6 +67,7 @@ grow.  This imposes a limit on the amount of physical memory
 to be given to a process; if memory is tight, the system will
 prefer to take memory from processes that are exceeding their
 declared resident set size.
+On the 286 this limit has no effect.
 .PP
 A resource limit is specified as a soft limit and a hard limit.
 When a soft limit is exceeded a process may receive a signal
@@ -79,8 +81,8 @@ structure is used to specify the hard and soft limits on a resource,
 .RS
 .DT
 struct rlimit {
-	int	rlim_cur;	/* current (soft) limit */
-	int	rlim_max;	/* hard limit */
+	long	rlim_cur;	/* current (soft) limit */
+	long	rlim_max;	/* hard limit */
 };
 .RE
 .fi
@@ -107,7 +109,7 @@ The system refuses to extend the data or stack space when the limits
 would be exceeded in the normal way: a
 .I break
 call fails if the data space limit is reached.
-When the stack limit is reached, the process receives
+When a program's stack overflows, the process receives
 a segmentation fault (SIGSEGV); if this signal is not
 caught by a handler using the signal stack, this signal
 will kill the process.

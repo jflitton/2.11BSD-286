@@ -52,6 +52,8 @@ assembler-language output on corresponding files suffixed `.s'.
 .B \-f
 Use a floating point interpreter (for PDP11's that lack
 11/70-style floating point).
+On the 286 it is accepted and changes nothing: the 287, or the
+kernel's emulation of one, does the floating point.
 .TP
 .BR \-o " output"
 Name the final output file
@@ -134,7 +136,7 @@ a.out	loaded output
 /usr/lib/libI77.a	Fortran I/O library
 /usr/lib/libU77.a	Fortran system call library
 /lib/libc.a	C library
-/temp/fortPID.[xsad SopzA]	temporary files
+/tmp/fortPID.[xsad SopzA]	temporary files
 .fi
 .PP
 Different versions of the compiler tools may be used with the following
@@ -142,12 +144,12 @@ flags followed immediately (no space) by the path name of the desired module:
 .PP
 .ta \w'\-TM1234567 'u +\w'macro pack12345  'u
 .nf
-\-T1	pass1	/lib/f77pass1
+\-T1	pass1	/usr/libexec/f77pass1
 \-T2	pass2	/lib/c1
 \-Ta	assembler	/bin/as
 \-Tl	loader	/bin/ld
 \-TF	footname	/lib/crt0.o
-\-TM	macro pack	m4
+\-Tm	macro pack	m4
 .fi
 .SH "SEE ALSO"
 S. I. Feldman,

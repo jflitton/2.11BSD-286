@@ -71,15 +71,19 @@ that is not found as it is named.
 There may be four, which are tried in the order given.
 .TP
 .B \-\^ms
-The object is for the small model, which is the default.
+The object is for the small model.
 .TP
 .B \-\^mm
 The object is for the medium model.
 .TP
 .B \-\^ml
 The object is for the large model.
+.PP
+With none of these the object names no model, and
+.I ld
+links it into a program of any model.
 .I Ld
-will not link objects of different models together.
+will not link objects of two different models together.
 .SH LANGUAGE
 A line is an optional label, an instruction or a directive with its
 operands, and an optional comment, which begins with a semicolon.

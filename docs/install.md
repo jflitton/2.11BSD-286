@@ -75,6 +75,7 @@ type `ep0` where they say `ne0`; for a 3C503, `ec0`.
 
 ```
 partition wd0                                # divide the disk
+swapon /dev/wd0b                             # swap on the disk
 newfs wd0a                                   # make the root file system
 mount /dev/wd0a /mnt                         # attach it at /mnt
 ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up

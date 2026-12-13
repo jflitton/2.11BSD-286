@@ -273,7 +273,7 @@ MAN_RULES = [
 ]
 MAN_AFTER = [
     ('games', ['usr/man/cat6']),
-    ('rcs', files('usr/new/man', 'cat1/rcsfreeze.0', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
+    ('rcs', files('usr/new/man', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
     ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
     ('mtools', ['usr/local/man/cat1/mtools.0']),
     ('base-man', ['usr/man']),
@@ -622,7 +622,7 @@ def previous(outdir):
         die('%sindex isn\'t signed by a key pkg has built in' % url)
     best = {}
     ours = {n for n, c in PACKAGES + SRC_PACKAGES}
-    for name, version, size, sha, path in pkg_publish.entries(index)[1]:
+    for name, version, size, sha, path, _ in pkg_publish.entries(index)[1]:
         if name in ours and (name not in best or debcmp(version, best[name][0]) > 0):
             best[name] = (version, size, sha, path)
     shutil.rmtree(outdir, ignore_errors=True)

@@ -24,9 +24,13 @@ reboot \- stopping and restarting the system
 .B \-lqndarsRD
 ]
 .SH DESCRIPTION
-2.11BSD is started by placing it in memory at location zero and transferring to
-its entry point.  Since the system is not reentrant, it is necessary to read
-it in from disk or tape each time it is to be boot strapped.
+At power-up or reset the BIOS starts the boot block, which starts
+.IR /boot .
+.I /boot
+loads the kernel's segments from 0x10000 up and jumps to its entry point.
+It loads
+.I /unix
+if nothing is typed at its prompt within five seconds.
 .PP
 .B "Rebooting a running system:"
 When the system is running and a reboot is desired,
@@ -89,15 +93,33 @@ flag in conjunction with the
 (halt) flag.
 .TP
 .B \-D
-Set the
-.IR autoconfig (8)
-debug flag.  This is normally not used unless one is debugging the
-.I autoconfig
-program.
+Set the autoconfig debug flag.
+The 286 has no autoconfig program.
 .TP
 .B \-R
 Tells the kernel to use the compiled in root device.  Normally the system
 uses the device from which it was booted as the root/swap/pipe/dump device.
+.PP
+On the 286 the kernel restarts the machine through the keyboard
+controller, and
+.I /boot
+gives the new kernel only its root device.
+So
+.BR \-a ,
+.BR \-r ,
+.BR \-s ,
+.BR \-f ,
+.B \-D
+and
+.B \-R
+have no effect on the next boot, and
+.I fastboot
+reboots as
+.I reboot
+does.
+To boot another kernel, type its name at
+.IR /boot 's
+prompt.
 .PP
 .I Reboot
 normally places a shutdown record in the login accounting file
@@ -120,14 +142,17 @@ and
 are synonymous with ``\fBreboot \-h\fP'' and ``\fBreboot \-f\fP'', respectively.
 .PP
 .B "Power fail and crash recovery:"
-Normally, the system will reboot itself at power-up or after crashes
-\fBif\fP the contents of low memory are intact.
+At power-up
+.I /boot
+loads
+.I /unix
+if nothing is typed within five seconds.
+After a crash the kernel restarts the machine, and the same happens.
 An automatic consistency check of the file systems will be
 performed, and unless this fails, the system will resume multi-user
 operations.
 .SH "SEE ALSO"
-autoconfig(8),
 sync(2),
-utmp(8),
+utmp(5),
 shutdown(8),
 syslogd(8)

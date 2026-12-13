@@ -260,6 +260,7 @@ pmode:  mov     ax, DGROUP
         lldt    ax
         mov     ax, GDT_TSS << 3
         ltr     ax
+        xor     bp, bp          ; the first frame: a trace ends at main
         call    far _main
 
 ; main returns when there is a first process to run.  It has filled in

@@ -31,7 +31,8 @@
 #			compiler's, it prints only the object's name.
 #	nroff, manroff	the system's nroff, compiled for this machine
 #			(nroff.py, which replaces each .so request with
-#			the file it names)
+#			the file it names, and dates the page by when its
+#			source last changed in git)
 #	eqn		the same (host.mk builds both)
 #	ex, ed		ex.py.  share/termcap's Makefile has ex run
 #			reorder on termcap.src, and bin/awk's has it run

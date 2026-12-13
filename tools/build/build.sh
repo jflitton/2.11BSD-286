@@ -52,8 +52,9 @@
 #     made there (stage.py).  Clean each directory whose Makefile or
 #     sources have changed.  When something every program is built with
 #     has changed, rebuild everything.  That means the compiler, its
-#     tools, or the headers (usr/include's .h files, not the kernel
-#     sources reached through its links).
+#     tools, the headers (usr/include's .h files, not the kernel
+#     sources reached through its links), or nroff and its macros, which
+#     format the manual.
 #  3. Make the root, OUT/dest, from scratch.  etc's distribution target
 #     makes its directories, /etc and /dev (usr/src/etc/Makefile).
 #     tape.py adds the files of 2.11BSD's distribution that /usr/src
@@ -221,6 +222,12 @@ names = [os.path.join(top, "obj/host/ccom", n)
 names += [os.path.join(top, n) for n in ("tools/cc", "tools/ncc",
           "tools/build/cc.py", "tools/build/ld.py", "tools/build/sh.py",
           "tools/build/rules.mk")]
+# The manual is formatted with nroff and its macros, by nroff.py, which
+# dates each page.
+names += [os.path.join(top, n) for n in ("obj/host/nroff",
+          "tools/build/nroff.py")]
+names += [os.path.join(top, "obj/host/tmac", n)
+          for n in sorted(os.listdir(os.path.join(top, "obj/host/tmac")))]
 if tools == "cross":
     names += [os.path.join(top, n) for n in ("tools/cc286",
               "tools/cc286.h", "tools/commonize.py", "tools/build/as.py")]

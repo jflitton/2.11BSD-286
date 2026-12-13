@@ -27,7 +27,7 @@ there is 64K, the same size as a segment here, and holds its variables
 and its mbufs. So here the network has its own data segment,
 `NET_GROUP`, and every pointer within it is near, as within the PDP-11's
 supervisor space. The network's files are compiled with `-nd=NET`, which
-names the segment, and the kernel's Makefile lists them as `NET`.
+names the segment, and the kernel's Makefile lists them as `NETOBJ`.
 
 As built, the segment is 57K: 256 mbufs of 128 bytes, 20 clusters of 1K,
 and about 6K of variables, including ARP's table. Upstream's 170 mbufs

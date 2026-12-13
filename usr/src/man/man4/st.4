@@ -1,8 +1,8 @@
 .\" Public Domain.  After ts.4 and mtio.4, for SCSI tapes on a PC.
 .\"
-.\"	@(#)st.4	1.1 (2.11BSD) 2026/11/27
+.\"	@(#)st.4	1.2 (2.11BSD) 2026/12/13
 .\"
-.TH ST 4 "November 27, 2026"
+.TH ST 4 "December 13, 2026"
 .UC 2
 .SH NAME
 st \- SCSI tapes
@@ -118,8 +118,11 @@ tcopy(1),
 dump(8),
 restor(8)
 .SH DIAGNOSTICS
-These are written on the terminal of whoever opened the tape, and the
-last three in the system's log as well.
+\fBst: id %d: %s: too many tapes\fR.  On the console, as the system
+looks for tapes: a drive beyond the NST the kernel was built with.
+.PP
+The others are written on the terminal of whoever opened the tape, and
+the last five in the system's log as well.
 .PP
 \fBst%d: no tape\fR.  The drive has no tape in it.
 .PP
@@ -134,13 +137,20 @@ protected against writing.
 of a size larger than 32K.
 .PP
 \fBst%d: a record of %D bytes, read with %u\fR.  A read was shorter than
-the record it found; the rest of the record is lost.
+the record it found.
+The read fails with EIO.
 .PP
 \fBst%d: a block not of %u bytes\fR.  The tape has blocks of another size
 than the drive's.
 .PP
 \fBst%d: read: sense key %d, code %x\fR, and the same for a write.  The
 drive failed to read or write, for the reason the codes give.
+.PP
+\fBst%d: read: timeout\fR, or \fBadapter dead\fR, and the same for a
+write.  The adapter did not finish the command.
+.PP
+\fBst%d: read: mailbox %d, adapter %x, target %x\fR, and the same for a
+write.  Another failure, with the codes the adapter gave.
 .SH BUGS
 Only one adapter, and only unit 0 of a target.
 A drive switched on after the bus was looked over is not found.

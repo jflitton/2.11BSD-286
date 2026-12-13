@@ -33,10 +33,10 @@ Print count of number of files as well as space owned by each user.
 .SH "SEE ALSO"
 du(1), ls(1), ncheck(8)
 .SH BUGS
-The default file systems \fB/dev/rxp0a\fP and \fB/dev/rxp0h\fP are probably
+The default file system \fB/dev/rwd0a\fP is probably
 not correct for most systems.
 .sp
 Files with links are included multiple times in the totals.
 .sp
-A static array indexed by userid is used internally.  Userids greater than NUID 
-(currently set to 500) will not be included in totals.
+A static array indexed by userid is used internally.  Userids of NUID
+(currently 300) or more are not included in totals.

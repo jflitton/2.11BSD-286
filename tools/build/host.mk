@@ -67,18 +67,20 @@ $(H)/lex: $(addprefix $(LSRC)/,lmain.c sub1.c sub2.c header.c ldefs.c once.c \
 # Makefile installs them (strip.sed).  The only printer table built is
 # the line printer's.  The system also has that table as tabtn300 and
 # tabcrt, and so does this build: phantasia's help is formatted with
-# -Ttn300, and backgammon's rules with -Tcrt.
+# -Ttn300, and backgammon's rules with -Tcrt.  It is linked with
+# when.c, so the date a page says it was printed on is the one
+# nroff.py gives it.
 NR=	$(SRC)/usr.bin/roff
 NROFF=	$(addprefix common_source/,ni.c nii.c n1.c n2.c n3.c n4.c n5.c) \
 	nroff/n6.c $(addprefix common_source/,n7.c n8.c n9.c) nroff/n10.c \
 	common_source/hytab.c nroff/ntab.c common_source/suftab.c
 $(H)/nroff: $(addprefix $(NR)/,$(NROFF)) $(wildcard $(NR)/common_source/*.h) \
-		| $(H)
+		$(TOP)/tools/build/when.c | $(H)
 	@echo hostcc nroff
 	@$(HOSTCC) $(HOSTCFLAGS) -Wno-error=implicit-function-declaration \
 	    -Wno-error=implicit-int -DNROFF '-D_PATH_TMAC="tmac/"' \
 	    '-D_PATH_TERMTAB="term/"' -I$(NR)/common_source -o $@ \
-	    $(addprefix $(NR)/,$(NROFF))
+	    $(addprefix $(NR)/,$(NROFF)) $(TOP)/tools/build/when.c
 $(filter-out $(addprefix %.,$(MDOC)),$(HTMAC)): $(H)/tmac/%: $(TM)/% | $(H)/tmac
 	LC_ALL=C sed 's,/usr/share/tmac/,tmac/,' $< > $@
 $(filter $(addprefix %.,$(MDOC)),$(HTMAC)): $(H)/tmac/tmac.%: $(TM)/% \

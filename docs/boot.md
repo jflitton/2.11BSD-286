@@ -176,9 +176,8 @@ Limits:
   start of the system's PC partition.
 - `/boot` reads a kernel file through up to two levels of indirect
   blocks, which covers 64 MB. The first level reaches 260K. The kernel
-  built by the system's own compiler fits within it. The cross
-  compiler's kernel, at about 270K, does not, so booting it uses the
-  second level.
+  is larger, whichever compiler built it, so booting it uses the second
+  level.
 - A root on a partition other than `a` is passed on to the kernel. The
   kernel takes the swap area to be the partition whose number is the
   root's with the low bit set, as 2.11BSD always has. That is right
@@ -219,22 +218,23 @@ second disk.
 ## The kernel's start
 
 [`sys/i286/mch_start.s`](../usr/src/sys/i286/mch_start.s) runs in real
-mode until it has asked the BIOS for the memory size and what display
-it has, loaded any RAM disk image above 1M, enabled address line 20 and
-moved the interrupt controllers' vectors clear of the processor's
-exceptions. Then it enters protected mode and calls `main`, which
-creates the first process and becomes the swapper. Its comments go
-through each step.
+mode until it has asked the BIOS for the memory size, what display it
+has and whether it found a PS/2 mouse, copied the BIOS's tables for the
+AT disk controller's two drives, loaded any RAM disk image above 1M,
+enabled address line 20 and moved the interrupt controllers' vectors
+clear of the processor's exceptions. Then it enters protected mode and
+calls `main`, which creates the first process and becomes the swapper.
+Its comments go through each step.
 
 The global descriptor table's slots are in
-[`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own
-segments have fixed slots, from `GDT_KERNEL`, because the linker writes
-their selectors into the kernel (`ld -gdt 16`, `ne2aout.py --gdt 16`).
-The slots above those are handed out as the kernel starts (`gdtalloc`):
-the display's memory, and one for each 64K of the buffer pool's data. A
-descriptor's limit is the segment's exact size, so the kernel faults if
-it reads or writes past the end of its data or jumps past the end of a
-code segment.
+[`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own segments
+have fixed slots, from `GDT_KERNEL`, because the linker writes their
+selectors into the kernel (`ld -gdt 16`, `ne2aout.py --gdt 16`). The
+slots above those are handed out as the kernel starts (`gdtalloc`): the
+display's memory, one for each 64K of the buffer pool's data, and one
+that moves a pipe's data (`pipemove`). A descriptor's limit is the
+segment's exact size, so the kernel faults if it reads or writes past
+the end of its data or jumps past the end of a code segment.
 
 ## Exceptions and interrupts (`sys/i286/mch_trap.s`)
 
@@ -260,11 +260,11 @@ what the interrupted code resumes with.
 ## Not done yet
 
 - On a real machine, the system has started from a SCSI disk through a
-  1542CF's BIOS, and from a 1.44 MB diskette that the system made.
-  `/boot` has also started DOS on a second SCSI disk (`sd(1)`) on a
-  real machine. A 1.2 MB diskette, a RAM disk image and a `miniroot`
-  have started the system only in the emulator. The emulator's BIOS is
-  the PS/2 Model 30 286's own, but its drives are not real drives. The
-  kernel retries reads of a RAM disk image three times, and the boot
-  programs retry their reads three times. In the emulator neither has
-  ever had to.
+  1542CF's BIOS, from a 1.44 MB diskette that the system made, and from
+  the install diskette's `miniroot`. `/boot` has also started DOS on a
+  second SCSI disk (`sd(1)`) on a real machine. A 1.2 MB diskette and a
+  RAM disk image have started the system only in the emulator. The
+  emulator's BIOS is the PS/2 Model 30 286's own, but its drives are not
+  real drives. The kernel retries reads of a RAM disk image three times,
+  and the boot programs retry their reads three times. In the emulator
+  neither has ever had to.

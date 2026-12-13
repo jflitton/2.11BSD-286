@@ -23,7 +23,7 @@ optionally combined with \fBf\fP.
 .B f
 Use the first
 .I argument
-as the name of the file to read instead of the default /dev/rmt0.
+as the name of the file to read instead of the default /dev/rmt1.
 The argument may be a special file like /dev/nrmt1 (a tape drive), an ordinary
 file or '-' (the standard input).  The string /dev/stdin is a synonym for '-'.
 .TP
@@ -105,9 +105,9 @@ a complete dump tape onto a clear filesystem
 or to restore an incremental dump tape into the filesystem.
 Thus
 .PP
-	mkfs /dev/hp0a 4807
+	newfs wd1a
 .br
-	restor r /dev/hp0a
+	restor r /dev/rwd1a
 .PP
 is a typical sequence to restore a complete dump.
 .PP
@@ -115,11 +115,11 @@ Instead of first writing a tape using dump and  restoring the tape as above
 \fIrestor\fP can be used in a pipeline.
 For example to clone the root filesystem to another device.
 .PP
-         newfs rl0a
-         dump 0f - / | restor rf - /dev/rrl0a
+         newfs wd1a
+         dump 0f - / | restor rf - /dev/rwd1a
 .sp
 When cloning an active (mounted) filesystem you need to run \fIfsck\fP on the 
-target (rrl0a) after \fIrestor\fP to repair the unreferenced files and missing
+target (rwd1a) after \fIrestor\fP to repair the unreferenced files and missing
 blocks inconsistencies.
 .PP
 Another

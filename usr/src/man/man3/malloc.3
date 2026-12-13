@@ -59,6 +59,10 @@ It calls
 .IR brk (2))
 to get more memory from the system when there is no
 suitable space already free.
+In the large model it gets memory a segment at a time with
+.IR segalloc (2)
+instead, and one block can be no larger than a segment,
+a little under 64K bytes.
 .PP
 .I realloc
 changes the size of the block pointed to by
@@ -100,12 +104,9 @@ return.
 Each of the allocation routines returns a pointer
 to space suitably aligned (after possible pointer coercion)
 for storage of any type of object.
-If the space is of
-.I pagesize
-or larger, the memory returned will be page-aligned.
 .SH SEE ALSO
 brk(2),
-pagesize(2)
+segalloc(2)
 .SH DIAGNOSTICS
 .I malloc, realloc
 and

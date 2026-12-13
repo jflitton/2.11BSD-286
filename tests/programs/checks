@@ -1141,10 +1141,11 @@ total
 # sh /mnt/d/manroff SOURCE PAGE: check that nroff, run the way manroff
 # runs it, makes PAGE from SOURCE, as the build did.  The build ran the
 # manroff command from the page's Makefile, as tools/build has it.  The
-# date each page was printed on is ignored, with the spaces after it,
-# which are one fewer for a date of one more digit.
-nroff -man -h $1 | sed 's,^Printed [0-9/]* *,Printed ,' > a
-sed 's,^Printed [0-9/]* *,Printed ,' $2 | cmp - a && echo $2
+# date each page was printed on is ignored, with the spaces or tab
+# after it, which differ with the date's width.  The build dates a page
+# by when its source last changed, and nroff here by today.
+nroff -man -h $1 | sed 's,^Printed [0-9/]*[ 	]*,Printed ,' > a
+sed 's,^Printed [0-9/]*[ 	]*,Printed ,' $2 | cmp - a && echo $2
 == nroff
 sh /mnt/d/manroff /mnt/d/ls.1 /usr/man/cat1/ls.0
 sh /mnt/d/manroff /mnt/d/mkdir.1 /usr/man/cat1/mkdir.0
@@ -1789,6 +1790,10 @@ sed 's/[ 	][ 	]*/ /g' etc/hosts
 cat etc/resolv.conf
 (echo; echo 192.168.1.61; echo; echo; echo) | netsetup . > /dev/null; echo $?
 sed 's/[ 	][ 	]*/ /g' etc/hosts
+(echo; echo 192.168.1.1; echo; echo; echo 192.168.1.1; echo 192.168.1.254; echo) | netsetup . > o; echo $?
+grep -c 'four numbers' o
+grep -c 'own address' o
+grep '^gateway=' etc/rc.conf
 --
 netsetup: no Ethernet card found
 0
@@ -1804,6 +1809,11 @@ netsetup: no Ethernet card found
 0
 127.0.0.1 localhost
 192.168.1.61 bsd.home.lan bsd
+netsetup: no Ethernet card found
+0
+1
+1
+gateway=192.168.1.254
 == badsect
 mkdir m
 mount /dev/wd1e /tmp/w/m

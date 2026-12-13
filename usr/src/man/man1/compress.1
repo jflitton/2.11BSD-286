@@ -227,7 +227,11 @@ Although compressed files are compatible between machines with large memory,
 .BR \-b \12
 should be used for file transfer to architectures with 
 a small process data space (64KB or less, as exhibited by the DEC PDP
-series, the Intel 80286, etc.)
+series).
+This system's compress makes and reads 16-bit codes, with the tables in
+segments of their own.
+When the system has no memory to give, compress makes 12-bit codes, and
+uncompress says it has no memory for a file of more.
 .PP
 .I compress
 should be more flexible about the existence of the `.Z' suffix.

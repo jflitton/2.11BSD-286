@@ -19,7 +19,7 @@ vmstat \- report virtual memory statistics (2.11BSD)
 .SH SYNOPSIS
 .B vmstat
 [
-.B \-fsip
+.B \-fsp
 ]
 [ drives ]
 [ interval [ count ] ]
@@ -100,7 +100,7 @@ pi	pages swapped in
 po	pages swapped out
 fr	text table entries freed
 fc	text table entries placed in cache
-ov	user mode overlay changes
+ov	user mode overlay changes, always 0 on the 286
 .fi
 .s1
 Swap: information about swaping activity (\-p only)
@@ -118,11 +118,11 @@ System: various rate averages per second over last 5 seconds.
 .s1
 .t1
 .nf
-pd	pseudo-dma interrupts (\-p only)
+pd	pseudo-dma interrupts (\-p only), always 0 on the 286
 in	(non clock) device interrupts per second
 sy	system calls per second
 tr	traps/faults per second (\-p only)
-ov	user mode overlay changes (\-p only)
+ov	user mode overlay changes (\-p only), always 0 on the 286
 cs	cpu context switch rate (switches/sec)
 .fi
 .s1
@@ -137,11 +137,7 @@ id	cpu idle
 .PP
 If more than 4 disk drives are configured in the system,
 .I vmstat
-displays only the first 4 drives, with priority given
-to Massbus disk drives (i.e. if both Unibus and Massbus
-drives are present and the total number of drives exceeds
-4, then some number of Unibus drives will not be displayed
-in favor of the Massbus drives).  To force
+displays only the first 4 drives.  To force
 .I vmstat
 to display specific drives, their names may be supplied on
 the command line.

@@ -33,6 +33,12 @@ and a tally is made if the disk is active.
 From these numbers and given the transfer rates
 of the devices it is possible to determine
 average seek times for each device.
+On the 286 no disk driver counts seeks, so the seek column is always 0.
+The
+.I sd
+driver gives no transfer rate, so an
+.I sd
+disk shows 0 in every column.
 .PP
 The optional
 .I interval
@@ -50,11 +56,7 @@ argument restricts the number of reports.
 .PP
 If more than 4 disk drives are configured in the system,
 .I iostat
-displays only the first 4 drives, with priority given
-to Massbus disk drives (i.e. if both Unibus and Massbus
-drives are present and the total number of drives exceeds
-4, then some number of Unibus drives will not be displayed
-in favor of the Massbus drives).  To force
+displays only the first 4 drives.  To force
 .I iostat
 to display specific drives, their names may be supplied on
 the command line.

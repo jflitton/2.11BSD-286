@@ -14,7 +14,7 @@
 # IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
 # WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 #
-#	@(#)Makefile	2.4 (2.11BSD) 2026/11/27
+#	@(#)Makefile	2.5 (2.11BSD) 2026/12/13
 #
 # 80286: only the pages for programs this system has.  as(1) is left
 # out: the 286 has its own as, and bin/as's Makefile installs its page.
@@ -33,7 +33,7 @@ SRCS=	adb.1 addbib.1 apply.1 apropos.1 at.1 atq.1 atrm.1 \
 	m4.1 mail.1 make.1 man.1 mesg.1 mkdep.1 \
 	more.1 mset.1 msgs.1 mt.1 mv.1 netstat.1 newaliases.1 nice.1 nm.1
 SRCS1=	nroff.1 nslookup.1 od.1 pagesize.1 \
-	pi.1 pix.1 plot.1 pr.1 printenv.1 ps.1 ptx.1 pwd.1 px.1 \
+	pi.1 pix.1 plot.1 pr.1 printenv.1 prof.1 ps.1 ptx.1 pwd.1 px.1 \
 	pxp.1 \
 	quota.1 ratfor.1 rcp.1 rdist.1 refer.1 rev.1 \
 	rm.1 rmail.1 rmdir.1 roffbib.1 rsh.1 ruptime.1 rwho.1 \
@@ -62,7 +62,7 @@ OBJS1=	adb.0 addbib.0 apply.0 apropos.0 at.0 atq.0 atrm.0 \
 	m4.0 mail.0 make.0 man.0 mesg.0 mkdep.0 \
 	more.0 mset.0 msgs.0 mt.0 mv.0 netstat.0 newaliases.0 nice.0 nm.0
 OBJS2=	nroff.0 nslookup.0 od.0 pagesize.0 \
-	pi.0 pix.0 plot.0 pr.0 printenv.0 ps.0 ptx.0 pwd.0 px.0 \
+	pi.0 pix.0 plot.0 pr.0 printenv.0 prof.0 ps.0 ptx.0 pwd.0 px.0 \
 	pxp.0 \
 	quota.0 ratfor.0 rcp.0 rdist.0 refer.0 rev.0 \
 	rm.0 rmail.0 rmdir.0 roffbib.0 rsh.0 ruptime.0 rwho.0 \

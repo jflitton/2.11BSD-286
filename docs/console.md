@@ -72,15 +72,15 @@ VGA. The bell is the speaker, driven by channel 2 of the timer, for an
 eighth of a second.
 
 The display goes off after `machdep.screen_off` seconds with no key
-pressed or released; cons(4) says what turns it on. On a VGA the
-picture and the sync go off, so a monitor that knows VESA power saving
-sleeps. On an EGA only the picture goes off, through the attribute
-controller, because the registers that hold the other bits cannot be
-read. The kernel counts the seconds itself, apart from the time of day,
-so setting the clock does not turn the display off. 4.3BSD and 4.4BSD
-had nothing like this; the timer is in the kernel, as in FreeBSD's
-syscons and OpenBSD's wscons, because a daemon could not see Shift
-alone and would poll from a process of its own.
+pressed or released and no move of the mouse; cons(4) says what turns it
+on. On a VGA the picture and the sync go off, so a monitor that knows
+VESA power saving sleeps. On an EGA only the picture goes off, through
+the attribute controller, because the registers that hold the other bits
+cannot be read. The kernel counts the seconds itself, apart from the
+time of day, so setting the clock does not turn the display off. 4.3BSD
+and 4.4BSD had nothing like this; the timer is in the kernel, as in
+FreeBSD's syscons and OpenBSD's wscons, because a daemon could not see
+Shift alone and would poll from a process of its own.
 
 ## The terminal
 
@@ -131,7 +131,9 @@ terminal state alone, and it reaches the screens even when
 `rc.conf` names as `mouse`. If it names none, `rc` tries `moused psm0`,
 which fails quietly without a mouse, since `psm0` opens only if the
 kernel found one. FreeBSD's `devd` starts `moused` for `psm0` in the
-same way.
+same way. `mouse=NO` turns the mouse off. `install` asks for a serial
+mouse's port, names it as `mouse`, and turns that port's login off in
+`/etc/ttys`.
 `CONS_MOUSE` moves the pointer and shows a selection, and returns the
 modes of the program on the screen. `CONS_ROW` reads a row, so `moused` can
 find a word and copy text. `CONS_PASTE` types text on the screen being
@@ -155,8 +157,8 @@ the marks off, and the drawing puts them back when it ends.
 PS/2 mouse port, the keyboard controller's second port. The two ports
 share the controller's data register, and the status register says whose
 byte is waiting. So `kbd.c`'s interrupt handler serves both interrupt 1
-and interrupt 12, and passes the mouse's bytes to `psm.c`. Before this,
-`kbd.c` threw them away.
+and interrupt 12, and passes the mouse's bytes to `psm.c`. In a kernel
+without `psm` (`NPSM` 0), `kbd.c` throws them away.
 
 The driver looks for a mouse only if the BIOS found one: bit 2 of the
 equipment word (INT 11h), which the start code reads in real mode, as
@@ -169,8 +171,8 @@ off checks that the controller has a mouse port, as Linux does: the
 port's bit in the command byte must follow the commands that turn the
 port off and on. An AT's controller has no mouse port, and on one a byte
 meant for the mouse would go to the keyboard. Then the mouse must
-acknowledge a command. `machdep.c` prints `psm0 irq 12` later, once the
-kernel keeps its messages.
+acknowledge a command. `psmattach` prints `psm0 irq 12` later, called
+from `machdep.c` once the kernel keeps its messages.
 
 The device gives the mouse's three-byte packets as they come. A
 packet's first byte always has bit 3 set, and `psm.c` drops bytes until
@@ -206,11 +208,11 @@ and COM2 at 2F8 with 3. A port is taken to be present if its line
 control register keeps what is written to it. Speeds are set with
 `stty`, from 50 to 9600, with 19200 and 38400 as `exta` and `extb`. A
 port always sends eight bits with no parity. The tty layer generates
-parity in software when asked for it, as before. The port's lines are
-not watched: an open port is assumed to have a terminal on it. Closing
-a port with `hupcl` set drops DTR. The driver moves one character at a
-time; it does not use a 16550's FIFO. Its comments say why it writes a
-speed's divisor only when the speed changes.
+parity in software when asked for it, as upstream's does. The port's
+lines are not watched: an open port is assumed to have a terminal on it.
+Closing a port with `hupcl` set drops DTR. The driver moves one
+character at a time; it does not use a 16550's FIFO. Its comments say
+why it writes a speed's divisor only when the speed changes.
 
 ## The parallel port
 
@@ -231,7 +233,7 @@ It fixes three bugs in upstream's:
 - Once the port was closed, the clock stopped checking, so a character
   taken from the queue but not yet sent waited for the next open.
 - `MAKEDEV` made `lp1` minor 1, which the driver takes to be `lp0` in
-  capitals-only mode. It now makes it minor 8.
+  capitals-only mode. Here it makes it minor 8.
 
 ## Tests
 

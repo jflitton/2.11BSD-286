@@ -165,3 +165,7 @@ The data was specified to be received into a non-existent
 or protected part of the process address space.
 .SH SEE ALSO
 fcntl(2), read(2), send(2), select(2), getsockopt(2), socket(2)
+.SH BUGS
+The C library has no
+.I recvmsg
+function, although the kernel has the system call.

@@ -54,12 +54,12 @@ the tree differ only in case):
 make -C usr/src/sys/PC                # the kernel
 make -C usr/src/sys/i286stand         # the boot sectors and /boot
 make -C usr/src root                  # the rest, and the root file system
-python3 tools/mkdisk.py -p -b obj/nstand/hdboot.bin -m obj/nstand/mbr.bin \
-    disk.img a=obj/root/root.fs b=swap:4000
+python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
+    -m obj/nstand/mbr.bin disk.img a=obj/root/root.fs b=swap:4000
 ```
 
 The system is built by its own compiler, which the host's C compiler
-builds first. The last command makes `disk.img`, a bootable 20 MB IDE
+builds first. The last command makes `disk.img`, a bootable 40 MB IDE
 disk. [Building and testing](docs/building-and-testing.md) covers the rest,
 including a build with Open Watcom and NASM, and the tests, which boot
 the system in 86Box.
