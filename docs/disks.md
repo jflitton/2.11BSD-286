@@ -203,8 +203,10 @@ are and in how the drive's 16 data lines cross the 8-bit bus:
 The layouts, and the way to tell the cards apart, are the XTIDE
 Universal BIOS's.
 
-- The driver looks for one card, at 0x300, 0x320, 0x340 and 0x240 in
-  turn (`wdxtport`). A card has no registers of its own, so what the
+- The driver looks for one card, at 0x300 and then every 0x10 from
+  0x200 to 0x3E0 (`wdxtport`), as a card's switches can set any of
+  them. It passes over 0x2F0 (COM2) and 0x3B0 to 0x3D0 (the display).
+  A card has no registers of its own, so what the
   driver finds is the card's drive. The drive's status can be read at
   two ports, and which two tells an XT-CF from an XT-IDE. The driver
   only reads until the status has shown at both. An XT-IDE is a rev 2
