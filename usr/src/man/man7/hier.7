@@ -2,14 +2,15 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)hier.7	6.2 (2.11BSD) 2026/9/27
+.\"	@(#)hier.7	6.3 (2.11BSD) 2026/12/13
 .\"
-.TH HIER 7 "May 20, 1985"
+.\" 80286: the system's own tree, as the build makes its root.
+.TH HIER 7 "December 13, 2026"
 .UC 4
 .SH NAME
 hier \- file system hierarchy
 .SH DESCRIPTION
-The following outline gives a quick tour through a representative
+The following outline gives a quick tour through the system's
 directory hierarchy.
 .na
 .nh
@@ -18,6 +19,9 @@ root
 .PD 0
 .IP /unix
 the kernel binary (UNIX itself)
+.IP /boot
+the program that loads the kernel,
+.BR reboot (8)
 .IP /lost+found
 directory for connecting detached files for
 .BR fsck (8)
@@ -30,17 +34,26 @@ shell script to create special files
 site specific part of MAKEDEV
 .IP console
 main console,
-.BR tty (4)
+.BR cons (4)
+.IP ttyv*
+the console's other screens,
+.BR cons (4)
 .IP tty*
 terminals,
 .BR tty (4)
-.IP xp*
-disks,
-.BR xp (4)
-.IP rxp*
-raw disks,
-.BR ra (4)
-.IP rra*
+.IP wd*
+AT, IDE and XT-IDE disks; rwd* raw
+.IP sd*
+SCSI disks; rsd* raw
+.IP fl*
+diskettes; rfl* raw,
+.BR fl (4)
+.IP rmt*
+SCSI tapes; nrmt* not rewound,
+.BR st (4)
+.IP lp*
+parallel ports,
+.BR lp (4)
 .IP ...
 .RE
 .IP /bin/
@@ -54,12 +67,25 @@ C compiler executive, /lib/c0, /lib/c1, /lib/cpp, /lib/c2
 C shell
 .IP ...
 .RE
+.IP /sbin/
+programs to run and repair the system, e.g. /usr/sbin/ (8)
+.RS
+.IP fsck
+file system check,
+.BR fsck (8)
+.IP mount
+.BR mount (8)
+.IP ...
+.RE
 .IP /lib/
 object libraries and other stuff, e.g. /usr/lib/
 .RS
 .IP libc.a
 system calls, standard I/O, etc. (2,3)
-.IP ...
+.IP m/
+the C library for the medium model
+.IP l/
+the C library for the large model
 .IP c0
 .IP c1
 C compiler proper
@@ -69,12 +95,12 @@ C preprocessor
 C code improver
 .IP ...
 .RE
+.IP /mdec/
+boot blocks,
+.BR disklabel (8)
 .IP /etc/
 essential data and maintenance utilities; sect (8)
 .RS
-.IP dump
-dump program
-.BR dump (8)
 .IP passwd
 password file,
 .BR passwd (5)
@@ -87,12 +113,6 @@ message of the day,
 .IP termcap
 description of terminal capabilities,
 .BR termcap (5)
-.IP ttytype
-table of what kind of terminal is on each port,
-.BR ttytype (5)
-.IP mtab
-mounted file table,
-.BR mtab (5)
 .IP fstab
 file system configuration table
 .BR fstab (5)
@@ -112,7 +132,7 @@ protocol name to protocol number mapping file,
 network services definition file,
 .BR services (5)
 .IP remote
-names and description of remote hosts for 
+names and description of remote hosts for
 .BR tip (1),
 .BR remote (5)
 .IP phones
@@ -121,39 +141,39 @@ private phone numbers for remote hosts, as described in
 .IP ttys
 properties of terminals,
 .BR ttys (5)
-.IP getty
-part of
-.BR login ,
-.BR getty (8)
 .IP init
 the parent of all processes,
 .BR init (8)
 .IP rc
-shell program to bring the system up
-.IP rc.local
-site dependent portion of 
+shell program to bring the system up,
+.BR rc (8)
+.IP rc.conf
+the settings
 .I rc
-.IP cron
-the clock daemon,
+reads: the machine's name, its network, and which daemons to start
+.IP crontab
+what
 .BR cron (8)
-.IP mount
-.BR mount (8)
+runs, and when
+.IP uucp/
+data for
+.BR uucp (1),
+such as L.sys, the remote system names and numbers
 .IP ...
 .RE
-.IP /sys/
-system source
+.IP /home/
+users' home directories
+.IP /root/
+the super-user's home directory
+.IP /mnt/
+an empty directory to mount a file system on
+.IP /sys
+symbolic link to /usr/src/sys, the system's source
 .RS
 .IP h/
 header (include) files
-.RS
-.IP acct.h
-.BR acct (5)
-.IP stat.h
-.BR stat (2)
-.IP ...
-.RE
 .IP sys/
-machine independent system source 
+machine independent system source
 .RS
 .IP init_main.c
 .IP uipc_socket.c
@@ -163,49 +183,61 @@ machine independent system source
 .IP conf/
 site configuration files
 .RS
-.IP GENERIC
+.IP PC
+the configuration of the distributed kernel
 .IP ...
 .RE
+.IP PC/
+where that kernel is built
 .IP net/
 general network source
 .IP netinet/
 DARPA Internet network source
-.IP netimp/
-network code related to use of an IMP
+.IP i286/
+source specific to the 80286
 .RS
-.IP if_imp.c
-.IP if_imphost.c
-.IP if_imphost.h
-.IP ...
-.RE
-.IP pdp/
-source specific to the PDP-11
-.RS
-.IP locore.s
 .IP machdep.c
+.IP trap.c
 .IP ...
 .RE
-.IP pdpuba/
-device drivers
+.IP i286at/
+device drivers for the PC
 .RS
-.IP dh.c
-.IP ra.c
-.IP xp.c
+.IP wd.c
+.IP sd.c
+.IP fl.c
 .IP ...
 .RE
-.IP pdpif
-network interface drivers for the PDP-11
+.IP i286if/
+network interface drivers for the PC
 .RS
-.IP if_de.c
-.IP if_qe.c
-.IP if_qt.c
+.IP if_ne.c
+.IP if_ep.c
+.IP if_ec.c
 .IP ...
 .RE
 .RE
 .IP /tmp/
 temporary files
+.IP /var/
+files that change as the system runs
+.RS
+.IP db/pkg/
+what
+.BR pkg (8)
+has installed
+.IP log/
+logs
+.IP run/
+.RS
+.IP utmp
+who is logged in,
+.BR utmp (5)
+.IP ...
+.RE
+.RE
 .IP /usr/
-general-pupose directory
+general-purpose directory
 .RS
 .IP adm/
 administrative information
@@ -214,30 +246,54 @@ administrative information
 login history,
 .BR utmp (5)
 .IP messages
-hardware error messages
+system messages,
+.BR syslogd (8)
 .RE
-.IP /usr\t/bin
-.RS
+.IP bin/
 utility programs, to keep /bin/ small
+.IP sbin/
+administration programs, to keep /sbin/ small
+.IP ucb/
+programs developed at UCB
+.RS
+.IP ex
+command editor for experienced users
+.IP vi
+visual editor
+.IP Mail
+mail reading/sending subsystem
+.IP man
+on line documentation
+.IP pi
+Pascal translator
+.IP px
+Pascal interpreter
+.IP ...
+.RE
+.IP libexec/
+programs that other programs run
+.RS
+.IP getty
+part of
+.BR login ,
+.BR getty (8)
+.IP atrun
+scheduler for
+.BR at (1)
+.IP struct/
+passes of
+.BR struct (1)
+.IP ...
+.RE
 .IP tmp/
 temporaries, to keep /tmp/ small
-.RS
-.IP stm*
-used by
-.BR sort (1)
-.IP raster
-used by
-.BR plot (1)
-.RE
 .IP dict/
 word lists, etc.
 .RS
 .IP words
 principal word list, used by
 .BR look (1)
-.IP spellhist
-history file for
-.BR spell (1)
+.IP ...
 .RE
 .IP games/
 .RS
@@ -249,13 +305,6 @@ library of stuff for the games
 what
 .BR quiz (6)
 knows
-.RS
-.IP index
-category index
-.IP africa
-countries and capitals
-.IP ...
-.RE
 .IP ...
 .RE
 .IP ...
@@ -274,21 +323,25 @@ standard I/O,
 .IP sys/
 system-defined layouts, e.g. /sys/h
 .IP net/
-symbolic link to sys/net
-.IP machine/
-symbolic link to sys/machine
+the network's, from /sys/net
+.IP i286/
+the 80286's, from /sys/i286
 .IP ...
 .RE
 .IP lib/
 object libraries and stuff, to keep /lib/ small
 .RS
-.IP atrun
-scheduler for
-.BR at (1)
-.IP struct/
-passes of
-.BR struct (1)
+.IP libm.a
+the math library
+.IP m/
+the libraries for the medium model
+.IP l/
+the libraries for the large model
 .IP ...
+.RE
+.IP share/
+data shared by programs
+.RS
 .IP tmac/
 macros for
 .BR troff (1)
@@ -304,294 +357,72 @@ macros for
 .IP font/
 fonts for
 .BR troff (1)
+.IP misc/
 .RS
-.IP ftR
-Times Roman
-.IP ftB
-Times Bold
-.IP ...
-.RE
-.IP uucp/
-programs and data for
-.BR uucp (1)
-.RS
-.IP L.sys
-remote system names and numbers
-.IP uucico
-the real copy program
-.IP ...
-.RE
 .IP units
 conversion tables for
 .BR units (1)
 .IP eign
 list of English words to be ignored by
 .BR ptx (1)
+.IP ...
 .RE
+.IP zoneinfo/
+time zones,
+.BR tzfile (5)
+.IP ...
 .RE
-.br
-.ne 5
-.IP /usr/\tman/
-.RS
-volume 1 of this manual,
+.IP man/
+this manual, preformatted,
 .BR man (1)
 .RS
-.IP man0/
-general
-.RS
-.IP intro
-introduction to volume 1,
-.BR ms (7)
-format
-.IP xx
-template for manual page
-.RE
-.IP man1/
-chapter 1
-.RS
-.IP as.1
-.IP mount.1m
-.IP ...
-.RE
-.IP ...
 .IP cat1/
-preformatted pages for section 1
+section 1
 .IP ...
+.IP whatis
+the line under each page's NAME,
+.BR whatis (1)
 .RE
+.IP local/
+programs added to the system, with their pages in local/man/
+.IP new/
+new versions of programs, with their pages in new/man/
 .IP msgs/
 messages, e.g.
 .BR msgs (1)
-.RS
-.IP bounds
-highest and lowest message
-.RE
-.IP new/
-binaries of new versions of programs
 .IP preserve/
 editor temporaries preserved here after crashes/hangups
-.IP public/
-binaries of user programs - write permission to everyone
+.IP skel/
+the files a new user is given
 .IP spool/
 delayed execution files
 .RS
 .IP at/
-used by 
+used by
 .BR at (1)
 .IP lpd/
 used by
 .BR lpr (1)
-.RS
-.IP lock
-present when line printer is active
-.IP cf*
-copy of file to be printed, if necessary
-.IP df*
-daemon control file,
-.BR lpd (8)
-.IP tf*
-transient control file, while 
-.I lpr
-is working
-.RE
-.IP uucp/
-work files and staging area for 
-.BR uucp (1)
-.RS
-.IP LOGFILE
-summary log
-.IP LOG.*
-log file for one transaction
-.RE
 .IP mail/
 mailboxes for
 .BR mail (1)
-.IP uucp/
-work files and staging area for 
-.BR uucp (1)
-.RS
-.IP LOGFILE
-summary log
-.IP LOG.*
-log file for one transaction
 .IP mqueue/
-mail queue for 
+mail queue for
 .BR sendmail (8)
-.RE
-.RE
-.TP
-.I wd
-initial working directory of a user,
-typically
-.I wd
-is the user's login name
-.RS
-.TP
-.BR . profile
-set environment for
-.BR sh (1),
-.BR environ (7)
-.TP
-.BR . project
-what you are doing (used by (
-.BR finger (1)
-)
-.TP
-.BR . cshrc
-startup file for
-.BR csh (1)
-.TP
-.BR . exrc
-startup file for
-.BR ex (1)
-.TP
-.BR . plan
-what your short-term plans are (used by
-.BR finger (1)
-)
-.TP
-.BR . netrc
-startup file for various network programs
-.TP
-.BR . msgsrc
-startup file for
-.BR msgs (1)
-.TP
-.BR . mailrc
-startup file for
-.BR mail (1)
-.IP calendar
-user's datebook for
-.BR calendar (1)
-.RE
-.IP doc/
-papers, mostly in volume 2 of this manual, typically in
-.BR ms (7)
-format
-.RS
-.IP as/
-assembler manual
-.IP c
-C manual
+.IP uucp/
+work files and staging area for
+.BR uucp (1)
 .IP ...
 .RE
-.RE
-.RE
-.IP /usr/\tsrc/
-.RS
-.IP
-source programs for utilities, etc.
+.IP src/
+source, once it is installed with
+.B "pkg install src"
 .RS
 .IP bin/
 source of commands in /bin
-.RS
-.IP as/
-assembler
-.IP ar.c
-source for
-.BR ar (1)
-.IP ...
-.RE
-.IP usr.bin/
-source for commands in /usr/bin
-.RS
-.IP troff/
-source for
-.I nroff
-and
-.BR troff (1)
-.RS
-.IP font/
-source for font tables, /usr/lib/font/
-.RS
-.IP ftR.c
-Roman
-.IP ...
-.RE
-.IP term/
-terminal characteristics tables, /usr/lib/term/
-.RS
-.IP tab300.c
-DASI 300
-.IP ...
-.RE
-.IP ...
-.RE
-.RE
-.IP ucb
-source for programs in /usr/ucb
-.IP games/
-source for /usr/games
-.IP lib/
-source for programs and archives in /lib
-.RS
-.IP libc/
-C runtime library
-.RS
-.IP csu/
-startup and wrapup routines needed with every C program
-.RS
-.IP crt0.s
-regular startup
-.IP mcrt0.s
-modified startup for
-.I cc \-p
-.RE
 .IP sys/
-system calls (2)
-.RS
-.IP access.s
-.IP brk.s
+the system's source, also /sys
 .IP ...
-.RE
-.RE
-.IP stdio/
-standard I/O functions (3)
-.RS
-.IP fgets.c
-.IP fopen.c
-.IP ...
-.RE
-.IP gen/
-other functions in (3)
-.RS
-.IP abs.c
-.IP ...
-.RE
-.IP net/
-network functions in (3)
-.RS
-.IP gethostbyname.c
-.IP ...
-.RE
-.RE
-.IP local/
-source which isn't normally distributed
-.IP new/
-source for new versions of commands and library routines
-.IP old/
-source for old versions of commands and library routines
-.IP ucb/
-binaries of programs developed at UCB
-.RS
-.IP ...
-.IP edit
-editor for beginners
-.IP ex
-command editor for experienced users
-.IP ...
-.IP mail
-mail reading/sending subsystem
-.IP man
-on line documentation
-.IP ...
-.IP pi
-Pascal translator
-.IP px
-Pascal interpreter
-.IP ...
-.IP vi
-visual editor
-.RE
 .RE
 .RE
 .ad

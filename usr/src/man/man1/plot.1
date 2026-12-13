@@ -89,6 +89,9 @@ option of
 .BR lpr (1)
 to send the result directly to the plotter device rather than to
 the standard output.
+This system's
+.I /etc/printcap
+has no entries for these plotters, and their filters are not installed.
 .SH FILES
 /usr/bin/t4013
 .br
@@ -114,6 +117,6 @@ the standard output.
 .br
 /usr/bin/implot
 .br
-/usr/ucb/lpr
+/usr/bin/lpr
 .SH "SEE ALSO"
 plot(3), plot(3F), plot(5), lpr(1)

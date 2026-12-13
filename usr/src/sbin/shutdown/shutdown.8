@@ -89,10 +89,10 @@ With the
 .B \-f
 option,
 .I shutdown
-arranges, in the manner of
-.IR fastboot (8),
-that when the system is rebooted the file systems will not
-be checked.  The
+writes
+.IR /fastboot ,
+which nothing on this system reads: the file systems are checked as
+usual when the system next starts.  The
 .B \-n
 option prevents the normal
 .IR sync (2)

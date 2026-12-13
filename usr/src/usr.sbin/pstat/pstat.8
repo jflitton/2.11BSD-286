@@ -202,13 +202,10 @@ The process ID of parent process.
 If in core memory address of the `u-area' of the process.
 If swapped out, the position in the swap area
 measured in multiples of 512 bytes.
-.IP SADDR
-Address of stack area.
-to this process.
-.IP DADDR
-Address of data area.
+.IP SLOT
+The kernel slot that holds the process's user structure while it runs.
 .IP SIZE
-Size of process image (data+stack) in multiples of 512 bytes.
+Size of the process's own segments in multiples of 512 bytes.
 .IP WCHAN
 Wait channel number of a waiting process.
 .IP LINK
@@ -380,10 +377,8 @@ well as the total amount and size largest segment of free memory in kBytes.
 .PD
 .TP
 .B \-m
-print the ub_map, describing free UNIBUS mapping registers, and 
-a summary on free mapping registers.
-The summary gives the number of used and available ub_map entries as well
-as the total amount and size largest segment of free registers.
+print the ub_map, describing free UNIBUS mapping registers.
+The 286 has no UNIBUS map, so this prints nothing.
 .TP
 .B \-T
 prints the number of used and free slots in the several system tables

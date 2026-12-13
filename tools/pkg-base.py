@@ -273,7 +273,7 @@ MAN_RULES = [
 ]
 MAN_AFTER = [
     ('games', ['usr/man/cat6']),
-    ('rcs', files('usr/new/man', 'cat1/rcsfreeze.0', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
+    ('rcs', files('usr/new/man', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
     ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
     ('mtools', ['usr/local/man/cat1/mtools.0']),
     ('base-man', ['usr/man']),

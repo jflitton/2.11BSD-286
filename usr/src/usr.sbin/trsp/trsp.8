@@ -34,6 +34,12 @@ prints all the trace records found in the system
 grouped according to SPP connection protocol control
 block (PCB).  The following options may be used to
 alter this behavior.
+.PP
+This system's kernel has no SPP, so
+.I trsp
+only says that
+.I /unix
+has no names for it.
 .TP
 .B \-s
 in addition to the normal output,
@@ -84,7 +90,7 @@ If debugging is being performed on a system or
 core file other than the default, the last two
 arguments may be used to supplant the defaults.
 .SH FILES
-/vmunix
+/unix
 .br
 /dev/kmem
 .SH "SEE ALSO"

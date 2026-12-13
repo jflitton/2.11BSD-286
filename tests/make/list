@@ -1170,6 +1170,7 @@
 /usr/man/cat1/pr.0 f 444 0.10
 /usr/man/cat1/printenv.0 f 444 0.10
 /usr/man/cat1/printf.0 f 444 0.10
+/usr/man/cat1/prof.0 f 444 0.10
 /usr/man/cat1/ps.0 f 444 0.10
 /usr/man/cat1/ptx.0 f 444 0.10
 /usr/man/cat1/pwd.0 f 444 0.10
@@ -1282,7 +1283,6 @@
 /usr/man/cat2 d 755 0.0
 /usr/man/cat2/accept.0 f 444 0.10
 /usr/man/cat2/access.0 f 444 0.10
-/usr/man/cat2/acct.0 f 444 0.10
 /usr/man/cat2/adjtime.0 f 444 0.10
 /usr/man/cat2/bind.0 f 444 0.10
 /usr/man/cat2/brk.0 f 444 0.10 = /usr/man/cat2/brk.0
@@ -1303,10 +1303,8 @@
 /usr/man/cat2/fchmod.0 f 444 0.10 = /usr/man/cat2/chmod.0
 /usr/man/cat2/fchown.0 f 444 0.10 = /usr/man/cat2/chown.0
 /usr/man/cat2/fcntl.0 f 444 0.10
-/usr/man/cat2/fetchi.0 f 444 0.10
 /usr/man/cat2/flock.0 f 444 0.10
 /usr/man/cat2/fork.0 f 444 0.10
-/usr/man/cat2/fperr.0 f 444 0.10
 /usr/man/cat2/fstat.0 f 444 0.10 = /usr/man/cat2/fstat.0
 /usr/man/cat2/fstatfs.0 f 444 0.10 = /usr/man/cat2/fstatfs.0
 /usr/man/cat2/fsync.0 f 444 0.10
@@ -1339,15 +1337,12 @@
 /usr/man/cat2/killpg.0 f 444 0.10
 /usr/man/cat2/link.0 f 444 0.10
 /usr/man/cat2/listen.0 f 444 0.10
-/usr/man/cat2/lock.0 f 444 0.10
 /usr/man/cat2/lseek.0 f 444 0.10
 /usr/man/cat2/lstat.0 f 444 0.10 = /usr/man/cat2/fstat.0
 /usr/man/cat2/mkdir.0 f 444 0.10
 /usr/man/cat2/mknod.0 f 444 0.10
 /usr/man/cat2/mount.0 f 444 0.10 = /usr/man/cat2/mount.0
-/usr/man/cat2/nostk.0 f 444 0.10
 /usr/man/cat2/open.0 f 444 0.10
-/usr/man/cat2/phys.0 f 444 0.10
 /usr/man/cat2/pipe.0 f 444 0.10
 /usr/man/cat2/profil.0 f 444 0.10
 /usr/man/cat2/pselect.0 f 444 0.10 = /usr/man/cat2/pselect.0
@@ -1407,9 +1402,7 @@
 /usr/man/cat2/swapon.0 f 444 0.10
 /usr/man/cat2/symlink.0 f 444 0.10
 /usr/man/cat2/sync.0 f 444 0.10
-/usr/man/cat2/syscall.0 f 444 0.10
 /usr/man/cat2/truncate.0 f 444 0.10 = /usr/man/cat2/ftruncate.0
-/usr/man/cat2/ucall.0 f 444 0.10
 /usr/man/cat2/umask.0 f 444 0.10
 /usr/man/cat2/umount.0 f 444 0.10 = /usr/man/cat2/mount.0
 /usr/man/cat2/unlink.0 f 444 0.10
@@ -1428,7 +1421,6 @@
 /usr/man/cat3/abort.0 f 444 0.10
 /usr/man/cat3/abs.0 f 444 0.10
 /usr/man/cat3/acos.0 f 444 0.10 = /usr/man/cat3/acos.0
-/usr/man/cat3/acosh.0 f 444 0.10 = /usr/man/cat3/acosh.0
 /usr/man/cat3/addr.0 f 444 0.10 = /usr/man/cat3/addr.0
 /usr/man/cat3/alarm.0 f 444 0.10
 /usr/man/cat3/alloca.0 f 444 0.10 = /usr/man/cat3/alloca.0
@@ -1436,11 +1428,9 @@
 /usr/man/cat3/arc.0 f 444 0.10 = /usr/man/cat3/arc.0
 /usr/man/cat3/asctime.0 f 444 0.10 = /usr/man/cat3/asctime.0
 /usr/man/cat3/asin.0 f 444 0.10 = /usr/man/cat3/acos.0
-/usr/man/cat3/asinh.0 f 444 0.10 = /usr/man/cat3/acosh.0
 /usr/man/cat3/assert.0 f 444 0.10
 /usr/man/cat3/atan.0 f 444 0.10 = /usr/man/cat3/acos.0
 /usr/man/cat3/atan2.0 f 444 0.10 = /usr/man/cat3/acos.0
-/usr/man/cat3/atanh.0 f 444 0.10 = /usr/man/cat3/acosh.0
 /usr/man/cat3/atof.0 f 444 0.10 = /usr/man/cat3/atof.0
 /usr/man/cat3/atoi.0 f 444 0.10 = /usr/man/cat3/atof.0
 /usr/man/cat3/atol.0 f 444 0.10 = /usr/man/cat3/atof.0
@@ -1537,14 +1527,11 @@
 /usr/man/cat3/free.0 f 444 0.10 = /usr/man/cat3/alloca.0
 /usr/man/cat3/freopen.0 f 444 0.10 = /usr/man/cat3/fdopen.0
 /usr/man/cat3/frexp.0 f 444 0.10 = /usr/man/cat3/frexp.0
-/usr/man/cat3/fropen.0 f 444 0.10 = /usr/man/cat3/fropen.0
 /usr/man/cat3/fscanf.0 f 444 0.10 = /usr/man/cat3/fscanf.0
 /usr/man/cat3/fseek.0 f 444 0.10 = /usr/man/cat3/fgetpos.0
 /usr/man/cat3/fsetpos.0 f 444 0.10 = /usr/man/cat3/fgetpos.0
 /usr/man/cat3/ftell.0 f 444 0.10 = /usr/man/cat3/fgetpos.0
 /usr/man/cat3/ftime.0 f 444 0.10 = /usr/man/cat3/ftime.0
-/usr/man/cat3/funopen.0 f 444 0.10 = /usr/man/cat3/fropen.0
-/usr/man/cat3/fwopen.0 f 444 0.10 = /usr/man/cat3/fropen.0
 /usr/man/cat3/fwrite.0 f 444 0.10 = /usr/man/cat3/fread.0
 /usr/man/cat3/gamma.0 f 444 0.10 = /usr/man/cat3/gamma.0
 /usr/man/cat3/gcvt.0 f 444 0.10 = /usr/man/cat3/ecvt.0
@@ -1624,12 +1611,9 @@
 /usr/man/cat3/j0.0 f 444 0.10 = /usr/man/cat3/j0.0
 /usr/man/cat3/j1.0 f 444 0.10 = /usr/man/cat3/j0.0
 /usr/man/cat3/jn.0 f 444 0.10 = /usr/man/cat3/j0.0
-/usr/man/cat3/l3tol.0 f 444 0.10 = /usr/man/cat3/l3tol.0
 /usr/man/cat3/label.0 f 444 0.10 = /usr/man/cat3/arc.0
 /usr/man/cat3/ldexp.0 f 444 0.10 = /usr/man/cat3/frexp.0
-/usr/man/cat3/ldfps.0 f 444 0.10
 /usr/man/cat3/lgamma.0 f 444 0.10 = /usr/man/cat3/gamma.0
-/usr/man/cat3/lib2648.0 f 444 0.10
 /usr/man/cat3/line.0 f 444 0.10 = /usr/man/cat3/arc.0
 /usr/man/cat3/linemod.0 f 444 0.10 = /usr/man/cat3/arc.0
 /usr/man/cat3/localtime.0 f 444 0.10 = /usr/man/cat3/asctime.0
@@ -1637,7 +1621,6 @@
 /usr/man/cat3/log10.0 f 444 0.10 = /usr/man/cat3/exp.0
 /usr/man/cat3/log1p.0 f 444 0.10 = /usr/man/cat3/exp.0
 /usr/man/cat3/longjmp.0 f 444 0.10 = /usr/man/cat3/_longjmp.0
-/usr/man/cat3/ltol3.0 f 444 0.10 = /usr/man/cat3/l3tol.0
 /usr/man/cat3/malloc.0 f 444 0.10 = /usr/man/cat3/alloca.0
 /usr/man/cat3/math.0 f 444 0.10
 /usr/man/cat3/memccpy.0 f 444 0.10 = /usr/man/cat3/compat-sys5.0
@@ -1689,7 +1672,6 @@
 /usr/man/cat3/readdir.0 f 444 0.10 = /usr/man/cat3/closedir.0
 /usr/man/cat3/realloc.0 f 444 0.10 = /usr/man/cat3/alloca.0
 /usr/man/cat3/regex.0 f 444 0.10 = /usr/man/cat3/comp.0
-/usr/man/cat3/remove.0 f 444 0.10
 /usr/man/cat3/remque.0 f 444 0.10 = /usr/man/cat3/insque.0
 /usr/man/cat3/resolver.0 f 444 0.10
 /usr/man/cat3/rewind.0 f 444 0.10 = /usr/man/cat3/fgetpos.0
@@ -1937,7 +1919,6 @@
 /usr/man/cat3f/time.0 f 444 0.10 = /usr/man/cat3f/ctime.0
 /usr/man/cat3f/topen.0 f 444 0.10 = /usr/man/cat3f/tclose.0
 /usr/man/cat3f/traper.0 f 444 0.10
-/usr/man/cat3f/trapov.0 f 444 0.10
 /usr/man/cat3f/tread.0 f 444 0.10 = /usr/man/cat3f/tclose.0
 /usr/man/cat3f/trewin.0 f 444 0.10 = /usr/man/cat3f/tclose.0
 /usr/man/cat3f/trpfpe.0 f 444 0.10 = /usr/man/cat3f/fpecnt.0
@@ -1981,7 +1962,6 @@
 /usr/man/cat5/dir.0 f 444 0.10
 /usr/man/cat5/disklabel.0 f 444 0.10
 /usr/man/cat5/disktab.0 f 444 0.10
-/usr/man/cat5/dtab.0 f 444 0.10
 /usr/man/cat5/dump.0 f 444 0.10 = /usr/man/cat5/dump.0
 /usr/man/cat5/dumpdates.0 f 444 0.10 = /usr/man/cat5/dump.0
 /usr/man/cat5/fs.0 f 444 0.10 = /usr/man/cat5/fs.0
@@ -2008,7 +1988,6 @@
 /usr/man/cat5/syserrlst.0 f 444 0.10
 /usr/man/cat5/tar.0 f 444 0.10
 /usr/man/cat5/termcap.0 f 444 0.10
-/usr/man/cat5/tp.0 f 444 0.10
 /usr/man/cat5/ttys.0 f 444 0.10
 /usr/man/cat5/types.0 f 444 0.10
 /usr/man/cat5/tzfile.0 f 444 0.10
@@ -2229,7 +2208,6 @@
 /usr/new/man/cat1/nntpxmit.0 f 444 0.10
 /usr/new/man/cat1/rcs.0 f 444 0.10
 /usr/new/man/cat1/rcsdiff.0 f 444 0.10
-/usr/new/man/cat1/rcsfreeze.0 f 444 0.10
 /usr/new/man/cat1/rcsintro.0 f 444 0.10
 /usr/new/man/cat1/rcsmerge.0 f 444 0.10
 /usr/new/man/cat1/rlog.0 f 444 0.10

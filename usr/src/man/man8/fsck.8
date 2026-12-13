@@ -101,12 +101,11 @@ kernel changes are required to limit the types of inconsistencies,
 and
 .B "fsck \-p"
 makes assumptions about the kernel's actions in repairing these.
-Vmunix, PDP-11 2.9BSD with the UCB_FSFIX option
-and PDP-11 2.10BSD Unix kernels have the
-appropriate modifications;
-the
-.B \-p
-option should not be used on other systems.
+This system's kernel has them, and
+.I /etc/rc
+runs
+.B "fsck \-p"
+as the system starts.
 .PP
 Without the
 .B \-p
@@ -343,7 +342,7 @@ modified), 8 (problems that couldn't be fixed) and 12
 .RI ( fsck
 was interrupted).
 .SH "SEE ALSO"
-filsys(5), fstab(5), crash(8), mkfs(8), mklost+found(8), reboot(8)
+fs(5), fstab(5), crash(8), mkfs(8), reboot(8)
 .br
 T. J. Kowalski,
 .I "FSCK \- The UNIX File System Check Program"

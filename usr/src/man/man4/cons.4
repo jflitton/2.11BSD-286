@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cons.4	6.5 (2.11BSD) 2026/12/10
+.\"	@(#)cons.4	6.6 (2.11BSD) 2026/12/13
 .\"
-.TH CONS 4 "December 10, 2026"
+.TH CONS 4 "December 13, 2026"
 .UC 2
 .SH NAME
 cons \- the display and keyboard
@@ -187,7 +187,7 @@ Root's
 and
 .IR .login ,
 and those
-.IR adduser (8)
+.I adduser
 gives, set ^H with
 .IR stty (1)
 on the screens.
@@ -239,7 +239,8 @@ moused(8),
 sysctl(8)
 .SH BUGS
 The only layout is the US one.
-Ctrl-Alt-Del does nothing.
+Ctrl-Alt-Del does not restart the machine: it sends what Alt-Delete
+sends.
 .PP
 There is no scrollback, no other font, and no more than 25 lines.
 .PP

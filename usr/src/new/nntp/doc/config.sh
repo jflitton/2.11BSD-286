@@ -51,6 +51,8 @@ echo g%HOSTFILE%s%HOSTFILE%$MHOSTFILE%
 echo g%SERVICES%s%SERVICES%$MSERVICES%
 echo g%NETWORKFILE%s%NETWORKFILE%$MNETWORKFILE%
 echo g%RNLIB%s%RNLIB%$MRNLIB%
+# 80286: getactive's page names SERVERFILE, which was not put in.
+echo g%SERVERFILE%s%SERVERFILE%$MSERVERFILE%
 echo w
 echo q
 ) > /tmp/ed.$$

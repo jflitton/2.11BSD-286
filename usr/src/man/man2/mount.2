@@ -101,8 +101,8 @@ file system.
 will fail when one of the following occurs:
 .TP 15
 [ENAMETOOLONG]
-A component of either pathname exceeded 255 characters,
-or the entire length of either path name exceeded 1023 characters.
+A component of either pathname exceeded 63 characters,
+or the entire length of either path name exceeded 255 characters.
 .TP 15
 [ELOOP]
 Too many symbolic links were encountered in translating either pathname.
@@ -167,8 +167,8 @@ A component of the path prefix is not a directory.
 The pathname contains a character with the high-order bit set.
 .TP 15
 [ENAMETOOLONG]
-A component of a pathname exceeded 255 characters,
-or an entire path name exceeded 1023 characters.
+A component of a pathname exceeded 63 characters,
+or an entire path name exceeded 255 characters.
 .TP 15
 [ELOOP]
 Too many symbolic links were encountered in translating the pathname.

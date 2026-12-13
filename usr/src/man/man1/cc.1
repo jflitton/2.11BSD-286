@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cc.1	6.5 (2.11BSD) 2026/11/26
+.\"	@(#)cc.1	6.6 (2.11BSD) 2026/12/13
 .\"
-.TH CC 1 "September 18, 2024"
+.TH CC 1 "December 13, 2026"
 .UC 2
 .SH NAME
 cc \- C compiler
@@ -81,7 +81,9 @@ on the named C programs, and send the result to the
 standard output.
 .TP
 .B \-P
-Inhibit line marker generation.  This flag is also passed thru to \fBcpp(\fP1\fB)\fP
+Run only the macro preprocessor on the named C programs, without
+line markers, and leave the result on corresponding files suffixed
+`.i'.  This flag is also passed thru to \fBcpp(\fP1\fB)\fP
 .TP
 .B \-C
 prevent the macro preprocessor from eliding comments.
@@ -129,7 +131,7 @@ then in directories on a standard list.
 .BI \-B \*Sstring
 Find substitute compiler passes (cpp, c0, c1, c2) in the directory 
 \fIstring\fP.  If \fPstring\fP is not given
-the directory \fB/usr/new/\fP is used.
+the directory \fB/usr/c/\fP is used.
 .TP
 .BR \-t [ p012 ]
 Find only the designated compiler passes in the
@@ -139,7 +141,7 @@ option.
 If
 .B \-B 
 has not been given
-the directory \fB/usr/c/\fP is used.
+the directory \fB/usr/new/\fP is used.
 .TP
 .BR \-d
 Debug; print what programs the compiler is calling,
@@ -173,6 +175,8 @@ A pointer that is to be near there is declared
 .BR __near ,
 as one that is to be far in the other models is declared
 .BR __far .
+.B __MEDIUM__
+is defined in the medium model.
 .B __LARGE__
 is defined in the large model, and
 .B NULL
@@ -215,6 +219,8 @@ a.out	loaded output
 /lib/c2l	the same, of the large model, for a function /lib/c2 has no room for (80286)
 .br
 /lib/crt0.o	runtime startoff
+.br
+/lib/m/crt0.o, /lib/l/crt0.o	the same, for the medium and large models
 .br
 /lib/mcrt0.o	startoff for profiling
 .br

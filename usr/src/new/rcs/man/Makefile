@@ -14,12 +14,13 @@
 # IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
 # WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 #
-#	@(#)Makefile	1.6 (2.11BSD) 2025/11/25
+#	@(#)Makefile	1.7 (2.11BSD) 2026/12/13
 #
+# 80286: no rcsfreeze(1): rcsfreeze is not installed (../README.286).
 
-SRCS=	ci.1 co.1 ident.1 rcs.1 rcsdiff.1 rcsfile.5 rcsfreeze.1 \
+SRCS=	ci.1 co.1 ident.1 rcs.1 rcsdiff.1 rcsfile.5 \
 	rcsintro.1 rcsmerge.1 rlog.1 sccstorcs.1 merge.1
-OBJS1=	ci.0 co.0 ident.0 rcs.0 rcsdiff.0 rcsfreeze.0 rcsintro.0 \
+OBJS1=	ci.0 co.0 ident.0 rcs.0 rcsdiff.0 rcsintro.0 \
 	rcsmerge.0 rlog.0 sccstorcs.0 merge.0
 OBJS5=	rcsfile.0
 OBJS=	${OBJS1} ${OBJS5}

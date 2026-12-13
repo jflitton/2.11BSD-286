@@ -104,28 +104,13 @@ of two.  For example, a
 .I VAX
 system typically has a 100 HZ clock and thus a 
 .I precision 
-of -7.  If the symbol
-.B _hz
-is defined in the namelist of /vmunix, this value is automatically set based
-on the value of hz.
+of -7.  If it is not given, ntpd sets it from the kernel's clock rate,
+which it gets with
+.IR sysctl (3).
 .PP
 The
 .B tickadj
-command is used to specify the granularity of clock adjustment done by the
-.IR adjtime(2)
-system call.  If the 
-.B \-s
-option is specified when ntpd is invoked, the kernel variable _tickadj is
-modified via
-.IR /dev/kmem.
-The preferred method of setting 
-.B tickadj
-is by changing the value in the kernel file
-.I conf.c
-instead of having ntpd set in this rude fashion.
-On a VAX, a value of 1 is usually used. See the README file for typical values of 
-.B tickadj
-on various hardware platforms.
+command is not supported: this system's kernel has no tickadj.
 .\" 
 .\" All of the drift stuff is currently a lie...
 .\" 

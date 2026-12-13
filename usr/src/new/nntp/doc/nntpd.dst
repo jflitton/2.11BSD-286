@@ -24,22 +24,20 @@ entry in
 .IR SERVICES ;
 the port number assigned by the Network Information Center
 for this service is 119.
-For use with DECNET,
-xxx.
 This manual page describes
 .I nntpd
-from version 1.4 of the NNTP package.
+from version 1.5 of the NNTP package.
 .PP
 .I Nntpd
 can operate either as a stand-alone server, or as a
 server under
-.IR inetd (1).
+.IR inetd (8).
 For stand-alone use,
 .I nntpd
 must be compiled with the -DALONE option, and is
 invoked as mentioned in the synopsis above.
 Under
-.IR inetd (1),
+.IR inetd (8),
 the appropriate entry must be made in
 .IR INETDCONFIG ,
 and the server must be compiled without the
@@ -166,27 +164,23 @@ news, but cannot access articles in the newsgroup
 (e.g., ``ucb.postgres.core'').
 .SH "INFORMING USERS OF NEW NEWSGROUPS"
 .PP
-The NEWGROUPS command has never worked very well because
-newsgroup creation dates are not stored under
-the USENET news system.
-As a result, it is left to client programs to determine
-by difference in active file size whether new groups exist,
-and if so, whether to inform the user of their existence.
-.PP
-Older versions of
-.I nntpd
-relied on the program
+The NEWGROUPS command answers from the file
+.IR NEWSLIB/groupdates ,
+which
+.IR mkgrdates (8C)
+makes from the active file.
+Run
 .I mkgrdates
-to prepare newsgroup creation information.
-.I Mkgrdates
-was fallible and could present a hefty load
-on the serving system.
-Consequently, it is no longer supported, and its use is discouraged.
+from
+.I /etc/crontab
+once or twice a day.
+Without the file, NEWGROUPS fails with
+``Cannot open newsgroup date file.''
 .SH AUTHOR
 Phil Lapsley (Internet: phil@berkeley.edu; UUCP: ...!ucbvax!phil)
 .SH SEE ALSO
 services(5),
-inetd(8C)
+inetd(8)
 .PP
 RFC 977, ``Network News Transfer Protocol:
 A Proposed Standard for the Stream Based Transmission

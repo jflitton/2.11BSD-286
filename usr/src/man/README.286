@@ -11,8 +11,8 @@ Formatting a page each time it is asked for would be slow on either
 machine. On the 286, ls's page takes 8.5 seconds, csh's 65, mkdir's
 (which uses mdoc) 30, and printf(3)'s 3.6 minutes.
 
-Here nothing is installed on a running system: the root file system is
-made on the machine the system is built on. So the build formats the
+Here the root file system is made, not on a running system, but on
+the machine the system is built on. So the build formats the
 pages there, with the tree's nroff built for that machine in obj/host,
 as yacc and lex are. That nroff is the same as the system's, except that
 it looks for its macros in tmac/ in the directory it runs in, and it is
@@ -30,17 +30,23 @@ until its source changes (tools/build/nroff.py).
 
 The pages are formatted by usr/src/man's Makefiles, or by the Makefile
 of a program that keeps its pages with its source, as 2.11BSD does when
-the system is built from source. man's lists of pages are upstream's,
-minus pages for what the system does not have:
+the system is built from source. On the system itself, make build and
+make installsrc in /usr/src format and install them so, with its own
+nroff. man's lists of pages are upstream's, minus pages for what the
+system does not have:
 
 - sections 1 and 8: the pages of the programs on the system, and the
   introductions;
-- sections 2, 3, 3f, 5 and 7: all of upstream's pages for the system
-  calls, the libraries (Fortran's among them), the file formats and the
-  rest, with plus the pages in those sections that cron and tcpd keep
-  with their source;
-- section 4: the pages that are not for PDP-11 devices: tty, pty, null,
-  fl, and the network's;
+- sections 2, 3, 3f, 5 and 7: upstream's pages for the system calls,
+  the libraries (Fortran's among them), the file formats and the rest,
+  but not those for calls, functions and files the system does not have
+  (each Makefile names them). Also the pages in those sections that
+  cron and tcpd keep with their source, this port's segalloc(2) and
+  swapon(2), and the 286's a.out(5), which ld's Makefile installs in
+  place of upstream's;
+- section 4: the pages for the PC's devices, cons, fl, lp, psm and st,
+  and upstream's pages that are not for PDP-11 devices: tty, pty, null,
+  and the network's;
 - section 6: the pages of the games on the system (games,
   usr/src/games/README.286).
 
@@ -69,8 +75,8 @@ Upstream behaviour that is left as it is:
 
 Left out: manual pages for programs that are not on the system; and
 upstream's adduser(8), which tells how to add a user by hand. Here
-adduser is this port's own program. Neither adduser nor bench has a page
-yet.
+adduser is this port's own program. adduser, bench, netsetup and
+partition have no page yet.
 
 tests/programs has the system:
 

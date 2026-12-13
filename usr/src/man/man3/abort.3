@@ -15,13 +15,17 @@ abort(\fIvoid\fP)
 .fi
 .SH DESCRIPTION
 .B abort
-executes an instruction which is illegal in user mode.
-This causes a signal that normally terminates
+sends the process the signal SIGABRT (also called SIGIOT).
+This signal normally terminates
 the process with a core dump, which may be used for debugging.
+If the signal is caught and the handler returns, or the signal is
+ignored,
+.B abort
+restores the default action and sends it again.
 .SH SEE ALSO
 adb(1), sigvec(2), exit(2)
 .SH DIAGNOSTICS
-Usually ``Illegal instruction \- core dumped'' from the shell.
+Usually ``IOT trap \- core dumped'' from the shell.
 .SH BUGS
 .B abort
 does not flush standard I/O buffers.  Use

@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)flformat.8	1.1 (2.11BSD) 2026/11/25
+.\"	@(#)flformat.8	1.2 (2.11BSD) 2026/12/13
 .\"
-.TH FLFORMAT 8 "November 25, 2026"
+.TH FLFORMAT 8 "December 13, 2026"
 .UC 2
 .SH NAME
 flformat \- format diskettes (2.11BSD)
@@ -26,7 +26,8 @@ is normally /dev/rfl0, for drive 0, or /dev/rfl1,
 for drive 1.  The ``raw'' device must be used.
 .PP
 The diskette is formatted as the largest the drive takes:
-1.44 megabytes (18 sectors on a track) in a 3.5-inch drive and
+1.44 megabytes (18 sectors on a track) in a 3.5-inch high density
+drive, 720 kilobytes (9) in a double density one, and
 1.2 megabytes (15) in a 5.25-inch one.
 With
 .B \-f
@@ -43,8 +44,9 @@ abort the operation; note that
 formatting a diskette will destroy any existing data).
 Formatting is done by the driver, a track at a time.
 .SH DIAGNOSTICS
-`No such device' means that the drive is not ready,
-usually because no diskette is in the drive.
+`Device not configured' means that the drive is not ready,
+usually because no diskette is in the drive, or that there is no
+such drive.
 `Invalid argument' means that the drive does not take
 diskettes of the size asked for.
 `Read-only file system' means that the diskette is protected.
@@ -52,6 +54,6 @@ Other error messages are selfexplanatory.
 .SH FILES
 /dev/rfl?
 .SH SEE ALSO
-fl(4), rxformat(8)
+fl(4)
 .SH BUGS
 What was written is not read back.

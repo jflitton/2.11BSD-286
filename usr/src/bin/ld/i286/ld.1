@@ -12,8 +12,8 @@ references, and searches libraries.
 The output of
 .I ld
 is left on
-.BR a.out ,
-which is made executable if no errors occurred during the load.
+.BR a.out .
+If there are errors, no output is left.
 .PP
 The files are loaded in the order specified.
 The entry point of the program is the label
@@ -57,7 +57,9 @@ A program has 31 segments at most.
 .PP
 A reference to a segment is filled in with its selector, so that the
 program is loaded as it is written.
-All the files of a program must be for one model.
+All the files of a program must be for one model, or name none
+(see
+.IR as (1)).
 .PP
 The symbols `\_etext', `\_edata' and `\_end'
 (`etext', `edata' and `end' in C)

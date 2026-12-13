@@ -1,6 +1,6 @@
 .\"	pkg.8: the 286 port's own
 .\"
-.TH PKG 8 "December 6, 2026"
+.TH PKG 8 "December 13, 2026"
 .UC 4
 .SH NAME
 pkg \- install software from packages
@@ -89,8 +89,10 @@ and asks before going ahead, unless
 With
 .B \-n
 it shows what it would do, and does nothing.
-A package already installed is installed again only with
-.BR \-f .
+A package already installed at the same version, from the same
+repository, is installed again only with
+.BR \-f ;
+another version replaces it.
 A package that is installed comes from the repository it came from,
 and one that is not from the first repository that has it,
 unless
@@ -165,7 +167,7 @@ ties it to the start,
 .B $
 to the end,
 .B .
-stands for any letter, and
+stands for any character, and
 .B *
 for any number of the one before it.
 .TP
@@ -185,7 +187,7 @@ a whole path from / without . or .. in it.
 Check that the files of the packages named, or of every package,
 are as they were installed: there, of the same size and checksum,
 with the same mode, and, when root runs it, the same owner and group.
-Settings files are not checked.
+A settings file is only checked to be there.
 Says what has changed.
 .TP
 .B help \fR[\fP\fIcommand\fP\fR]\fP
