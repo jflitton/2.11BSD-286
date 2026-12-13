@@ -424,11 +424,12 @@ ahaattach()
 	aha.a_state = A_ABSENT;
 	for (i = 0; i < NPORTS; i++) {
 		aha.a_base = ahaports[i];
-		if ((e = ahasetup(0)) >= 0)
+		if (!portbusy(aha.a_base, 4) && (e = ahasetup(0)) >= 0)
 			break;
 	}
 	if (i == NPORTS || e != 0)
 		return (1);
+	portclaim(aha.a_base, 4);
 	/* Each 1540 is the matching 1542 without a diskette controller. */
 	switch (aha.a_board[0]) {
 	case 'D':

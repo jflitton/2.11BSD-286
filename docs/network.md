@@ -219,7 +219,9 @@ At boot `netstart` (`net_sys.c`) looks for the 3C509s first, which are
 found through a port of their own and without touching any card's
 ports, then the 3C503s, then the NE1000s and NE2000s. Each driver
 claims the ports of the cards it finds (`portclaim`), and the later
-probes leave claimed ports alone (`portbusy`). The 3C503's probe only
+probes leave claimed ports alone (`portbusy`). The disk drivers have
+already claimed theirs: the table is the kernel's (`machdep.c`), and
+the network reaches it with `SKcall`. The 3C503's probe only
 reads until it has seen the card's gate array at 0x400 above the card,
 while the NE2000's writes to the ports it tries. If no card is found the
 kernel says `no Ethernet card found`.

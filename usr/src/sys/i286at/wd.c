@@ -19,8 +19,12 @@
  * XTIDE Universal BIOS (IdeIO.asm, IdeTransfer.asm, IdeAutodetect.asm).
  *
  * The drives are numbered in the order the BIOS numbers them: those on
- * the AT's controller, then those on the card.  All are looked for when
- * the first is opened.
+ * the AT's controller, then those on the card.  All are looked for at
+ * start-up, before the network's drivers look for their cards
+ * (devattach), or when the first is opened, if that is sooner: the
+ * root's.  The driver claims the ports it finds a controller at
+ * (portclaim), and the card's search passes over those already
+ * claimed.
  *
  * A minor device number has the drive in bits 3 and up and the
  * partition in the low three bits.
@@ -737,16 +741,20 @@ wdfind()
 	for (drive = 0; drive < 2; drive++)
 		if (wdprobe(wc, drive, &wd[wdcount], bp))
 			wdfound();
-	if (wdcount)
+	if (wdcount) {
 		setirq(WD_IRQ, IPL_BIO, wdintr, 0);
+		portclaim(WD_PORT, 8);
+		portclaim(WD_PORT + 0x206, 1);
+	}
 	wc = &wdc[1];
 	pp = wdxtport;
 	if ((type = wdxttype) == 0)
 		for (type = -1; *pp; pp++)
-			if ((type = wdxtfind(*pp)) >= 0)
+			if (!portbusy(*pp, 16) && (type = wdxtfind(*pp)) >= 0)
 				break;
 	if (type > 0) {
 		wdports(wc, type, *pp);
+		portclaim(*pp, type >= WDT_XTCF ? 32 : 16);
 		first = wdcount;
 		for (drive = 0; drive < 2 && wdcount < NWD; drive++)
 			if (wdprobe(wc, drive, &wd[wdcount], bp)) {
@@ -762,12 +770,11 @@ wdfind()
 	brelse(bp);
 }
 
-wdopen(dev, flag, mode)
-	dev_t dev;
-	int flag, mode;
+/*
+ * Find the drives, once.
+ */
+wdattach()
 {
-	register int unit = dkunit(dev);
-	register struct wd *wp;
 	static char found;	/* 1 while wdfind runs, 2 once it has */
 
 	while (found == 1)
@@ -778,6 +785,16 @@ wdopen(dev, flag, mode)
 		found = 2;
 		wakeup((caddr_t)&found);
 	}
+}
+
+wdopen(dev, flag, mode)
+	dev_t dev;
+	int flag, mode;
+{
+	register int unit = dkunit(dev);
+	register struct wd *wp;
+
+	wdattach();
 	if (unit >= wdcount)
 		return (ENXIO);
 	wp = &wd[unit];

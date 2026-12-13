@@ -442,7 +442,7 @@ neprobe(struct dp_softc *sc, int port)
 	register int i, doubled;
 	register struct nemem *nm;
 
-	if (portbusy(port, NE_NPORT) || !ne_is8390(port) || !ne_reset(port))
+	if (PORTBUSY(port, NE_NPORT) || !ne_is8390(port) || !ne_reset(port))
 		return (0);
 	sc->ds_port = port;
 	ne_mode(sc, 0);
@@ -524,7 +524,7 @@ neattach()
 		sc->ds_read = ne_read;
 		sc->ds_put = ne_put;
 		dp_attach(sc, "ne", unit, neinit, newatch);
-		portclaim(sc->ds_port, NE_NPORT);
+		PORTCLAIM(sc->ds_port, NE_NPORT);
 		unit++;
 	}
 	return (unit);

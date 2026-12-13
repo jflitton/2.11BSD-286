@@ -112,8 +112,11 @@ and accept the same commands. The driver handles that controller, at
 the two drives of an 8-bit XT-IDE or XT-CF card
 ([below](#xt-ide-and-xt-cf-cards)).
 
-- The driver looks for all its drives when the first of them is opened.
-  They are numbered in the order the BIOS numbers them: the
+- The driver looks for all its drives at start-up, before the
+  network's drivers look for their cards, or when the root's drive is
+  opened, if that is sooner. It claims the ports it finds a controller
+  at, as the SCSI driver claims the adapter's, so that no other
+  driver's probe touches them. They are numbered in the order the BIOS numbers them: the
   controller's first drive, its second, then the card's. So a drive on
   a card is `wd0` if the controller has none. An IDE drive answers the
   identify command, which reports its size and geometry:
@@ -259,7 +262,8 @@ in the kernel, and why no data is copied.
 - A C, CF or CP whose BIOS is set for disks over 1 GB locks its
   mailboxes against drivers that do not know about that setting. The
   driver unlocks them.
-- The driver scans the SCSI bus when a disk is first opened. Each disk
+- The driver scans the SCSI bus at start-up, or when the root's disk
+  is opened, if that is sooner. Each disk
   it finds, in order of SCSI ID, becomes the next drive: `sd0`, `sd1`,
   up to four. Only logical unit 0 of each target is used, and only disks
   with 512-byte sectors.

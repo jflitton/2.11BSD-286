@@ -232,7 +232,7 @@ epattach()
 			    ether_sprintf(sc->es_addr));
 			continue;
 		}
-		if (portbusy(port, EP_NPORT)) {
+		if (PORTBUSY(port, EP_NPORT)) {
 			printf("ep at 0x%x: port taken\n", port);
 			continue;
 		}
@@ -263,7 +263,7 @@ epattach()
 		ifp->if_ioctl = epioctl;
 		ifp->if_watchdog = epwatch;
 		if_attach(ifp);
-		portclaim(port, EP_NPORT);
+		PORTCLAIM(port, EP_NPORT);
 		unit++;
 	}
 	return (unit);

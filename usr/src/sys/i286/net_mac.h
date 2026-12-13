@@ -302,10 +302,14 @@ int setirq(int irq, int level, int (*handler)(), int arg);
 	    (u_int)(limit))
 
 /*
- * The I/O ports the network's drivers have taken (net_sys.c).
+ * The I/O ports that drivers have found cards at (machdep.c).
  */
 int	portbusy(int port, int n);
 void	portclaim(int port, int n);
+#define	PORTBUSY(port, n) \
+	SKcall(portbusy, sizeof(int) + sizeof(int), port, n)
+#define	PORTCLAIM(port, n) \
+	SKcall(portclaim, sizeof(int) + sizeof(int), port, n)
 
 int unpbind(char __far *path, int len, struct inode **ipp,
 	    struct socket *unpsock);

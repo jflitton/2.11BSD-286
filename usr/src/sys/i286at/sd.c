@@ -1,8 +1,10 @@
 /*
  * SCSI disks on the Adaptec host adapter (aha.c).
  *
- * The driver scans the bus when a disk is first opened.  Each disk it
- * finds becomes the next drive, in order of SCSI id.  A disk here is a
+ * The driver scans the bus at start-up, before the network's drivers
+ * look for their cards (devattach), or when a disk is first opened, if
+ * that is sooner: the root's.  Each disk it finds becomes the next
+ * drive, in order of SCSI id.  A disk here is a
  * direct-access device with 512-byte sectors at unit 0 of its target.
  *
  * A minor device number has the drive in bits 3 and up and the
@@ -171,11 +173,11 @@ sdprobe(target)
 #endif
 }
 
-sdopen(dev, flag, mode)
-	dev_t dev;
-	int flag, mode;
+/*
+ * Find the disks, once.
+ */
+sdattach()
 {
-	register int unit = dkunit(dev);
 	register int s, t;
 
 	while (sdlooked == 1)
@@ -191,6 +193,15 @@ sdopen(dev, flag, mode)
 		sdlooked = 2;
 		wakeup((caddr_t)&sdlooked);
 	}
+}
+
+sdopen(dev, flag, mode)
+	dev_t dev;
+	int flag, mode;
+{
+	register int unit = dkunit(dev);
+
+	sdattach();
 	if (unit >= nsd)
 		return (ENXIO);
 	return (pcdkopen(&sd[unit].sd_dk, dev, mode, sdstrategy, "sd",
