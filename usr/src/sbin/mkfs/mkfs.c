@@ -64,8 +64,15 @@ union {
  * go out from chunk[] in order.  Any free block may hold a part of the
  * list, and the kernel and fsck read it as before.  16K, as a count of
  * 32K is not a 16-bit int.
+ *
+ * But a file then takes one of the run's blocks every 49 blocks, and
+ * reading it goes back to the run each time.  A file system of RUNMIN
+ * blocks or fewer, such as a diskette's, has no run: the list's blocks
+ * are among the others, as upstream has them, and a file lies in one
+ * piece.  It has few of them to write.
  */
 #define	NCHUNK	16
+#define	RUNMIN	4096
 char	chunk[NCHUNK * DEV_BSIZE];
 int	cn;		/* blocks in chunk */
 daddr_t	cfirst;		/* the block chunk[0] goes to */
@@ -493,11 +500,12 @@ bflist()
 	 * 80286: the list's own blocks are set aside first: one for the
 	 * 50th block freed, and one for each 49 after it.  As those blocks
 	 * are not freed in the loop, a few may be left over: they are
-	 * freed after it.
+	 * freed after it.  None are set aside in a small file system.
 	 */
 	f = filsys.fs.fs_fsize - filsys.fs.fs_isize;
 	cnext = filsys.fs.fs_isize;
-	cend = cnext + (f < NICFREE ? 0 : (f - NICFREE) / (NICFREE - 1) + 1);
+	cend = cnext + (f < NICFREE || filsys.fs.fs_fsize <= RUNMIN ? 0 :
+	    (f - NICFREE) / (NICFREE - 1) + 1);
 	bfree((daddr_t)0);
 	d = filsys.fs.fs_fsize-1;
 	while(d%f_n)
