@@ -74,7 +74,8 @@ system's commands written for that machine (`tools/build`), in a copy of
 `usr.lib`'s Makefiles build `libutil`, `libtermcap`, `libm` (which is
 `usr.lib/libom`, as upstream installs it), `libcurses`, `libdbm`,
 `libln` and the other libraries for each model, in `/usr/lib`,
-`/usr/lib/m` and `/usr/lib/l`, and `libwrap` for `tcpd`.
+`/usr/lib/m` and `/usr/lib/l`. `libexec/tcpd`'s Makefile builds
+`libwrap` for `tcpd`.
 The build also needs a C compiler for the machine it runs on: `cc`,
 unless `HOSTCC` names another. The build uses it to compile the system's
 compiler and the tree's `yacc`, `lex`, `nroff`, `eqn` and `zic`
@@ -273,14 +274,13 @@ casts.
   grows a program's stack down into free memory. On the 286 the stack
   has the size the program was linked with, 8K unless `ld` is given
   `-stack`, and one that grows past it makes the program fault
-  ([processes](processes.md)). Before the stack moved below the data,
-  it ran into the data without a fault instead. Moving it showed which
-  programs had been doing that: `exrecover` keeps 10K of file names on
-  its stack, `inetd`'s echo service an 8K buffer, `uux` 10K in `main`,
-  `mtools` a 16K cluster, and `csh` goes about 11K deep in a command
-  substitution in a sourced file. They, and the programs whose deepest
-  calls come close to their stack, now have larger stacks ([how the
-  build works](build-internals.md#upstreams-makefiles)). The build warns
+  ([processes](processes.md)). Some programs need more: `exrecover`
+  keeps 10K of file names on its stack, `inetd`'s echo service an 8K
+  buffer, `uux` 10K in `main`, `mtools` a 16K cluster, and `csh` goes
+  about 11K deep in a command substitution in a sourced file. They, and
+  the programs whose deepest calls come close to their stack, have
+  larger stacks ([how the build
+  works](build-internals.md#upstreams-makefiles)). The build warns
   of a program whose deepest calls may need more stack than it has, as
   `tools/stackuse.py` estimates them from its code. `px` limited the
   Pascal program's stack by where its own stack used to be, and now
@@ -358,10 +358,10 @@ that no build will show. It reports:
   `ioctl`, a year after "19", an allocation of a bare count. This is a
   list for a person to read.
 - **A trial build**: if every file compiles, the program is linked with
-  whichever libraries it turns out to need, as small model and then as
-  medium. That reports the names the libraries lack, names defined
-  twice, the program's size, and the functions with 1K or more of local
-  variables, which matter with the 8K stack.
+  whichever libraries it turns out to need, as small model and, if it
+  does not fit, as medium. That reports the names the libraries lack,
+  names defined twice, the program's size, and the functions with 1K or
+  more of local variables, which matter with the 8K stack.
 
 `tests/preflight` runs it on two files that contain one of each thing
 it looks for across files, and calls that are correct.
@@ -397,10 +397,10 @@ and with `TOOLS=cross` in `obj/lib/l`. It has the same sources, except that:
 
 That `malloc` asks the system for a segment (`segalloc(2)`) and hands out
 pieces of it. It grows the segment 8K at a time up to 64K, then asks for
-another. So a program can have as much memory as the system gives a process,
-2 MB, but no single block larger than 65508 bytes. A freed block is merged
-with free neighbours, and `realloc` grows a block in place when the space
-after it is free.
+another. So a program can have as much memory as the system gives a process
+(2 MB, or all the memory there is if that is less), but no single block
+larger than 65508 bytes. A freed block is merged with free neighbours, and
+`realloc` grows a block in place when the space after it is free.
 
 What breaks in old C is an argument of the wrong size where no prototype
 gives the size: a `0` for a pointer, which supplies two bytes of the four; a
@@ -421,7 +421,7 @@ built by the system's compiler that takes 200K from `malloc`. It also runs
 its checks of the code the compiler generates as a second large-model
 program there. By default the system's own compiler builds every program in
 the root, so it also builds the large-model programs: `window`, `make`,
-`gzip`, `wget` and `c2l`.
+`gzip`, `wget`, `pkg` and `c2l`.
 
 ## Programs that read the kernel
 

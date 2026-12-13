@@ -18,9 +18,11 @@ linker](toolchain.md#object-files).
 ```sh
 . tools/env.sh
 tools/cc286 -ml -o a.o a.c                     # one object per source file
+nasm -f obj -DSIZE=8192 -o stack.o tools/stack.asm   # the stack, 8K
 wlink op q format os2 name prog.ne \
-      op nodefaultlibs,start=_start,map=prog.map file a.o,b.o
-tools/ne2aout.py --model l --map prog.map prog.ne prog
+      op nodefaultlibs,stack=0,map=prog.map \
+      file obj/lib/l/crt0.o,stack.o,a.o,b.o library obj/lib/l/libc.lib
+tools/ne2aout.py --model l --stack 8192 --map prog.map prog.ne prog
 tools/ne2aout.py --dump prog
 ```
 

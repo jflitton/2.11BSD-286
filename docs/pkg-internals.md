@@ -243,8 +243,9 @@ same diskette that restores a dump installs them over the network
 
 A system's settings are its own, and an upgrade must not undo them.
 `+PKG` names those files in `config` lines: in `/etc` every file but a
-program, and `.profile`, `/root`, `/var`, `/usr/adm`, `/usr/spool`, the
-`whatis` files and the games' scores. For each, an upgrade:
+program, and `.profile`, `/root`, `/var`, `/usr/adm`, `/usr/spool`,
+`/usr/msgs`, `/usr/preserve`, the `whatis` files and the games'
+scores. For each, an upgrade:
 
 - replaces it if it is as the last version installed it;
 - leaves it if it is already the new version's, or if the new version
