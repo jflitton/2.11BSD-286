@@ -439,7 +439,9 @@ to it. `tools/fsck.py` then found nothing wrong with the diskettes. A
 
 After a panic the kernel syncs the disks, writes its memory to the swap
 area and restarts the machine, as upstream's kernel does (`dumpsys`,
-`sys/i286/machdep.c`). `reboot -d` does the same without a panic. At the
+`sys/i286/machdep.c`). Before restarting it waits 15 seconds, as
+FreeBSD's does, so the message can be read on the screen
+([console](console.md)). `reboot -d` does the same without a panic. At the
 next boot `/etc/rc` runs `savecore` to save the dump
 ([crash dumps](debugging.md#crash-dumps)).
 

@@ -1255,8 +1255,37 @@ boot(dev, howto)
 #if NWD > 0
 	wdshutdown(howto);
 #endif
+	if (panicstr)
+		panicwait();
 	doboot();
 	/*NOTREACHED*/
+}
+
+#define	PANICWAIT	15	/* seconds before restarting after a panic */
+
+/*
+ * 80286: after a panic, wait before restarting, so that its message can
+ * be read on the screen, which the restart clears.  A key stops the
+ * wait, and another then restarts.  FreeBSD's i386 boot() does the same.
+ * Interrupts are off: the timer and the keyboard are asked in turn.
+ */
+panicwait()
+{
+	register int i;
+	long n;
+
+	for (i = 0; i < 16; i++)
+		(void) kbdcheckc();	/* keys pressed before the panic */
+	printf("Automatic reboot in %d seconds - press a key on the console to abort\n",
+	    PANICWAIT);
+	clkset();
+	for (n = (long)PANICWAIT * 2 * hz; n > 0; n -= clkreloaded())
+		if (kbdcheckc()) {
+			printf("--> Press a key on the console to reboot <--\n");
+			while (!kbdcheckc())
+				;
+			return;
+		}
 }
 
 #define	DUMPCHUNK	64		/* sectors per write of a dump */
