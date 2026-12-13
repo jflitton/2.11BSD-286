@@ -85,7 +85,11 @@ y|yes)	;;
 	exit 1 ;;
 esac
 
-sed '/partitions:/,$d' $l > $l.new
+sed '/partitions:/,$d' $l > $l.new || { rm -f $l $l.new; exit 1; }
+# The new label: the old one's lines up to its partitions, then these.
+n=`sed -n '/partitions:/=' $l`
+last="  c: $size 0 unused 0 0"
+n=`expr $n + 3`
 if test $src != 0
 then
 	echo "4 partitions:" >> $l.new
@@ -94,10 +98,20 @@ else
 fi
 echo "  a: $as 0 2.11BSD 1024 1024" >> $l.new
 echo "  b: $bs $as swap" >> $l.new
-echo "  c: $size 0 unused 0 0" >> $l.new
+echo "$last" >> $l.new
 if test $src != 0
 then
-	echo "  d: $ds `expr $as + $bs` 2.11BSD 1024 1024" >> $l.new
+	last="  d: $ds `expr $as + $bs` 2.11BSD 1024 1024"
+	n=`expr $n + 1`
+	echo "$last" >> $l.new
+fi
+# On the install diskette /tmp is short of room.  A label cut short
+# must not be written.
+if test "`sed -n '$=' $l.new`" != "$n" || test "`sed -n '$p' $l.new`" != "$last"
+then
+	echo "partition: can't write $l.new" >&2
+	rm -f $l $l.new
+	exit 1
 fi
 disklabel -W $disk && disklabel -R -r $disk $l.new && disklabel -N $disk
 st=$?

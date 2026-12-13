@@ -55,7 +55,9 @@ cp /usr/sbin/chroot sbin/chroot || exit 1
 cp /usr/local/pkg /usr/local/gunzip usr/local || exit 1
 cp /etc/init etc/init || exit 1
 chmod 700 etc/init
-cp /etc/disktab /etc/passwd /etc/group /etc/hosts etc || exit 1
+# Not /etc/disktab: only a named disk type reads it (newfs -T,
+# disklabel -w), and the miniroot has no room for it.
+cp /etc/passwd /etc/group /etc/hosts etc || exit 1
 cp /dev/null etc/mtab
 echo "/dev/rd0 / ufs rw 1 1" > etc/fstab
 cp /mdec/wduboot /mdec/fluboot mdec || exit 1
@@ -73,6 +75,14 @@ echo "To install 2.11BSD over the network, type install."
 EOF
 cp /dev/MAKEDEV dev || exit 1
 (cd dev && sh MAKEDEV std wd0 wd1 sd0 sd1 fl0 fl1 ram com0) || exit 1
+# install keeps its answers, and its own and partition's temporary
+# files, on the miniroot: about 12K.  Leave room for them, and more.
+free=`df /dev/${miniroot} | awk 'NR == 2 { print $4 }'`
+if test "$free" -lt 20
+then
+	echo "buildmini: the miniroot has ${free}K free; install needs 20K" >&2
+	exit 1
+fi
 cd /
 sync
 umount /dev/${miniroot} || exit 1
