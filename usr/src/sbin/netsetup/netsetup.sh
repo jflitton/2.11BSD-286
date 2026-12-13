@@ -96,6 +96,11 @@ then
 				if test -z "$gateway"
 				then
 					gateway=`expr "$address" : '\(.*\)\.'`.1
+				fi
+				# Never this machine's own address.
+				if test "$gateway" = "$address"
+				then
+					gateway=
 				fi ;;
 		nameserver)	p="Name server (DNS)"
 				if test -z "$nameserver"
@@ -127,9 +132,14 @@ then
 			*)
 				if expr "$v" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' > /dev/null
 				then
-					break
-				fi
-				echo "netsetup: an IP address is four numbers with dots, such as 192.168.1.50" ;;
+					if test $q != gateway || test "$v" != "$address"
+					then
+						break
+					fi
+					echo "netsetup: $v is this machine's own address"
+				else
+					echo "netsetup: an IP address is four numbers with dots, such as 192.168.1.50"
+				fi ;;
 			esac
 		done
 		eval $q=\$v
