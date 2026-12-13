@@ -79,7 +79,9 @@ umount /dev/${miniroot} || exit 1
 fsck -y /dev/r${miniroot}
 dd if=/dev/r${miniroot} of=/tmp/miniroot bs=1k count=${minisize} || exit 1
 
-newfs /dev/r${miniroot} || exit 1
+# /boot reads a track at a time, so each file's blocks go in order on
+# the diskette, without the usual gap between them (-m 1).
+newfs -m 1 /dev/r${miniroot} || exit 1
 mount /dev/${miniroot} /mnt || exit 1
 cp /boot /unix /memtest /tmp/miniroot /mnt || exit 1
 umount /dev/${miniroot} || exit 1
