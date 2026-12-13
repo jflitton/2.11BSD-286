@@ -46,15 +46,19 @@ BUS says what the disk is attached to:
          must be that type's.  With TYPE1 the CMOS memory also says that
          drive 1 is of that type, though there is none.  The AT clone
          only (CPU=at): the PS/2's BIOS does not boot from a WD1003.
-  card:TYPE
-         an 8-bit card at 0x300 with no interrupt line, and nothing at
-         the AT disk controller's ports.  TYPE is rev1, an XT-IDE rev 1
+  card:TYPE[:PORT]
+         an 8-bit card at I/O address PORT (hexadecimal, 200 to 3F0 in
+         steps of 10; 300 if not given) with no interrupt line, and
+         nothing at the AT disk controller's ports.  TYPE is rev1, an XT-IDE rev 1
          card, with the XTIDE Universal BIOS in its ROM, which boots
          from it.  Or it is rev2, an XT-IDE rev 2; xtcf, an XT-CF,
          which reaches 8 of the drive's data lines; or lotech, a
          Lo-tech 8-bit IDE adapter.  86Box has only rev 1: the others
          need the cards added to it (tests/harness/86box-xtide.patch).
-         They have no ROM, so the machine does not boot from them.
+         86Box's copy of the Universal BIOS looks at 0x300 only: for a
+         rev1 card at another port, 86Box is given a copy set to PORT,
+         as the card's owner would set it with XTIDECFG.  The others
+         have no ROM, so the machine does not boot from them.
          --cards prints the types this 86Box has.
 
 --hd is 86Box only.  With --hd and no EXECUTABLE there is no diskette, and
@@ -760,6 +764,7 @@ def has_cards(box):
 HD = None               # --hd: (image, cylinders, heads, sectors, bus)
 HD2 = None              # --hd2: (image, cylinders, heads, sectors, id or type)
 HD2CARD = None          # --hd2 card:TYPE: the type
+CARDPORT = 0x300        # --hd card:TYPE:PORT: the card's port
 # The AT's ST-506 drive types 1 to 14, which every AT BIOS has, as
 # (cylinders, heads), with 17 sectors a track.  Also the AT clone's type
 # 17, one of those past 14 that its BIOS adds.
@@ -906,9 +911,10 @@ def machine_config(img, com1, path=os.path.abspath):
                 w("hdd_02_ide_channel = 0:1\n")
         if HD[4].startswith("card:") or HD2CARD:
             layout = CARDS.index(HD2CARD or HD[4][5:])
-            w("\n[PC/XT XTIDE]\nbase = 0300\nbios = xt\n"
+            w("\n[PC/XT XTIDE]\nbase = %04X\nbios = xt\n"
               "bios_addr = %05X\nlayout = %d\n"
-              % (0 if layout else 0xD0000, layout))
+              % (CARDPORT if HD[4].startswith("card:") else 0x300,
+                 0 if layout else 0xD0000, layout))
         if scsi:
             w("\n[Adaptec AHA-154xCF #1]\nbase = %04X\nirq = %d\n"
               "dma = %d\nbios_addr = %05X\n"
@@ -941,6 +947,32 @@ def machine_config(img, com1, path=os.path.abspath):
     return "".join(text)
 
 
+def xub_rom(roms, port):
+    """Write into the directory roms, as 86Box finds them there, a copy
+    of 86Box's XTIDE Universal BIOS for the rev 1 card that looks for its
+    first controller at port, and its control block at port + 8, in place
+    of 0x300 and 0x308.  Its last byte is set again so that its bytes
+    still sum to 0, which the BIOS checks."""
+    rel = os.path.join("hdd", "xtide", "ide_xt.bin")
+    for d in (os.path.expanduser("~/Library/Application Support/"
+                                 "net.86Box.86Box/roms"),
+              os.path.expanduser("~/Library/Application Support/86Box/roms"),
+              os.path.expanduser("~/.local/share/86Box/roms")):
+        if os.path.exists(os.path.join(d, rel)):
+            rom = bytearray(open(os.path.join(d, rel), "rb").read())
+            break
+    else:
+        sys.exit("card: 86Box's %s not found" % rel)
+    at = 78     # the first controller's ports, in XUB 2.1.0's ROMVARS
+    if rom[6:12] != b"XUB210" or rom[at:at + 4] != bytes.fromhex("00030803"):
+        sys.exit("card: not the Universal BIOS 2.1.0 set to 0x300")
+    rom[at:at + 4] = port.to_bytes(2, "little") + (port + 8).to_bytes(2, "little")
+    rom[-1] = (rom[-1] - sum(rom)) & 0xFF
+    os.makedirs(os.path.join(roms, "hdd", "xtide"))
+    with open(os.path.join(roms, rel), "wb") as f:
+        f.write(rom)
+
+
 def start_86box(box, img, out, com1, args=(), env=None):
     """Start 86Box on a copy of the harness's machine (machine_config).
     Returns the process and the machine's directory."""
@@ -966,9 +998,13 @@ def start_86box(box, img, out, com1, args=(), env=None):
         types = [int(t) for t in HD[4].split(":")[1:]] + [0]
         cmos_disks(os.path.join(vm, "nvr", nvr),
                    (types[0], HD2[4] if HD2 and not HD2CARD else types[1]))
+    roms = []
+    if HD and HD[4] == "card:rev1" and CARDPORT != 0x300:
+        xub_rom(os.path.join(vm, "roms"), CARDPORT)
+        roms = ["-R", os.path.join(vm, "roms")]
     with open(os.path.join(vm, "86box.out"), "w") as o:
         p = subprocess.Popen([box, "-N", "-P", vm, "-L", os.path.join(vm, "86box.log")]
-                             + list(args), env=env, stdout=o,
+                             + roms + list(args), env=env, stdout=o,
                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     return p, vm
 
@@ -1399,7 +1435,7 @@ def run_86box(img, out):
 
 
 def main():
-    global HD, HD2, HD2CARD, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK
+    global HD, HD2, HD2CARD, CARDPORT, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK
     global PROFILE
     global TAPES, MOUSE
     emu = os.environ.get("EMU", "86box")
@@ -1420,7 +1456,14 @@ def main():
                     sys.exit("--hd: the geometry is not that of "
                              "drive type %d" % types[0])
             elif bus.startswith("card:"):
-                if bus[5:] not in CARDS:
+                w = bus.split(":")
+                if len(w) == 3:
+                    CARDPORT = int(w[2], 16)
+                    if not 0x200 <= CARDPORT <= 0x3F0 or CARDPORT & 0xF:
+                        raise ValueError
+                    bus = ":".join(w[:2])
+                    HD = HD[:4] + (bus,)
+                if len(w) not in (2, 3) or bus[5:] not in CARDS:
                     raise ValueError
                 if bus != "card:rev1" and not has_cards(find_86box()):
                     sys.exit("--hd: this 86Box has only the rev1 card")

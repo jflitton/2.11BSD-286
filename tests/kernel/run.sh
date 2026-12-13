@@ -289,6 +289,17 @@ grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
 )
 grep -q "^wd: XT-IDE rev 1 at 0x300" "$top/obj/tests/$t-xtide1/serial.txt"
 
+# The same card at 0x380, where its switches can also put it, and the
+# Universal BIOS set to look there, as the card's owner sets it
+# (runtest.py).  The kernel must find the card at a port past those it
+# looks at first, and the BIOS has nothing to tell it where.
+(
+    TIMEOUT=${TIMEOUT:-240}
+    export TIMEOUT
+    diskboot xtide380 wd card:rev1:380 disk "-p"
+)
+grep -q "^wd: XT-IDE rev 1 at 0x380" "$top/obj/tests/$t-xtide380/serial.txt"
+
 # Both controllers in one machine, the AT clone: an ST-506 drive on the
 # WD1003, with the root, and an IDE drive on the XT-IDE card.  The
 # kernel must number the card's drive after the WD1003's, as the BIOS
