@@ -34,7 +34,7 @@ change.
 |---|---|
 | `usr/src/` | the 2.11BSD source tree, at its real path |
 | `usr/src/sys/i286/` | the 286 kernel: start-up, traps, system calls, segments, context switching, the 287, the clock, the console ([processes](processes.md)) |
-| `usr/src/sys/i286at/` | drivers for AT devices: IDE, MFM, RLL and SCSI disks, SCSI tapes, diskettes, serial and parallel ports, the keyboard ([disks](disks.md), [the console](console.md)) |
+| `usr/src/sys/i286at/` | drivers for AT devices: IDE, MFM, RLL and SCSI disks, SCSI tapes, diskettes, serial and parallel ports, the keyboard, the PS/2 mouse ([disks](disks.md), [the console](console.md)) |
 | `usr/src/sys/i286if/` | network card drivers ([the network](network.md)) |
 | `usr/src/sys/i286stand/` | the programs that load the kernel ([booting](boot.md)) |
 | `usr/src/sys/conf/PC`, `usr/src/sys/PC/` | the kernel's configuration, and what `config` makes of it ([below](#configuring-the-kernel)) |
@@ -62,7 +62,7 @@ python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
 ```
 
 The last command makes `disk.img`, a bootable 40 MB IDE disk with a
-24 MB root and 2 MB of swap. A build from nothing takes about 7
+28 MB root and 2 MB of swap. A build from nothing takes about 7
 minutes; the next one remakes only what changed.
 
 `make -C usr/src root` runs the system's own Makefiles, as `make build`
@@ -107,16 +107,16 @@ The file sets:
 - the slots
   ([processes](processes.md#slots-the-user-structure-and-kernel-stack));
 - `UCB_METER`, and `QUOTA`, which is off, and `INET` for the network;
-- a count of each device: `NWD` disks on the AT disk controller, `NSD`
-  SCSI disks, `NST` SCSI tapes, `NFL` diskette drives, `NRD` RAM disks,
-  `NCOM` serial ports, `NLP` parallel ports, `NEP` 3C509s, `NEC` 3C503s,
-  `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
+- `FPSIM`, the 287 emulator;
+- a count of each device: `NWD` disks on the AT disk controller or an
+  XT-IDE card, `NSD` SCSI disks, `NST` SCSI tapes, `NFL` diskette
+  drives, `NRD` RAM disks, `NCOM` serial ports, `NLP` parallel ports,
+  `NPSM` the PS/2 mouse port, `NNPX` the 287, `NEP` 3C509s, `NEC`
+  3C503s, `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
   pseudo-terminals.
 
 A driver whose count is 0 is left out of the kernel, and its entries in the
 device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
-
-A driver whose count is 0 is left out of the kernel, as in 2.11BSD.
 
 ## Testing
 
@@ -143,9 +143,10 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
   by spaces or commas. Only those run, without the steps at a terminal.
   `tests/network` always runs its `setup` check too, which brings the
   network up.
-- `run.sh` refuses to start while another run or a build is going,
-  because they share `obj/root/root.fs`, and warns if the sources
-  changed during a run.
+- `run.sh` refuses to start while another run or a build is going in
+  the same checkout, because they share `obj/root/root.fs`, and warns
+  if the sources changed during a run. Another checkout, such as a git
+  worktree, has its own `obj`.
 
 ### Which test a change wants
 
@@ -160,6 +161,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | `login`, the shells, `telnetd`, `vi`, `top` | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
 | a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
+| the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
@@ -193,7 +195,7 @@ boot. A disk made this way is clean, so `/etc/rc` does not check it.
 . tools/env.sh
 tools/cc -O -Dunix=1 -DBSD2_11=1 -D__BSD2_11__=1 -o prog usr/src/ucb/prog.c
 sed "s|^\(f /usr/ucb/prog [^ ]*\) .*|\1 $PWD/prog|" obj/build/root.proto > root.proto
-python3 tools/mkfs.py -s 24000 root.proto root.fs
+python3 tools/mkfs.py -s 28000 root.proto root.fs
 python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
     -m obj/nstand/mbr.bin sys.img a=root.fs b=swap:4000
 tests/harness/runtest.py --hd sys.img,977,5,17,xtide \

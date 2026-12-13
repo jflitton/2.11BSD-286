@@ -10,7 +10,7 @@ area; `tests/tape` runs the tape driver.
 | block | character | | driver |
 |-------|-----------|---|--------|
 | 0 | 7 | RAM disks: 0 is the image the boot program loaded, 1 is a swap area | `sys/i286/rd.c` |
-| 1 | 8 | hard disks on the AT disk controller | `sys/i286at/wd.c` |
+| 1 | 8 | hard disks on the AT disk controller, or an XT-IDE or XT-CF card | `sys/i286at/wd.c` |
 | 2 | 9 | SCSI disks on an Adaptec AHA-1540 or 1542 | `sys/i286at/sd.c`, `aha.c` |
 | 3 | 11 | diskettes on the AT diskette controller | `sys/i286at/fl.c` |
 | | 13 | SCSI tapes on the same Adaptec as the SCSI disks | `sys/i286at/st.c`, `aha.c` |
@@ -97,7 +97,7 @@ started ([`swapon(8)`](../usr/src/sbin/swapon/swapon.8)).
 it used. [Booting](boot.md) describes how it decides; the first test is
 whether the disk's label marks it as a SCSI disk. The diskette's boot
 sector does not say. In that case the root is `diskroot`
-(`sys/i286/conf.c`), which is partition `a` of the first IDE drive
+(`sys/i286/conf.c`), which is partition `a` of `wd0`
 unless the kernel file is changed with `tools/kpatch.py`. The value 512
 makes it partition `a` of the first SCSI disk. A crash dump also goes to
 that swap area, if its driver can write one
@@ -284,7 +284,8 @@ in the kernel, and why no data is copied.
 - The adapter holds the AT bus for 11 microseconds at a time and
   releases it for 4, which is its factory setting. Other drivers for the
   adapter set 7 and 5, so that a diskette drive's DMA is not kept
-  waiting; the diskette driver has not been run alongside this one.
+  waiting. At 11 and 4, the system has formatted and written diskettes
+  on a real machine whose root is on a SCSI disk.
   Holding the bus longer reads a disk faster: on a real machine,
   2.0 MB/s at 7 and 5, 2.4 at 11 and 4, and 2.8 at 15 and 1, the most
   and the least the adapter allows. But at 15 and 1 the processor has
@@ -319,10 +320,10 @@ in the kernel, and why no data is copied.
   contiguous on the disk. It starts them together eight blocks before
   the reader reaches them, and holds the driver back until all of them
   are in its queue (`breadrun` in `sys/sys/ufs_bio.c`, `bioplug`).
-  `ramax` holds the 16. Patched to 1, it leaves the single block of
-  read-ahead that there always was. The IDE driver does not join
-  transfers, and on an IDE disk a file is read ahead by one block, as
-  before: more read-ahead only made the IDE driver's queue longer.
+  `ramax` holds the 16. Patched to 1, it leaves upstream's single block
+  of read-ahead. `wd` does not join transfers, and on its disks a file
+  is read ahead by one block: more read-ahead only makes its queue
+  longer.
 - A failed command is tried four times, unless the target understood it
   and refused it, or the target is not there. If a command for several
   transfers still fails, the driver sends each transfer by itself, so
@@ -418,7 +419,8 @@ stopped three seconds after the last transfer.
 file system with `/boot` and a kernel, and has the boot block
 `/mdec/fluboot` in its first sector, can boot the system
 ([booting](boot.md#from-a-diskette-with-a-file-system)). The root file
-system is then on a hard disk: a diskette has no room for a root and a
+system is then on a hard disk, or is a file `miniroot` on the diskette
+that `/boot` loads into memory. A diskette has no room for a root and a
 swap area, as upstream's documentation says of its own diskettes.
 
 On a real machine the system has formatted 1.44 MB and 720K diskettes,
@@ -474,7 +476,7 @@ How to set quotas up is in [configuring](configuring.md#disk-quotas).
 The kernel keeps the quota tables in far data (`param.c`), linked by
 far pointers. As on the PDP-11, sizes are in bytes, and each inode's
 quota is in `ix_dquot` beside the inode table rather than in it. `QUOTA`
-in `conf/PC` is on as shipped. A kernel without it fails the quota calls
+in `conf/PC` is off as shipped. A kernel without it fails the quota calls
 with EINVAL, as upstream's does, and `login` checks for that.
 
 The `quota` call passes kilobytes both ways, but the kernel and the
@@ -658,9 +660,10 @@ testing](../tests/README.md#what-each-suite-checks)).
 
 Not done, or not tested:
 
-- No test makes a transfer fail with an error, so the retries after an
-  error and the error reports have not run. The retry after a reset has
-  run, on IDE and on SCSI.
+- No test makes a transfer fail on every try, so the report of a
+  failed transfer has not run. The retries after an error have run on
+  an ST-506 drive and on SCSI. The retry after a reset has run, on IDE,
+  ST-506 and SCSI.
 - `tests/programs` writes labels and file systems on a second IDE drive,
   the slave. A second SCSI disk is found and given a drive number, but
   nothing has read or written it.

@@ -126,12 +126,10 @@ No output from the diffs means the three import commits match the tape.
 
 ## 2.11BSD's own papers
 
-2.11BSD's own papers document the code we keep. They are on the tape, not in
-git. After `tools/fetch-reference.py`,
-`tar xf reference/upstream/PL500/tape/file6 -C reference/upstream/PL500/usr doc`
-unpacks them as troff source. The ones that matter here:
+2.11BSD's own papers document the code we keep. They are in `usr/doc`,
+as troff source. The ones that matter here:
 
-| under `reference/upstream/PL500/usr/doc/` | what |
+| under `usr/doc/` | what |
 |------|------|
 | `2.10/kchanges.2.11`, `kchanges.2.10`, `setup.2.11` | what changed in the 2.11BSD kernel, and how to set up the system |
 | `2.10/ovpap`, `ovtutorial` | how overlays work, in the kernel and in user programs |

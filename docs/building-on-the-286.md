@@ -1,4 +1,4 @@
-Ve # Building the system on the 286
+# Building the system on the 286
 
 The 286 can build all of the system from its sources: the kernel, the
 programs that load it, the libraries, the programs and the manual. Each

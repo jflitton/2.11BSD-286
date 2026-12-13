@@ -42,6 +42,7 @@ one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
   `moused` when the kernel finds one. For a serial mouse, set `mouse` in
   `/etc/rc.conf` to its port, `tty00` or `tty01` for COM1 or COM2, whose
   line in `/etc/ttys` must then be off. `mouse=NO` turns the mouse off.
+  `mouseflags="-a 2"` makes the pointer move twice as fast.
   `moused` shows a pointer on the screens once the mouse moves. Drag with the left button, or click it twice
   for a word or three times for a line, to copy; the right button
   pastes (moused(8)).

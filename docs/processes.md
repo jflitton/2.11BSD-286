@@ -58,9 +58,10 @@ The kernel marks each slot of a piece (`PS_ALLOC`, plus `PS_MORE` on all
 but the last slot). This way `segsize` and `segfree` accept only an
 address that `segalloc` returned, and never a segment the program
 started with. The memory belongs to the process like the rest of its
-memory. It counts against the same limit of 2 MB (`MAXMEM`), `fork`
-copies it, it is swapped with the process, it is written to a core file,
-and it is freed at `exec` and `exit`.
+memory. It counts against the same limit (`maxmem`,
+[swapping](#swapping)), `fork` copies it, it is swapped with the
+process, it is written to a core file, and it is freed at `exec` and
+`exit`.
 
 A selector that `segfree` or a shrinking `segsize` removes may still be
 in DS or ES when the call returns. The kernel puts the null selector in
@@ -417,8 +418,8 @@ recorded in `ipending`. Its handler runs when `splx` or `spl0` lowers
 the level far enough. The clock's deferred work (`softclock`) and the
 network's software interrupt (`netintr`, [the network](network.md)) are
 requested and run the same way. A device's handler is registered with
-`setirq`, which refuses a line that already has a handler. One handler
-is in the network code, the Ethernet card's. It is marked in the same
+`setirq`, which refuses a line that already has a handler. The Ethernet
+cards' handlers are in the network code. Each is marked in the same
 way as the functions given to `timeout`, and is called through
 `KScall`, which gives it the network's data segment.
 
