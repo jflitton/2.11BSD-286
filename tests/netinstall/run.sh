@@ -155,6 +155,10 @@ for step in "conf 0" "install 0" "gunzip 0" "rest 0" "check 0"; do
         exit 1
     fi
 done
+if grep -q 'file system full' "$serial"; then
+    echo "$name: a file system filled up during the install" >&2
+    exit 1
+fi
 if tr -d '\r' < "$serial" | grep -q '?  no$'; then
     echo "$name: fsck found something to fix on the disk installed" >&2
     exit 1
@@ -195,6 +199,17 @@ for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^interface=ne0\$" \
         exit 1
     fi
 done
+# rc.conf is the system's but for the lines install wrote: none of it is
+# lost.  netsetup once rewrote it through the diskette's /tmp, which had
+# no room for it all.
+set='^#* *\(hostname\|interface\|address\|netmask\|gateway\|mouse\)='
+python3 -I "$top/tools/fsck.py" -x /etc/rc.conf root.fs | grep -v "$set" > rc.want
+python3 -I "$top/tools/fsck.py" -x /etc/rc.conf new.img | grep -v "$set" > rc.got
+if ! cmp -s rc.want rc.got; then
+    echo "$name: /etc/rc.conf is not the system's, but for install's lines" >&2
+    diff rc.want rc.got | head >&2
+    exit 1
+fi
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$pkgs" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$pkgs" > root.got
 if ! diff root.want root.got > root.diff; then
