@@ -800,6 +800,8 @@ sed -n '/three/w /tmp/w/out' one; cat /tmp/w/out
 sed '2r nums' one | sed -n '3,4p'
 sed -n '$=' words
 sed 's/\(t\)\(.*\)/\2\1/' one | sed -n 2,3p
+echo a | sed p >&-; echo $?
+sed p /etc/rc.conf >&-; echo $?
 --
 two
 onE
@@ -819,6 +821,10 @@ three
 7
 wot
 hreet
+sed: can't write the output
+2
+sed: can't write the output
+2
 == shar
 cp /mnt/d/one /mnt/d/words .
 shar one words >x.shar

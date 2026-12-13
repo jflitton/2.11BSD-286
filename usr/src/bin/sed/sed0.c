@@ -111,7 +111,12 @@ char	*argv[];
 	else while(--eargc >= 0) {
 		execute(*eargv++);
 	}
-	fclose(stdout);
+	/* 80286: output that could not be written is an error.  A full
+	   file system once cut rc.conf short while sed said it was done. */
+	if (ferror(stdout) || fclose(stdout) == EOF) {
+		fprintf(stderr, "sed: can't write the output\n");
+		exit(2);
+	}
 	exit(0);
 }
 fcomp()

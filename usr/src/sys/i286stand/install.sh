@@ -136,12 +136,13 @@ echo "Making devices..."
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all" > /dev/null || exit 1
 echo "Writing /etc/fstab, /etc/rc.conf, /etc/hosts..."
 netsetup -f $net /mnt || exit 1
-sed "s/wd0/${kind}0/" /mnt/etc/fstab > /tmp/fstab || exit 1
+# The copy is made on the new disk: the miniroot has no room.
+sed "s/wd0/${kind}0/" /mnt/etc/fstab > /mnt/tmp/fstab || exit 1
 if test -n "$src"
 then
-	echo "/dev/${kind}0d	/usr/src	ufs	rw		1	2" >> /tmp/fstab
+	echo "/dev/${kind}0d	/usr/src	ufs	rw		1	2" >> /mnt/tmp/fstab
 fi
-cp /tmp/fstab /mnt/etc/fstab || exit 1
+cp /mnt/tmp/fstab /mnt/etc/fstab && rm /mnt/tmp/fstab || exit 1
 # A serial mouse: moused reads its port, so no one logs in there.  The
 # edited ttys is made on the new disk: the miniroot has no room.
 if test -n "$mouse"
