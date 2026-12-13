@@ -182,9 +182,8 @@ bit. FreeBSD's `moused` and gpm set the port to 7 bits (`CS7`), but
 2.11BSD's terminal modes cannot ask for 7 bits without parity. The port
 here always reads 8, takes the stop bit for an eighth data bit, and
 `com.c` passes the byte on even when the next start bit makes a framing
-error. `moused` drops the top bit. That the UART then keeps in step has
-been tried only in 86Box; if a real one doesn't, `com.c` needs a 7-bit
-mode.
+error. `moused` drops the top bit. A real UART keeps in step too: a
+serial mouse has worked on a real PS/2, as the PS/2 mouse has.
 
 `moused` follows FreeBSD's: its packet decoding is that of FreeBSD's
 `moused` (`r_protocol`), including a Logitech mouse's middle button in a
@@ -244,10 +243,8 @@ is off line, is not tested.
 ## Not done
 
 - What the screens and the keyboard lack is in cons(4), under BUGS.
-- The mouse has not run on a real machine, and a serial mouse has not
-  run on a real UART. A PS/2 mouse plugged in after
-  start-up is not found, and the mouse's wheel and extra buttons are not
-  read.
+- A PS/2 mouse plugged in after start-up is not found, and the mouse's
+  wheel and extra buttons are not read.
 - Modem control on the serial ports, and a 16550's FIFO.
 - The screens, the keyboard and the display going off have run on a
   real machine, but no test can hear the bell, and no printer has been

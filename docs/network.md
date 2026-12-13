@@ -278,7 +278,10 @@ run at each port in the list, and on lines 3, 5, 7, 10 and 11.
 32K layout and the PROM bytes given only once are what emulations
 derived from Bochs's NE2000 do. The PicoMEM has one of these: it is an
 8-bit card whose data port is a byte wide however the controller is
-set. The driver has also run on a real machine.
+set. The driver has also run on two real cards: the PicoMEM, and a
+D-Link DE-220PT, a 16-bit card. 86Box's 16-bit cards take a byte
+anywhere in their memory, as a real one does not, so only a real card
+tests that the driver uses a 16-bit card 16 bits at a time.
 
 ### The 3C503
 
@@ -321,7 +324,8 @@ prints what it found:
 
 The driver has run on 86Box's 3C509B, with the EEPROM it ships with:
 port 0x300, line 10 and Plug and Play on, through all of
-`tests/network` (`NETCARD=3c509b`). It has not yet run on a real card.
+`tests/network` (`NETCARD=3c509b`). It has also run on a real 3C509B-C,
+from the install diskette and in the installed system.
 
 ## SLIP
 
