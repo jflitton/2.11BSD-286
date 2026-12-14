@@ -6,10 +6,10 @@
  * the clock chip's CMOS memory.  A 3.5 inch drive takes 1.44 MB and
  * 720K diskettes, and a 5.25 inch drive takes 1.2 MB ones.
  *
- * The driver finds the type of the diskette in a drive the first time
- * the drive is used after it was last closed.  For each type the drive
- * takes, largest first, it sets that type's data rate and tries to read
- * a sector header, until one is read.  A diskette formatted here is
+ * The driver finds the type of the diskette in a drive the first time the
+ * drive is used after it was last closed.  For each type the drive takes,
+ * largest first, it sets that type's data rate and tries to read a sector
+ * header, until one is read.  A diskette formatted by this driver is
  * known to be the type it was formatted as.  A request for a label
  * (DIOCGDINFO) gets one for the type found.
  */
@@ -155,9 +155,9 @@ static struct {
 /*
  * A bounce buffer, in a segment of its own, out of the kernel's data
  * segment.  A sector whose buffer crosses a 64K boundary is copied
- * through here, because DMA cannot cross one.  It also holds the sector
- * headers a track is formatted with.  Of its 1024 bytes, 512 do not
- * cross a 64K boundary, and flbp and flbpa point to those.
+ * through here, because DMA cannot cross one.  The bounce buffer also
+ * holds the sector headers a track is formatted with.  Of its 1024 bytes,
+ * 512 do not cross a 64K boundary, and flbp and flbpa point to those.
  */
 static char __far flbuf[1024];
 static char __far *flbp;
@@ -239,8 +239,8 @@ fldma(mode, addr, count)
 }
 
 /*
- * The i'th diskette type the drive takes.  NULL if it takes no more
- * types, or there is no drive.
+ * The i'th diskette type the drive takes.  NULL if the drive takes no
+ * more types, or there is no drive.
  */
 static struct fltype *
 fltry(unit, i)
@@ -254,8 +254,9 @@ fltry(unit, i)
 }
 
 /*
- * The type of the diskette in the drive.  Until that is found, it is
- * the largest type the drive takes.  NULL if there is no such drive.
+ * The type of the diskette in the drive.  Until the diskette's type is
+ * found, this is the largest type the drive takes.  NULL if there is no
+ * such drive.
  */
 static struct fltype *
 flkind(unit)
@@ -566,10 +567,10 @@ done:
 }
 
 /*
- * Make a label for the diskette, which has none of its own.  It has one
- * partition covering the whole diskette, like the one pcdisk.c makes
- * for a disk without a label.  If the diskette's type is not known yet,
- * a sector is read first to find it.
+ * Make a label for the diskette, which has none of its own.  The label
+ * has one partition covering the whole diskette, like the one pcdisk.c
+ * makes for a disk without a label.  If the diskette's type is not known
+ * yet, a sector is read first to find it.
  */
 static
 fllabel(dev, lp)

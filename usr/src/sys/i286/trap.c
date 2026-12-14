@@ -56,11 +56,12 @@ trap(tf)
 	switch (tf->tf_vec) {
 
 	/*
-	 * A 287 instruction, or a WAIT, while TS or EM is set.  With a 287,
-	 * npxdna gives the process its registers.  Without one, the
+	 * A 287 instruction, or a WAIT, while TS or EM is set.  With a
+	 * 287, npxdna gives the process its registers.  Without one, the
 	 * emulator runs the instruction, and any 287 instructions right
-	 * after it (fpsim.c).  It returns 0, or a signal for the process.
-	 * Without an emulator, the process gets SIGFPE, as on FreeBSD.
+	 * after it (fpsim.c).  fptrap returns 0, or a signal for the
+	 * process.  Without an emulator, the process gets SIGFPE, as on
+	 * FreeBSD.
 	 */
 	case T_NOFPU:
 #if NNPX > 0
@@ -258,11 +259,12 @@ ktrap(tf)
 			 * interrupt that arrived while the kernel ran.
 			 * The kernel leaves in ES whatever its last far
 			 * pointer put there, often a process's selector.
-			 * It may then switch to another process, or exec
-			 * a new program in the same one, where that
-			 * segment does not exist.  The interrupted kernel
-			 * code was not using ES, or it would have loaded
-			 * ES since.  So it goes on with the null selector.
+			 * The kernel may then switch to another process,
+			 * or exec a new program in the same one, where
+			 * that segment does not exist.  The interrupted
+			 * kernel code was not using ES, or it would have
+			 * loaded ES since.  So the interrupted code goes
+			 * on with the null selector in ES.
 			 * The process gets no signal, as it did nothing
 			 * wrong.
 			 */
@@ -315,8 +317,8 @@ ktrap(tf)
  *
  * sctrace (set with tools/kpatch.py) helps when bringing up programs.
  * When it is set, every call that fails, every exit and every program
- * executed prints its process, call number and result.  With 2, every
- * call prints this.
+ * executed prints its process, call number and result.  With sctrace
+ * set to 2, every call prints them.
  */
 int	sctrace = 0;
 

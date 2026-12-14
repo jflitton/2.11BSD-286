@@ -89,7 +89,7 @@ start:  cli
 ; Read BP sectors, starting at logical sector SI, to ES:0.  Advances SI.
 ; It reads one sector at a time.  mkfd.py places segments at multiples
 ; of 512 bytes, so no transfer crosses a 64K boundary.  The diskette
-; controller's DMA cannot cross one.
+; controller's DMA cannot cross a 64K boundary.
 load:   xor     bx, bx          ; es:bx = where the next sector goes
 .next:  or      bp, bp
         jz      .done

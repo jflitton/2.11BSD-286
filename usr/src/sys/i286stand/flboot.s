@@ -2,18 +2,20 @@
 ;
 ; The first sector of a diskette.  The file system fills the whole
 ; diskette, so this is also the file system's first sector
-; (../i286at/fl.c).  The BIOS loads it.  It finds the file /boot in that
-; file system, loads it at 0100:0000 and starts it there with
+; (../i286at/fl.c).  The BIOS loads this boot block, which finds the file
+; /boot in that file system, loads it at 0100:0000 and starts it there
+; with
 ;
 ;       DL      the BIOS's number for the drive
 ;       SS:SP   a stack at the top of the first 64K
 ;
 ; and with interrupts on.  docs/boot.md has the rest.  This is hdboot.s
 ; without the parts for what a diskette does not have: a partition
-; table, and cylinders past the BIOS's reach.  It also differs in how it
-; learns the diskette's geometry.
+; table, and cylinders past the BIOS's reach.  flboot.s also differs in
+; how it learns the diskette's geometry.
 ;
-; It first moves itself to 0600, out of the way of what it loads.
+; The boot block first moves itself to 0600, out of the way of what it
+; loads.
 ;
 ; The file system's layout is in sys/h/fs.h, inode.h and dir.h.  /boot
 ; must be in the root directory and be no more than 56K.

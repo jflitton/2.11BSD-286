@@ -13,7 +13,7 @@
  * editing keys.  Backspace sends BS, as the VT102's does.  root's
  * .profile makes BS the erase character, as upstream's always has.
  * With Num Lock off, the keypad gives the cursor and editing keys.
- * With it on, the keypad gives its digits, or the VT102's application
+ * With Num Lock on, the keypad gives its digits, or the VT102's application
  * keypad codes when the program asks for those.  Alt with a key sends
  * ESC before the key, except that Alt-F1 to Alt-F4 switch screens.
  * Scroll Lock stops and starts the output, as the VT102's NO SCROLL key
@@ -149,7 +149,8 @@ kbdsend(c)
 
 /*
  * Set the LEDs to show the lock keys.  The keyboard acknowledges each
- * byte, and kbdbyte sends the next one when it does.
+ * byte, and kbdbyte sends the next byte when the keyboard acknowledges
+ * the last.
  */
 static
 kbdleds()
@@ -382,7 +383,7 @@ kbdshift()
 
 /*
  * A byte from the keyboard.  Also called by psm.c, for keys pressed
- * while it waits for the mouse.
+ * while psm.c waits for the mouse.
  */
 kbdbyte(c)
 	register int c;

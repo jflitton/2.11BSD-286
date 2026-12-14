@@ -7,12 +7,13 @@
 ;       ES:SI   struct bootinfo: where every segment was loaded
 ;
 ; This code asks the BIOS how much memory there is and what display it
-; has, and enables address line 20.  It describes the kernel's segments in the global descriptor
-; table, and moves the interrupt controllers' vectors clear of the
-; processor's exceptions.  Then it enters protected mode and calls main.
-; When main returns, it starts the first process.  Everything before the
-; mode switch uses near jumps and calls only, because the far addresses
-; in the kernel are protected-mode selectors, which mean nothing yet.
+; has, and enables address line 20.  It describes the kernel's segments in
+; the global descriptor table, and moves the interrupt controllers'
+; vectors clear of the processor's exceptions.  Then it enters protected
+; mode and calls main.  When main returns, this code starts the first
+; process.  Everything before the mode switch uses near jumps and calls
+; only, because the far addresses in the kernel are protected-mode
+; selectors, which mean nothing yet.
 ;
 ; The stack is the kernel stack of the first slot (uslot, param.c),
 ; which becomes the swapper's.  uptr, the running process's user
@@ -77,12 +78,13 @@ rdheads:
         xor     ax, ax
 .ext:   mov     [_extmem], ax
 
-; The BIOS's table for each drive on the AT disk controller: 16 bytes,
-; at the address in INT 41h's vector for drive 0 and in INT 46h's for
-; drive 1.  wd.c takes a drive's geometry from it when the drive cannot
-; report its own, as an ST-506 drive cannot.  Linux 1.x and 2.0 copy the
-; same tables (setup.S, hd.c).  A table may be in memory that the kernel
-; uses later, so it is copied now.  ES is the kernel's data segment.
+; The BIOS's table for each drive on the AT disk controller: 16 bytes, at
+; the address in INT 41h's vector for drive 0 and in INT 46h's for drive
+; 1.  wd.c takes a drive's geometry from the drive's table when the drive
+; cannot report its own, as an ST-506 drive cannot.  Linux 1.x and 2.0
+; copy the same tables (setup.S, hd.c).  A table may be in memory that the
+; kernel uses later, so it is copied now.  ES is the kernel's data
+; segment.
         push    ds
         mov     di, _hdparm
         xor     ax, ax
@@ -263,7 +265,7 @@ pmode:  mov     ax, DGROUP
         xor     bp, bp          ; the first frame: a trace ends at main
         call    far _main
 
-; main returns when there is a first process to run.  It has filled in
+; main returns when there is a first process to run.  main has filled in
 ; the frame at the top of the kernel stack, as if that process had been
 ; interrupted.  Resume the process.  The stack pointer is at that frame
 ; again.
@@ -273,10 +275,10 @@ pmode:  mov     ax, DGROUP
 noa20:  db      "unix: cannot enable address line 20", 13, 10, 0
 
 ; Icode is what the first process runs.  It executes /etc/init, and
-; exits if it cannot.  icodestart() (machdep.c) copies it to offset 0 of
-; a code segment of that process.  So everything in it is addressed
-; relative to _icode, and the argument list holds near pointers into
-; that segment.  To the kernel it is data.
+; exits if it cannot.  icodestart() (machdep.c) copies icode to offset 0
+; of a code segment of that process.  So everything in icode is
+; addressed relative to _icode, and the argument list holds near
+; pointers into that segment.  To the kernel, icode is data.
         global  _icode, _szicode, _initflags
         DATA
 _icode: mov     ax, 59          ; execve(init, argv, 0)
@@ -304,9 +306,9 @@ _szicode:
         TEXT
 
 ; Load the RAM disk image, if the boot program's table names one.  Read
-; it from the boot drive a track at a time, through a buffer at RDBUF.
-; The BIOS moves each piece above 1M, which nothing else can do from
-; real mode.  If anything fails there is no RAM disk.
+; the image from the boot drive a track at a time, through a buffer at
+; RDBUF.  The BIOS moves each piece above 1M, which nothing else can do
+; from real mode.  If anything fails there is no RAM disk.
 RDBUF   equ     0x8000          ; the buffer, as a real-mode segment
 
 rdload: cmp     word [_bootinfo + BI_RDSIZE], 0

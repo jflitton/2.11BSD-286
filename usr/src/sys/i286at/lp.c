@@ -16,16 +16,16 @@
  * The PS/2's own port uses IRQ 7 at any of the three addresses.
  *
  * A character goes to the printer when the printer is not busy and has
- * acknowledged the last one.  The character is put on the data lines
- * and strobed.  The printer's acknowledge raises an interrupt, which
- * sends the next one.  The LP-11 reported busy as soon as it was given
- * a character.  A PC printer reports busy only after it sees the
- * strobe.  As for the LP-11, a timeout checks the printer every 10
- * seconds, or every 2 while characters are being sent.  So a lost
- * acknowledge holds the printer up only until the next check, and a
- * printer that was off line or out of paper prints again once it is
- * put right.  On a PS/2 the port holds its interrupt until its status
- * is read, and the interrupt handler reads it each time.
+ * acknowledged the last one.  The character is put on the data lines and
+ * strobed.  The printer's acknowledge raises an interrupt, which sends
+ * the next character.  The LP-11 reported busy as soon as it was given a
+ * character.  A PC printer reports busy only after it sees the strobe.
+ * As for the LP-11, a timeout checks the printer every 10 seconds, or
+ * every 2 while characters are being sent.  So a lost acknowledge holds
+ * the printer up only until the next check, and a printer that was off
+ * line or out of paper prints again once it is put right.  On a PS/2 the
+ * port holds its interrupt until its status is read, and the interrupt
+ * handler reads the status each time.
  *
  * A PC printer returns the carriage at a carriage return and advances
  * the paper at a line feed.  So when the carriage is not at the left

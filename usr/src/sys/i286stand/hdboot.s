@@ -1,23 +1,23 @@
 ; Hard disk boot block (NASM, flat binary).
 ;
-; This is the first sector of the system's part of a hard disk, and so
-; the first sector of the file system in partition a.  The BIOS loads
-; it if the whole disk is the system's.  If the disk is shared, the
-; program in the disk's first sector (mbr.s) loads it.  It finds the
-; file /boot in that file system, loads it at 0100:0000 and starts it
-; there with
+; This is the first sector of the system's part of a hard disk, and so the
+; first sector of the file system in partition a.  The BIOS loads this
+; boot block if the whole disk is the system's.  If the disk is shared,
+; the program in the disk's first sector (mbr.s) loads it.  The boot block
+; finds the file /boot in that file system, loads it at 0100:0000 and
+; starts it there with
 ;
 ;       DL      the BIOS's number for the drive
 ;       SS:SP   a stack at the top of the first 64K
 ;
 ; and with interrupts on.  docs/boot.md has the rest.
 ;
-; It first moves itself to 0600, out of the way of what it loads.  Only
-; the 446 bytes before the partition table's place are moved, and the
-; code must fit in them.  On a disk that is all the system's, the
-; table's place must stay empty (docs/disks.md).  In every case the
-; sector is the first half of the file system's first block.  The other
-; half is the label.
+; The boot block first moves itself to 0600, out of the way of what it
+; loads.  Only the 446 bytes before the partition table's place are moved,
+; and the code must fit in them.  On a disk that is all the system's, the
+; table's place must stay empty (docs/disks.md).  In every case the sector
+; is the first half of the file system's first block.  The other half is
+; the label.
 ;
 ; The file system's layout is in sys/h/fs.h, inode.h and dir.h.  /boot
 ; must be in the root directory, be no more than 56K, and lie within the
@@ -75,10 +75,11 @@ go:     mov     [drive], dl
         pop     es
 
 ; Find the system's part of the disk, the same way the kernel does
-; (../i286at/pcdisk.c).  It is the first entry in the partition table of
-; the disk's first sector that has the system's type number.  If no
-; entry has it, the part is the whole disk.  The entries are scanned
-; last to first, so that the first match is the one left in start.
+; (../i286at/pcdisk.c).  The system's part is the first entry in the
+; partition table of the disk's first sector that has the system's type
+; number.  If no entry has it, the part is the whole disk.  The entries
+; are scanned last to first, so that the first match is the one left in
+; start.
         xor     ax, ax
         cwd
         mov     bx, BUF

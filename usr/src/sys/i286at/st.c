@@ -10,9 +10,9 @@
  *
  * A minor device number has the drive in its low two bits.  Adding 4
  * gives a tape that is not rewound on close, as with upstream's drives.
- * Upstream uses 8 to pick the higher of two densities; here it does
- * nothing.  A drive writes at the density it chooses for the tape, and
- * reads whatever it finds.  There is no block device: a tape is read
+ * Upstream uses 8 to pick the higher of two densities; in this driver, 8
+ * does nothing.  A drive writes at the density it chooses for the tape,
+ * and reads whatever it finds.  There is no block device: a tape is read
  * and written through the raw device.
  *
  * On a drive whose smallest record is one byte, such as a DAT, records
@@ -72,8 +72,8 @@ int	nst;			/* how many were found */
 static char stlooked;		/* 1 while scanning, 2 when done */
 
 /*
- * The queue of transfers and commands for all the drives.  They go out
- * one at a time, in order, in the tapes' one CCB.
+ * The queue of transfers and commands for all the drives.  The requests
+ * go out one at a time, in order, in the tapes' one CCB.
  */
 struct buf sttab;
 static struct ccb stccb;
@@ -96,7 +96,7 @@ get4(p)
 }
 
 /*
- * Probe a target.  If it is a tape drive, make it the next drive.
+ * Probe a target.  If the target is a tape drive, make it the next drive.
  * Called at splbio.
  */
 static
@@ -125,10 +125,10 @@ stprobe(target)
 /*
  * Send a drive a command other than a read or a write, and wait for it.
  * The command's bytes are op, then b1, then count in the next three
- * bytes.  count is negative for a move backward.  len bytes of st_data
- * go with the command, in direction dir, and it may take secs seconds.
- * Returns 0 or an error number.  The result is left in st_sense,
- * st_asc and st_info.
+ * bytes.  count is negative for a move backward.  len bytes of st_data go
+ * with the command, in direction dir, and the command may take secs
+ * seconds.  Returns 0 or an error number.  The result is left in
+ * st_sense, st_asc and st_info.
  */
 static int
 stcmd(dev, op, b1, count, dir, len, secs)
@@ -208,14 +208,14 @@ stready(dev)
 }
 
 /*
- * Set how the drive records, from its block limits and its mode.  If
- * its smallest record is one byte, it records in records of any length,
- * and is set to do so if it is not already.  Otherwise it records in
- * blocks of the size it is set to.  If that size is outside its limits,
- * it is set to its smallest.  A drive that gives no limits is left as
- * it is set.  A drive that gives neither its limits nor its block size
- * is taken to write records of any length.  The mode also says whether
- * the tape is write protected.
+ * Set how the drive records, from its block limits and its mode.  If the
+ * drive's smallest record is one byte, the drive records in records of
+ * any length, and is set to do so if it is not already.  Otherwise the
+ * drive records in blocks of the size it is set to.  If that size is
+ * outside the drive's limits, the drive is set to its smallest size.  A
+ * drive that gives no limits is left as it is set.  A drive that gives
+ * neither its limits nor its block size is taken to write records of any
+ * length.  The mode also says whether the tape is write protected.
  */
 static int
 stmode(dev)
@@ -472,9 +472,9 @@ bad:
 /*
  * Send the command for the request at the head of the queue.  A read
  * or a write goes directly to or from its buffer.  If the adapter can
- * report the bytes it did not move, the CCB asks for that.  That count
- * is how a short record shows when the drive read it without reporting
- * it.  Called at splbio.
+ * report the bytes it did not move, the CCB asks for that count.  The
+ * count is how a short record shows when the drive reads one without
+ * reporting it.  Called at splbio.
  */
 static
 ststart()
@@ -541,8 +541,8 @@ sterr(bp, how)
 /*
  * The bytes that a read or a write that stopped short did not move.
  * They come from the sense data's information field, which counts
- * blocks or bytes.  If the drive does not give it, the answer is the
- * whole count.
+ * blocks or bytes.  If the drive does not give that field, the answer is
+ * the whole count.
  */
 static u_int
 stleft(bp, valid)
@@ -562,14 +562,14 @@ stleft(bp, valid)
  * The command that was out is done.  how is its status from ahago.
  *
  * A read or a write can stop short: at a tape mark, at the end of the
- * recorded data, at the end of the tape, or on a record shorter than
- * the read.  The drive then reports in its sense data what it did not
- * do.  Some drives, such as 86Box's, read a short record without
- * reporting it.  Then only the adapter's count of bytes not moved
- * (CCB_RESID) shows it.  But an adapter that sets that count only when
- * some bytes were not moved leaves the whole length there when all were
- * moved.  And 86Box's adapter leaves 0 there when there is sense data.
- * So the count is used only when there is no sense data.
+ * recorded data, at the end of the tape, or on a record shorter than the
+ * read.  The drive then reports in its sense data what it did not do.
+ * Some drives, such as 86Box's, read a short record without reporting it.
+ * Then only the adapter's count of bytes not moved (CCB_RESID) shows the
+ * short record.  But an adapter that sets that count only when some bytes
+ * were not moved leaves the whole length there when all were moved.  And
+ * 86Box's adapter leaves 0 there when there is sense data.  So the count
+ * is used only when there is no sense data.
  *
  * A command that is not a read or a write just succeeds or fails, and
  * its caller looks at st_sense.

@@ -13,8 +13,8 @@
 ; xshr(m, nw, n): shift the nw words at m right by n bits.  Any 1 bit
 ; shifted out sets bit 0 of m[0], the sticky bit, so that rounding can
 ; tell an exact result from one that lies between two numbers.  Whole
-; words move first, then the rest of n, each word with the bits of the
-; one above it.
+; words move first, then the rest of n, each word taking bits from the
+; word above it.
 ENTRY xshr
         push    bp
         mov     bp, sp
@@ -460,16 +460,16 @@ ENTRY xmulw
 ; fpfast(tf, f): the emulator's fast path.  Runs the 287 instruction at
 ; the process's CS:IP if it is one of those that compiled programs use
 ; most, with operands that are 0 or normal numbers and a result that is
-; one: loads and stores of short and long reals and of word and short
-; integers, the arithmetic and comparisons on them and on the registers,
-; and the few others those need.  f is the process's 287 state, as
-; FSAVE stores it.  Returns 1 when it has run the instruction, and 0,
+; also 0 or normal: loads and stores of short and long reals and of word
+; and short integers, the arithmetic and comparisons on them and on the
+; registers, and the few others those need.  f is the process's 287 state,
+; as FSAVE stores it.  Returns 1 when it has run the instruction, and 0,
 ; having changed nothing, when fpsim.c is to run it: an instruction not
 ; among these, or one whose operands or result need the rest of the
 ; emulator (an empty register, an infinity, a NaN, a denormal, an
 ; overflow, an underflow, a stack overflow, an exception other than
-; precision, an operand out of reach).  Its results are fpsim.c's, to
-; the bit.
+; precision, an operand out of reach).  fpfast's results match fpsim.c's
+; to the bit.
 ;
 ; The instruction's bytes come through fpibuf, which fpsim.c's fetch
 ; shares.  A number being worked on, an X, is fpsim.c's struct xf with
@@ -1232,9 +1232,9 @@ ENTRY fpfast
         pop     bp
         retf
 
-; .rdop: read cx bytes of the memory operand into MB.  .wrop: write
-; them there from MB.  Each goes to .no if the operand runs past 64K
-; or the process cannot reach it.
+; .rdop: read cx bytes of the memory operand into MB.  .wrop: write cx
+; bytes from MB to the memory operand.  Each routine goes to .no if the
+; operand runs past 64K or the process cannot reach it.
 .rdop:  mov     ax, [bp+OOFF]
         mov     dx, ax
         add     dx, cx
@@ -1613,8 +1613,8 @@ ENTRY fpfast
         ret
 
 ; .fist: ST(0) into XA, then .toint.  .toint: XA, a whole number by the
-; rounding control, in XP[1..4], with INEX if inexact: .no if it is 2^63
-; or more.  XP[0] is left the fraction.
+; rounding control, in XP[1..4], with INEX if inexact: .no if the whole
+; number is 2^63 or more.  XP[0] is left the fraction.
 .fist:  lea     bx, [bp+XA]
         xor     cx, cx
         call    .getst
@@ -1662,8 +1662,8 @@ ENTRY fpfast
 
 ; .rwhich: whether a result of sign XA's, with ax its half bit and dx the
 ; bits below, both not 0 together, is to be rounded away from 0, by the
-; rounding control: nz if so.  XP[1] holds its last bit for .toint;
-; .round passes it in cx instead, by .rwhich2.
+; rounding control: nz if so.  XP[1] holds the result's last bit for
+; .toint; .round passes it in cx instead, by .rwhich2.
 .rwhich: mov    cx, [bp+XP+2]
         and     cx, 1
 .rwhich2: mov   bx, [di+F_CW]
@@ -1692,9 +1692,9 @@ ENTRY fpfast
         ret
 
 ; .round: round XA to the precision RPC says (0: 24 bits, 2: 53, 3:
-; 64) by the rounding control, for exponents EMN to EMX: .no if it is
-; outside them, before or after.  Sets INEX if inexact.  .rround sets
-; those for a register.
+; 64) by the rounding control, for exponents EMN to EMX: .no if XA's
+; exponent is outside that range, before or after rounding.  Sets INEX
+; if inexact.  .rround sets RPC, EMN and EMX for a register.
 .rround: mov    ax, [di+F_CW]
         shr     ax, 8
         and     ax, 3

@@ -247,7 +247,8 @@ ksoconnect(so, knam)
 
 /*
  * For accept, and for getting the socket's own name or its peer's.  The
- * protocol fills in the mbuf, which is then copied to the kernel's.
+ * protocol fills in the mbuf, which is then copied to the kernel's
+ * mbuf.
  */
 static
 knameout(so, knam, f)

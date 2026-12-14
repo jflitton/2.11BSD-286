@@ -38,7 +38,8 @@ ENTRY outw
         retf
 
 ; insb(port, buf, count), insw(port, buf, count): read count bytes, or
-; words, from an I/O port into buf.  outsb and outsw write them from buf.
+; words, from an I/O port into buf.  outsb and outsw write count bytes,
+; or words, from buf to the port.
 ;       int port; char __far *buf; u_int count;
 ; For the network interfaces.  Their buffers are the network's mbufs, or
 ; its local variables on the stack, so buf is far.
@@ -142,8 +143,8 @@ ENTRY lgdtldt
 ; The 287.  fpsave(area) stores the 287's state in 94 bytes and leaves
 ; the 287 initialized.  fprestore(area) loads a saved state.  fpinit()
 ; starts a fresh state.  fpclex() clears the 287's exception flags, and
-; with them its error output, and leaves TS as it found it, since it is
-; called from an interrupt.  fpts() makes the next 287 instruction trap
+; with them its error output, and leaves TS as it found it, since fpclex
+; is called from an interrupt.  fpts() makes the next 287 instruction trap
 ; (exception 7).  This is how the kernel finds out that the running
 ; process uses the 287.  fpclts() undoes that.
 ENTRY fpsave
@@ -180,11 +181,11 @@ ENTRY fpclts
         clts
         retf
 
-; The probe for a 287 (npxattach).  fpcw(&w) and fpstw(&w) start a
-; fresh state and store its control word or status word in w.  Neither
-; waits on the 287, which may not be there; each waits a moment instead
-; for a 287 that is there to finish the store.  fpsetpm() tells a 287
-; that was found that the processor is in protected mode.  fpemulate()
+; The probe for a 287 (npxattach).  fpcw(&w) and fpstw(&w) start a fresh
+; state and store the fresh state's control word or status word in w.
+; Neither waits on the 287, which may not be there; each waits a moment
+; instead for a 287 that is there to finish the store.  fpsetpm() tells a
+; 287 that was found that the processor is in protected mode.  fpemulate()
 ; is for a machine without a 287: it sets EM and TS, so that every 287
 ; instruction traps, and every WAIT too, MP being set already.
 ENTRY fpcw
@@ -313,7 +314,7 @@ ENTRY scanc
 ; Returns the component's length, and stores its hash through hp.  On an
 ; error it returns the negative of the error namei gives.  The C version,
 ; and the definition of the hash, are in sys/ufs_namei.c, which calls
-; this.
+; namecomp.
 ENTRY namecomp
         push    bp
         mov     bp, sp

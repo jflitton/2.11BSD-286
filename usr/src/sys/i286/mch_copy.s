@@ -34,9 +34,9 @@ _nofault:
         TEXT
 
 ; incopy(cs, ip): is cs:ip in the routines below that set nofault, from
-; here to copyhi?  trap() sends a fault to nofault only if it is.  A
-; fault anywhere else is not theirs, even if one of them had set
-; nofault when an interrupt came.
+; here to copyhi?  trap() sends a fault to nofault only if cs:ip is in
+; those routines.  A fault anywhere else is not those routines', even if
+; one of them had set nofault when an interrupt came.
 ENTRY incopy
         mov     bx, sp
         xor     ax, ax
@@ -340,8 +340,8 @@ window: mov     word [_gdt+bx], 0xFFFF
 ; Neither may run past 64K from where it starts.  A count of 0 does
 ; nothing.  They use the two descriptors reserved for them, so only the
 ; top half of the kernel may call them.  An interrupt handler that used
-; them would move the descriptors out from under the copy it
-; interrupted: it calls ipcopy (machdep.c).
+; pcopy would move the descriptors out from under the copy it
+; interrupted, so a handler calls ipcopy (machdep.c) instead.
 ENTRY pcopy
         push    bp
         mov     bp, sp
@@ -387,7 +387,8 @@ ENTRY pclear
         retf
 
 ; pinsw(port, addr, count): read count words from an I/O port into
-; memory, by physical address.  poutsw(port, addr, count): write them.
+; memory, by physical address.  poutsw(port, addr, count): write count
+; words from memory to the port.
 ;       int port; long addr; u_int count;
 ; Neither may run past 64K from where it starts.  They are for disk
 ; drivers, which move sectors to and from buffers and processes known
@@ -478,14 +479,14 @@ ENTRY poutsb
 
 ; pinsw2(port, hiport, addr, count): read count words a byte at a time:
 ; each word's low byte from port, then its high byte from hiport.
-; poutsw2(port, hiport, addr, count): write them: each word's high byte
-; to hiport, then its low byte to port.
+; poutsw2(port, hiport, addr, count): write count words a byte at a
+; time: each word's high byte to hiport, then its low byte to port.
 ;       int port, hiport; long addr; u_int count;
 ; These are for an XT-IDE card, which holds the high byte of the drive's
 ; 16 data lines in a latch (wd.c).  The order matters: reading the low
-; byte loads the latch, and writing it sends the drive both bytes.  As
-; pinsw and poutsw, but the count must be a multiple of 8, as a sector
-; is, and not 0: the loops move eight words a pass, since each pass
+; byte loads the latch, and writing the low byte sends the drive both
+; bytes.  As pinsw and poutsw, but the count must be a multiple of 8, as a
+; sector is, and not 0: the loops move eight words a pass, since each pass
 ; costs as much as a word does.
 ENTRY pinsw2
         push    bp

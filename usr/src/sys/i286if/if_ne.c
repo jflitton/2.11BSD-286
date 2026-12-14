@@ -87,9 +87,9 @@ int	neintr(), neinit(), newatch();
 /*
  * Start a remote DMA of count bytes at addr in the card's memory.  This
  * also starts the controller, because some clones do no remote DMA while
- * it is stopped.  Until dp8390.c sets the controller up, the receiver is
- * off and the transmitter is in loopback, so starting the controller
- * does nothing else.
+ * the controller is stopped.  Until dp8390.c sets the controller up, the
+ * receiver is off and the transmitter is in loopback, so starting the
+ * controller does nothing else.
  */
 static void
 ne_rdma(int port, u_int addr, u_int count, int cmd)
@@ -159,8 +159,8 @@ ne_out(struct dp_softc *sc, char ANYSPACE *buf, int n)
 
 /*
  * ne_read reads n bytes at addr in the card's memory into buf.  ne_write
- * writes them.  In 16-bit mode the transfer is rounded up to whole
- * words.
+ * writes n bytes from buf to addr.  In 16-bit mode the transfer is
+ * rounded up to whole words.
  */
 static void
 ne_read(struct dp_softc *sc, u_int addr, char ANYSPACE *buf, int n)
@@ -232,8 +232,8 @@ ne_put(struct dp_softc *sc, struct mbuf *m)
 
 /*
  * Is there a DP8390 at port?  A DP8390's tally counters go to zero when
- * they are read.  If the counter does not, the two registers changed
- * here are set back.
+ * they are read.  If the counter read does not, the two registers the
+ * probe changed are set back.
  */
 static int
 ne_is8390(int port)
@@ -329,8 +329,8 @@ ne_promok(struct dp_softc *sc, char ANYSPACE *prom, char ANYSPACE *got)
 }
 
 /*
- * Find the card's memory in the current transfer mode.  Returns its
- * layout, or 0.  pat and got are 16-byte buffers.
+ * Find the card's memory in the current transfer mode.  Returns the
+ * memory's layout, or 0.  pat and got are 16-byte buffers.
  */
 static struct nemem *
 ne_findmem(struct dp_softc *sc, char ANYSPACE *pat, char ANYSPACE *got)
@@ -392,7 +392,7 @@ ne_irr()
  * request registers just then, and clear before and after.  The line is
  * masked, since it has no handler yet, so the request stays pending.
  * (Other drivers make the card request with a remote read of no bytes,
- * which is done as soon as it starts.  But an emulated card may only
+ * which is done as soon as the read starts.  But an emulated card may only
  * pulse its line for that, which leaves no request behind.)  The test
  * runs twice, to be sure.  Returns -1 if no single line is found.  The
  * controller is in the transfer mode neprobe chose.
