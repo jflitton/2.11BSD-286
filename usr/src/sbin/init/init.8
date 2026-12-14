@@ -102,6 +102,13 @@ hardware or software failure),
 .I init
 will not wait for them all to die (which might take forever), but
 will time out after 30 seconds and print a warning message.
+.\" 80286: SIGINT reboots, as on FreeBSD.
+.PP
+If sent an interrupt (INT) signal, i.e. ``kill \-INT 1'',
+.I init
+stops every process in the same way, then reboots the system.
+Ctrl-Alt-Delete on the console's keyboard sends this signal; see
+.IR cons (4).
 .PP
 .I Init
 will cease creating new

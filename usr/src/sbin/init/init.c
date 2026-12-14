@@ -68,6 +68,11 @@ void	badsys();
 
 struct	sigvec rvec = { reset, sigmask(SIGHUP), 0 };
 
+/* 80286: SIGINT reboots; see sigreboot() */
+void	sigreboot();
+int	rebooting;
+struct	sigvec ivec = { sigreboot, sigmask(SIGHUP), 0 };
+
 void	merge();
 
 main(argc, argv)
@@ -98,6 +103,7 @@ main(argc, argv)
 
 	signal(SIGSYS, badsys);
 	sigvec(SIGTERM, &rvec, (struct sigvec *)0);
+	sigvec(SIGINT, &ivec, (struct sigvec *)0);	/* 80286 */
 	signal(SIGTSTP, idle);
 	signal(SIGSTOP, SIG_IGN);
 	signal(SIGTTIN, SIG_IGN);
@@ -106,8 +112,19 @@ main(argc, argv)
 	for (EVER) {
 		oldhowto = howto;
 		howto = RB_SINGLE;
+		/*
+		 * 80286: after SIGINT, log it as reboot(8) logs a reboot,
+		 * and wait a second for syslogd to write it.  Then stop
+		 * every process, as for single-user mode, and reboot.
+		 */
+		if (rebooting) {
+			syslog(LOG_CRIT, "rebooting on SIGINT");
+			sleep(1);
+		}
 		if (setjmp(shutpass) == 0)
 			shutdown();
+		if (rebooting)
+			reboot(RB_AUTOBOOT);
 		if (oldhowto & RB_SINGLE)
 			single();
 		if (runcom(oldhowto) == 0) 
@@ -267,6 +284,7 @@ single()
 		pid = fork();
 		if (pid == 0) {
 			signal(SIGTERM, SIG_DFL);
+			signal(SIGINT, SIG_DFL);	/* 80286 */
 			signal(SIGHUP, SIG_DFL);
 			signal(SIGALRM, SIG_DFL);
 			signal(SIGTSTP, SIG_IGN);
@@ -503,6 +521,7 @@ dfork(p)
 	pid = fork();
 	if (pid == 0) {
 		signal(SIGTERM, SIG_DFL);
+		signal(SIGINT, SIG_DFL);	/* 80286 */
 		signal(SIGHUP, SIG_IGN);
 		sigsetmask(0L);	/* since can be called from masked code */
 		if (dowait) {
@@ -585,6 +604,21 @@ reset()
 	longjmp(sjbuf, 1);
 }
 
+/*
+ * 80286: SIGINT reboots the system, as on FreeBSD.  The console's
+ * keyboard driver sends it to init for Ctrl-Alt-Del.  The main loop does
+ * the reboot.  A second SIGINT during the reboot is ignored.
+ */
+void
+sigreboot()
+{
+
+	if (rebooting)
+		return;
+	rebooting = 1;
+	longjmp(sjbuf, 1);
+}
+
 jmp_buf	idlebuf;
 
 void
@@ -652,6 +686,7 @@ wstart(p)
 
 	if (pid == 0) {
 		signal(SIGTERM, SIG_DFL);
+		signal(SIGINT, SIG_DFL);	/* 80286 */
 		signal(SIGHUP,  SIG_IGN);
 		sigsetmask(0L);	/* since can be called from masked code */
 		if (dowait) {

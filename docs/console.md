@@ -111,6 +111,19 @@ a VT102's keyboard would, in the modes that the program on the screen
 being shown has set. Its opening comment says what the keys a VT102
 lacks send, and cons(4) lists every key.
 
+Ctrl-Alt-Del reboots the system, as on FreeBSD. The keyboard driver
+sends SIGINT to `init`. `init` logs the reboot, stops every process as
+it does for single-user mode, and calls `reboot`. The kernel then syncs
+the disks and marks the file systems clean, so the next boot skips
+`fsck`. The keys never reach a program, so telnet and serial users
+cannot send them. Being at the keyboard is the only permission needed,
+as on FreeBSD and Linux. FreeBSD also has a sysctl that turns the keys
+off (`kern.vt.kbd_reboot`), and root can take them out of its keymap.
+This system has neither: anyone at the keyboard can reach the power
+switch, and a clean reboot is better than switching off. Before `init`
+starts, the keys do nothing; FreeBSD reboots at once then, without
+syncing.
+
 Whether Backspace erases depends on the terminal modes. 2.11BSD's
 terminal driver, `getty`, `login`, `stty` and `tset` come from 4.3BSD,
 and as in 4.3BSD the system sets nothing up for a CRT. The kernel's erase

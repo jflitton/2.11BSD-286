@@ -139,7 +139,8 @@ tests/system/run.sh     # the system, booted from a hard disk to multi-user:
                         # loopback interface with telnet as that user,
                         # who gives cron and at something to run, and
                         # from the host over an emulated NE2000, as an
-                        # xterm in a big window
+                        # xterm in a big window; reboots with
+                        # Ctrl-Alt-Del and comes up with its root clean
 tests/crash/run.sh      # crash dumps: the kernel made to panic, and
                         # reboot -d, on an IDE disk and a SCSI one, each
                         # dump saved by savecore and read with adb, ps
@@ -332,8 +333,11 @@ say. `tests/memtest` builds the boot programs and memtest as
   full name and the password. The test then sets up the Ethernet interface,
   an emulated NE2000 on the emulator's own network, and pings the gateway.
   The host logs in over that network with telnet, sends a file each way, and
-  edits with `vi` in a window of 200 by 80. Then the test halts the machine,
-  and `tools/fsck.py` checks the disk ([porting a
+  edits with `vi` in a window of 200 by 80. Then the test presses
+  Ctrl-Alt-Del. The system must restart with its root clean, so that `fsck`
+  does not check it, and `init`'s line about the reboot must be in the log.
+  Root logs in on the screen and halts the machine, and `tools/fsck.py`
+  checks the disk ([porting a
   program](../docs/porting.md), [the console](../docs/console.md), [the
   network](../docs/network.md)).
 - `tests/programs` boots the same system, with a file system of checks

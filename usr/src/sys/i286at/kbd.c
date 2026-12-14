@@ -18,9 +18,17 @@
  * ESC before the key, except that Alt-F1 to Alt-F4 switch screens.
  * Scroll Lock stops and starts the output, as the VT102's NO SCROLL key
  * does.
+ *
+ * Ctrl-Alt-Del reboots, as on FreeBSD: it sends SIGINT to init, and
+ * init shuts the system down and reboots.  Either Ctrl, either Alt and
+ * either Delete key count.  The keys reach no program, so being at the
+ * keyboard is the only permission needed.  FreeBSD reboots at once if
+ * init is not running; here the keys do nothing until init starts.
  */
 #include "param.h"
 #include "systm.h"
+#include "user.h"
+#include "proc.h"
 #include "vt.h"
 #include "psm.h"
 
@@ -309,6 +317,14 @@ press(code, k)
 		kbdleds();
 		if (k == K_SCROLL)
 			cnhold();
+		return;
+	}
+	if ((shifts & SH_CTRL) && (shifts & SH_ALT) &&
+	    (k == K_DEL || k == K_KPDOT)) {
+		/* not on repeats, nor before init has started */
+		if (held != code && proc[1].p_stat)
+			psignal(&proc[1], SIGINT);
+		held = code;
 		return;
 	}
 	if (held == code && (flags & VT_ARM) == 0)

@@ -47,8 +47,14 @@
 # logs in with telnet, sends a file each way, uses vi in a big window,
 # and uses Home, End and Delete in tcsh's line editor.
 #
-# Last, the test runs the new user's at job with atrun, waits for cron
-# to run the new user's table, and halts the system.
+# Then the test runs the new user's at job with atrun and waits for cron
+# to run the new user's table.
+#
+# Last, the test presses Ctrl-Alt-Del.  init logs the reboot, stops
+# every process and reboots, and the system restarts with its root
+# clean: fsck does not check it.  Root logs in on the screen, finds
+# init's line in the log, and halts the system.  A root that was not
+# clean would show on the screen as fsck checking it.
 #
 # The kernel, /boot, the C library, the programs and the root file
 # system are all built as for a real machine (usr/src/sys/PC,
@@ -162,7 +168,7 @@ if [ "${MEM:-4096}" -le 1024 ]; then
     reread=sw
 fi
 TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
-    --hd system.img,$geometry,xtide --until halting --resets 1 \
+    --hd system.img,$geometry,xtide --until halting --resets 2 \
     --net ${NETCARD:-ne2k8} \
     --term xterm-ghostty:200x80 \
     --key "*Marking file system clean" '{Alt-F1}' \
@@ -304,7 +310,10 @@ $services$services$services${CTRLD}" \
     --telnet "top-done" "${CTRLD}" \
     --type "flushed" 'cd /usr/spool/at; mv 2* 1999.001.0000.aa; /usr/libexec/atrun; cd /; while test ! -f /tmp/gcron; do sleep 5; done; echo "wai""ted"' \
     --type "waited" 'ls -l /tmp/gat /tmp/gcron; atq; echo cronlog-`grep -c "(guest) CMD (date" /usr/adm/cron`; echo tabs-`ls /var/cron/tabs`; echo "cr""on-done"' \
-    --type "cron-done" 'sleep 5; who; cat /tmp/k; echo "@ex""it 00"; sync; reboot -h' \
+    --type "cron-done" 'sleep 5; who; cat /tmp/k; echo "cad-n""ow" >/dev/console' \
+    --key "*cad-now" '{Ctrl-Alt-Del}' \
+    --key "login: " 'root' \
+    --key "# " 'n=`grep -c "init: rebooting on SIGINT" /usr/adm/messages`; echo "sig""int-$n" >/dev/tty00; echo "@ex""it 00" >/dev/tty00; sync; reboot -h' \
     --boot system$case
 
 serial=$out/serial.txt
@@ -352,7 +361,7 @@ for want in "root has no password: run passwd" \
     "inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255" \
     "3 packets transmitted, 3 packets received" "File exists" \
     "(10.0.2.2) at " "default  *10.0.2.2  *done" \
-    "root  *console" "root  *ttyv1" "root  *tty00" "halting"; do
+    "root  *console" "root  *ttyv1" "root  *tty00" "sigint-1" "halting"; do
     if ! grep -q "$want" "$serial"; then
         echo "system: no \"$want\" in what the system wrote" >&2
         exit 1
@@ -443,7 +452,10 @@ EOF
 #   the root was clean;
 # - vi's screen, all 25 lines of it, as the console's terminal drew it;
 # - what the keyboard typed, with the Backspace key also erasing a
-#   character on the screen, as root's .profile sets it to.
+#   character on the screen, as root's .profile sets it to;
+# - after Ctrl-Alt-Del, on the login screen of the restarted system,
+#   fsck saying the root was clean.  The screen the test waited for
+#   before pressing the keys shows "cad-now", and the next is that one.
 python3 -I - "$out/screen.txt" <<'EOF'
 import re, sys
 screens = open(sys.argv[1], encoding="utf-8").read().split("=" * 80 + "\n")
@@ -463,13 +475,18 @@ if not any(s[:24] == vi for s in rows):
     bad.append("vi's screen")
 if not any(re.search(r"root\s+ttyv1", r) for r in lines):
     bad.append("who am i on ttyv1")
+cad = [i for i, s in enumerate(rows) if any("cad-now" in r for r in s)]
+if not cad or cad[0] + 1 >= len(rows) or \
+        "/dev/wd0a: file system is clean; not checking" not in rows[cad[0] + 1]:
+    bad.append("a clean root after Ctrl-Alt-Del")
 if bad:
     sys.exit("system: the screens did not show %s" % ", ".join(bad))
 EOF
 python3 -I "$top/tools/fsck.py" system.img
-python3 -I "$top/tools/fsck.py" -x /tmp/dir/m system.img | grep -q "for the 286"
+python3 -I "$top/tools/fsck.py" -x /usr/adm/messages system.img |
+    grep -q "init: rebooting on SIGINT"
 python3 -I "$top/tools/fsck.py" -p d system.img
 python3 -I "$top/tools/fsck.py" -p d -x /termcap system.img |
     cmp -s - "$made/share/termcap/termcap"
 python3 -I "$top/tools/fsck.py" -p f system.img
-echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, ran programs put in the path after csh and tcsh started, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"
+echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, ran programs put in the path after csh and tcsh started, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, rebooted with Ctrl-Alt-Del with the root left clean, and halted"

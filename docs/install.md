@@ -144,7 +144,8 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 5. Installed over the network, the system has none of its optional
    parts, such as `games`, `news` and the editor `ve`. `pkg search`
    lists the optional parts, and `pkg install games` adds one.
-6. Before powering off, run `halt` and wait for `halting`.
+6. Before powering off, run `halt` and wait for `halting`. To restart
+   without logging in, press Ctrl-Alt-Del.
 
 ## Testing the memory
 
