@@ -1488,6 +1488,10 @@ to directories in the
 while you are logged in.  This should only be necessary if you add
 commands to one of your own directories, or if a systems programmer
 changes the contents of one of the system directories.
+On the 80286 it is not needed for a new command: one that the table has
+in no directory of the
+.I path
+is looked for in each, and the table told where it is.
 .HP 5
 .BR repeat " count command"
 .br
@@ -2009,6 +2013,8 @@ variable is reset.  If new commands are added to these directories
 while the shell is active, it may be necessary to give the
 .I rehash
 or the commands may not be found.
+On the 80286 a command is found anyway: if the directories the table
+names hold nothing by its name, the others are tried too.
 .TP 15
 .B prompt
 \c

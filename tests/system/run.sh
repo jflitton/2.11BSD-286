@@ -3,7 +3,10 @@
 # was not unmounted cleanly.  /etc/rc has fsck check it, and the
 # system restarts and comes up to multi-user mode.  Then the test does
 # the following.  It logs in on the first serial port as root and uses
-# the shell, the C shell, the editor, tcsh and some programs.  In the
+# the shell, the C shell, the editor, tcsh and some programs.  The C
+# shell and tcsh must run a program put in a directory of their path
+# after they hashed it, and one moved from one such directory to
+# another, without rehash.  In the
 # C shell, a file read a second time must be read without reading a
 # block from the disk (the "0+" in time's line): the kernel's buffers
 # keep file data when there are more than 64 of them.  It logs in on
@@ -155,7 +158,9 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "aliased" 'say xy' \
     --type "said xy" 'if (-d /tmp && ! -e /nonesuch) echo "is""dir"' \
     --type "isdir" 'sh -c "exit 4"; echo "st=$status"' \
-    --type "st=4" 'echo $nosuch' \
+    --type "st=4" 'mkdir /tmp/na /tmp/nb; echo "echo mo""ved-ok" > /tmp/na/moved; chmod 755 /tmp/na/moved; set path = ($path /tmp/na /tmp/nb); echo "ha""shed"' \
+    --type "hashed" 'mv /tmp/na/moved /tmp/nb; echo "echo fr""esh-ok" > /tmp/nb/fresh; chmod 755 /tmp/nb/fresh; fresh; moved' \
+    --type "moved-ok" 'echo $nosuch' \
     --type "Undefined variable" 'cd /tmp; pushd /etc; dirs' \
     --type "/etc /tmp" 'sleep 30 &' \
     --type "[1] " 'kill %1' \
@@ -180,7 +185,9 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "view*" 'sleep 30 &' \
     --type "[1] " 'jobs' \
     --type "Running" 'kill %1' \
-    --type "Terminated" 'exit' \
+    --type "Terminated" 'mkdir /tmp/ta /tmp/tb; echo "echo tmo""ved-ok" > /tmp/ta/tmoved; chmod 755 /tmp/ta/tmoved; set path = ($path /tmp/ta /tmp/tb); echo "tha""shed"' \
+    --type "thashed" 'mv /tmp/ta/tmoved /tmp/tb; echo "echo tfr""esh-ok" > /tmp/tb/tfresh; chmod 755 /tmp/tb/tfresh; tfresh; tmoved' \
+    --type "tmoved-ok" 'exit' \
     --key "login: " 'root' \
     --key "# " 'echo abcX{Backspace}d' \
     --key "# " 'echo "te""rm-$TERM"' \
@@ -269,13 +276,15 @@ serial=$out/serial.txt
 for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "/dev/acctlog /dev/console /dev/consolectl /dev/errlog /dev/fl0 /dev/fl1 " "master.passwd" \
     "in-csh" "n=3 b v42" "f:/etc/motd" "f:/etc/group" "hist one two" \
-    "said xy" "isdir" "st=4" "nosuch: Undefined variable" "/etc /tmp" \
+    "said xy" "isdir" "st=4" "^fresh-ok" "^moved-ok" \
+    "nosuch: Undefined variable" "/etc /tmp" \
     "Terminated *sleep 30" "[0-9.]*u [0-9.]*s 0:0[12] " \
     "alpha delta" "More \\\\('s than \\\\)'s in regular expression" \
     "No files saved." "screen_off: 600 -> 2" "screen_off: 2 -> 0" \
     "kern.linehz: Operation not permitted" "kern.linehz = 60" \
     'e" 2 lines, 14 characters' "gamma epsilon" \
-    "host-i286" "tcsh-edit" "view\\*" "Running *sleep 30" \
+    "host-i286" "tcsh-edit" "view\\*" "Running *sleep 30" "^tfresh-ok" \
+    "^tmoved-ok" \
     "lo0: flags=9<UP,LOOPBACK>" "inet 127.0.0.1 netmask 0xff000000" \
     "2 packets transmitted, 2 packets received" "Connected to 127.0.0.1" \
     "db-same" "Added guest, uid 100, in /home/guest." \
@@ -405,4 +414,4 @@ python3 -I "$top/tools/fsck.py" -p d system.img
 python3 -I "$top/tools/fsck.py" -p d -x /termcap system.img |
     cmp -s - "$made/share/termcap/termcap"
 python3 -I "$top/tools/fsck.py" -p f system.img
-echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"
+echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, ran programs put in the path after csh and tcsh started, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"
