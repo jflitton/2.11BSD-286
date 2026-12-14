@@ -4,7 +4,6 @@
 #include "ed25519.h"
 #include "http.h"
 
-#define INDEXMAX	TEXTMAX
 #define SIGMAX		((size_t)4096)	/* index.sig: a few lines */
 
 /* A server as /etc/pkg.conf gives it, with the keys trusted to sign its list */
@@ -156,19 +155,14 @@ trusted(struct source *s, const unsigned char *pk)
 
 /*
  * The key, in hex, that signed the index with one of sigs' lines, if it's one trusted for s;
- * otherwise NULL. What is signed is the index's BLAKE2s hash: the SHA-512 inside Ed25519,
- * which is slow on the 286, then hashes those 32 bytes and not the whole list.
+ * otherwise NULL. d is the index's BLAKE2s hash, which is what is signed: the SHA-512 inside
+ * Ed25519, which is slow on the 286, then hashes those 32 bytes and not the whole list.
  */
 static char *
-checksig(struct source *s, const char *index, size_t len, char *sigs)
+checksig(struct source *s, const unsigned char *d, char *sigs)
 {
-	unsigned char d[32];
-	blake2s_ctx c;
 	char *line;
 
-	blake2s_init(&c);
-	blake2s_update(&c, index, len);
-	blake2s_final(&c, d);
 	while ((line = nextline(&sigs))) {
 		unsigned char pk[32], sig[64];
 		char *f[3];
@@ -182,55 +176,94 @@ checksig(struct source *s, const char *index, size_t len, char *sigs)
 	return NULL;
 }
 
-/* Parses server s's list (changing it) onto the end of ix, setting s->date; -1 having said
-   why if it's no good. */
+/*
+ * The most packages the lists may name together: their entries are one array, which on the
+ * 286 must fit in a segment, some 1,500 of them.
+ */
 static int
-parseindex(char *text, struct index *ix, struct server *s)
+maxavail(void)
 {
-	char *p = text, *line = nextline(&p), *end;
-	int lineno = 2, cap = ix->n;
+	size_t m = (size_t)-1 / sizeof(struct avail);
 
-	if (!line || strncmp(line, "pkg-index ", 10)) {
+	return m < 30000 ? (int)m : 30000;
+}
+
+/*
+ * Reads server s's list from path a line at a time, setting s->date, and adds its packages
+ * to the end of ix, or with ix NULL only checks them. Each package has its own copy of its
+ * line, which its strings point into, so a list may be any size. The number of packages, or
+ * -1 having said why the list is no good; -2, saying nothing, if path can't be read.
+ */
+static int
+readlist(const char *path, struct index *ix, struct server *s)
+{
+	struct reader r;
+	char *line, *end;
+	int len, lineno = 2, n = 0, ret = -1, cap = ix ? ix->n : 0;
+
+	if (openreader(&r, path) < 0)
+		return -2;
+	line = xmalloc(LINEMAX);
+	if (readline(&r, line, LINEMAX) < 0 || strncmp(line, "pkg-index ", 10)) {
 		warn("%s isn't a package list", s->url);
-		return -1;
+		goto out;
 	}
 	if (strtol(line + 10, NULL, 10) > INDEX_FORMAT) {
 		warn("the package list from %s is for a newer pkg; upgrade pkg", s->url);
-		return -1;
+		goto out;
 	}
-	if (!(line = nextline(&p)) || strncmp(line, "date ", 5) ||
+	if (readline(&r, line, LINEMAX) < 0 || strncmp(line, "date ", 5) ||
 	    (s->date = strtol(line + 5, &end, 10)) <= 0 || *end) {
 		warn("the package list from %s has no date", s->url);
-		return -1;
+		goto out;
 	}
-	while ((line = nextline(&p))) {
+	while ((len = readline(&r, line, LINEMAX)) != -1) {
 		struct avail a;
-		char *f[7];
+		char *f[7], *copy;
 
 		lineno++;
-		if (!*line || *line == '#')
+		if (len == 0 || *line == '#')
 			continue;
 		memset(&a, 0, sizeof(a));
-		if (splittab(line, f, 7) != 7 || !validname(f[0]) || !validversion(f[1]) ||
-		    (a.size = strtol(f[2], &end, 10)) < 0 || *end ||
+		copy = len < 0 ? NULL : xstrdup(line);
+		if (!copy || splittab(copy, f, 7) != 7 || !validname(f[0]) ||
+		    !validversion(f[1]) || (a.size = strtol(f[2], &end, 10)) < 0 || *end ||
 		    (a.m.flatsize = strtol(f[3], &end, 10)) < 0 || *end || strlen(f[4]) != 64 ||
 		    validpath(f[5]) || strchr(f[5], ':')) {
 			warn("line %d of the package list from %s is no good", lineno, s->url);
-			return -1;
+			free(copy);
+			goto out;
 		}
-		a.m.name = f[0];
+		n++;
+		if (!ix) {
+			free(copy);
+			continue;
+		}
+		a.m.name = f[0];	/* copy itself */
 		a.m.version = f[1];
 		a.m.comment = f[6];
 		a.hash = f[4];
 		a.file = f[5];
 		a.s = s;
 		if (ix->n == cap) {
+			if (cap == maxavail()) {
+				warn("the package lists name more than %d packages, more than pkg "
+					"can hold", cap);
+				free(copy);
+				goto out;
+			}
 			cap = cap ? 2 * cap : 64;
+			if (cap > maxavail())
+				cap = maxavail();
 			ix->a = xrealloc(ix->a, cap * sizeof(*ix->a));
 		}
 		ix->a[ix->n++] = a;
 	}
-	return 0;
+	ret = n;
+out:
+	free(line);
+	closereader(&r);
+	return ret;
 }
 
 static char *
@@ -239,22 +272,48 @@ listpath(const char *name)
 	return xsprintf("%s%s/lists/%s", root, PKGDIR, name);
 }
 
-/* Whether file path holds the n bytes at p */
+/* Whether files a and b hold the same bytes */
 static int
-samefile(const char *path, const char *p, size_t n)
+samefiles(const char *a, const char *b)
 {
-	char buf[512];
-	int fd = open(path, O_RDONLY), same = fd >= 0;
-	ssize_t k;
+	static char ba[512], bb[512];
+	int fa = open(a, O_RDONLY), fb = open(b, O_RDONLY), same = fa >= 0 && fb >= 0;
+	ssize_t na, nb;
 
-	while (same && (k = read(fd, buf, sizeof(buf))) > 0)
-		if ((size_t)k > n || memcmp(buf, p, k))
+	while (same) {
+		na = read(fa, ba, sizeof(ba));
+		nb = read(fb, bb, sizeof(bb));
+		if (na != nb || na < 0 || memcmp(ba, bb, na))
 			same = 0;
-		else
-			p += k, n -= k;
-	if (fd >= 0)
-		close(fd);
-	return same && n == 0;
+		else if (na == 0)
+			break;
+	}
+	if (fa >= 0)
+		close(fa);
+	if (fb >= 0)
+		close(fb);
+	return same;
+}
+
+/* File path's BLAKE2s hash, in d: -1 if it can't be read */
+static int
+hashfile(const char *path, unsigned char *d)
+{
+	static unsigned char buf[1024];
+	blake2s_ctx c;
+	ssize_t n;
+	int fd = open(path, O_RDONLY);
+
+	if (fd < 0)
+		return -1;
+	blake2s_init(&c);
+	while ((n = read(fd, buf, sizeof(buf))) > 0)
+		blake2s_update(&c, buf, n);
+	close(fd);
+	if (n < 0)
+		return -1;
+	blake2s_final(&c, d);
+	return 0;
 }
 
 /*
@@ -267,20 +326,27 @@ samefile(const char *path, const char *p, size_t n)
 static int
 getlist(struct source *s, struct server *was, int force, struct server *now)
 {
-	unsigned char pk[32];
-	char *path, *tmp = NULL, *index, *sigs = NULL;
-	size_t len = 0;
-	int ret = -1, here = was && !strcmp(was->url, s->url);
-	struct index ix;
+	unsigned char pk[32], d[32];
+	char *path, *tmp, *url, *sigs = NULL;
+	long size;
+	int fd, n, ret = -1, here = was && !strcmp(was->url, s->url);
 
 	say("Updating %s repository catalogue...\n", s->name);
-	path = xsprintf("%sindex", s->url);
-	index = http_mem(path, &len, INDEXMAX, 0);
-	free(path);
-	if (!index)
-		return -1;
 	path = listpath(s->name);
-	if (here && !force && samefile(path, index, len) && (was->key ?
+	tmp = xsprintf("%s.new", path);
+	url = xsprintf("%sindex", s->url);
+	if ((fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
+		warn("can't save the package list in %s: %s", tmp, strerror(errno));
+		goto out;
+	}
+	n = http_file(url, fd, NULL, &size, NULL);
+	if (close(fd) < 0 && n == 0) {
+		warn("can't save the package list in %s: %s", tmp, strerror(errno));
+		n = -1;
+	}
+	if (n < 0)
+		goto out;
+	if (here && !force && samefiles(path, tmp) && (was->key ?
 	    unhex(was->key, pk, 32) == 0 && trusted(s, pk) : s->unsigned_ok)) {
 		say("%s repository is up to date.\n", s->name);
 		now->key = was->key ? xstrdup(was->key) : NULL;
@@ -288,11 +354,14 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 		ret = 0;
 		goto out;
 	}
-	tmp = xsprintf("%sindex.sig", s->url);
-	sigs = http_mem(tmp, NULL, SIGMAX, 1);
-	free(tmp);
-	now->key = sigs ? checksig(s, index, len, sigs) : NULL;
-	tmp = xsprintf("%s.new", path);
+	if (hashfile(tmp, d) < 0) {
+		warn("can't read %s: %s", tmp, strerror(errno));
+		goto out;
+	}
+	free(url);
+	url = xsprintf("%sindex.sig", s->url);
+	sigs = http_mem(url, NULL, SIGMAX, 1);
+	now->key = sigs ? checksig(s, d, sigs) : NULL;
 	if (!now->key && !s->unsigned_ok) {
 		if (!strcmp(s->name, MAINSERVER))
 			warn("the package list from %s isn't signed by a key pkg trusts.\n"
@@ -305,16 +374,13 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 				CONFFILE);
 		goto out;
 	}
-	if (writefile(tmp, index, len) < 0) {
-		warn("can't save the package list in %s: %s", tmp, strerror(errno));
-		goto out;
-	}
-	memset(&ix, 0, sizeof(ix));
 	now->name = s->name;
 	now->url = s->url;
-	if (parseindex(index, &ix, now) < 0)
+	if ((n = readlist(tmp, NULL, now)) < 0) {
+		if (n == -2)
+			warn("can't read %s: %s", tmp, strerror(errno));
 		goto out;
-	free(ix.a);
+	}
 	if (here && !force && now->date < was->date) {
 		warn("the package list from %s is older than the one pkg has: refused, as it may be "
 			"an old list sent to keep updates from you. pkg update -f takes it.", s->url);
@@ -324,21 +390,19 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 		warn("can't save the package list in %s: %s", path, strerror(errno));
 		goto out;
 	}
-	say("%s repository update completed. %d package%s processed.\n", s->name, ix.n,
-		ix.n == 1 ? "" : "s");
+	say("%s repository update completed. %d package%s processed.\n", s->name, n,
+		n == 1 ? "" : "s");
 	if (!now->key)
 		warn("the list from %s isn't signed: its packages won't be checked", s->name);
 	ret = 0;
 out:
-	if (tmp) {
-		unlink(tmp);
-		free(tmp);
-	}
+	unlink(tmp);
+	free(tmp);
 	if (ret < 0) {
 		free(now->key);
 		now->key = NULL;
 	}
-	free(index);
+	free(url);
 	free(sigs);
 	free(path);
 	return ret;
@@ -386,8 +450,9 @@ freeservers(struct index *ix)
 		free(ix->s[i].name);
 		free(ix->s[i].url);
 		free(ix->s[i].key);
-		free(ix->s[i].buf);
 	}
+	for (i = 0; i < ix->n; i++)
+		free(ix->a[i].m.name);	/* the copy of its line */
 	free(ix->s);
 	free(ix->a);
 }
@@ -492,14 +557,12 @@ loadindex(struct index *ix)
 	for (i = 0; i < ix->ns; i++) {
 		struct server *s = &ix->s[i];
 		char *path = listpath(s->name);
+		int r = readlist(path, ix, s);
 
-		s->buf = readfile(path, NULL, INDEXMAX);
 		free(path);
-		if (!s->buf) {
+		if (r == -2)
 			warn("the package list from %s is missing: run pkg update", s->name);
-			return -1;
-		}
-		if (parseindex(s->buf, ix, s) < 0)
+		if (r < 0)
 			return -1;
 	}
 	return 0;

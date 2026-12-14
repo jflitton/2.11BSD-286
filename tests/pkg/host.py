@@ -196,6 +196,10 @@ def main():
     port = server.server_address[1]
     base = 'http://localhost:%d' % port
     url = base + '/plain/'
+    spec = importlib.util.spec_from_file_location('pkg_build',
+                                                  os.path.join(TOOLS, 'pkg-build.py'))
+    pkg_build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_build)
 
     pub = tool(os.path.join(TOOLS, 'pkg-repo.py'), 'keygen', KEY).strip()
     hello10 = build('hello', '1.0', {
@@ -281,6 +285,29 @@ def main():
     index()
     code, out = pkg('update')
     check(code == 0 and 'update completed' in out, 'a newer one taken', out)
+
+    # a long list: pkg reads it a line at a time, so it may be any size
+    fills = [pkg_build.write([('name', 'fill%03d' % i), ('version', '1'),
+                              ('comment', 'A package to make the list long')], [],
+                             [pkg_build.Member('usr', 'd', 0o755)], os.path.join(REPO, 'All'))
+             for i in range(400)]
+    index()
+    size = os.path.getsize(os.path.join(REPO, 'index'))
+    code, out = pkg('update')
+    check(code == 0 and '403 packages processed' in out and size > 40000,
+          'a list of more than 32000 bytes', '%d bytes\n%s' % (size, out))
+    conf('server %s' % (base + '/chunked/'), 'key %s' % pub)
+    code, out = pkg('update')
+    check(code == 0 and '403 packages processed' in out, '...sent in chunks', out)
+    code, out = pkg('install', '-y', 'fill399')
+    check(code == 0 and record('fill399'), '...and its packages install', out)
+    pkg('delete', '-y', 'fill399')
+    for f in fills:
+        os.remove(f)
+    conf('server %s' % url, 'key %s' % pub)
+    index()
+    code, out = pkg('update')
+    check(code == 0 and '3 packages processed' in out, '...and a short one after it', out)
 
     # finding packages
     code, out = pkg('search', 'hel')
@@ -612,7 +639,7 @@ def main():
           'extra repository update completed. 2 packages processed.\n' in out,
           'update gets every repository', out)
     code, out = pkg('search', 'hello')
-    check(out == '%-30s Prints a greeting\n%-30s A test package\n' % ('hello-1.1',
+    check(out == '%-20s Prints a greeting\n%-20s A test package\n' % ('hello-1.1',
                                                                      'hello-2.0'),
           "search shows each repository's", out)
     code, out = pkg('install', '-y', 'hello')
@@ -813,10 +840,6 @@ def main():
     code, out = pkg('delete', '-y', 'inway')
     check(code == 0, '...and the package in its way goes', out)
 
-    spec = importlib.util.spec_from_file_location('pkg_build',
-                                                  os.path.join(TOOLS, 'pkg-build.py'))
-    pkg_build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pkg_build)
     src = os.path.join(WORK, 'owned')
     with open(src, 'wb') as f:
         f.write(b'game\n')

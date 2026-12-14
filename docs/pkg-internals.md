@@ -94,8 +94,10 @@ updates from a machine by sending it an old list.
 `index.sig` has a line for each key that signs the list: `ed25519`, the
 public key and the signature, in hex, separated by tabs. What is signed
 is the BLAKE2s-256 hash of `index`. A list is taken if one line is a
-good signature by a key `pkg` trusts for that repository. A list that
-has not changed since the last update is not checked again.
+good signature by a key `pkg` trusts for that repository. `pkg update`
+saves `index` as it comes, as `lists/NAME.new`, and compares it with the
+list it has: one that has not changed is not checked again. A changed
+one is hashed and its signature checked, then it replaces the old.
 
 On a 10 MHz 286, checking a signature takes 4.8 seconds, and BLAKE2s
 hashes 21 KB a second. Ed25519 there works in 16-bit limbs, with the
@@ -270,8 +272,10 @@ keeps, for each, the entry for its record and the number of its
 temporary, about 80 bytes; the names are made again from the entry.
 `base-cc`, the largest with 846 files, takes it from 64K to 133K. A
 record is read and written a line at a time,
-so it may be any size. A package list is read whole, and may be 32,000
-bytes, some 300 packages. `+PKG` may be 4K. `fe.s` and `b2s.s` take far
+so it may be any size, and so may a package list, read a line at a
+time. `pkg` keeps each package's line from the lists, about 130 bytes,
+and an entry of 42 bytes for it; the entries are one array, which holds
+some 1,500 packages. `+PKG` may be 4K. `fe.s` and `b2s.s` take far
 pointers and return far. Packages are unpacked by `/usr/local/gunzip`,
 in a process of its own. It is in `base-gzip`, so every system has it.
 
@@ -301,7 +305,9 @@ itself.
 machine with it, a blank disk and an NE2000 on 86Box's network is
 booted, and installs [over the network](install.md#over-the-network),
 from the system's packages made from the build's root and served from
-the host with a key of the test's own. The disk must have nothing
+the host with a key of the test's own. A second repository's list,
+longer than 64K, is read with it, and `pkg` must find its last package.
+The disk must have nothing
 wrong with it, and must hold what the build's root has, but for
 `pkg`'s records. Started from that disk alone, `pkg check -a` must find
 every file as it was installed.

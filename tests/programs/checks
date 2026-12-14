@@ -740,7 +740,7 @@ $P add /mnt/d/pdp11-1.pkg; echo $?
 /usr/local/pkg was installed by package pkg
 0
 Installing hello-1.0...
-hello-1.0                      Prints a greeting
+hello-1.0            Prints a greeting
 hello-1.0:
 	/usr/local/bin/hello
 	/usr/local/share/hello/README
