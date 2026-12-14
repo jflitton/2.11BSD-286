@@ -1,24 +1,33 @@
 #!/bin/sh
 # Test that the system can make the media that a machine with an empty
-# disk is installed from.  Boot it from a hard disk, with a diskette in
-# the second drive and a second disk with nothing on it, and have it:
+# hard disk is installed from.  The test uses three emulated hard disks.
+# disk.img holds the system.  tape.img is blank, and receives a dump as a
+# tape would.  new.img is blank, without even a label, and the system is
+# installed on it.  The diskette, mini.img, has never been formatted.
+# The test boots the machine three times.
 #
-#	format the diskette and make it the one to start from
-#	    (flformat, /usr/src/sys/i286stand/buildmini): /boot, the
-#	    kernel and the miniroot, a root file system for memory;
-#	dump its root to the second disk, as to a tape (dump).
+# The first boot is from disk.img, with tape.img as the second hard disk
+# and mini.img in the second diskette drive.  The system:
 #
-# The diskette's file system, and the miniroot's inside it, must check
-# clean (tools/fsck.py).  Then the machine is started from the diskette,
-# with a first disk that has nothing on it, not even a label, and the
-# second disk.  It must come up on the miniroot with a shell at the
-# console.  There it labels the disk, makes a file system, restores the
-# dump to it, checks it and gives it the boot block (disklabel, newfs,
-# restor, fsck, disklabel -B), as upstream's document restores a root
-# (usr/doc/2.10/setup.2.10).  The disk must then check clean and hold
-# what the system's own root holds, name for name, except the files a
-# running system writes.  Last, the machine is started from that disk
-# alone and must come up.
+#	formats mini.img and makes it the install diskette (flformat,
+#	    /usr/src/sys/i286stand/buildmini): /boot, the kernel, and the
+#	    miniroot, a root file system that the kernel keeps in memory;
+#	dumps its root to tape.img, as to a tape (dump).
+#
+# The file system on mini.img, and the miniroot's file system inside it,
+# must check clean (tools/fsck.py).
+#
+# The second boot is from mini.img, with new.img as the first hard disk
+# and tape.img as the second.  The system must come up on the miniroot
+# with a shell at the console.  In that shell it labels new.img, makes a
+# file system on it, restores the dump from tape.img, checks the file
+# system and writes the boot block (disklabel, newfs, restor, fsck,
+# disklabel -B), as upstream's setup document restores a root
+# (usr/doc/2.10/setup.2.10).  new.img must then check clean and hold
+# what the root on disk.img holds, name for name, except the files a
+# running system writes.
+#
+# The third boot is from new.img alone, and the system must come up.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
@@ -40,9 +49,9 @@ cd "$out"
 cp "$top/obj/root/root.fs" root.fs
 rm -rf fs
 mkdir fs
-# The script the system runs.  buildmini mounts the diskette on /mnt.
-# The dump is written to the second disk from its first sector, as to a
-# tape.  The kernel refuses writes to the sector a label would be in
+# make.sh, the script the first boot runs.  buildmini mounts mini.img on
+# /mnt.  dump writes to tape.img (wd1) from its first sector, as to a
+# tape.  The kernel refuses writes to the sector where a label would be
 # until disklabel -W allows them.
 cat > fs/make.sh <<'EOF'
 PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin
@@ -60,8 +69,9 @@ EOF
 } > want.proto
 python3 -I "$top/tools/mkfs.py" want.proto want.fs >/dev/null
 
-# The disk the system is on, two empty disks of the same size (one for
-# the dump, one to install on), and a diskette never formatted.
+# disk.img, which holds the system; tape.img and new.img, blank disks of
+# the same size, for the dump and for the installed system; and
+# mini.img, a diskette that was never formatted: every byte is 0xA5.
 shape=977,5,17
 sectors=83045
 geometry=$(python3 -I "$top/tools/mkdisk.py" -g $shape \
@@ -71,6 +81,7 @@ dd if=/dev/zero of=tape.img bs=512 count=0 seek=$sectors 2>/dev/null
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
 python3 -I -c 'open("mini.img", "wb").write(b"\xa5" * 1474560)'
 
+# The first boot: from disk.img, making mini.img and the dump.
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd disk.img,$geometry,xtide --hd2 tape.img,$shape --fdb mini.img \
     --until halting \
@@ -79,23 +90,26 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "install: made" 'sed "s/^#/:/" /tmp/out; umount /tmp/w; echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name
 if ! grep -q "^install: made 0" "$out/serial.txt"; then
-    echo "$name: the system did not make the diskette and the dump" >&2
+    echo "$name: the first boot did not make the install diskette and" \
+        "the dump on tape.img" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" mini.img
 if ! dd if=mini.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/flboot.bin"; then
-    echo "$name: the diskette does not begin with the boot block" >&2
+    echo "$name: mini.img does not begin with the boot block" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" -x /miniroot mini.img > miniroot.fs
 python3 -I "$top/tools/fsck.py" miniroot.fs
 
-# Start from the diskette, and install onto the empty disk.  The
-# miniroot's shell is at the console, the screen and keyboard.  It is
-# made to start a shell that reads the serial port, and that shell is
-# given the rest.  The label is the one the kernel makes for a disk
-# without one, with these partitions.  restor waits for a line before
-# it writes.
+# The second boot: from mini.img, installing onto new.img.  The
+# miniroot's shell runs on the console, which is the screen and
+# keyboard.  The test types one command at that keyboard to start a
+# second shell on the serial port, and types the rest of the commands at
+# the second shell.  The new label is the one the kernel makes for a
+# disk without a label, with its partitions replaced by these three.
+# restor waits for a line of input before it writes, so it is given an
+# empty line.
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --hd2 "$out/tape.img",$shape \
     --fda "$out/mini.img" --until halting \
@@ -110,37 +124,37 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
 serial=$top/obj/tests/$name-2/serial.txt
 for step in "label 0" "restor 0" "boot 0"; do
     if ! grep -q "^install: $step" "$serial"; then
-        echo "$name: on the miniroot, the step that ends \"$step\" did" \
-            "not" >&2
+        echo "$name: on the miniroot, the step that should print" \
+            "\"install: $step\" did not" >&2
         exit 1
     fi
 done
 python3 -I "$top/tools/fsck.py" new.img
-# Compare the root as tests/disk compares a root that was dumped and
-# restored.
+# The root on new.img must match root.fs, the root built here and put on
+# disk.img, except for what a running system writes.  tests/disk makes
+# the same comparison.
 running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/run/'
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$running" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$running" > root.got
 if ! diff root.want root.got > root.diff; then
     head -20 root.diff >&2
-    echo "$name: the disk's root is not what the system has:" \
+    echo "$name: the root on new.img differs from disk.img's:" \
         "$(grep -c '^[<>]' root.diff) lines of $out/root.diff" >&2
     exit 1
 fi
 
-# Start from the disk it was installed on, and nothing else.
+# The third boot: from new.img alone.
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --until halting \
     --type "login: " "root" \
     --type "# " 'df; echo "install: u""p"; echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-3
 if ! grep -q "^install: up" "$top/obj/tests/$name-3/serial.txt"; then
-    echo "$name: the system did not start from the disk it was" \
-        "installed on" >&2
+    echo "$name: the third boot, from new.img, did not come up" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" new.img
-echo "$name: the system made a diskette to install from and a dump of" \
-    "its root; a machine started from the diskette restored it to a" \
-    "disk with nothing on it, $(wc -l < root.want | tr -d ' ') names," \
-    "and started from that"
+echo "$name: the system made an install diskette and a dump of its root" \
+    "on tape.img; booted from the diskette, it restored the dump onto" \
+    "the blank new.img, $(wc -l < root.want | tr -d ' ') names; and" \
+    "new.img then booted"
