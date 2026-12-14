@@ -154,7 +154,7 @@ listrow(const char *name, const char *version, const char *comment)
 {
 	char *nv = xsprintf("%s-%s", name, version);
 
-	say("%-30s %s\n", nv, comment);
+	say("%-20s %s\n", nv, comment);
 	free(nv);
 }
 

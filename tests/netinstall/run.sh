@@ -8,7 +8,11 @@
 # Here, the system's packages are made from the root the build made
 # (tools/pkg-base.py), with pkg's own (tools/pkg-self.py), and listed
 # and signed with a key made for the test (tools/pkg-repo.py).  A server
-# on the host gives them out.  Then the machine is started from the
+# on the host gives them out, and a second repository, fill, of 600
+# packages that are each only a directory, whose list is longer than 64K:
+# pkg reads a list a line at a time, so a list may be any size.  install
+# gets both lists, and pkg must then find the last of fill's packages.
+# Then the machine is started from the
 # diskette, with a disk that has nothing on it, not even a label, and a
 # network card on 86Box's network, SLiRP, where the host is 10.0.2.2.
 # On the miniroot it names the server and its key in /etc/pkg.conf, and
@@ -92,19 +96,33 @@ python3 -I "$top/tools/fsck.py" miniroot.fs
 # The packages, their list, and the server, on a port of the host's
 # that is free.  SLiRP takes the system's connections to 10.0.2.2 to
 # the host's own address, 127.0.0.1.
-rm -rf repo port key
-mkdir -p repo/All
+rm -rf repo fill port key
+mkdir -p repo/All fill/All
 python3 -I "$top/tools/pkg-base.py" packages "$proto" 1 repo/All >/dev/null
 python3 -I "$top/tools/pkg-self.py" package "$(dirname "$proto")/dest" \
     repo/All >/dev/null
+python3 -I -c 'import importlib.util, sys
+spec = importlib.util.spec_from_file_location("pkg_build", sys.argv[1])
+b = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(b)
+for i in range(600):
+    b.write([("name", "fill%03d" % i), ("version", "1"),
+             ("comment", "A package to make the list long")], [],
+            [b.Member("usr", "d", 0o755)], sys.argv[2])' \
+    "$top/tools/pkg-build.py" fill/All
 pub=$(python3 -I "$top/tools/pkg-repo.py" keygen key)
 python3 -I "$top/tools/pkg-repo.py" index repo key >/dev/null
+python3 -I "$top/tools/pkg-repo.py" index fill key >/dev/null
+if [ "$(wc -c < fill/index)" -le 65536 ]; then
+    echo "$name: fill's list is not longer than 64K" >&2
+    exit 1
+fi
 python3 -I -c 'import functools, http.server, os, sys
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(
-    http.server.SimpleHTTPRequestHandler, directory=sys.argv[1]))
-open(sys.argv[2] + ".new", "w").write("%d\n" % s.server_address[1])
-os.rename(sys.argv[2] + ".new", sys.argv[2])
-s.serve_forever()' repo port 2> server.log &
+    http.server.SimpleHTTPRequestHandler, directory="."))
+open(sys.argv[1] + ".new", "w").write("%d\n" % s.server_address[1])
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+s.serve_forever()' port 2> server.log &
 server=$!
 trap 'kill $server 2>/dev/null' EXIT
 while [ ! -s port ]; do
@@ -127,8 +145,9 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --fda "$out/mini.img" \
     --until halting --net ne2k8:300:3 --mark "..." \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
-    --type "# " "echo server http://10.0.2.2:$port/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
-    --type "netinstall: conf" 'date; install; echo "netinstall: in""stall $?"; date' \
+    --type "# " "echo server http://10.0.2.2:$port/repo/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
+    --type "netinstall: conf" "echo repo fill http://10.0.2.2:$port/fill/ $pub >> /etc/pkg.conf; echo \"netinstall: fi\"\"ll \$?\"" \
+    --type "netinstall: fill" 'date; install; echo "netinstall: in""stall $?"; date' \
     --type "Hostname [pc286]: " "" \
     --type "IP address: " "10.0.2.15" \
     --type "[255.255.255.0]: " "" \
@@ -143,18 +162,25 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --key "New password:" "Root286x" \
     --key "Retype new password:" "Root286x" \
     --type "netinstall: install" 'mount /dev/wd0a /mnt && test -x /mnt/usr/local/gunzip; echo "netinstall: gun""zip $?"' \
-    --type "netinstall: gunzip" 'pkg -r /mnt install -y -x .; echo "netinstall: re""st $?"' \
+    --type "netinstall: gunzip" 'pkg -r /mnt search -r fill fill599; echo "netinstall: se""arch $?"' \
+    --type "netinstall: search" 'pkg -r /mnt install -y -r main -x .; echo "netinstall: re""st $?"' \
     --type "netinstall: rest" 'umount /mnt && fsck -n -f /dev/rwd0a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "conf 0" "install 0" "gunzip 0" "rest 0" "check 0"; do
+for step in "conf 0" "fill 0" "install 0" "gunzip 0" "search 0" "rest 0" \
+    "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that ends \"$step\" did" \
             "not" >&2
         exit 1
     fi
 done
+if ! grep -q '^fill599-1 ' "$serial"; then
+    echo "$name: pkg did not find the last package of a list longer" \
+        "than 64K" >&2
+    exit 1
+fi
 if grep -q 'file system full' "$serial"; then
     echo "$name: a file system filled up during the install" >&2
     exit 1

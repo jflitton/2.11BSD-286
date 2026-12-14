@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.14"
+#define PKG_VERSION	"0.15"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -16,8 +16,8 @@
 #define CONFFILE	"/etc/pkg.conf"
 
 /*
- * The most of a text file pkg reads whole: a package list, /etc/passwd. A record is read
- * a line at a time, as it grows with the package.
+ * The most of a text file pkg reads whole: /etc/passwd, /etc/pkg.conf. A record and a
+ * package list are read a line at a time, as they grow.
  */
 #define TEXTMAX		((size_t)32000)
 #define LINEMAX		4100	/* the longest line of a record: +PKG is at most 4096 */
@@ -139,12 +139,11 @@ struct server {
 	char *name, *url;	/* url ends in / */
 	char *key;		/* the key that signed its list, in hex; NULL if it wasn't */
 	long date;		/* its list's */
-	char *buf;		/* its list, which its packages' strings point into */
 };
 struct avail {
 	struct meta m;		/* name, version, comment and flatsize */
 	long size;
-	char *hash;	/* its BLAKE2s hash: 64 hex digits, in the list */
+	char *hash;	/* its BLAKE2s hash: 64 hex digits */
 	char *file;
 	struct server *s;	/* the server it's on */
 };
