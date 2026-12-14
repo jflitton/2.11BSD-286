@@ -4,17 +4,23 @@
 # 86Box tape drives on the same adapter (tests/harness/runtest.py
 # --tape).  st0 is an Archive Viper 150, a QIC drive whose records are
 # 512-byte blocks, with a blank tape.  st1 is an Archive Python, a DAT
-# drive whose records can be any length, with a tape written here: a
-# tar archive and four records of different sizes.  Through tape.sh
-# the system reads the host's tape with tcopy, tar and dd.  It writes
-# two archives on the QIC tape with tar and finds each again with mt.
-# It moves over blocks and reads each file up to its tape mark.  It
-# dumps a file system to the QIC tape with dump and restores it onto
-# another with restor, while the disk and the tape both have commands
-# outstanding on the adapter.  It writes the DAT tape with ansitape and
-# reads it back, then writes it again with tar.  Last it unloads the
-# QIC tape.  The system's output must match `expected`, and the host
-# must read back what the system wrote on the DAT tape.
+# drive whose records can be any length, with a tape the test wrote on
+# the host: a tar archive and four records of different sizes.  Running
+# tape.sh, the system:
+#
+# - reads the DAT tape with tcopy, tar and dd;
+# - writes two archives on the QIC tape with tar, and finds each again
+#   with mt;
+# - moves over blocks, and reads each file up to its tape mark;
+# - dumps a file system to the QIC tape with dump, and restores the dump
+#   onto another file system with restor, while the disk and the tape
+#   both have commands outstanding on the adapter;
+# - writes the DAT tape with ansitape and reads it back, then writes the
+#   DAT tape again with tar;
+# - unloads the QIC tape.
+#
+# The system's output must match `expected`, and the host must read
+# back what the system wrote on the DAT tape.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -101,12 +107,12 @@ for w in "st0: ARCHIVE VIPER 150 21247 2.10, id 2" "st1: ARCHIVE Python 04687-XX
 done
 tr -d '\r' < serial.txt | sed -n '/^== status$/,/^== end$/p' > got
 if ! diff "$here/expected" got; then
-    echo "tape: what the system said is not as $here/expected has it" >&2
+    echo "tape: the system's output differs from $here/expected" >&2
     exit 1
 fi
 
 # The DAT tape as the system left it: one tar archive, in records of
-# 10K, holding lines and more as tape.sh made them.
+# 10K, holding the files lines and more as tape.sh made them.
 rm -rf untap
 python3 -I "$top/tools/untap.py" st1.tap untap > untap.txt
 if [ "$(cat untap.txt)" != "file0: 4 records, 40960 bytes, record sizes [10240]" ]; then
@@ -120,7 +126,8 @@ tar xf untap/file0 -C x
 awk 'BEGIN { for (i = 1; i <= 3000; i++) print "line", i }' > lines
 awk 'BEGIN { for (i = 1; i <= 500; i++) print "more", i }' > more
 if ! cmp -s lines x/lines || ! cmp -s more x/more; then
-    echo "tape: the archive on the DAT tape is not of what was written" >&2
+    echo "tape: the archive on the DAT tape does not hold what tape.sh" \
+        "wrote" >&2
     exit 1
 fi
 echo "tape: read, written, moved over and taken out, on QIC and DAT"

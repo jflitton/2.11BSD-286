@@ -1,21 +1,24 @@
 #!/bin/sh
-# Test that the system can build its own compiler.  Boot it from a hard
-# disk, as tests/programs does, and have it compile, assemble and link
-# these from their sources: cc, /lib/cpp, the compiler's two passes and
-# its object code improver, as, ld, ar, ranlib, nm and size.  PROGS,
-# below, gives each one's flags and sources, as its Makefile has them.
-# Each must match, byte for byte, what the same tools build on the build
-# machine (tools/cc -ccom).  The disk holds those copies to compare with.
+# Test that the system can build its own compiler.  The machine boots
+# from a hard disk, self.img, as in tests/programs.  The system
+# compiles, assembles and links these programs from their sources: cc,
+# /lib/cpp, the compiler's two passes and its object code improver, as,
+# ld, ar, ranlib, nm and size.  PROGS, below, gives each program's flags
+# and sources, as its Makefile has them.  Each program must match, byte
+# for byte, what the same tools build on the build host (tools/cc
+# -ccom).  Partition d of self.img holds the host's copies for the
+# comparison.
 #
-# It does this twice.  The first time it uses the tools on the root file
-# system.  The new tools then replace those, and the second time it uses
-# the tools that the system built itself.
+# The system builds the programs twice.  The first time it uses the
+# tools on the root file system.  Then the newly built tools replace the
+# root's, and the second time the system builds with the tools it built
+# itself.
 #
-# The sources are on a file system of their own, laid out as in usr/src,
-# where the objects and programs are built too.  Each program is built
-# from the top of that tree, with the same source names as there.  A
-# file's name appears in the compiler's messages about it and nowhere
-# else.
+# The sources are on a file system of their own, laid out as in
+# usr/src, and the objects and programs are built there too.  Each
+# program is built from the top of that tree, with the source paths
+# usr/src uses.  A source file's name appears only in the compiler's
+# messages about that file, never in the programs built.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).  With TOOLS=native the whole system is
@@ -60,10 +63,10 @@ ranlib -Ibin/ar bin/ar/archive.c usr.bin/ranlib/build.c usr.bin/ranlib/misc.c us
 nm -Ibin/ar bin/nm/nm.c
 size bin/size.c"
 
-# The file system holds:
+# src.fs, partition d of self.img, holds:
 #   /progs     a line for each program: its name and cc's arguments
-#   /src       the sources those name, and the headers beside them
-#   /want      each program as built here
+#   /src       the sources those lines name, and the headers beside them
+#   /want      each program as the host built it
 #   /self.sh   the script the system runs
 cd "$out"
 cp "$ROOTFS" root.fs
@@ -146,13 +149,15 @@ TIMEOUT=${TIMEOUT:-3600} python3 -I "$top/tests/harness/runtest.py" \
 serial=$out/serial.txt
 if grep -q "^DIFFERS " "$serial"; then
     tr -d '\r' < "$serial" | sed -n '/^DIFFERS /,/^END /p' >&2
-    echo "ccom-self: the system did not make those as they are made here" >&2
+    echo "ccom-self: the programs listed above, as the system built" \
+        "them, differ from the host's" >&2
     exit 1
 fi
 for stage in 1 2; do
     got=$(grep -c "^same $stage " "$serial" || true)
     if [ "$got" != "$n" ]; then
-        echo "ccom-self: $got of $n programs made the $stage. time" >&2
+        echo "ccom-self: in build $stage, only $got of $n programs" \
+            "matched the host's" >&2
         exit 1
     fi
 done
@@ -163,6 +168,6 @@ for want in "^installed" "^self: done" "halting"; do
     fi
 done
 python3 -I "$top/tools/fsck.py" self.img
-echo "ccom-self: the system made the $n programs of its compiler from" \
-    "their sources, twice, the second time with those it had just made," \
-    "and each is what is made of it here"
+echo "ccom-self: the system built the $n programs of its compiler from" \
+    "their sources twice, the second time with the programs it had just" \
+    "built, and each matched the host's"
