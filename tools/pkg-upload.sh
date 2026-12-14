@@ -9,24 +9,24 @@
 #
 # With PATHs, as pkg-publish.py gives them, only those packages of the list are put up, and the
 # list's others are taken to be on the server already: the signed list SITE's was made from
-# names them. Each PATH must be in SITE and in the list. Without them, every package the list
+# names them. Each PATH must be in SITE and in the list. Without PATHs, every package the list
 # names is looked for in the bucket, and those that aren't there are put up.
 #
-# A package never changes once it's up (a new build needs a new version, so a new name; this
-# refuses to put a different file where one is), so packages go up to be cached for a year.
-# index and index.sig go up with no-cache, so a cache in front of the bucket asks it for them
-# every time: pkg reads them as a pair, and two files cached separately could be from different
-# publishes.
+# A package never changes once it's up (a new build needs a new version, so a new name;
+# pkg-upload.sh refuses to put a different file where one is), so packages go up to be cached
+# for a year. index and index.sig go up with no-cache, so a cache in front of the bucket asks it
+# for them every time: pkg reads them as a pair, and two files cached separately could be from
+# different publishes.
 #
 # The order makes sure a pkg never reads a list naming a package it can't fetch: the packages,
 # each fetched back through the server and compared, then index.sig and index. Only in the moment
-# between those two can a pkg get a list and signatures that don't match; it says the list isn't
-# signed, and works when run again. Nothing is deleted: a pkg that read an older list still
-# fetches what it names.
+# between those two can a pkg get a list and signatures that don't match; that pkg says the
+# list isn't signed, and works when run again. Nothing is deleted: a pkg that read an older list
+# still fetches what it names.
 #
 # Needs the AWS CLI, signed in as someone who may read, list and write the bucket (without
-# listing, S3 answers 403 for a file that isn't there, which this takes as an error, not as
-# a new package).
+# listing, S3 answers 403 for a file that isn't there, which pkg-upload.sh takes as an error,
+# not as a new package).
 
 set -e
 LONG="public, max-age=31536000, immutable"

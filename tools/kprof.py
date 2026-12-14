@@ -9,27 +9,26 @@ PROFILE is what tests/harness/runtest.py --profile wrote: where the
 emulated processor was every few milliseconds of emulated time, and the
 name of the program that was running.  KERNEL is the kernel that ran,
 with its symbol table (obj/PC/unix).  DIRECTORY has the programs with
-their symbol tables.  By default it is the one from the same build as
-the kernel: obj/build/syms for obj/PC's kernel, obj/nbuild/syms for
-obj/nPC's (tools/build).  For each sample the report finds the
-function it fell in.  It prints how the time divides between
-processes, the kernel and the idle loop, and the LINES functions
-(default 20) that had most of it.
+their symbol tables.  By default DIRECTORY is the one from the same
+build as the kernel: obj/build/syms for obj/PC's kernel, obj/nbuild/syms
+for obj/nPC's (tools/build).  For each sample the report finds the
+function it fell in.  It prints how the time divides between processes,
+the kernel and the idle loop, and the LINES functions (default 20) that
+had most of the time.
 
 With -m the report is in parts.  MARKS is the marks.txt of the same
 run (runtest.py --mark).  Each pair of marks (the first and second,
 the third and fourth, and so on) bounds a part.  The part is named by
 what the machine had written on the line before its first mark.
 
-With -c the report also says which functions called the kernel
-function FUNCTION, such as copy, and how much of the time was spent
-in it for each.  A sample in the kernel records where the function it
-fell in returns to: the far address above the frame that BP points
-at.  Each C function sets BP to its own frame as it starts.  Assembly
-that jumps to shared code keeps its frame: copy, which pcopy and
-copyin jump to, is called from the function that called them.  A
-sample taken before a function has set BP is counted for its
-caller's caller.
+With -c the report also says which functions called the kernel function
+FUNCTION, such as copy, and how much of the time was spent in FUNCTION for
+each caller.  A sample in the kernel records where the function it fell in
+returns to: the far address above the frame that BP points at.  Each C
+function sets BP to its own frame as it starts.  Assembly that jumps to
+shared code keeps its frame: copy, which pcopy and copyin jump to, is
+called from the function that called them.  A sample taken before a
+function has set BP is counted for its caller's caller.
 
 The machine is stopped while a sample is taken, so sampling costs the
 system nothing and changes nothing it does.  A sample can fall
@@ -47,7 +46,7 @@ anywhere, including in a handler or with interrupts off.  The limits:
   seen too often or too seldom over a shorter part: it may show as
   nothing, or as twice its real share.  Samples at even intervals,
   5 ms apart, would be far worse, at one of 10 distances.  That is why
-  runtest.py takes them at uneven intervals.
+  runtest.py takes the samples at uneven intervals.
 - A program is known by its name alone (u_comm).  Two programs with
   the same last path component count as one, and a program that is
   not in DIRECTORY shows no functions.
@@ -257,7 +256,8 @@ def report(name, seconds, samples, kernel, programs, lines, focus):
 
 def called_from(kernel, caller):
     """The kernel function that the return address CALLER, CS:IP, is in.
-    It is the address after the call, so it is looked up a byte back."""
+    CALLER is the address after the call, so it is looked up a byte
+    back."""
     if caller == "-":
         return "?"
     cs, ip = (int(x, 16) for x in caller.split(":"))

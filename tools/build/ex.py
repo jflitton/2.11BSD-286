@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ex and ed, for the Makefiles that run them to edit files when the
-system is built on this machine (tools/build/build.sh).
+system is built on the host (tools/build/build.sh).
 
 usage: ex.py TOP [ex's arguments]
        ex.py TOP -ed [ed's arguments]
@@ -8,8 +8,8 @@ usage: ex.py TOP [ex's arguments]
 share/termcap's Makefile runs `ex - termcap.src` to run the reorder
 script on termcap.src.  tools/mktermcap.py does what reorder does.
 bin/awk's Makefile runs `ex - <tokenscript` to put into token.c the
-table of token names and numbers, one per line of y.tab.h.  This is
-done here the way the script does it: each line `# define NAME N`
+table of token names and numbers, one per line of y.tab.h.  ex.py does
+this the way the script does: each line `# define NAME N`
 becomes `"NAME", N,`, and these lines replace the lines between the
 table's `{` and `};`.
 
@@ -18,8 +18,8 @@ on the standard input to FILE, as the system's ex and ed do.  Only the
 commands that pascal's Makefiles use are supported (gram.ex, which
 edits eyacc's y.tab.c for pi and pxp, and px's Emake.ed).  An address
 is a line number, `.`, `$`, a mark, or a forward or backward search,
-which wraps around the end of the file.  Each can have `+` and `-`
-offsets.  Addresses are joined by `,` or by `;`, and `;` sets the
+which wraps around the end of the file.  Each address can have `+` and
+`-` offsets.  Addresses are joined by `,` or by `;`, and `;` sets the
 current line.  The commands are a, d, e, g, k, m, q, s, t and w.  Each
 command leaves the current line where ex and ed leave it.  A search
 that finds nothing, a substitution that changes nothing, or any other
@@ -94,8 +94,8 @@ def bre(pat):
 
 
 class Line:
-    """A line of the buffer.  It is an object so that a mark stays on
-    it wherever the line is moved."""
+    """A line of the buffer.  A line is an object so that a mark stays on
+    the line wherever the line is moved."""
 
     def __init__(self, text):
         self.text = text

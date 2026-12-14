@@ -5,7 +5,7 @@ does when refer's Makefile installs it, for the 286.
 usage: runinv.py EIGN DIR PAPER...
 
 runinv is `mkey R* | inv -v -h997 -n Xind`, and the files renamed
-Ind.ia, Ind.ib and Ind.ic, which this writes in DIR
+Ind.ia, Ind.ib and Ind.ic, which runinv.py writes in DIR
 (usr/src/usr.bin/refer: mkey?.c, inv?.c, deliv2.c).  mkey reads each
 PAPER, records ended by an empty line, and for each record writes its
 place, PAPER:OFFSET,LENGTH, and its keys: of each word, letters and

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Put in the root what it has of 2.11BSD's distribution that nothing of
+"""Put in the root the files of 2.11BSD's distribution that nothing in
 /usr/src makes, for tools/build/build.sh.
 
 usage: tape.py TOP OUT
 
-tape.proto, beside this, lists it, as mkfs.py's lines: each file is
-copied from TOP into OUT/dest, and a line of OUT/meta says its mode,
-owner and group, as install.py's do; a symbolic link is made there.
+tape.proto, beside tape.py, lists those files, in mkfs.py's proto
+lines: each file is copied from TOP into OUT/dest, and a line of
+OUT/meta says its mode, owner and group, as install.py's lines do; a
+symbolic link is made in OUT/dest.
 """
 import os
 import shutil

@@ -9,24 +9,23 @@ which, so that tsort can put them in an order a library can use.  The
 C library's Makefile makes libc.a with `lorder *.o | tsort`
 (usr/src/lib/libc).  The system's lorder is a script of nm, sed, sort
 and join.  Its nm is the system's, which reads the system's own
-objects (a.out.h), and the build host's nm cannot.  So this prints
-what the script prints on the system, to the byte, for the tree's
+objects (a.out.h), and the build host's nm cannot.  So lorder.py
+prints what the script prints on the system, to the byte, for the tree's
 tsort compiled for the build host to read.
 
 From `nm -g` (usr/src/bin/nm) the script takes each file's name, and
-prints it twice.  For each of the file's external symbols it takes
-the last word of the line nm prints for it, which is the symbol's
-name or, in a named segment, the segment's number.  A line with T or
-D in it is a symbol the file defines.  Any other line is one it
-needs, including common storage.  Each list of "SYMBOL FILE" is
-sorted.  join then prints "A B" for each symbol that file A needs and
-file B defines, for each line of the first list with it and each of
-the second, in their order.  A file named once is named twice, as the
-script does.  Each file is named as it is given.  An object from the
-cross compiler (OMF), of which the system's Makefiles make a library
-when the system is built with the cross compiler (tools/build), is
-named twice and nothing more: that linker reads a library in any
-order.
+prints it twice.  For each of the file's external symbols the script takes
+the last word of the line nm prints for the symbol, which is the symbol's
+name or, in a named segment, the segment's number.  A line with T or D in
+it is a symbol the file defines.  Any other line is a symbol the file
+needs, including common storage.  Each list of "SYMBOL FILE" is sorted.
+join then prints "A B" for each symbol that file A needs and file B
+defines, for each line of the first list with it and each of the second,
+in their order.  A file named once is named twice, as the script does.
+Each file is named as it is given.  An object from the cross compiler
+(OMF), of which the system's Makefiles make a library when the system is
+built with the cross compiler (tools/build), is named twice and nothing
+more: that linker reads a library in any order.
 """
 import re
 import struct

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Add packages to a pkg server whose files are in S3: fetch what it has, add these, sign
-the new list and upload it.
+"""Add packages to a pkg server whose files are in S3: fetch the server's list, add these
+packages, sign the new list and upload it.
 
   pkg-publish.py [-n] KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/ PACKAGE...
 
@@ -11,11 +11,11 @@ for the packages already there, so they are not fetched: the new list is the old
 lines with a line for each new PACKAGE, signed again. obj/pkg/site/ gets the new packages
 under All/, and the new index and index.sig. pkg-upload.sh puts up the new packages, reads
 each back, then the list. So the new list names everything the old one did, and nothing is
-taken off the server. It takes seconds, whatever the server holds.
+taken off the server. Publishing takes seconds, whatever the server holds.
 
 A package already on the server is fine if it's the same file, and refused if it isn't: a
 new build needs a new version. If every PACKAGE is up already, nothing is uploaded. With
--n, it stops before uploading and leaves obj/pkg/site/ to look at.
+-n, pkg-publish.py stops before uploading and leaves obj/pkg/site/ to look at.
 
 A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """

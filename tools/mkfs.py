@@ -4,18 +4,18 @@
 usage: mkfs.py [-s BLOCKS] [-i INODES] [-t TIME] PROTO IMAGE
 
 The image is a 2.11BSD file system (usr/src/sys/h/fs.h, inode.h, dir.h)
-with every number little-endian, which is how this kernel reads and
-writes one: 1K blocks, the super block in block 1, the inodes from block
-2, and after them the files.  BLOCKS is its size, by default the smallest
+with every number little-endian, which is how this kernel reads and writes
+one: 1K blocks, the super block in block 1, the inodes from block 2, and
+after them the files.  BLOCKS is the image's size, by default the smallest
 that holds everything plus a quarter more.  INODES by default is twice
 what the files need.  Everything gets the time TIME, in seconds since
 1970, by default the current time.  An earlier time is for a file system
 of sources: make on the system must not find them newer than what it
 builds from them, whatever its clock says.
 
-PROTO lists what goes in it, a line for each thing, in any order that
-names a directory before what is in it.  Blank lines and lines beginning
-with # are ignored.  Modes are octal.
+PROTO lists what goes in the image, a line for each thing, in any order
+that names a directory before what is in it.  Blank lines and lines
+beginning with # are ignored.  Modes are octal.
 
     d PATH MODE                     a directory
     f PATH MODE FILE                a file, with the contents of FILE

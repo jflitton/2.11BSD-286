@@ -8,8 +8,8 @@
 # to BRANCH, which must not exist yet, without touching the working tree.
 # There are three commits: first the source trees, then, on top of them,
 # the parts of /usr that have no source in the tree, then troff's fonts.
-# They have the same trees as the first three commits of `upstream`;
-# compare with
+# The three commits have the same trees as the first three commits of
+# `upstream`; compare with
 #     git diff --stat upstream-check~2 <first upstream commit>
 #     git diff --stat upstream-check~1 <second upstream commit>
 #     git diff --stat upstream-check <third upstream commit>

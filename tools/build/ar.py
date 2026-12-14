@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The system's ar, for building the system on this machine
+"""The system's ar, for building the system on the host
 (tools/build/build.sh).
 
 usage: ar.py TOP KEY [POSNAME] LIB [FILE ...]

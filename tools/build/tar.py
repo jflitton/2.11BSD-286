@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""The system's tar(1), where the system is built, for tools/build/build.sh.
+"""The system's tar(1), on the build host, for tools/build/build.sh.
 
 usage: tar.py OUT KEY [ARG...]
 
-This machine's tar does it.  Run by root, as make install is on the
-system, tar x keeps the owner and group a file had where it was archived,
-and what share/learn's Makefile archives is the system's /usr/src, whose
-files are root's and wheel's: of each file and directory it writes in
-OUT/dest, a line in OUT/meta says so, as chown.py's do.  It reads
-the archive from a file of its own, to list it.
+The host's tar does the work.  Run by root, as make install is on the
+system, tar x keeps the owner and group a file had where it was
+archived, and what share/learn's Makefile archives is the system's
+/usr/src, whose files are root's and wheel's.  So for each file and
+directory tar writes in OUT/dest, a line in OUT/meta gives that owner
+and group, as chown.py's lines do.  tar.py reads the archive from a
+file of its own, to list it.
 """
 import os
 import subprocess

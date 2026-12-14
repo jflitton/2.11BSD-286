@@ -23,14 +23,16 @@ emulator (ZuluSCSI, BlueSCSI) gives the machine, such as
    /etc/fstab is the new one, with sd0 for wd0 and /usr/src added.
    /var/db/pkg/installed has a record of each of the system's packages,
    made from this build (tools/pkg-base.py), so that pkg upgrade
-   installs their fixes and new releases.  Their version is the release
-   the build is or follows, as git describe names it, without its v:
-   0.5, or 0.5-12-gabc1234 for twelve commits after v0.5.  pkg orders
-   that after v0.5's fixes, such as 0.5p1, which the build may have
-   already, and before the next release.
+   installs the packages' fixes and new releases.  The records' version
+   is the release that the build is, or that the build follows, as git
+   describe names it, without the v: 0.5, or 0.5-12-gabc1234 for twelve
+   commits after v0.5.  pkg sorts 0.5-12-gabc1234 after v0.5's fix
+   releases, such as 0.5p1, whose fixes the build may already have, and
+   before the next release.
 4. Check the new image (tools/fsck.py).
-5. Write it to the card: delete the old image first, copy the new one
-   under a temporary name, compare checksums, rename it, compare again.
+5. Write the new image to the card: delete the old image first, copy
+   the new image under a temporary name, compare checksums, rename the
+   copy, compare again.
    Keep the new build's own root, before anything was carried into it,
    as obj/card/base.fs, and eject the card.
 
@@ -43,11 +45,11 @@ it as FILE.new.  For the three merged files, only what the machine
 changed is carried.  (base.fs must not hold what was carried: a file
 carried last time would then look unchanged, and be lost.)
 
-Without base.fs, the first time, a file counts as the machine's if the
-new root lacks it, or it is under /home, /root or /usr/spool/mail and
-differs, or the new build's is empty (a log).  Another file in /etc that
-differs and is not a program is the card's too, with the new build's
-beside it as FILE.new.  For the three merged files, all the card's
+Without base.fs, the first time, a file counts as the machine's if the new
+root lacks the file, or the file is under /home, /root or /usr/spool/mail
+and differs, or the new build's copy is empty (a log).  Another file in
+/etc that differs and is not a program is the card's too, with the new
+build's beside it as FILE.new.  For the three merged files, all the card's
 settings and lines are carried.
 
 With --from, the machine's files are taken from IMAGE, such as an
@@ -63,8 +65,8 @@ What was carried goes to obj/card/report.txt.  With --no-write the
 card is only read: no backup is made and the script stops after making
 obj/card/new.hda.
 
-It will not run while tests/run.sh or a build is running: both build
-obj/root/root.fs.
+card.py will not run while tests/run.sh or a build is running: both
+build obj/root/root.fs.
 """
 import hashlib
 import os

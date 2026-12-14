@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The system's as, for building the system on this machine with the
+"""The system's as, for building the system on the host with the
 cross compiler (tools/build/build.sh, TOOLS=cross).
 
 usage: as.py TOP OUT MODE [-o object] [-Dname[=text]] [-Idir] [-ms|-mm|-ml]
@@ -15,8 +15,8 @@ Makefiles define.  The C library's assembler definitions,
 lib/libc/i286/crt/DEFS.inc, are taken from that directory of the tree.
 On the system, cc has the assembler find them in /usr/include.  MODE is
 cross or xlib, as for cc.py.  With cross, in the directories native.py
-lists, whose objects are in the system's own format, this runs the
-system's as, compiled for this machine, instead.
+lists, whose objects are in the system's own format, as.py runs the
+system's as, compiled for the host, instead.
 """
 import os
 import sys

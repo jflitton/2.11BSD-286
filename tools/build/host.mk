@@ -1,11 +1,12 @@
-# The other tools that building the system on this machine needs,
+# The other tools that building the system on the host needs,
 # besides the system's compiler, assembler and linker
-# (usr/src/lib/ccom/i286).  This machine's C compiler builds them in
-# obj/host.  tools/build/build.sh runs this first.  It needs GNU make.
+# (usr/src/lib/ccom/i286).  The host's C compiler builds them in
+# obj/host.  tools/build/build.sh runs host.mk first.  host.mk needs GNU
+# make.
 #
 # The tree's yacc and lex are built, so that the parsers and scanners in
 # the system's programs are exactly what upstream's yacc and lex make of
-# the grammars.  Whatever this machine has under those names is not
+# the grammars.  Whatever the host has under those names is not
 # used.  Both are pre-ANSI C, and the compiler is told to accept them as
 # they are.  The compiler keeps its built-in knowledge of the library
 # functions.  On a machine where a function such as printf is called
@@ -13,9 +14,10 @@
 # declaring it depends on that knowledge.  index is the exception: lex
 # has its own.  This yacc uses the larger of its two table sizes,
 # because its items are twice as big where a pointer is twice the size
-# of an int.  It reads the tree's yaccpar.  This lex keeps a pointer or
-# a number in a long, and reads the tree's ncform.  The tables they
-# write are the same as those of the system's own (tests/system).
+# of an int.  This yacc reads the tree's yaccpar.  This lex keeps a
+# pointer or a number in a long, and reads the tree's ncform.  The tables
+# this yacc and lex write are the same as the system's own yacc and lex
+# write (tests/system).
 
 TOP:=	$(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 SRC=	$(TOP)/usr/src
@@ -59,15 +61,15 @@ $(H)/lex: $(addprefix $(LSRC)/,lmain.c sub1.c sub2.c header.c ldefs.c once.c \
 # nroff, which formats the manual exactly as the system's nroff would
 # (tests/programs checks this).  It is the system's nroff, except that
 # it looks for its macros in tmac/ and its printer tables in term/ of
-# the directory it runs in.  It runs in its own directory, where those
-# are (tools/build/nroff.py).  The macros are the system's, except that
-# they look for each other in tmac/ where the system's say
+# the directory it runs in.  It runs in its own directory, where tmac/
+# and term/ are (tools/build/nroff.py).  The macros are the system's,
+# except that they look for each other in tmac/ where the system's say
 # /usr/share/tmac/.  mdoc's macros, which are the doc macros and the
 # files they read, have their comments removed, as share/tmac's
 # Makefile installs them (strip.sed).  The only printer table built is
 # the line printer's.  The system also has that table as tabtn300 and
 # tabcrt, and so does this build: phantasia's help is formatted with
-# -Ttn300, and backgammon's rules with -Tcrt.  It is linked with
+# -Ttn300, and backgammon's rules with -Tcrt.  This nroff is linked with
 # when.c, so the date a page says it was printed on is the one
 # nroff.py gives it.
 NR=	$(SRC)/usr.bin/roff
@@ -99,9 +101,9 @@ $(H)/term/tabcrt.tab: $(H)/term/tabtn300.tab
 
 # eqn, which man1's Makefile runs on eqn(1)'s page before nroff.  It is
 # the system's eqn, with yacc's value type a long, the size of a pointer
-# here (usr/src/usr.bin/eqn/e.h).  Its io.c defines getline and inline,
-# which must not clash with this machine's getline and inline.  Its own
-# declarations of C library functions are used, not the compiler's.
+# on the host (usr/src/usr.bin/eqn/e.h).  Its io.c defines getline and
+# inline, which must not clash with the host's getline and inline.  Its
+# own declarations of C library functions are used, not the compiler's.
 ESRC=	$(SRC)/usr.bin/eqn
 EQN=	diacrit.c eqnbox.c font.c fromto.c funny.c glob.c integral.c io.c \
 	lex.c lookup.c mark.c matrix.c move.c over.c paren.c pile.c shift.c \
@@ -117,8 +119,8 @@ $(H)/eqn: $(H)/eqn.d/e.c $(addprefix $(ESRC)/,$(EQN) e.h)
 	    -I$(ESRC) -o $@ $(H)/eqn.d/e.c $(addprefix $(ESRC)/,$(EQN))
 
 # zic, which makes the time zone files exactly as the system's own zic
-# makes them (tests/programs).  Their numbers are four bytes, high byte
-# first, on any machine.  This zic is built for a 32-bit time_t
+# makes them (tests/programs).  The zone files' numbers are four bytes,
+# high byte first, on any machine.  This zic is built for a 32-bit time_t
 # (tools/hostzic.h), and it expects sums of times to wrap around.
 ZI=	$(SRC)/share/zoneinfo
 $(H)/zic: $(addprefix $(ZI)/,zic.c scheck.c ialloc.c) \

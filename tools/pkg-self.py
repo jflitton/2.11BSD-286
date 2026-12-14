@@ -8,8 +8,8 @@
 DEST is a root the build installed into (obj/nbuild/dest).  The record,
 DEST/var/db/pkg/installed/pkg, says what pkg would if it had installed
 the package: so pkg upgrade replaces this pkg with the next, and pkg
-check checks it.  tools/build/build.sh writes it before it makes the
-root's proto.
+check checks it.  tools/build/build.sh writes the record before it
+makes the root's proto.
 """
 import gzip, importlib.util, os, re, shutil, sys, tarfile, tempfile, time, zlib
 
@@ -64,7 +64,7 @@ def numbers(name, field):
 def installed(dest):
     """The mode, owner and group install gave each file under dest, from
     the build's meta (tools/build/proto.py): the file's own mode is the
-    build machine's.  - is whoever runs make, which is root, and = is no
+    build host's.  - is whoever runs make, which is root, and = is no
     change."""
     out = {}
     meta = os.path.join(os.path.dirname(os.path.abspath(dest)), 'meta')

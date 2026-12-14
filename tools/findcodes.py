@@ -13,7 +13,7 @@ updatedb (usr/src/usr.bin/find/updatedb.csh) as nobody, and the
 database lists what find / -print lists for that user, whose uid,
 group and other groups come from ROOT's /etc/passwd and /etc/group.
 find prints every name it comes to, and goes into a directory only if
-nobody may search it and read it (find.c's descend).  It does not
+nobody may search it and read it (find.c's descend).  find does not
 follow symbolic links, and it goes into a mounted file system at DIR.
 
 The names are put in the order sort -f puts them in, with each / made

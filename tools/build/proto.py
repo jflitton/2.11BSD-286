@@ -5,17 +5,17 @@ tools/build/build.sh.
 usage: proto.py TOP OUT > PROTO
 
 OUT/dest is the root as the Makefiles and etc's distribution installed
-it, and OUT/meta what install, chmod, chown, chgrp, tar, mknod and
+it.  OUT/meta holds what install, chmod, chown, chgrp, tar, mknod and
 tape.py were to make of each file's mode, owner and group, which only
-the system can give it: a line each, of the file's name, its mode, its
-owner and its group, with - for whoever runs make and = for what is
-not changed, and the number of its inode, which says which file it
-was, by any name it had or has.  They are taken in order, after what
-the system makes a new file: root's, of the group of its directory,
-and with the mode this machine gave it, which is the system's, the
-system's sources being copied as they are.  OUT/devices says which
-files are devices (mknod.py).  A name of a file with another's inode
-is another name for it, a link.
+the system can give a file: a line each, of the file's name, its mode,
+its owner and its group, with - for whoever runs make and = for what
+is not changed, and the number of its inode, which says which file the
+line is for, by any name the file had or has.  The lines are applied in
+order, on top of what the system gives a new file: owner root, the
+group of its directory, and the mode the host gave it, which is the
+system's mode, since the system's sources are copied as they are.
+OUT/devices says which files are devices (mknod.py).  A name whose
+inode another name already has is a hard link to that file.
 
 Owners and groups are named as usr/src/etc's master.passwd and group
 name them, or by number.  A file goes in the root without its symbol

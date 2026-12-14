@@ -15,7 +15,7 @@ doubles, as the 287 stores them.
 setfiles never seeds rand(), so its rolls follow the library's
 sequence from the start, the same on the 286 as on the PDP-11: the
 character's place and gold, and then where the grail is.  The members
-it does not set are zero, on the system as here.
+setfiles does not set are zero, on the system as on the host.
 """
 import math
 import os

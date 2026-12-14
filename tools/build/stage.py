@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Set up the tree that the system's Makefiles run in when the system is
-built on this machine, for tools/build/build.sh.
+built on the host, for tools/build/build.sh.
 
 usage: stage.py TOP OUT
 
@@ -14,8 +14,8 @@ rebuilds what depends on it.  A file that the tree no longer has is
 removed.  OUT/staged lists the files copied.  The directories m and l,
 where a library's Makefile puts the objects of each model, are
 created, as tools/srcmk.py lists them for the system.  A GNUmakefile is
-not copied: it is how a directory is built on this machine, and this
-machine's make would read it first.  OUT/root/usr/include is the
+not copied: it is how a directory is built on the host, and the
+host's make would read it first.  OUT/root/usr/include is the
 tree's.
 
 Each Makefile is changed as it is copied, where make itself has to find
@@ -24,7 +24,7 @@ a file of the system's:
     OUT/root/usr/include.
   - A directory of /usr/src in VPATH becomes the one in OUT/root.
   - An object named ./NAME.o is named by its full path instead.  The
-    system's make does not look for it in VPATH.  This machine's make
+    system's make does not look for it in VPATH.  The host's make
     drops the ./ and then does look (usr.bin/ranlib's misc.o is its own,
     not the one in ar's directory).
   - Anything else in the system's root that a target depends on (a
@@ -50,8 +50,8 @@ builds.
 
 adventure's game is made by running a.out, which reads the game's text
 and writes itself out with that text loaded.  Only the 286 can run
-a.out.  So here its Makefile builds a.out and nothing more.  Its
-install puts what the 286 needs to make the game in
+a.out.  So on the host, adventure's Makefile builds a.out and nothing
+more.  adventure's install puts what the 286 needs to make the game in
 /usr/games/lib/adventure: a.out, glorkz, and a Makefile that does the
 rest (adventure.mk).  The root has them there (tests/programs).
 """

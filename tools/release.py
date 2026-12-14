@@ -29,12 +29,12 @@ The steps:
      (tools/findcodes.py).  The build's is empty, as upstream's is.
    - /var/db/pkg/installed has a record of each of the system's
      packages, as if pkg had installed them from its server.
-   The system's packages, for the VERSION without its v, are made from
-   the build's root and the sources, into obj/release/packages
+   The system's packages, for the VERSION without its v, are made from the
+   build's root and the sources, into obj/release/packages
    (tools/pkg-base.py).  A package whose files are the same as in its
-   newest version on pkg's server is that one, as it was.  Each of the
-   files the release's root changes must be one the packages leave to
-   the system to change (a config file), or pkg check would find it
+   newest version on pkg's server is that newest version, unchanged.  Each
+   of the files the release's root changes must be one the packages leave
+   to the system to change (a config file), or pkg check would find it
    changed.
 3. Boot a copy of the image on the machine the release describes, log in
    as root on the serial port and over telnet, look up names, fetch the
@@ -49,9 +49,9 @@ The steps:
    on its disk (docs/install.md): boot a copy of the image on the
    test harness's PS/2 with CPU=fast, once with a never-formatted
    1.2 MB diskette in its second drive and once with a 1.44 MB one, and
-   have the system format each and make it with buildmini.  They must
-   check clean and begin with the boot block, and so must the miniroot
-   on each.
+   have the system format each diskette and make it an install diskette
+   with buildmini.  Both diskettes must check clean and begin with the
+   boot block, and so must the miniroot on each.
 5. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
    2.11BSD-286-VERSION, which 86Box opens as a machine: 86box.cfg, the
    machine's CMOS memory in nvr/, the disk image as it was before step 3,
@@ -125,7 +125,7 @@ def check_tree(version):
 def release_files(made):
     """Write the files the release's root differs in into MADE.  Returns
     {path on the system: file} for the files the build's root has, and
-    the same for the files it lacks."""
+    the same for the files the build's root lacks."""
     dest = os.path.join(TOP, "obj", "nbuild", "dest")
     files = {}
     new = {}
@@ -266,7 +266,7 @@ def boot(version, image):
     # The resolver waits a few seconds for the name server's answer.  The
     # harness runs the machine several times faster than real time, so a
     # slow answer from the host's name server can take longer than that
-    # here; the second try finds it in the host's cache.
+    # here; the second try finds the answer in the host's cache.
     card.run(card.PY + [
         os.path.join(TOP, "tests", "harness", "runtest.py"),
         "--hd", hd, "--until", "halting", "--net", net,
@@ -311,7 +311,7 @@ def boot(version, image):
 
 def diskettes(image):
     """Have the system on a copy of IMAGE make the diskettes that install
-    it, in WORK.  Returns their names there."""
+    the system, in WORK.  Returns their names there."""
     copy = os.path.join(WORK, "mini.hda")
     hd = "%s,%d,%d,%d,%s" % ((copy,) + GEOMETRY + (SCSI,))
     env = dict(os.environ, CPU="fast",
