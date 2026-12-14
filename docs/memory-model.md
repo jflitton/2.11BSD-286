@@ -20,7 +20,7 @@ Costs in protected mode, in clocks (100 ns each at 10 MHz):
 
 Crossing a segment costs three to four times what staying inside one does.
 The design below keeps data in one segment where it can, and spends
-segment loads only where data is too big to live there.
+segment loads only where data is too big for that one segment.
 
 ## User programs
 
@@ -60,7 +60,7 @@ Both compilers build the large model, each with its own libraries
 way:
 
 - **The program's own data is one segment still**, the one that holds
-  its stack, and SS always names it. DS does not always name it: DS is
+  its stack, and SS always names that segment. DS does not always: DS is
   a scratch register, loaded with the segment of whatever is being
   pointed at, and a function need not preserve it. The compiler reaches
   a program's variables through SS, and so does the library's assembly
@@ -69,9 +69,9 @@ way:
 - **An object of more than 32K has a segment of its own**, which the
   cross compiler gives it. The other objects are in the program's own
   data, which is limited to 64K as in the other models. The system's
-  own compiler keeps all objects there.
+  own compiler keeps all objects in the program's own data.
 - **`malloc` takes its memory from `segalloc`**, a segment at a time, and
-  grows each to 64K before it asks for another
+  grows each segment to 64K before it asks for another
   (`libc/i286/gen/lmalloc.c`). `sbrk` still moves the end of the
   program's own data segment.
 - **`NULL` is `0L`**, so that it is four bytes when it is passed to a
@@ -81,8 +81,8 @@ way:
 - **`__huge` pointers** step from one segment to the next, through the
   helper routines in `crt/pia.s` ([the ABI](abi.md)). Only the cross
   compiler has them. With the system's own compiler, `SEGADDR`
-  (`<segment.h>`) gives the address of a byte in memory that `segalloc`
-  gave in a piece of more than 64K.
+  (`<segment.h>`) gives the address of a byte in a piece of more than
+  64K that `segalloc` gave.
 
 ## The kernel
 
@@ -99,12 +99,12 @@ past its PDP-11 size. The PDP-11 kernel already
 treats buffers this way, through `mapin` and `mapseg5`, and the quotas
 through `QUOTAMAP`, so this follows the code's existing shape.
 
-Networking keeps a data segment of its own. On the PDP-11 it runs in
-supervisor mode in a separate address space, and the kernel and network
-code call each other through `KScall` and `SKcall`. Here each of those
-becomes a far call that switches the data segment, and the network runs
-on the kernel's stacks, reaching the kernel's data through SS
-([the network](network.md)).
+Networking keeps a data segment of its own. On the PDP-11 the network code
+runs in supervisor mode in a separate address space, and the kernel and
+network code call each other through `KScall` and `SKcall`. On the 286
+each of those calls becomes a far call that switches the data segment, and
+the network runs on the kernel's stacks, reaching the kernel's data
+through SS ([the network](network.md)).
 
 ### The user area and kernel stack
 
@@ -117,20 +117,20 @@ Two ways to give each process its own `u` were rejected:
 
 - **A fixed global, copied out and in at every switch.** Copying the
   878-byte `struct user` and a few hundred bytes of stack both ways is
-  about 5,800 clocks, 0.6 ms, per switch. That is too much here: the
-  expected load is telnet sessions, where `telnetd` and the user's
-  program trade the processor for every chunk of input or output.
-- **A segment of its own.** It adds a segment load at about 380 places
-  on the most-used structure in the kernel, it turns every `&u.u_x`
-  passed to a function into a bug (the compiler flagged 24), and it
-  still leaves the stack to copy.
+  about 5,800 clocks, 0.6 ms, per switch. That is too much for this
+  system: the expected load is telnet sessions, where `telnetd` and the
+  user's program trade the processor for every chunk of input or output.
+- **A segment of its own.** Putting `u` in its own segment adds a
+  segment load at about 380 places on the most-used structure in the
+  kernel, turns every `&u.u_x` passed to a function into a bug (the
+  compiler flagged 24), and still leaves the stack to copy.
 
 The design is **slots**: `u` is `*uptr`, a near pointer into one of a
 few slots in the kernel's data segment, each holding one process's user
 area and kernel stack. Switching between processes in different slots
 changes `uptr` and the stack pointer and copies nothing.
 [Processes](processes.md#slots-the-user-structure-and-kernel-stack)
-describes it as built.
+describes the slots as built.
 
 Slots compete with the process, inode and file tables for the 64K. Each
 active telnet user keeps two processes busy, so the number of slots should
@@ -144,5 +144,5 @@ system call entry, context switch, and copies between kernel and user.
 Machine-independent code goes to assembly only where a profile shows the
 need, with its C version kept as the reference, because a file rewritten
 in assembly stops receiving upstream's patches, which are diffs to the C.
-[Performance](performance.md#what-was-done-and-why) lists those
-done so far.
+[Performance](performance.md#what-was-done-and-why) lists the
+rewrites done so far.

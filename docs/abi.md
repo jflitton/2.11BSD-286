@@ -9,9 +9,10 @@ calls) test the convention and the routines.
 ## C calling convention
 
 The kernel and programs use one convention, and both compilers follow
-it. The system's own compiler generates it (`usr/src/lib/ccom/i286`).
-For Open Watcom, a pragma in `tools/cc286.h` sets it, and `tools/cc286`
-applies it to every compilation.
+it. The system's own compiler generates code to this convention
+(`usr/src/lib/ccom/i286`). For Open Watcom, a pragma in `tools/cc286.h`
+sets the convention, and `tools/cc286` applies the pragma to every
+compilation.
 
 | | |
 |---|---|
@@ -39,7 +40,7 @@ Why this convention:
 
 A plain `char` is signed, because the tree stores small negative numbers
 in `char` variables. Open Watcom's default is unsigned, so `tools/cc286`
-gives it `-j`.
+gives Open Watcom `-j`.
 
 ## Helper routines
 
@@ -120,12 +121,12 @@ such a mix of pointers, and four things turned out to matter.
   variable is itself far. `tools/netcheck.py` keeps count of the places
   that convert such an address to near ([the network](network.md)).
 - A based pointer is not checked at all. The terminals' character blocks
-  are in a segment of their own. A pointer to one is `CLSPACE`: 16 bits
-  that are an offset in that segment (`machine/machparam.h`). If such a
-  pointer is assigned to an ordinary pointer, the compiler gives no
-  warning, and the result points into the kernel's data. An array inside
-  the object that such a pointer points at is far, not based, and needs a
-  cast back (`sys/tty_subr.c`).
+  are in a segment of their own. A pointer to a character block is
+  `CLSPACE`: 16 bits that are an offset in that segment
+  (`machine/machparam.h`). If such a pointer is assigned to an ordinary
+  pointer, the compiler gives no warning, and the result points into the
+  kernel's data. An array inside the object that such a pointer points
+  at is far, not based, and needs a cast back (`sys/tty_subr.c`).
 - `sizeof` a pointer is no longer `sizeof (int)`. One system call copied
   out `sizeof (uap->status)` bytes, and so wrote four bytes over a
   two-byte variable in the process.

@@ -17,18 +17,20 @@ area; `tests/tape` runs the tape driver.
 
 A hard disk's minor number holds the drive number in bits 3 and up, and
 the partition (`a` to `h`) in the low three bits: `wd0a` is 0, `wd1c` is
-10. A diskette's minor number is the drive number: `fl1` is 1.
-The character device transfers whole sectors only. A count that is not
-a multiple of 512 is refused (`EINVAL`). Upstream's programs that read a
-file system directly read the superblock with a count equal to the size
-of its structure, which the PDP-11's disk controllers allow. Here they
-read the whole 1K block that holds the superblock.
+10. A diskette's minor number is the drive number: `fl1` is 1. The
+    character device transfers whole sectors only. A count that is not a
+    multiple of 512 is refused (`EINVAL`). Upstream's programs that read
+    a file system directly read the superblock with a count equal to the
+    size of its structure, which the PDP-11's disk controllers allow. On
+    the 286 these programs read the whole 1K block that holds the
+    superblock.
 
 A device's inode holds the device number where a file's inode holds the
-addresses of its blocks. A device inode has no size, and truncating one
-does nothing (`itrunc`), as in 4.4BSD, so `dd` with `seek` and an open
-with `O_TRUNC`, which is how `mkfs` opens a disk, leave its device number
-alone. `tests/programs` checks this.
+addresses of its blocks. A device inode has no size, and truncating a
+device inode does nothing (`itrunc`), as in 4.4BSD, so `dd` with `seek`
+and an open with `O_TRUNC`, which is how `mkfs` opens a disk, leave the
+inode's device number alone. `tests/programs` checks that the device
+number survives both.
 
 The disk devices belong to the group `operator`, as upstream's `MAKEDEV`
 makes them. `disklabel` and `quot` run with that group, as upstream installs
@@ -54,33 +56,34 @@ the system's PC partition, and the partitions in the label are counted
 from the start of the PC partition. So the code that reads, checks and
 writes labels, which all 2.11BSD disk drivers share, is unchanged. Only
 the driver knows where the system's PC partition begins on the drive,
-and it adds that offset to every sector number.
+and the driver adds that offset to every sector number.
 
 A label with a partition that runs past the end of the system's PC
 partition is refused, the same as a damaged label. A partition that
 overlaps another system's sectors would let a file system be written on
-them. The same check applies when `disklabel` gives such a label to the
-kernel to use or to write (`DIOCSDINFO`, `DIOCWDINFO`). The drivers'
-`ioctl` routine is `pcdkioctl`, which refuses the label with `ENOSPC`
-before the label code that all 2.11BSD drivers share (`ioctldisklabel`)
-sees it. This check needs the size of the system's PC partition, which
-is saved at the drive's first open (`pg_part`).
+that system's sectors. The same check applies when `disklabel` gives
+such a label to the kernel to use or to write (`DIOCSDINFO`,
+`DIOCWDINFO`). The drivers' `ioctl` routine is `pcdkioctl`, which
+refuses the label with `ENOSPC` before the label code that all 2.11BSD
+drivers share (`ioctldisklabel`) sees it. This check needs the size of
+the system's PC partition, which is saved at the drive's first open
+(`pg_part`).
 
 A drive with no label, or with a refused label, gets a single partition
 `a` that covers the system's PC partition. That is enough to read the
 drive but not to boot from it: the swap area is partition `b` of the
-root drive, and the label must mark it as swap.
+root drive, and the label must mark partition `b` as swap.
 
 Three things to know:
 
 - The type number, 0xB9 (`PCP_2BSD`), is not registered anywhere,
-  because there is nobody to register these numbers with. It was picked
-  as a number not known to be in use. It has not been checked against
-  the lists of type numbers that people maintain.
+  because there is nobody to register these numbers with. 0xB9 was
+  picked as a number not known to be in use. 0xB9 has not been checked
+  against the lists of type numbers that people maintain.
 - A disk that belongs entirely to the system must still leave the
   partition table's area in its first sector empty. Otherwise a boot
-  program there could be read as a table. The system's boot block
-  leaves it empty.
+  program there could be read as a table. The system's boot block leaves
+  that area empty.
 - There is no device for the whole of a shared disk, so the partition
   table cannot be read or written from inside the system.
 
@@ -94,14 +97,14 @@ same drive. `swapon` adds more swap partitions once the system has
 started ([`swapon(8)`](../usr/src/sbin/swapon/swapon.8)).
 
 `/boot`, which loads the kernel from a hard disk, does say which device
-it used. [Booting](boot.md) describes how it decides; the first test is
-whether the disk's label marks it as a SCSI disk. The diskette's boot
-sector does not say. In that case the root is `diskroot`
-(`sys/i286/conf.c`), which is partition `a` of `wd0`
+it used. [Booting](boot.md) describes how `/boot` decides; the first
+test is whether the disk's label marks the disk as a SCSI disk. The
+diskette's boot sector (`fdboot.s`) does not say. In that case the root
+is `diskroot` (`sys/i286/conf.c`), which is partition `a` of `wd0`
 unless the kernel file is changed with `tools/kpatch.py`. The value 512
 makes it partition `a` of the first SCSI disk. A crash dump also goes to
-that swap area, if its driver can write one
-([crash dumps](#crash-dumps)).
+that swap area, if the swap area's driver can write a dump ([crash
+dumps](#crash-dumps)).
 
 ## The AT disk controller (`sys/i286at/wd.c`)
 
@@ -112,29 +115,30 @@ and accept the same commands. The driver handles that controller, at
 the two drives of an 8-bit XT-IDE or XT-CF card
 ([below](#xt-ide-and-xt-cf-cards)).
 
-- The driver looks for all its drives at start-up, before the
-  network's drivers look for their cards, or when the root's drive is
-  opened, if that is sooner. It claims the ports it finds a controller
-  at, as the SCSI driver claims the adapter's, so that no other
-  driver's probe touches them. They are numbered in the order the BIOS numbers them: the
-  controller's first drive, its second, then the card's. So a drive on
-  a card is `wd0` if the controller has none. An IDE drive answers the
-  identify command, which reports its size and geometry:
+- The driver looks for all its drives at start-up, before the network's
+  drivers look for their cards, or when the root's drive is opened, if
+  that is sooner. The driver claims the ports it finds a controller at,
+  as the SCSI driver claims the adapter's, so that no other driver's
+  probe touches those ports. The drives are numbered in the order the
+  BIOS numbers them: the controller's first drive, its second, then the
+  card's. So a drive on a card is `wd0` if the controller has none. An
+  IDE drive answers the identify command, which reports its size and
+  geometry:
 
   ```
   wd0: 86B_HD00, 20 MB: 615 cylinders, 4 heads, 17 sectors
   wd0: sectors named by cylinder and head, moved 16 at a time
   ```
 
-- An ST-506 drive cannot answer it. Its geometry is the BIOS's, for the
-  drive type set in the BIOS's setup, which the BIOS keeps in the CMOS
-  memory. The BIOS's table for each drive is at the address in the INT
-  41h vector for drive 0 and in INT 46h for drive 1. The kernel copies
-  both as it starts, while the BIOS is still there
-  (`sys/i286/mch_start.s`). A drive with no type is not there, and nor
-  is one that then fails to recalibrate. Linux's `hd.c` and NetBSD's
-  `wdc.c` decide the same way. An IDE drive too old to answer the
-  identify command is treated as an ST-506 drive.
+- An ST-506 drive cannot answer the identify command. An ST-506 drive's
+  geometry is the BIOS's, for the drive type set in the BIOS's setup,
+  which the BIOS keeps in the CMOS memory. The BIOS's table for each
+  drive is at the address in the INT 41h vector for drive 0 and in INT
+  46h for drive 1. The kernel copies both tables as it starts, while the
+  BIOS is still there (`sys/i286/mch_start.s`). A drive with no type is
+  taken to be absent, and so is a drive that then fails to recalibrate.
+  Linux's `hd.c` and NetBSD's `wdc.c` decide the same way. An IDE drive
+  too old to answer the identify command is treated as an ST-506 drive.
 
   ```
   wd0: BIOS type 9, 112 MB: 900 cylinders, 15 heads, 17 sectors
@@ -154,13 +158,13 @@ the two drives of an 8-bit XT-IDE or XT-CF card
 - A transfer is one command, however long it is. The queue is sorted by
   cylinder (`disksort`), with reads before writes.
 - A failed transfer is tried four times in all, and then reported. The
-  count starts again whenever part of the transfer succeeds. Before it
-  is tried again, the drive recalibrates, in case its heads are not on
-  the cylinder it thinks, and the error is reported:
+  count starts again whenever part of the transfer succeeds. Before the
+  transfer is tried again, the drive recalibrates, in case its heads are
+  not on the cylinder it thinks, and the error is reported:
   `wd0: sector 61: error=10<noid>, recalibrating`. A sector that was
   marked bad when the drive was formatted is reported at once, without
-  being tried again.
-  `badsect` keeps a file system from using it.
+  being tried again. `badsect` keeps a file system from using such a
+  sector.
 - Once a second the driver checks the transfer in progress. If the
   drive has finished but its interrupt was lost, the driver carries on
   and reports this once. If the drive has not answered for longer than
@@ -172,19 +176,19 @@ the two drives of an 8-bit XT-IDE or XT-CF card
 - The processor waits at most 10 to 20 ms for a busy drive. The
   transfer then waits for the next check.
 - When the system stops (`boot` in `sys/i286/machdep.c`), after its last
-  write, a drive with a write cache is told to write it to the disk
-  (FLUSH CACHE), as NetBSD does. A drive has the command if its identify
-  data says so, or says the drive meets ATA-4 or later. When the system
-  halts, an ST-506 drive's heads are moved to the landing zone in the
-  BIOS's table, as DOS's PARK programs did (`wd0: parked`). IDE drives
-  park their heads themselves.
+  write, a drive with a write cache is told to write its cache to the
+  disk (FLUSH CACHE), as NetBSD does. A drive has the command if its
+  identify data says so, or says the drive meets ATA-4 or later. When
+  the system halts, an ST-506 drive's heads are moved to the landing
+  zone in the BIOS's table, as DOS's PARK programs did (`wd0: parked`).
+  IDE drives park their heads themselves.
 
-Data moves between the controller's port and memory with a single
-string instruction, in `pinsw` and `poutsw` (`sys/i286/mch_copy.s`).
-These routines take a physical address and point a descriptor reserved
-for this purpose at it. So the driver treats a buffer from the buffer
-pool, a process's memory during raw I/O, and a segment being swapped all
-the same way, and none of them is copied on the way.
+Data moves between the controller's port and memory with a single string
+instruction, in `pinsw` and `poutsw` (`sys/i286/mch_copy.s`). These
+routines take a physical address and point a descriptor reserved for
+this purpose at that address. So the driver treats a buffer from the
+buffer pool, a process's memory during raw I/O, and a segment being
+swapped all the same way, and none of them is copied on the way.
 
 ### XT-IDE and XT-CF cards
 
@@ -206,15 +210,15 @@ are and in how the drive's 16 data lines cross the 8-bit bus:
 The layouts, and the way to tell the cards apart, are the XTIDE
 Universal BIOS's.
 
-- The driver looks for one card, at 0x300 and then every 0x10 from
-  0x200 to 0x3E0 (`wdxtport`), as a card's switches can set any of
-  them. It passes over 0x2F0 (COM2) and 0x3B0 to 0x3D0 (the display).
-  A card has no registers of its own, so what the
-  driver finds is the card's drive. The drive's status can be read at
-  two ports, and which two tells an XT-CF from an XT-IDE. The driver
-  only reads until the status has shown at both. An XT-IDE is a rev 2
-  if a value written to rev 2's port for the sector number reads back.
-  It reports the card it found:
+- The driver looks for one card, at 0x300 and then every 0x10 from 0x200
+  to 0x3E0 (`wdxtport`), as a card's switches can set any of those
+  ports. It passes over 0x2F0 (COM2) and 0x3B0 to 0x3D0 (the display). A
+  card has no registers of its own, so what the driver finds is the
+  card's drive. The drive's status can be read at two ports, and which
+  two tells an XT-CF from an XT-IDE. The driver only reads until the
+  status has shown at both. An XT-IDE is a rev 2 if a value written to
+  rev 2's port for the sector number reads back. The driver reports the
+  card it found:
 
   ```
   wd: XT-IDE rev 2 at 0x300
@@ -223,30 +227,30 @@ Universal BIOS's.
   ```
 
 - The XT-CF and the Lo-tech adapter are at the same ports. The driver
-  reads the drive's answer to the identify command 16 bits at a time.
-  If the drive's name in it is not text, the card reaches only 8 of
-  the data lines, and is an XT-CF. A Lo-tech adapter is reported as
+  reads the drive's answer to the identify command 16 bits at a time. If
+  the drive's name in that answer is not text, the card reaches only 8
+  of the data lines, and is an XT-CF. A Lo-tech adapter is reported as
   `8-bit IDE adapter`.
-- If the driver takes a card for another, `wdxttype` names it: 1 for
-  an XT-IDE rev 1, 2 for a rev 2, 3 for an XT-CF and 4 for a Lo-tech
-  adapter. The card is then the one at the first port in `wdxtport`,
-  and nothing is looked for. `tools/kpatch.py` sets both in a kernel
-  file.
+- If the driver takes a card for another, `wdxttype` names the card's
+  real type: 1 for an XT-IDE rev 1, 2 for a rev 2, 3 for an XT-CF and 4
+  for a Lo-tech adapter. The card is then the one at the first port in
+  `wdxtport`, and nothing is looked for. `tools/kpatch.py` sets both in
+  a kernel file.
 - A card's drives must answer the identify command.
-- The driver does not use a card's interrupt line: many cards have
-  none, and an 8-bit slot has only the lines that a 286's other cards
-  use. It reads the drive's status instead. A CompactFlash card answers
-  a read almost at once, and the processor waits for that, for 1 or 2
-  ms at most. If the drive takes longer, the driver looks again at
-  each tick of the clock, 60 times a second.
+- The driver does not use a card's interrupt line: many cards have none,
+  and an 8-bit slot has only the lines that a 286's other cards use. The
+  driver reads the drive's status instead. A CompactFlash card answers a
+  read almost at once, and the processor waits for that, for 1 or 2 ms
+  at most. If the drive takes longer, the driver looks again at each
+  tick of the clock, 60 times a second.
 - A card is slower than the AT's controller. An XT-IDE moves each
   word as two bytes, by instructions of their own except when a rev 2
   reads, and the processor does nothing else while it waits for the
   drive. In the emulator, the disk test's work took 63 seconds on a
   rev 1 card and 47 on the AT's controller.
 - A reset puts a CompactFlash card back in its 16-bit mode. After the
-  driver resets an XT-CF card's drives, it puts them in the 8-bit mode
-  again.
+  driver resets an XT-CF card's drives, the driver puts the drives in
+  the 8-bit mode again.
 - `/dev` has `wd0` and `wd1`. A machine with more drives than that on
   the two controllers needs `wd2` and `wd3` made: `cd /dev; sh MAKEDEV
   wd2 wd3`.
@@ -255,23 +259,24 @@ Universal BIOS's.
 
 The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
 `aha.c` drives the adapter, `sd.c` the disks on it, and `st.c` the tapes
-([below](#scsi-tapes-sysi286atstc)). [`aha.c`](../usr/src/sys/i286at/aha.c)'s
-opening comment says how it finds the adapter, which needs no settings
-in the kernel, and why no data is copied.
+([below](#scsi-tapes-sysi286atstc)).
+[`aha.c`](../usr/src/sys/i286at/aha.c)'s opening comment says how the
+driver finds the adapter, which needs no settings in the kernel, and why
+no data is copied.
 
 - A C, CF or CP whose BIOS is set for disks over 1 GB locks its
   mailboxes against drivers that do not know about that setting. The
-  driver unlocks them.
+  driver unlocks the mailboxes.
 - The driver scans the SCSI bus at start-up, or when the root's disk
   is opened, if that is sooner. Each disk
   it finds, in order of SCSI ID, becomes the next drive: `sd0`, `sd1`,
   up to four. Only logical unit 0 of each target is used, and only disks
   with 512-byte sectors.
-- A SCSI disk has no cylinders or heads of its own. Its label gets the
-  geometry that the adapter's BIOS invents: 64 heads and 32 sectors per
-  track, or 255 and 63 on a disk over 1 GB when the adapter is set for
-  that. The label uses this geometry because the partition table and
-  whatever boots the machine count in it.
+- A SCSI disk has no cylinders or heads of its own. The disk's label
+  gets the geometry that the adapter's BIOS invents: 64 heads and 32
+  sectors per track, or 255 and 63 on a disk over 1 GB when the adapter
+  is set for that. The label uses this geometry because the partition
+  table and whatever boots the machine count in this geometry.
 - A disk's speed depends on how data is passed on two buses. The driver
   prints both, as the adapter reports them, when it finds the adapter
   and the disks: one line for the adapter and one for each disk:
@@ -282,11 +287,11 @@ in the kernel, and why no data is copied.
   ```
 
   `bus on` is how long the adapter holds the AT bus, and `off` is how
-  long it then releases it for. The speed after them is the adapter's
-  own rate on the AT bus, with two figures if it reads and writes at
-  different rates. A disk that negotiated synchronous transfer with the
-  adapter shows `sync 5.0 MB/s`, the negotiated rate. The emulator's
-  disk shows `async`.
+  long the adapter then releases the bus for. The speed after them is
+  the adapter's own rate on the AT bus, with two figures if it reads and
+  writes at different rates. A disk that negotiated synchronous transfer
+  with the adapter shows `sync 5.0 MB/s`, the negotiated rate. The
+  emulator's disk shows `async`.
 - The adapter holds the AT bus for 11 microseconds at a time and
   releases it for 4, which is its factory setting. Other drivers for the
   adapter set 7 and 5, so that a diskette drive's DMA is not kept
@@ -318,38 +323,39 @@ in the kernel, and why no data is copied.
   transfers in the outstanding command are kept off the queue until the
   command ends, so that `disksort` cannot put another transfer among
   them.
-- Transfers can be joined only if they are in the queue together.
-  Blocks written to a file are queued together when the disk is slower
-  than the program writing them. Blocks read from a file would arrive
-  one at a time, each when it was needed. So when a file on this disk is
-  read in order, the kernel reads ahead up to 16 blocks that are
-  contiguous on the disk. It starts them together eight blocks before
+- Transfers can be joined only if they are in the queue together. Blocks
+  written to a file are queued together when the disk is slower than the
+  program writing them. Blocks read from a file would arrive one at a
+  time, each when it was needed. So when a file on this disk is read in
+  order, the kernel reads ahead up to 16 blocks that are contiguous on
+  the disk. The kernel starts those reads together eight blocks before
   the reader reaches them, and holds the driver back until all of them
-  are in its queue (`breadrun` in `sys/sys/ufs_bio.c`, `bioplug`).
-  `ramax` holds the 16. Patched to 1, it leaves upstream's single block
-  of read-ahead. `wd` does not join transfers, and on its disks a file
-  is read ahead by one block: more read-ahead only makes its queue
-  longer.
+  are in the driver's queue (`breadrun` in `sys/sys/ufs_bio.c`,
+  `bioplug`). `ramax` holds the 16. `ramax` patched to 1 leaves
+  upstream's single block of read-ahead. `wd` does not join transfers,
+  and on its disks a file is read ahead by one block: more read-ahead
+  only makes its queue longer.
 - A failed command is tried four times, unless the target understood it
   and refused it, or the target is not there. If a command for several
   transfers still fails, the driver sends each transfer by itself, so
   that each one succeeds or gets its own error, and prints a message
   saying so.
 - Once a second the driver checks the commands that are still
-  outstanding. If the adapter says one has finished, its interrupt was
-  lost; the driver carries on and reports this once. If a command has
-  been outstanding longer than its time limit, 30 seconds for a disk
-  command (`ahatimeout`), the adapter and the SCSI bus are reset. Each
-  command that was outstanding is then sent again or failed, as its
-  driver decides.
+  outstanding. If the adapter says a command has finished, the command's
+  interrupt was lost; the driver carries on and reports this once. If a
+  command has been outstanding longer than its time limit, 30 seconds
+  for a disk command (`ahatimeout`), the adapter and the SCSI bus are
+  reset. Each command that was outstanding is then sent again or failed,
+  as its driver decides.
 
 ## SCSI tapes (`sys/i286at/st.c`)
 
 The tape driver runs any SCSI tape drive on the Adaptec, alongside the
-disks, through upstream's tape interface (`mtio.h`). It asks a drive
-what it can do, not what model it is. [`st(4)`](../usr/src/man/man4/st.4)
-says how a program sees it: the device names, the two kinds of record,
-the tape marks and the `ioctl` calls. Behind that:
+disks, through upstream's tape interface (`mtio.h`). The driver asks a
+drive what it can do, not what model it is.
+[`st(4)`](../usr/src/man/man4/st.4) says how a program sees the tape
+driver: the device names, the two kinds of record, the tape marks and
+the `ioctl` calls. Behind that:
 
 - A read can stop short at a tape mark, at the end of the written data,
   or at a shorter record. The drive reports in its sense data how much
@@ -363,9 +369,9 @@ the tape marks and the `ioctl` calls. Behind that:
   `tests/tape` works around. First, a fixed-block read that reaches a
   mark after some blocks reports that it read the whole length, so the
   test reads whole files. Second, 86Box's HP C5683A reports block limits
-  of 512 bytes to 32K, so here it is a drive with 512-byte blocks. The
-  test's DAT drive is the Archive Python, which takes variable-length
-  records, as a real DAT drive does.
+  of 512 bytes to 32K, so the driver runs the C5683A as a drive with
+  512-byte blocks. The test's DAT drive is the Archive Python, which
+  takes variable-length records, as a real DAT drive does.
 - A tape that was written gets one tape mark when it is closed.
   Upstream's drivers write two, which marks the end of a nine-track
   tape, and then back up over the second. A QIC drive writes only at
@@ -378,12 +384,12 @@ the tape marks and the `ioctl` calls. Behind that:
   buffer cache, and nothing here reads a tape that way.
 
 On a real machine the driver has run an HP C1533A, a DDS-2 DAT drive, on
-a 1542CF. `tar` wrote two archives on one tape, `mt fsf 1` moved over the
-first, and `tar` listed the second. `tcopy` found each record still the
-10K that `tar` wrote, though it reads 31.5K at a time, so the drive took
-variable-length records, as a DAT drive does. `dump` wrote the 34 MB
-file system of `/usr/src` to the tape, and `restor x` took two files back
-from it, which `cmp` found the same as the originals.
+a 1542CF. `tar` wrote two archives on one tape, `mt fsf 1` moved over
+the first, and `tar` listed the second. `tcopy` found each record still
+the 10K that `tar` wrote, though `tcopy` reads 31.5K at a time, so the
+drive took variable-length records, as a DAT drive does. `dump` wrote
+the 34 MB file system of `/usr/src` to the tape, and `restor x` took two
+files back from the tape, which `cmp` found the same as the originals.
 
 ### The tape programs
 
@@ -401,24 +407,24 @@ request 6, DMA channel 2 and two drives. The driver offers what
 upstream's RX02 driver offers: one device for each drive, `fl0` and
 `fl1`, with no label or partitions of its own
 ([`fl(4)`](../usr/src/man/man4/fl.4) has the formats and `flformat`).
-Where the RX02 driver had a device for each density, this one finds the
-format of the diskette in the drive:
+Where the RX02 driver had a device for each density, this driver finds
+the format of the diskette in the drive:
 
-- It reads the drive types from the clock chip's CMOS memory, where the
-  machine's setup program stored them. 360K diskettes are not
+- The driver reads the drive types from the clock chip's CMOS memory,
+  where the machine's setup program stored them. 360K diskettes are not
   supported.
-- At the first transfer after the drive was last closed, it reads the
-  header of whichever sector passes under the head (the 765's READ ID),
-  at the data rate of each format the drive takes, largest first. A
-  720K diskette read at the 1.44 MB rate has no readable header, so the
-  next rate is tried.
+- At the first transfer after the drive was last closed, the driver
+  reads the header of whichever sector passes under the head (the 765's
+  READ ID), at the data rate of each format the drive takes, largest
+  first. A 720K diskette read at the 1.44 MB rate has no readable
+  header, so the next rate is tried.
 
 DMA cannot cross a 64K boundary in memory. A transfer is split at the
-boundary, and a sector that straddles one goes through a 512-byte
-kernel buffer that does not cross one. An interrupt that has not come
-within three seconds will not come, as happens when there is no
-diskette: the controller is reset and the transfer fails. The motor is
-stopped three seconds after the last transfer.
+boundary, and a sector that straddles a boundary goes through a 512-byte
+kernel buffer that crosses none. An interrupt that has not come within
+three seconds will not come, as happens when there is no diskette: the
+controller is reset and the transfer fails. The motor is stopped three
+seconds after the last transfer.
 
 `mtools` reads and writes MS-DOS diskettes through the raw device
 ([mtools](../usr/src/local/mtools/README.286)). A diskette that holds a
@@ -439,19 +445,19 @@ to it. `tools/fsck.py` then found nothing wrong with the diskettes. A
 
 After a panic the kernel syncs the disks, writes its memory to the swap
 area and restarts the machine, as upstream's kernel does (`dumpsys`,
-`sys/i286/machdep.c`). Before restarting it waits 15 seconds, as
-FreeBSD's does, so the message can be read on the screen
-([console](console.md)). `reboot -d` does the same without a panic. At the
-next boot `/etc/rc` runs `savecore` to save the dump
-([crash dumps](debugging.md#crash-dumps)).
+`sys/i286/machdep.c`). Before restarting, the kernel waits 15 seconds,
+as FreeBSD's does, so the message can be read on the screen
+([console](console.md)). `reboot -d` does the same without a panic. At
+the next boot `/etc/rc` runs `savecore` to save the dump ([crash
+dumps](debugging.md#crash-dumps)).
 
 - The dump starts 512 sectors into the swap area (`dumplo`,
   `sys/i286/conf.c`), so that processes swapped out as the system
-  restarts do not overwrite it before `savecore` has saved it. Upstream
-  sets the dump device in the kernel configuration (`DUMPDEV`). This
-  kernel finds its disks as it starts, and uses the swap area of the disk
-  it booted from, if that disk's driver can write a dump. The driver's
-  `d_dump` entry in `bdevsw` says whether it can
+  restarts do not overwrite the dump before `savecore` has saved it.
+  Upstream sets the dump device in the kernel configuration (`DUMPDEV`).
+  This kernel finds its disks as it starts, and uses the swap area of
+  the disk it booted from, if that disk's driver can write a dump. The
+  driver's `d_dump` entry in `bdevsw` says whether the driver can
   (`sys/sys/init_main.c`). The RAM disk driver cannot, so the system on
   the [install diskette](install.md#over-the-network) takes no dump.
 - The dump holds memory from address 0 to the end, including the hole
@@ -460,7 +466,7 @@ next boot `/etc/rc` runs `savecore` to save the dump
   not fit in the swap area is left out; the kernel is in the first 640K.
 - Before dumping, the kernel writes a header into the first bytes of
   memory, where the real-mode interrupt vectors were, as the PDP-11
-  kernel puts its registers in low memory for a dump. It gives
+  kernel puts its registers in low memory for a dump. The header gives
   `savecore` and `adb` the descriptor table, the size and the registers
   (`struct dumphdr`, [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h)).
 - The driver writes the dump 32K at a time, driven by the processor,
@@ -468,24 +474,24 @@ next boot `/etc/rc` runs `savecore` to save the dump
   left it. `wd` first resets the controller, sets the drive's geometry
   again, and transfers each sector when the drive asks for it. `sd`
   resets the adapter and the SCSI bus, which clears any command that was
-  outstanding. It then sends each 32K piece as one command and waits for
-  it (`ahapoll`). The disk refuses the first command after the reset, and
-  each command is tried four times.
+  outstanding. `sd` then sends each 32K piece as one command and waits
+  for that command (`ahapoll`). The disk refuses the first command after
+  the reset, and each command is tried four times.
 - The disks' interrupts must be able to come in while the buffers are
   written after a panic. An exception in the kernel arrives with
-  interrupts off. `boot` turns them on, and `tsleep` lowers the priority
-  level so they can come in ([interrupts and their
-  priority](processes.md#interrupts-and-their-priority)).
+  interrupts off. `boot` turns interrupts on, and `tsleep` lowers the
+  priority level so the disks' interrupts can come in ([interrupts and
+  their priority](processes.md#interrupts-and-their-priority)).
 
 ## Quotas
 
 How to set quotas up is in [configuring](configuring.md#disk-quotas).
 
-The kernel keeps the quota tables in far data (`param.c`), linked by
-far pointers. As on the PDP-11, sizes are in bytes, and each inode's
-quota is in `ix_dquot` beside the inode table rather than in it. `QUOTA`
-in `conf/PC` is off as shipped. A kernel without it fails the quota calls
-with EINVAL, as upstream's does, and `login` checks for that.
+The kernel keeps the quota tables in far data (`param.c`), linked by far
+pointers. As on the PDP-11, sizes are in bytes, and each inode's quota
+is in `ix_dquot` beside the inode table rather than in it. `QUOTA` in
+`conf/PC` is off as shipped. A kernel without `QUOTA` fails the quota
+calls with EINVAL, as upstream's does, and `login` checks for that.
 
 The `quota` call passes kilobytes both ways, but the kernel and the
 quota file count bytes. So when `edquota` sets the usage back, whatever
@@ -494,16 +500,16 @@ the PDP-11.
 
 ## Tools
 
-`tools/mkdisk.py` makes a disk image. It sets the geometry, writes a
-partition table or none, and writes a label. It fills partitions from
-file system images, or leaves them for `newfs` to make a file system on,
-and writes the sectors that boot the disk.
+`tools/mkdisk.py` makes a disk image. `mkdisk.py` sets the geometry,
+writes a partition table or none, and writes a label. `mkdisk.py` fills
+partitions from file system images, or leaves them for `newfs` to make a
+file system on, and writes the sectors that boot the disk.
 `tools/fsck.py` checks a file system in an image, or in a partition of a
-disk image, without changing it. It can also print a file from the file
-system or list its contents. The tests use it to see what the kernel
-left on a disk.
-On the running system, a bootable disk is made the way upstream makes
-one, with `disklabel`, `newfs`, `dump`, `restor` and `tar`.
+disk image, without changing the image. `fsck.py` can also print a file
+from the file system or list the file system's contents. The tests use
+`fsck.py` to see what the kernel left on a disk. On the running system,
+a bootable disk is made the way upstream makes one, with `disklabel`,
+`newfs`, `dump`, `restor` and `tar`.
 
 ### Copying the system to another disk
 
@@ -523,17 +529,17 @@ cd /; umount /mnt               # detach it
 fsck -y /dev/rwd1d              # check it
 ```
 
-It takes about 20 minutes on a 10 MHz 286. If the disk will boot as
-`sd0`, change `wd0` to `sd0` in its `/etc/fstab`.
+The copy takes about 20 minutes on a 10 MHz 286. If the new disk will
+boot as `sd0`, change `wd0` to `sd0` in the new root's `/etc/fstab`.
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk twelve times. Six of the
-runs boot from the disk with no diskette in the machine. The 2.6 GB
+`tests/kernel` runs the kernel on a hard disk thirteen times. Seven of
+the runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
 read, so those runs load the kernel from a diskette. So does the run
-with a missing drive, whose BIOS then starts nothing else, and so do
-the runs with an 8-bit card that has no ROM.
+with a missing drive, whose BIOS then starts nothing else, and so do the
+runs with an 8-bit card that has no ROM.
 
 | | disk | system's PC partition | | kernel loaded from |
 |---|---|---|---|---|
@@ -543,6 +549,7 @@ the runs with an 8-bit card that has no ROM.
 | MFM | 112 MB, drive type 9, and a second of 20 MB, type 2, with nothing on it | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; `wdtest` ignores one interrupt, never gives one command, asks once for a sector past the end of a track, and sends FLUSH CACHE at the halt, with the time limit set to 5 seconds | the disk, through the BIOS; `/boot` uses its default |
 | MFM | 40 MB, drive type 17, which the CMOS memory gives in a byte of its own; the CMOS memory also gives drive 1 a type, but there is no drive 1 | starts at the second track | a WD1003 in the AT clone; sectors addressed by cylinder, head and sector, one per interrupt; the BIOS stops to report the missing drive, and F1 is pressed | a diskette |
 | XT-IDE rev 1 | 20 MB | starts at the second track | the card at 0x300, and no AT disk controller; sectors addressed by cylinder, head and sector, 16 at a time | the disk, through the card's BIOS; `/boot` uses its default |
+| XT-IDE rev 1 | 20 MB | starts at the second track | the card at 0x380, past the ports the driver tries first, with the card's BIOS set to look there | the disk, through the card's BIOS; `/boot` uses its default |
 | MFM and XT-IDE rev 1 | 112 MB, drive type 9, on a WD1003, and a second of 20 MB on the card, with nothing on it | starts at the second track | the AT clone, with both controllers | the disk, through the BIOS; `/boot` uses its default |
 | XT-IDE rev 2 | 17 MB | starts at the second track | sectors addressed by number, 16 at a time | a diskette |
 | XT-CF | 20 MB, and a second of 20 MB with nothing on it | starts at the second track | both drives in the 8-bit mode; `wdtest` never gives one command, with the time limit set to 5 seconds | a diskette |
@@ -559,59 +566,64 @@ In each run the test program:
 - reads and writes across the end of the partition;
 - writes, reads and removes files of 300K.
 
-It runs 24 processes, which do not all fit in memory, and they are
-swapped to the disk. After the kernel has halted, `fsck.py` must find nothing
-wrong with the file system and must find the last file the test wrote.
-On the boots with `wdtest` or `ahatest` set, the driver must also have
-reported that an interrupt was lost and that a command timed out. On
-the MFM boot it must have reported the sector it could not find and
-recalibrated the drive, and found both drives with the BIOS's geometry.
-The test writes the second drive's last sector, which must then be the
-last in its image, and at the halt both drives park. On the second MFM
-boot the driver must find no drive 1. On each boot with a card the
-driver must have reported the card that the machine has. With a WD1003
-beside the card, the card's drive must be `wd1`, and the test writes
-its last sector. On the XT-CF boot the driver must have reported the
-command that timed out, after which it resets the drives and must put
-both in the 8-bit mode again. On the last SCSI
-boot the driver's first command for several transfers is made to fail
-each time it is tried, and the driver must have reported that it then
-tried the transfers one at a time. The disk boots use 64 buffers, as
-on a machine with 1 MB, except the first SCSI boot, which has 128 so
-that some buffers hold file data (docs/performance.md). That boot also makes the driver see each
-command's end only at the next clock tick (`ahatest`), which acts as a
-slow disk. The emulator's own disk answers before a second transfer can
-be queued. Without `ahatest`, no write is ever joined to another, and
-nothing arrives while a command for several transfers is outstanding.
+The test program runs 24 processes, which do not all fit in memory, and
+the kernel swaps them to the disk. After the kernel has halted,
+`fsck.py` must find nothing wrong with the file system and must find the
+last file the test wrote. On the 2.6 GB IDE boot, the first MFM boot and
+the 2.6 GB SCSI boot, where `wdtest` or `ahatest` makes the driver
+ignore an interrupt and never give a command, the driver must also have
+reported that an interrupt was lost and that a command timed out. On the
+first MFM boot the driver must have reported the sector it could not
+find and recalibrated the drive, and found both drives with the BIOS's
+geometry. The test writes the second drive's last sector, which must
+then be the last in the second drive's image, and at the halt both
+drives park. On the second MFM boot the driver must find no drive 1. On
+each boot with a card the driver must have reported the card that the
+machine has. With a WD1003 beside the card, the card's drive must be
+`wd1`, and the test writes the card drive's last sector. On the XT-CF
+boot the driver must have reported the command that timed out, after
+which the driver resets the drives and must put both in the 8-bit mode
+again. On the last SCSI boot the driver's first command for several
+transfers is made to fail each time it is tried, and the driver must
+have reported that it then tried the transfers one at a time. The disk
+boots use 64 buffers, as on a machine with 1 MB, except the first SCSI
+boot, which has 128 so that some buffers hold file data
+(docs/performance.md). The first SCSI boot also makes the driver see
+each command's end only at the next clock tick (`ahatest`), which acts
+as a slow disk. The emulator's own disk answers before a second transfer
+can be queued. Without `ahatest`, no write is ever joined to another,
+and nothing arrives while a command for several transfers is
+outstanding.
 
-The emulated machine's BIOS, as the tests set it up, does not boot from
-a drive on an IDE controller. So for the IDE boots the emulator also
-gets the XTIDE Universal BIOS, alongside the controller. The kernel's
-driver does not use the XTIDE BIOS. Nor does that machine's BIOS boot
-from a WD1003, so the MFM boot runs on the AT clone (`CPU=at`), whose
-BIOS boots from the drive type in its CMOS memory.
+The emulated PS/2's BIOS, as the tests set it up, does not boot from a
+drive on an IDE controller. So for the IDE boots the emulator also gets
+the XTIDE Universal BIOS, alongside the controller. The kernel's driver
+does not use the XTIDE BIOS. Nor does the PS/2's BIOS boot from a
+WD1003, so the MFM boot runs on the AT clone (`CPU=at`), whose BIOS
+boots from the drive type in its CMOS memory.
 
-86Box has only the XT-IDE rev 1 card. The other three cards are added
-to it by `tests/harness/86box-xtide.patch`, and the three boots that
-need them are skipped on an 86Box without it. No card has been tried
-in a real machine, and nor has a drive that is slow to answer: the
+86Box has only the XT-IDE rev 1 card. The other three cards are added to
+86Box by `tests/harness/86box-xtide.patch`, and the three boots that
+need them are skipped on an 86Box without the patch. No card has been
+tried in a real machine, and nor has a drive that is slow to answer: the
 emulator's drives answer at once, so the driver's look at each clock
 tick has run only for the command that is never given.
 
 No drive in these runs has FLUSH CACHE: the emulator's IDE drives on the
 AT bus say they meet ATA-3 at most. So `wdtest` has the command sent to
-every drive on the 2.6 GB IDE boot and the MFM boot. The IDE drive takes
-it and the WD1003 refuses it, and the driver must report neither.
+every drive on the 2.6 GB IDE boot and the first MFM boot. The IDE drive
+takes the command and the WD1003 refuses it, and the driver must report
+neither.
 
-The emulator's adapter is a 1542CF, and so is the adapter the system
-has booted from on a real machine. On the real machine, the transfer
-mode that the driver reported for a disk (synchronous at 200 ns per
-byte, with an offset of 8 bytes) matched what the disk's own log said.
-The emulator's 1542CP responds only after something has configured it
+The emulator's adapter is a 1542CF, and so is the adapter the system has
+booted from on a real machine. On the real machine, the transfer mode
+that the driver reported for a disk (synchronous at 200 ns per byte,
+with an offset of 8 bytes) matched what the disk's own log said. The
+emulator's 1542CP responds only after something has configured it
 through Plug and Play. The machine's BIOS does not do that, and neither
-does this kernel. According to its installation guide, a real CP in
-such a machine uses the settings on its switches, and it takes the same
-commands as a CF. No real CP has been tried.
+does this kernel. According to the 1542CP's installation guide, a real
+CP in such a machine uses the settings on its switches, and takes the
+same commands as a CF. No real CP has been tried.
 
 `tests/disk/run.sh` has the system make [another
 disk](#copying-the-system-to-another-disk), on a blank second drive with
@@ -620,46 +632,47 @@ two file systems, and lists each one (`-l`). The root must have what the
 system's own root has, name for name: each file's contents, mode and
 owner, and each other name, link and device, except what a running
 system writes. The sources must be what `/usr/src` has. Then the machine
-boots from that disk alone, and must come up and build `/boot` and the
-boot block from its sources, identical to the ones it booted from. Last,
-the machine boots from the first disk with both disks attached, and the
-second disk's system is booted from `/boot`'s prompt with `wd(1)`
-([another system's disk](boot.md#another-systems-disk)). Only the second
-disk then has the kernel that is loaded, and that kernel comes up on the
-first disk's root.
+boots from the new disk alone, and must come up and build `/boot` and
+the boot block from the new disk's sources, identical to the `/boot` and
+boot block it booted from. Last, the machine boots from the first disk
+with both disks attached, and the second disk's system is booted from
+`/boot`'s prompt with `wd(1)` ([another system's
+disk](boot.md#another-systems-disk)). Only the second disk then has the
+kernel that is loaded, and that kernel comes up on the first disk's
+root.
 
-`tests/floppy/run.sh` has the system format a 1.44 MB diskette that
-was never formatted, in the second drive, and make it a
-[boot diskette](boot.md#from-a-diskette-with-a-file-system).
-`tools/fsck.py` must find
-nothing wrong with it. It must hold `/boot` and `/unix` identical to
-the root's, begin with the boot block, and have no sector left as it
-was. The machine then boots from it, with a hard disk that the BIOS
-finds nothing to boot on, and from there makes a 1.2 MB boot diskette
-the same way in a 5.25 inch drive. Booted from that diskette, it
-formats a 720K diskette, writes the kernel and the boot programs to it
-with `tar`, reads them back unchanged, and makes a file system on it.
+`tests/floppy/run.sh` has the system format a 1.44 MB diskette that was
+never formatted, in the second drive, and make it a [boot
+diskette](boot.md#from-a-diskette-with-a-file-system). `tools/fsck.py`
+must find nothing wrong with the diskette. The diskette must hold
+`/boot` and `/unix` identical to the root's, begin with the boot block,
+and have no sector left as it was. The machine then boots from the 1.44
+MB diskette, with a hard disk that the BIOS finds nothing to boot on,
+and from there makes a 1.2 MB boot diskette the same way in a 5.25 inch
+drive. Booted from the 1.2 MB diskette, the system formats a 720K
+diskette, writes the kernel and the boot programs to it with `tar`,
+reads them back unchanged, and makes a file system on it.
 
 `tests/install/run.sh` has the system make the install diskette, and
 dump its root to a second disk as it would to a tape. A machine with
-that diskette and a blank disk is then booted. It must come up on the
-miniroot, and there label the disk, make the file system, restore the
-dump, check it and write the boot block. The disk must have nothing
-wrong with it and must hold what the system's root has, compared as
-`tests/disk` compares a root, and the machine must boot from that disk
-alone.
+that diskette and a blank disk is then booted. The machine must come up
+on the miniroot, and there label the disk, make the file system, restore
+the dump, check the file system and write the boot block. The disk must
+have nothing wrong with it and must hold what the system's root has,
+compared as `tests/disk` compares a root, and the machine must boot from
+that disk alone.
 
 `tests/programs` gives the system a second disk, labels it with
 `disklabel`, and checks `newfs`, `mount`, `badsect`, `icheck`, `ncheck`,
 `dcheck`, `clri`, `quot`, `fsck` and `fstat` on it. `tools/fsck.py` then
-checks its file systems from the build machine.
+checks the second disk's file systems from the build host.
 
 `tests/programs` makes a file system with an indirect block, a hole,
-links, a device and another user's file. It checks that `dump`, `rdump`,
-`restor` and `dumpdir` copy it, in full and level by level, inode for
-inode. It also checks `nodump`, `chflags uchg`, `gcore` against the
-kernel's own core, and `la`. At the terminal it runs a command in
-`window`.
+links, a device and another user's file. The test checks that `dump`,
+`rdump`, `restor` and `dumpdir` copy that file system, in full and level
+by level, inode for inode. It also checks `nodump`, `chflags uchg`,
+`gcore` against the kernel's own core, and `la`. At the terminal it runs
+a command in `window`.
 
 `tests/tape` has the system read a tape the harness wrote, write tapes with
 `tar`, `dump` and `ansitape` on a QIC drive and a DAT drive in 86Box, and

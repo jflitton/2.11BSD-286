@@ -522,9 +522,9 @@ say. `tests/memtest` builds the boot programs and memtest as
 
 ## Not done, or not tested
 
-- The only large-model programs are `window`, `make`, `gzip`, `wget`
-  and `c2l`, the large-model build of `c2`. A program moved to the large model
-  needs checking first (`tools/lmlint.py`), and so does each library it
+- The only large-model programs are `window`, `make`, `gzip`, `wget`,
+  `pkg` and `c2l`, the large-model build of `c2`. A program moved to the
+  large model needs checking first (`tools/lmlint.py`), and so does each library it
   uses except the C library, which has been checked. A program that
   reads kernel structures with pointers in them, as `top`, `ps` and `w`
   do, cannot be moved, because the kernel's pointers are two bytes.

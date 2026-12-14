@@ -12,7 +12,7 @@ diskettes.
 
 The examples are for v0.6. The host needs the Internet throughout.
 
-1. Commit everything, and tag it: `git tag v0.6`.
+1. Commit everything, and tag the commit: `git tag v0.6`.
 2. If `pkg` itself has a new version, publish it first: the release
    checks that the server has the image's `pkg`.
 
@@ -23,7 +23,7 @@ The examples are for v0.6. The host needs the Internet throughout.
        http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/pkg-self/pkg-*.pkg
    ```
 
-3. Make the release: `tools/release.py v0.6`. It writes to
+3. Make the release: `tools/release.py v0.6`. `release.py` writes to
    `obj/release`: the zip, the two diskettes, their checksums, the
    system's packages in `packages/`, and the release's notes,
    `2.11BSD-286-v0.6.notes.md`.
@@ -54,7 +54,7 @@ The examples are for v0.6. The host needs the Internet throughout.
 The order matters:
 
 - Step 5 is the point of no return. A published package can't be
-  replaced, so a mistake found after it is fixed with a new version,
+  replaced, so a mistake found after step 5 is fixed with a new version,
   such as `0.6p1`.
 - Publish the packages before the GitHub release. Otherwise the new
   diskettes can install the previous release's packages.
@@ -69,21 +69,21 @@ What `release.py` does, in order:
 
 - Builds the system with its own tools.
 - Fetches the newest system packages from the server, checked against
-  its signed list (`pkg-base.py previous`), and makes this version's
-  packages. A package whose files are unchanged stays the server's
-  version.
+  the server's signed list (`pkg-base.py previous`), and makes this
+  version's packages. A package whose files are unchanged stays the
+  server's version.
 - Makes the image, with the packages' records.
-- Boots a copy of the image on the release's machine. It logs in as
-  root on the serial port and over telnet, and checks the name,
+- Boots a copy of the image on the release's machine. `release.py` logs
+  in as root on the serial port and over telnet, and checks the name,
   address, route and `/usr/src`. It looks up `pc286`, `localhost` and
   `example.com`, runs `pkg update`, checks that the server has the
   image's `pkg`, runs `pkg check` on every package, looks up
   `resolv.conf` with `find`, and halts.
 - Boots copies of the image on the test harness's PS/2, which has
   diskette drives, and has the system make the install diskettes with
-  `buildmini`. They must check clean, begin with the boot block and
-  hold the `memtest` that was built, and the miniroot on each must check
-  clean.
+  `buildmini`. The diskettes must check clean, begin with the boot block
+  and hold the `memtest` that was built, and the miniroot on each must
+  check clean.
 - Writes the zip, the diskettes, the checksums and the notes. The
   notes are `README.txt` with each paragraph on one line, because
   GitHub breaks a release's notes where the text breaks.
@@ -91,7 +91,7 @@ What `release.py` does, in order:
 ## A fix between releases
 
 A fix is a new version of only the packages it changes, such as
-`0.6p1`. Commit it, tag it `v0.6p1`, then:
+`0.6p1`. Commit the fix, tag the commit `v0.6p1`, then:
 
 ```sh
 tools/release.py --packages v0.6p1
@@ -103,8 +103,8 @@ tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
   package whose files are all the same as the server's, but for their
   times, stays the server's, so only the changed packages get the new
   version, and `pkg-publish.py` lists and uploads only those.
-- A changed file gets the time now, and the others keep theirs, so
-  `make` on the system sees a changed source as new.
+- A changed file gets the time now, and the unchanged files keep their
+  times, so `make` on the system sees a changed source as new.
 - Versions compare as Debian's: `0.6` < `0.6p1` < `0.6p10` < `0.7`.
 
 ## What a release holds
@@ -136,9 +136,9 @@ A GW-286CT GEAR, an AT clone with the C&T SCAT chipset, at 25 MHz with
 a 287 and 16 MB, VGA, an Adaptec AHA-1542CF with the disk at SCSI ID 0,
 and an 8-bit NE2000 on 86Box's own network, SLiRP. The host's port 2323
 is forwarded to the machine's telnet port, and 86Box accepts
-connections to it from other machines too.
+connections to port 2323 from other machines too.
 
-It is the test harness's machine with `CPU=at`
+This machine is the test harness's machine with `CPU=at`
 (`tests/harness/86box-at.cfg`), written by the same function
 (`runtest.py`, `machine_config`), so the machine that ships is the one
 the release was booted on.
@@ -146,12 +146,12 @@ the release was booted on.
 ### The disk
 
 The image's name is the one ZuluSCSI and BlueSCSI give SCSI ID 0, so
-it can be copied to such a card as it is. A SCSI image suits any
+the image can be copied to such a card as it is. A SCSI image suits any
 AHA-1540 or 1542, whatever the size of the disk, because the adapter's
 BIOS always presents 64 heads and 32 sectors per track
 ([disks](disks.md#the-adaptec-scsi-adapter-sysi286atahac-sdc)). There
-is no IDE image: it would depend on the drive type that each machine's
-CMOS memory sets.
+is no IDE image: an IDE image would depend on the drive type that each
+machine's CMOS memory sets.
 
 The root is the build's, with these changes:
 
@@ -164,15 +164,15 @@ The root is the build's, with these changes:
   files, as the weekly `updatedb` would (`tools/findcodes.py`). The
   build's is empty, as upstream's is.
 - `/etc/resolv.conf` names SLiRP's DNS server, 10.0.2.3. SLiRP answers
-  there from 86Box 6.0 on, so [Installing](install.md#in-86box) asks
-  for 6.0 or later. Names it doesn't know, such as `pc286`, come from
-  `/etc/hosts` ([named](../usr/src/usr.sbin/named/README.286)).
+  there from 86Box 6.0 on, so [Installing](install.md#in-86box) asks for
+  6.0 or later. Names SLiRP's server doesn't know, such as `pc286`, come
+  from `/etc/hosts` ([named](../usr/src/usr.sbin/named/README.286)).
 - `/var/db/pkg/installed` has a record of each system package, so
-  `pkg upgrade` installs fixes to them.
+  `pkg upgrade` installs fixes to those packages.
 
 The first four are config files of the system's packages, which an
 upgrade leaves alone and `pkg check` skips. `release.py` fails if it
-changes a file that is not.
+changes a file that is not such a config file.
 
 Root has no password, and the pseudo-terminals are marked `secure`, so
 root can log in over telnet until the user runs `passwd root`, the
@@ -185,8 +185,8 @@ An S3 bucket behind CloudFront, answering plain HTTP. The tools are in
 
 ### The signing key
 
-Keep a copy of `.env` somewhere safe. It holds the secret key, as
-`PKG_KEY=ed25519-secret ...`; without it, no new package list can be
+Keep a copy of `.env` somewhere safe. `.env` holds the secret key, as
+`PKG_KEY=ed25519-secret ...`; without that key, no new package list can be
 signed that the `pkg`s already out there will accept. Git ignores
 `.env`. The public key is in `usr/src/local/pkg/defaults.h`.
 
@@ -194,7 +194,7 @@ signed that the `pkg`s already out there will accept. Git ignores
 the new public key to `defaults.h` beside the old one and release that
 `pkg`, or put the new key in `.env` as `PKG_KEY` and the old as
 `PKG_OLD_KEY`: the tools then sign with both until no one needs the
-old one.
+old key.
 
 ### Uploading
 
@@ -204,18 +204,20 @@ tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
 ```
 
 `pkg-publish.py` fetches the server's list and checks its signature.
-The signed list vouches for the packages already there, so they are not
-fetched. It adds a line for each new package to the list's lines, signs
-the new list, and runs `tools/pkg-upload.sh` with the new packages'
-paths. It takes seconds, however many packages the server holds. `-n`
+The signed list vouches for the packages already on the server, so
+those packages are not fetched. `pkg-publish.py` adds a line for each new
+package to the list's lines, signs the new list, and runs
+`tools/pkg-upload.sh` with the new packages' paths. Publishing takes
+seconds, however many packages the server holds. `-n`
 stops before uploading, leaving the new packages and list in
 `obj/pkg/site`. A package already on the server is skipped if it is the
 same file, and refused if not: a new build needs a new version.
 
 `pkg-upload.sh` checks that each new package is not in the bucket,
 uploads it, reads it back through the server, then uploads `index.sig`
-and `index`. It needs the AWS CLI, signed in. Given no paths, it looks
-for every package of the list in the bucket, as for a new server.
+and `index`. `pkg-upload.sh` needs the AWS CLI, signed in. Given no
+paths, it looks for every package of the list in the bucket, as for a
+new server.
 
 A new server's first list is made by hand: build the packages into
 `SITE/All`, run `tools/pkg-repo.py index SITE .env`, then
@@ -228,9 +230,9 @@ A new server's first list is made by hand: build the packages into
 - `index` and `index.sig` not cached, or only briefly: `pkg` reads them
   as a pair. `pkg-upload.sh` uploads them with `no-cache`.
 - Packages may be cached forever: a package never changes once it is
-  up. `pkg-upload.sh` gives them a year.
+  up. `pkg-upload.sh` gives packages a year.
 - A missing file must be a 404, not a 403: a missing `index.sig` means
   the list is not signed.
 
 A mirror is a copy of every file at the same paths, updated with
-`index` and `index.sig` together. It needs no key of its own.
+`index` and `index.sig` together. A mirror needs no key of its own.

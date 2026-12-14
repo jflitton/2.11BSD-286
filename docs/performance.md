@@ -66,11 +66,11 @@ Meanwhile the harness (`tests/harness/runtest.py`) does two things:
 - `--profile KERNEL[:MS]` samples where the processor is, every MS
   milliseconds on average (see below).
 
-`TOOLS` and the rest choose which build it boots, as for the other
-suites ([tests](../tests/README.md#the-suites)), and the profile is read
-against that build. The figures below are for the cross compiler's
-system unless they say otherwise. The output goes in `obj/tests/bench`,
-or `bench-n` and the like for the other builds:
+`TOOLS` and the rest choose which build `tests/bench` boots, as for the
+other suites ([tests](../tests/README.md#the-suites)), and the profile
+is read against that build. The figures below are for the cross
+compiler's system unless they say otherwise. The output goes in
+`obj/tests/bench`, or `bench-n` and the like for the other builds:
 
 - `results.txt`: the table of results, which is also printed;
 - `kprof.txt`: where each test's time went;
@@ -82,19 +82,19 @@ change, and pass the copy as `BASE` afterwards. The table then also shows
 each test's earlier result and the change in percent, positive for
 faster.
 
-A run takes about three minutes of host time. It also tries `tracebuf`,
-`sysctl` and `top`, and runs `bench` with named tests and the work
-doubled. It fails if any of these does not do what it should. It does
-not fail because a test is slow.
+A run takes about three minutes of host time. A run also tries
+`tracebuf`, `sysctl` and `top`, and runs `bench` with named tests and
+the work doubled. `tests/bench` fails if any of these does not do what
+it should. `tests/bench` does not fail because a test is slow.
 
 Runs of the same tests agree to within a few milliseconds a test, except
 `fork` and `shell`, which vary by 2 or 3%. The emulated machine does the
 same thing on each run except for its clock chip, which has the host's
-time of day, and that moves when `cron` and `update` do their work.
-Compare only runs of the same set of tests: `exec`, `shell`, `creat` and
-the file tests depend on where earlier tests left the disk's blocks and
-the buffers, and `update`'s sync every 30 seconds falls in one test or
-another.
+time of day, and the time of day shifts when `cron` and `update` do
+their work. Compare only runs of the same set of tests: `exec`, `shell`,
+`creat` and the file tests depend on where earlier tests left the disk's
+blocks and the buffers, and `update`'s sync every 30 seconds falls in
+one test or another.
 
 ## Where the time goes: kprof
 
@@ -102,13 +102,13 @@ Every few milliseconds of emulated time, the harness stops the machine,
 asks the emulator for the processor's registers, and reads the name of
 the running program from the kernel's memory (`u.u_comm`). The only
 support the kernel has for this is a variable, `ucomm`, that says where
-that field is in a user structure. `tools/kprof.py` looks up each sampled
-address. If the processor was in ring 0, it uses the kernel's symbol
-table. If the processor was in a process, it uses the program's symbol
-table, taken from the build (`obj/build/syms`, or `obj/nbuild/syms` for
-the system's own tools). The report shows how the time divides between
-processes, the kernel and the idle loop, and lists the functions that
-took most of it:
+that field is in a user structure. `tools/kprof.py` looks up each
+sampled address. If the processor was in ring 0, `kprof.py` uses the
+kernel's symbol table. If the processor was in a process, `kprof.py`
+uses the program's symbol table, taken from the build (`obj/build/syms`,
+or `obj/nbuild/syms` for the system's own tools). The report shows how
+the time divides between processes, the kernel and the idle loop, and
+lists the functions that took most of the time:
 
 ```
 tcp: 435 samples in 2.128 s
@@ -137,7 +137,7 @@ including in an interrupt handler or where interrupts are disabled.
 Profiling needs the emulator, 86Box with its automation socket; no part
 of it runs on a real machine.
 
-Its limits:
+The profiler's limits:
 
 - A sample is assigned to the nearest symbol at or below its address, and
   the symbol tables hold only names that are not static. So a static
@@ -155,7 +155,7 @@ Its limits:
   those that start with a dot, so a profile of them names more places.
 - A request to the emulator takes over a millisecond of host time, and a
   sample takes three requests. With 5 ms between samples, a run goes at
-  about the speed of the real machine; with 1 ms, it is four times
+  about the speed of the real machine; with 1 ms, a run is four times
   slower.
 - A sample can only be taken a whole number of milliseconds after the
   machine started, and the clock interrupts every 16.6665 ms. So a sample
@@ -206,11 +206,11 @@ memory each row gives (`extlimit`, `sys/i286/machdep.c`). No machine with
 
 The emulator's 286 has one wait state (`cpu_waitstates = 2` in
 `tests/harness/86box.cfg`), as a real 10 MHz 286 whose memory takes
-three clocks a bus cycle has. Without it, `bench` on a real machine of
-the same model took 1.4 to 1.5 times as long as in the emulator, evenly
-across tests; with it, most tests are within a tenth. These figures are
-from 19 November, with the cross compiler's kernel, the real machine
-running from a SCSI disk:
+three clocks a bus cycle has. Without the wait state, `bench` on a real
+machine of the same model took 1.4 to 1.5 times as long as in the
+emulator, evenly across tests; with the wait state, most tests are
+within a tenth. These figures are from 19 November, with the cross
+compiler's kernel, the real machine running from a SCSI disk:
 
 ```
 test        real machine     emulator        real to emulator
@@ -242,7 +242,8 @@ Where the two still differ:
   The emulator's code has not been read to check.
 - **`getpid` and `write`** are mostly the path into the kernel and out: a
   trap through a gate and its return, each a single instruction that does
-  many bus cycles. The same may be true of those instructions.
+  many bus cycles. The emulator may not charge those instructions for
+  the wait state either.
 - **`creat`, `fswrite` and `fsread`** ran on different disks. The
   emulator's is an IDE disk, where the processor moves every byte
   (`pinsw`). The real machine's is a SCSI disk, whose adapter moves the
@@ -250,8 +251,8 @@ Where the two still differ:
 
 The kernel allocates memory from the lowest address up, so all of this
 ran in the lowest part of the machine's memory. Memory on an expansion
-card may have more wait states than the machine's own, and nothing here
-measured any.
+card may have more wait states than the machine's own, and none of
+these measurements used such memory.
 
 ## What was done, and why
 
@@ -261,24 +262,25 @@ own figures.
 Terminals and the network:
 
 - A writer to a terminal that finds no free character block waits for
-  its own output to drain, and is woken when it has (`ttyclwait`,
-  `sys/tty.c`). It used to sleep until the next second, and a
-  pseudo-terminal carried 2 K/s.
+  its own output to drain, and is woken when the output has drained
+  (`ttyclwait`, `sys/tty.c`). The writer used to sleep until the next
+  second, and a pseudo-terminal carried 2 K/s.
 - The character blocks are 1024, in a segment of their own (`NCLIST`,
-  `sys/conf/param.c`; `CLSPACE`, `i286/machparam.h`), where there were 68
-  in the kernel's data. That is enough for every terminal to have its
-  output at its high-water mark and its typed input at once. With 68,
-  busy users took every block, and input typed then is dropped without a
-  message (`ttyinput`). No terminal's output may hold more than an
-  eighth of the blocks (`cinit`).
+  `sys/conf/param.c`; `CLSPACE`, `i286/machparam.h`), where there were
+  68 in the kernel's data. 1024 blocks are enough for every terminal to
+  have its output at its high-water mark and its typed input at once.
+  With 68, busy users took every block, and input typed then is dropped
+  without a message (`ttyinput`). No terminal's output may hold more
+  than an eighth of the blocks (`cinit`).
 - The checksum is assembly (`i286/mch_cksum.s`), with the C version kept
-  beside it as the reference. It was two thirds of the `tcp` test.
+  beside it as the reference. The C checksum was two thirds of the `tcp`
+  test.
 - The NE2000 driver moves a packet to and from the card with `rep insw`
   and `rep outsw` (`insw` and `outsw`, `i286/mch_xxx.s`).
 - `telnetd` sends what it has without asking `select` first, since
-  neither side blocks. It sets the pseudo-terminal's modes before it
-  starts `login`: setting them discards what is waiting to be read, which
-  on a busy machine was the prompt ([the network](network.md)).
+  neither side blocks. `telnetd` sets the pseudo-terminal's modes before
+  it starts `login`: setting them discards what is waiting to be read,
+  which on a busy machine was the prompt ([the network](network.md)).
 - `telnetd` copies a terminal's output to the network a run at a time:
   `memchr` finds the next IAC or carriage return, and the bytes before
   it go in one `memcpy`. Going through every byte was 17% of `telcmd`.
@@ -307,10 +309,10 @@ Processes:
 
 - `fork`, `exec` and `exit` go through a process's 32 segment slots in
   one loop (`setldts`, `i286/machdep.c`; `segfreeall`, `sys/vm_proc.c`).
-  They used to call `setldt` or `segfree` for every slot, and a
-  small-model program uses two. Those calls were 17% of `fork` and 15%
-  of `exec`. `fork` went from 13780 to 12150 µs, `exec` from 33940 to
-  30830, and `shell` from 226100 to 218300.
+  The three used to call `setldt` or `segfree` for every slot, and a
+  small-model program uses two slots. Those calls were 17% of `fork` and
+  15% of `exec`. `fork` went from 13780 to 12150 µs, `exec` from 33940
+  to 30830, and `shell` from 226100 to 218300.
 
 Files and the disk:
 
@@ -318,9 +320,10 @@ Files and the disk:
   (`sys_pipe.c`), not in the file system's blocks, which cost `rwip`,
   `bmap` and the buffer routines for each piece of each read and write.
   `pipe` went from 3800 to 2700 µs, and `pipeio` from 574 to 1058 K/s.
-  The pipe gets the memory at a write to it while it is empty, and frees
-  it when it is closed. When no memory is free, the pipe goes through the
-  file system, as upstream's does, until it is next empty.
+  The pipe gets its 8K at a write while the pipe is empty, and frees the
+  8K when the pipe is closed. When no memory is free, the pipe goes
+  through the file system, as upstream's does, until the pipe is next
+  empty.
 - A write to a pipe in the file system at the start of a block gets a
   buffer without reading the block from the disk first (`rwip`).
 - A block written whole is not cleared first when it is reached through
@@ -333,9 +336,9 @@ Files and the disk:
 - The SCSI driver sends one command for contiguous transfers queued
   together ([disks](disks.md)), and a file read sequentially from a SCSI
   disk is read ahead 16 blocks at a time. On IDE, where the processor
-  moves every byte, reading 16 ahead gained nothing, so it reads one
-  block ahead. `breada` first checks whether the last block ahead is
-  already in the buffers, and a pipe is not read ahead.
+  moves every byte, reading 16 ahead gained nothing, so on IDE the
+  system reads one block ahead. `breada` first checks whether the last
+  block ahead is already in the buffers, and a pipe is not read ahead.
 
 Programs and the C library, for `shell`, of which `ls` was a third. With
 the system built by its own compiler, `shell` went from 283400 to 230000
@@ -349,10 +352,11 @@ the system built by its own compiler, `shell` went from 283400 to 230000
   under 2%.
 - `realloc` copies with `memcpy`, where a loop in C took about 90 clocks
   a word (`gen/malloc.c`). The loop was 3% of `shell`.
-- `fputs` puts a string that fits into the buffer itself, where it went
-  through `__sfvwrite` (`stdio/fputs.c`). `printf` puts what fits into
-  the buffer with one `memcpy`, and a `%s` with no flags, width or
-  precision goes out without the padding (`stdio/vfprintf.c`).
+- `fputs` copies a string that fits into the buffer by itself, where
+  `fputs` used to go through `__sfvwrite` (`stdio/fputs.c`). `printf`
+  puts what fits into the buffer with one `memcpy`, and a `%s` with no
+  flags, width or precision goes out without the padding
+  (`stdio/vfprintf.c`).
 - `ls` without `-i`, `-s` or `-l` no longer `sprintf`s three empty
   strings for each name (`bin/ls/ls.c`). That was 9% of `shell`.
 
@@ -372,22 +376,23 @@ compiler, all with the emulator's wait state:
   (`TOOLS_PROGRAMS=native` as well).
 
 With the system's own compiler's kernel, most tests take 2 to 8%
-longer than with the cross compiler's, and `creat` 6% less. Its
-programs add little more, except to `sieve` (6%), `shell` (7%) and
-`pty` (13% in all). `long` takes 18% less, since this compiler
-multiplies two words with one instruction.
+longer than with the cross compiler's, and `creat` 6% less. The system's
+compiler's programs add little more, except to `sieve` (6%), `shell`
+(7%) and `pty` (13% in all). `long` takes 18% less, since the system's
+compiler multiplies two words with one instruction.
 
-The system's compiler's kernel was at first up to a fifth slower, most of
-it in the spl routines and the byte swaps, which were function calls, and
-in `setldt`. These brought it to the figures above:
+The system's compiler's kernel was at first up to a fifth slower, most
+of the difference in the spl routines and the byte swaps, which were
+function calls, and in `setldt`. These changes brought the kernel to the
+figures above:
 
 - **In line.** The system's compiler expands a function declared
   `__inline`, whose body is assembly, at each place it is called ([the
   compiler](toolchain.md#in-line-functions)). The spl routines and the
   byte swaps are such functions.
 - **`setldt`** computes a slot's position in the two tables once
-  (`i286/machdep.c`). Neither this compiler nor upstream's eliminates
-  common subexpressions.
+  (`i286/machdep.c`). Neither the system's compiler nor upstream's
+  eliminates common subexpressions.
 - **The code generator.** A long multiplied or divided by a power of two
   is shifted, and its unsigned remainder masked. The long product of two
   words is one IMUL or MUL. A long is shifted a byte at a time and then a
@@ -395,7 +400,7 @@ in `setldt`. These brought it to the figures above:
 - **`c2`** tracks what ES was loaded with, and removes a load of a value
   ES already holds, which costs 17 clocks in protected mode. A store
   through a far pointer, when the value to store is already at hand,
-  loads ES:BX from DX:AX instead of going through the stack. It also
+  loads ES:BX from DX:AX instead of going through the stack. `c2` also
   removes a CBW whose AH nothing reads.
 - A static function whose address is never taken returns near ([the
   compiler](toolchain.md#models)), saving 14 clocks per call.
@@ -435,8 +440,9 @@ against at most 7% in the emulator. The card image of 19 November,
 booted in the emulator, gives the cross build's figures of 2 December
 within 1%, but for `pipe`, which varies 5% from run to run; so nothing
 but the compiler changed. The real machine is
-slowed more than the emulator: `sieve` takes 1.02 times as long there
-with the cross compiler's code, and 1.05 times with the system's own.
+slowed more than the emulator: `sieve` takes 1.02 times as long on the
+real machine with the cross compiler's code, and 1.05 times with the
+system's own.
 
 ## What is left
 
@@ -449,10 +455,10 @@ In the order the profile ranks them:
   along the path. Short routines called from everywhere are the ones to
   make inline, as the spl routines were.
 - **`fork` and `exec`** are still mostly the copying and clearing of
-  memory: `copy` is half of `fork`, and it already uses `rep movsw`.
-  They are most of `shell`, which is now 69% the kernel. `ls`'s own code
-  is 17%, spread over reading the directory, `malloc` and the string
-  routines.
+  memory: `copy` is half of `fork`, and `copy` already uses `rep movsw`.
+  `fork` and `exec` are most of `shell`, which is now 69% the kernel.
+  `ls`'s own code is 17%, spread over reading the directory, `malloc`
+  and the string routines.
 - **A context switch** goes through the swapper, as upstream's does.
   Switching is a fifth of `pipe` but 4 to 5% of `telkey` and `telcmd`, of
   which going straight to the next process would save perhaps half.
