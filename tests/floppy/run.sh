@@ -12,11 +12,17 @@
 #
 # The diskette's file system must check clean (tools/fsck.py).  The
 # diskette must begin with the boot block, hold /boot and /unix as the
-# system's root has them, and have no sector left as it was.  Then the
-# machine is started from it, with a hard disk on which the BIOS finds
-# nothing to start.  The system must come up with its root on that hard
-# disk, and there make a 1.2 MB diskette in a 5.25 inch drive the same
-# way.  Started from that one, it formats a 720K double density
+# system's root has them, and have no sector left as it was.
+#
+# The second boot is from the 1.44 MB diskette.  The BIOS finds nothing
+# to start on the hard disk.  At /boot's prompt the test types
+# wd(0,3)unix: the root is partition d of the hard disk, which holds a
+# second copy of the root.  The system must come up with that root, and
+# with its swap area on partition b.  It makes a 1.2 MB diskette in a
+# 5.25 inch drive the same way.
+#
+# The third boot is from the 1.2 MB diskette, with /boot's default
+# root, wd(0,0), which is partition a.  It formats a 720K double density
 # diskette in a 3.5 inch drive.  The driver must find that this is not
 # a 1.44 MB diskette.  The system writes the kernel and the boot
 # programs to it with tar and reads them back unchanged.  Then it makes
@@ -97,12 +103,16 @@ EOF
 } > want.proto
 python3 -I "$top/tools/mkfs.py" want.proto want.fs >/dev/null
 
-# The disk the system is on, with no partition table, and the
-# diskettes.  Every byte of each diskette is 0xA5, which is neither
-# what formatting writes nor anything a file system contains.
-shape=977,5,17
+# The emulated hard disk, disk.img, with no partition table, and the
+# diskettes.  Partition a of the hard disk is the root for the first and
+# third boots.  Partition d is a second copy of the root, for the second
+# boot.  The hard disk has 10 heads, not 5, to hold both copies.  Every
+# byte of each diskette is 0xA5, which is neither what formatting writes
+# nor anything a file system contains.
+shape=977,10,17
 geometry=$(python3 -I "$top/tools/mkdisk.py" -g $shape \
-    -b "$stand/hdboot.bin" disk.img a=root.fs b=swap:8000 e=want.fs | tail -1)
+    -b "$stand/hdboot.bin" disk.img a=root.fs b=swap:8000 d=root.fs \
+    e=want.fs | tail -1)
 blank() {
     python3 -I -c 'import sys
 open(sys.argv[1], "wb").write(b"\xa5" * int(sys.argv[2]))' "$1" "$2"
@@ -154,13 +164,19 @@ check() {
 }
 check high
 
-# Start from that diskette, with the hard disk's first sector cleared so
-# the BIOS has nothing to start there.  Then start from the diskette
-# made on that run.
+# The second boot: from the 1.44 MB diskette, with the hard disk's
+# first sector cleared so the BIOS has nothing to start there.  Typing
+# wd(0,3)unix checks two fixes.  The diskette has no label, so /boot must
+# read the kernel file from the diskette's file system and pass
+# partition d only to the kernel; it used to refuse any partition but a.
+# The kernel must swap on partition b; it used to take the root's
+# partition with its low bit set, which for d is d itself, and panic
+# (swtyp).
 dd if=/dev/zero of=disk.img bs=512 count=1 conv=notrunc 2>/dev/null
 TIMEOUT=${TIMEOUT:-3600} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/disk.img",$geometry,xtide --fda "$out/high.img" \
     --fdb "$out/five.img" --until halting \
+    --type "Boot from" "wd(0,3)unix" \
     --type "login: " "root" \
     --type "# " 'mount /dev/wd0e /mnt; sh /mnt/make.sh 1200 fl0 > /tmp/out 2>&1; echo "floppy: fi""ve $?"' \
     --type "floppy: five" 'sed "s/^#/:/" /tmp/out; umount /mnt; echo "@ex""it 00"; shutdown -h now going down' \
@@ -170,8 +186,20 @@ if ! grep -q "^floppy: five 0" "$top/obj/tests/$name-2/serial.txt"; then
         "or did not make the one of 1.2 MB" >&2
     exit 1
 fi
+# The second boot ran make.sh, which wrote /tmp/newfs on its root.
+# Nothing else mounts partition d, so /tmp/newfs there shows that the
+# second boot's root was partition d.
+python3 -I "$top/tools/fsck.py" -p d disk.img
+if ! python3 -I "$top/tools/fsck.py" -p d -l disk.img |
+    grep -q '^/tmp/newfs f '; then
+    echo "$name: the system started from the diskette of 1.44 MB did" \
+        "not have its root on partition d" >&2
+    exit 1
+fi
 check five
 
+# The third boot: from the 1.2 MB diskette the second boot made, with
+# /boot's default root, wd(0,0).
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/disk.img",$geometry,xtide --fda "$out/five.img" \
     --fdb "$out/double.img",1474560 --until halting \

@@ -81,9 +81,13 @@ reads a track's sectors with one call of the BIOS and keeps them, since
 a diskette turns once for each call. `/boot`
 then prompts as it does from a hard disk, and shows `wd(0,0)`: the
 kernel it loads from the diskette uses the first hard disk's first
-partition as its root unless another device is typed. `tests/floppy`
-boots the system this way from 1.44 MB and 1.2 MB diskettes that the
-system made ([making one](configuring.md#a-boot-diskette)).
+partition as its root unless another device is typed, such as
+`sd(0,3)unix`. `/boot` passes the typed device, partition included, to
+the kernel as its root, and still reads the kernel file from the
+diskette. `tests/floppy` boots the system from a 1.44 MB and a 1.2 MB
+diskette that the system made. The boot from the 1.44 MB diskette types
+`wd(0,3)unix`, for a root on partition `d` of the hard disk
+([making one](configuring.md#a-boot-diskette)).
 
 If the diskette has a file `miniroot` in its root directory, `/boot`
 loads it too, one block at a time through the BIOS, to 1M and up. It
@@ -152,9 +156,11 @@ sd(0,0)unix: 64322+23002+57232+41288
   each of its segments as it is loaded. Then the kernel starts.
 
 `/boot` reads only the disk it came from, through the BIOS. The device
-is passed to the kernel as its root. The partition also selects which
-file system the file is read from. The drive number is only passed on
-to the kernel.
+is passed to the kernel as its root. When `/boot` was started from a
+hard disk, the partition also picks which file system on that hard disk
+it reads the kernel file from. The drive number is only passed to the
+kernel. When `/boot` was started from a diskette, the partition too is
+only passed to the kernel.
 
 The BIOS says nothing about what its drives are connected to, so
 `/boot` works out the device it shows like this:
@@ -178,10 +184,13 @@ Limits:
   blocks, which covers 64 MB. The first level reaches 260K. The kernel
   is larger, whichever compiler built it, so booting it uses the second
   level.
-- A root on a partition other than `a` is passed on to the kernel. The
-  kernel takes the swap area to be the partition whose number is the
-  root's with the low bit set, as 2.11BSD always has. That is right
-  only for `a`, and nothing else has been tried.
+- The swap area is partition `b` of the root's drive, whatever the
+  root's partition. Upstream 2.11BSD took the root's partition number
+  with its low bit set, which is `b` only for a root on `a`. For a root
+  on another partition, such as `sd0d`, the line for `/` in
+  `/etc/fstab` must name that partition. Otherwise at start-up `fsck`
+  checks partition `a` instead of the root, and `mount -a` reports an
+  error for `/`.
 - Only the device is passed to the kernel: no single-user or other
   flags.
 

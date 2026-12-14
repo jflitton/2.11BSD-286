@@ -21,7 +21,9 @@
  * Disks are read through the BIOS, and only the disk booted from is
  * read.  The drive number typed is only passed on to the kernel.  When
  * booted from a diskette, the kernel is told that its root is the first
- * hard disk, unless another device is typed.  But if the diskette has a
+ * hard disk, unless another device is typed, such as sd(0,3).  Then the
+ * partition typed is also only passed to the kernel: the named file is
+ * read from the diskette's own file system.  But if the diskette has a
  * file miniroot beside the kernel, that file is loaded too, above 1M,
  * and becomes the root.  It is not loaded with a small-model program,
  * such as memtest: the kernel is medium model.  Which device the kernel
@@ -763,7 +765,7 @@ main(bootdrive)
 	register char *cp, *name;
 	register struct devname *dn, *dflt;
 	struct partition *pp;
-	int unit, part, secs;
+	int unit, part, fspart, secs;
 
 	drive = bootdrive;
 	cninit();
@@ -813,15 +815,23 @@ main(bootdrive)
 		}
 		if (*name == 0)
 			name = "unix";
+		/*
+		 * Booted from a hard disk, the named file is read from the
+		 * partition typed.  Booted from a diskette, the root is on
+		 * another disk: the partition typed is only passed to the
+		 * kernel, and the named file is read from the diskette's
+		 * own file system, partition 0.
+		 */
+		fspart = drive & 0x80 ? part : 0;
 		fsstart = syspart;
 		if (labelled) {
-			pp = &label.d_partitions[part];
-			if (part >= label.d_npartitions || pp->p_size == 0) {
+			pp = &label.d_partitions[fspart];
+			if (fspart >= label.d_npartitions || pp->p_size == 0) {
 				printf("no such partition\n");
 				continue;
 			}
 			fsstart += pp->p_offset;
-		} else if (part) {
+		} else if (fspart) {
 			printf("the disk has no label, so only partition 0\n");
 			continue;
 		}

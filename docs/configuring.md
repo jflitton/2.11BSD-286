@@ -273,7 +273,10 @@ dd if=/mdec/fluboot of=/dev/rfl0 count=1
 
 At its `:` prompt, Enter starts the diskette's kernel with its root on
 the first IDE, MFM or RLL disk, `wd(0,0)`. For a SCSI disk, type
-`sd(0,0)unix` ([booting](boot.md#from-a-diskette-with-a-file-system)).
+`sd(0,0)unix`. The two numbers are the drive and the partition, counted
+from 0: `sd(0,3)unix` puts the root on the first SCSI disk's partition
+`d`. The boot diskette does not remember what was typed, so type it at
+every boot ([booting](boot.md#from-a-diskette-with-a-file-system)).
 
 ## What runs by itself
 
