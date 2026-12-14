@@ -1,9 +1,10 @@
 #!/bin/sh
 # Test the kernel's start-up and trap entry (usr/src/sys/i286) in an
 # emulator: boot a small medium-model program in place of the kernel.
-# It is built by the system's own compiler, assembler and linker, in
-# obj/tests/pm-n.  With TOOLS=cross or TOOLS_KERNEL=cross it is built by
-# the cross compiler, in obj/tests/pm (tests/harness/system.sh).
+# The program is built by the system's own compiler, assembler and
+# linker, in obj/tests/pm-n.  With TOOLS=cross or TOOLS_KERNEL=cross the
+# program is built by the cross compiler, in obj/tests/pm
+# (tests/harness/system.sh).
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 if [ "$EMU" = qemu ]; then
@@ -52,9 +53,9 @@ done
 # calls between modules change CS, as they will in a kernel of several
 # segments.  Message 1014 is the lack of a stack segment: mch_start.s
 # has the stack.  The system's linker packs files in the order given.
-# The kernel's assembly comes first, calls itself near, and is under 2K.
-# With 2K per segment it is in the first segment, and the C code in
-# three more.
+# The kernel's assembly comes first, makes only near calls within
+# itself, and is under 2K.  With 2K per segment, the assembly is in the
+# first segment, and the C code takes three more.
 if [ "$TOOLS_KERNEL" = native ]; then
     "$host/ld" -mm -gdt 16 -stack 0 -packcode 2048 -M -o pm \
         $(echo "${objs#,}" | tr , ' ') > pm.map

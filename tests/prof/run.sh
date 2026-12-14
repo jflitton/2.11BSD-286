@@ -1,14 +1,16 @@
 #!/bin/sh
 # Test profiling on the system: cc -p, mcrt0.o, the profiling C library
-# and prof.  Logged in as root, prof.sh compiles t.c with cc -p and runs
-# it, which writes mon.out.  prof then says how many times each
+# and prof.  Logged in as root, the test runs prof.sh, which compiles
+# t.c with cc -p and runs the program, which writes mon.out.  prof
+# then says how many times each
 # function was called: the program's own functions, one static function
 # (which only prof -a lists), abs from the C library (written in C) and
 # getpid (a system call stub).  The same objects linked without -p must
 # write no mon.out.  cc -p with the medium model must be refused.
 # f77 -p must profile a Fortran program the same way.  The output must
-# match `expected`, which was worked out from the programs.  It holds
-# the call counts but not the times, except that fib had some time.
+# match `expected`, which was worked out by hand from the programs.
+# `expected` holds the call counts but not the times; it records only
+# that fib had some time.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -49,7 +51,7 @@ TIMEOUT=${TIMEOUT:-1200} python3 -I "$top/tests/harness/runtest.py" \
 # The system's output from "== cc -p" to "== end".
 tr -d '\r' < serial.txt | sed -n '/^== cc -p$/,/^== end$/p' > got
 if ! diff "$here/expected" got; then
-    echo "prof: what the system said is not as $here/expected has it" >&2
+    echo "prof: the system's output differs from $here/expected" >&2
     exit 1
 fi
-echo "prof: cc -p, f77 -p and prof, as written"
+echo "prof: cc -p, f77 -p and prof gave the expected output"

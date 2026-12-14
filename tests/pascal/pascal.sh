@@ -1,13 +1,14 @@
 # The script tests/pascal has the system run (tests/pascal/run.sh).  It
-# translates the programs beside this with pi and runs each result: by
-# px, as an object that runs itself, and by pix.  It shows the errors px
-# finds, one at a time, and pxp reprinting a program, also with its
-# profile.  pi's messages about a program are shown only if it fails.
-# Some output is hidden: the seconds px says a program ran, the dates in
-# pxp's heading, and how deep a program that recurses for ever went
-# before px's stack ran out.  The input of errors is a file, not a pipe.
-# sh prints a newline for a process that a signal ended, and echo
-# writing to a pipe that px has not read can end with SIGPIPE.
+# translates the programs in this directory with pi and runs each
+# result: by px, as an object that runs itself, and by pix.  It shows
+# the errors px finds, one at a time, and pxp reprinting a program,
+# also with its profile.  pi's messages about a program are shown only
+# if pi fails.  Some output is hidden: the seconds px says a program
+# ran, the dates in pxp's heading, and how deep a program that recurses
+# for ever went before px's stack ran out.  The program errors reads its
+# input from a file, not a pipe, for two reasons: sh prints a newline
+# for a process that a signal ended, and an echo writing to a pipe that
+# px has not read can be ended by SIGPIPE.
 cd /root
 secs='s/ in [0-9]*\.[0-9][0-9] seconds/ in N seconds/'
 echo "== control"

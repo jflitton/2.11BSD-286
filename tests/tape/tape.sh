@@ -2,13 +2,17 @@
 # st0 is a QIC drive whose records are 512-byte blocks, with a blank
 # tape.  st1 is a DAT drive whose records can be any length, with a
 # tape the host wrote: a tar archive of hello and bye, then records of
-# 100, 3000, 512 and 7 bytes, each file ending at a tape mark.  The
-# first open scans the bus, and the kernel reports what it found there
-# before the compared output starts.  syslogd, once woken, puts that
-# report on the console again.  Otherwise it would do so whenever it
-# next woke.  awk reads its input after BEGIN, so it is given none
-# here.  dd's line saying how long it took is left out.  diff -r exits
-# with 2 for directories, as upstream's always has.
+# 100, 3000, 512 and 7 bytes, each file ending at a tape mark.
+#
+# The first open of a tape drive scans the SCSI bus, and the kernel
+# reports what it found.  The script makes that first open, then logs a
+# line to wake syslogd, before the compared output starts.  Once woken,
+# syslogd copies the kernel's report to the console again; without the
+# wake-up, syslogd would copy it whenever it next woke, in the middle
+# of the compared output.  awk reads its input after its BEGIN block,
+# so awk is given no input here.  dd's line saying how long it took is
+# left out.  diff -r exits with status 2 for directories, as upstream's
+# diff always has.
 PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin:/usr/new
 export PATH
 cd /tmp

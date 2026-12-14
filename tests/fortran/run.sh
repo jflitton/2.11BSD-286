@@ -9,16 +9,17 @@
 # - characters and files (t4.f);
 # - a ratfor program (t5.r);
 # - t6.f as it is, and as struct rewrites it.
-# Their output must match `expected`.  That file was worked out from the
-# programs and from how libI77 prints, since there is no other Fortran
-# compiler to compare with.  efl must translate its own tests as
-# upstream's expected output has them (usr.bin/efl/efltest).
+# The programs' output must match `expected`.  `expected` was worked out
+# by hand from the programs and from how libI77 prints, because there is
+# no other Fortran compiler to compare with.  efl must translate
+# upstream's efl tests exactly as upstream's expected output shows
+# (usr.bin/efl/efltest).
 #
-# Also, what f77 -O makes of libU77's ioinit.f must match
-# tools/build/ioinit.s, which is what the system is given for that file
-# where it is built (tools/build/commands.sh).  When it does not match,
-# the system's version is put in obj/tests/fortran/ioinit.s, for
-# tools/build.
+# Also, the assembly f77 -O makes from libU77's ioinit.f must match
+# tools/build/ioinit.s, which the host build uses in place of compiling
+# ioinit.f (tools/build/commands.sh).  When the two differ, the test
+# saves the system's version as obj/tests/fortran/ioinit.s, to replace
+# tools/build/ioinit.s.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -69,12 +70,12 @@ rm -f ioinit.s
 if grep -q '^== ioinit.s$' got; then
     sed -n '/^== ioinit.s$/,/^== ioinit.s end$/p' got | sed '1d;$d' |
         (cd "$out" && uudecode)
-    echo "fortran: f77 makes ioinit.f otherwise than tools/build/ioinit.s;" \
-        "the system's is $out/ioinit.s" >&2
+    echo "fortran: f77's assembly for ioinit.f differs from" \
+        "tools/build/ioinit.s; the system's version is $out/ioinit.s" >&2
     exit 1
 fi
 if ! diff "$here/expected" got; then
-    echo "fortran: what the system said is not as $here/expected has it" >&2
+    echo "fortran: the system's output differs from $here/expected" >&2
     exit 1
 fi
-echo "fortran: f77, ratfor, struct and efl, as written"
+echo "fortran: f77, ratfor, struct and efl gave the expected output"

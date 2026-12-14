@@ -5,12 +5,13 @@
 # harness (runtest.py --slip), which sends back each packet with its
 # two addresses swapped.  So what the system sends to sloop comes back
 # as if from sloop, and the system talks to itself across the line.
-# Logged in as root, slip.sh pings sloop with packets that fit the
-# line's 1006 bytes and with packets that IP splits in two.  It copies
-# a program to sloop and back with rcp, through rshd, which its
-# /etc/inetd.conf turns on and .rhosts lets root use from sloop.  The
-# system's output, with the times taken out, must match `expected`, and
-# neither the interface nor IP may count an error.
+# Logged in as root, the test runs slip.sh.  slip.sh pings sloop with
+# packets that fit the line's 1006-byte MTU and with packets that IP
+# splits in two.  It copies a program to sloop and back with rcp,
+# through rshd, which the system's /etc/inetd.conf turns on and root's
+# .rhosts lets root use from sloop.  The system's output, with the
+# times taken out, must match `expected`, and neither the interface nor
+# IP may count an error.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -64,7 +65,7 @@ serial=$top/obj/tests/slip$case/serial.txt
 tr -d '\r' < "$serial" | sed -n '/^== attach$/,/^== end$/p' |
     sed -e '/^$/d' > got
 if ! diff "$here/expected" got; then
-    echo "slip: what the system said is not as $here/expected has it" >&2
+    echo "slip: the system's output differs from $here/expected" >&2
     exit 1
 fi
 echo "slip: pings and a program sent and fetched by rcp, over COM2"

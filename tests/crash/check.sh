@@ -1,8 +1,9 @@
-# Show what savecore saved of dump $1, and what adb finds in it.  Each
-# line drops what changes from one run to the next: the time, each
-# stack frame's offset in its function, its arguments, and so the
-# spacing after them, since adb makes a tab of spaces that reach a tab
-# stop.  With "panic" as $2, also show the panic's message.
+# Show what savecore saved of dump $1, and what adb finds in it.  From
+# each line, the script drops what changes from one run to the next:
+# the time, each stack frame's offset in its function, the frame's
+# arguments, and the spacing after the arguments, because adb pads with
+# spaces to the next tab stop.  With "panic" as $2, also show the
+# panic's message.
 cd /usr/crash
 echo "== dump $1"
 echo *

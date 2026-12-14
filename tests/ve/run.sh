@@ -2,14 +2,14 @@
 # Check ve, this port's editor (usr/src/local/ve), on the host that
 # builds the system.  ve is built there from the same sources, with the
 # host's C compiler (cc, or HOSTCC) and the system's own termcap
-# library.  tests/ve/host replaces what ve gets from the 286: its
-# segments come from malloc, and it has no terminal.  Each check in
-# tests/ve/checks types keys at ve and looks at the file it wrote, or
-# at the screen it drew (check.py).  This checks the editor's own work,
-# which is nearly all of it.  tests/programs checks that it runs on the
+# library.  tests/ve/host stands in for what ve gets from the 286: ve's
+# segments come from malloc, and ve has no terminal.  Each check in
+# tests/ve/checks types keys at ve and looks at the file ve wrote, or at
+# the screen ve drew (check.py).  This checks the editor's own work,
+# which is nearly all of ve.  tests/programs checks that ve runs on the
 # system, with a terminal and segments from the kernel.
 #
-# usage: run.sh [NAME ...]	those checks alone
+# usage: run.sh [NAME ...]	only the checks named
 # Run from the top of the repository; needs no emulator.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
@@ -21,9 +21,10 @@ mkdir -p "$out"
 cc=${HOSTCC:-cc}
 
 # The termcap library is old C: no prototypes, implicit int, a return
-# with no value, and in termcap.c two functions declared before they
-# are declared static, so -Dstatic= takes the word out.  -D__far= makes
-# __far mean nothing here.
+# with no value, and in termcap.c two functions that are used before
+# they are declared static, which the host compiler rejects; -Dstatic=
+# removes the word static.  -D__far= makes __far mean nothing on the
+# host.
 old="-std=gnu89 -g -w -Wno-return-type -Wno-error=return-mismatch"
 $cc $old -Dstatic= -c -o "$out/termcap.o" "$lib/termcap.c"
 $cc $old -D__far= -I"$here/host" -I"$src" -o "$out/ve" \
