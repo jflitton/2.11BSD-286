@@ -139,11 +139,12 @@ ask(const char *question)
 	return first == 'y' || first == 'Y';
 }
 
-/* An installed package's record: -1, having said so, if it isn't installed */
+/* An installed package's record, with head only its first lines (readhead): -1, having
+   said so, if it isn't installed */
 static int
-installed(const char *name, struct record *r)
+installed(const char *name, struct record *r, int head)
 {
-	if (validname(name) && readrecord(name, r) == 0)
+	if (validname(name) && (head ? readhead(name, r) : readrecord(name, r)) == 0)
 		return 0;
 	warn("%s isn't installed", name);
 	return -1;
@@ -197,7 +198,7 @@ choose(struct index *ix, const char *name, struct server *only)
 
 	if (!validname(name))
 		;
-	else if (only || readrecord(name, &r) < 0)
+	else if (only || readhead(name, &r) < 0)
 		a = findavail(ix, name, only);
 	else {
 		if (!(a = follows(ix, &r, &gone)) && gone)
@@ -392,7 +393,7 @@ unit(struct index *ix, struct job *j, int *nj)
 		return;
 	n = listinstalled(&names);
 	for (i = 0; i < n; i++) {
-		if ((BASE(names[i]) || SRC(names[i])) && readrecord(names[i], &r) == 0) {
+		if ((BASE(names[i]) || SRC(names[i])) && readhead(names[i], &r) == 0) {
 			a = findavail(ix, names[i], s);
 			if (a && vercmp(a->m.version, r.m.version) > 0) {
 				if ((p = addjob(j, nj, a->m.name, UPGRADE))) {
@@ -413,7 +414,7 @@ unit(struct index *ix, struct job *j, int *nj)
 		a = &ix->a[i];
 		if (a->s != s || !BASE(a->m.name) || findavail(ix, a->m.name, s) != a)
 			continue;
-		if (readrecord(a->m.name, &r) == 0)
+		if (readhead(a->m.name, &r) == 0)
 			freerecord(&r);
 		else if ((p = addjob(j, nj, a->m.name, INSTALL)))
 			p->a = a;
@@ -421,7 +422,7 @@ unit(struct index *ix, struct job *j, int *nj)
 	more = *nj > before;
 	/* and pkg, which a system needs to install its fixes: first, so that a system whose
 	   install stopped part way has it */
-	if (readrecord("pkg", &r) == 0)
+	if (readhead("pkg", &r) == 0)
 		freerecord(&r);
 	else if ((a = findavail(ix, "pkg", s)) && (p = addjob(j, nj, a->m.name, INSTALL))) {
 		p->a = a;
@@ -541,7 +542,7 @@ cmd_install(char **args, int n)
 			bad = 1;
 			continue;
 		}
-		if (readrecord(a->m.name, &r) < 0) {
+		if (readhead(a->m.name, &r) < 0) {
 			if ((p = addjob(j, &nj, a->m.name, INSTALL)))
 				p->a = a;
 			continue;
@@ -625,7 +626,7 @@ cmd_upgrade(char **args, int n)
 		struct avail *a;
 		int gone = 0;
 
-		if (all ? readrecord(names[i], &r) < 0 : installed(names[i], &r) < 0) {
+		if (all ? readhead(names[i], &r) < 0 : installed(names[i], &r, 1) < 0) {
 			bad |= !all;
 			continue;
 		}
@@ -663,7 +664,7 @@ cmd_delete(char **args, int n)
 	int i, nj = 0;
 
 	for (i = 0; i < n; i++) {
-		if (installed(args[i], &r) < 0)
+		if (installed(args[i], &r, 1) < 0)
 			return 1;
 		if (!strcmp(r.m.name, SELF) && !opt['f']) {
 			warn("pkg is what installs packages: pkg delete -f pkg removes it");
@@ -757,7 +758,7 @@ cmd_info(char **args, int n)
 	if (!n || opt['a']) {
 		n = listinstalled(&names);
 		for (i = 0; i < n; i++)
-			if (readrecord(names[i], &r) == 0) {
+			if (readhead(names[i], &r) == 0) {
 				listrow(r.m.name, r.m.version, r.m.comment);
 				freerecord(&r);
 			}
@@ -766,13 +767,13 @@ cmd_info(char **args, int n)
 	}
 	for (i = 0; i < n; i++) {
 		if (opt['e']) {
-			if (validname(args[i]) && readrecord(args[i], &r) == 0)
+			if (validname(args[i]) && readhead(args[i], &r) == 0)
 				freerecord(&r);
 			else
 				bad = 1;
 			continue;
 		}
-		if (installed(args[i], &r) < 0) {
+		if (installed(args[i], &r, !opt['l']) < 0) {
 			bad = 1;
 			continue;
 		}
@@ -839,7 +840,7 @@ cmd_version(void)
 		char *nv;
 		int c = '?', k, gone;
 
-		if (readrecord(names[i], &r) < 0)
+		if (readhead(names[i], &r) < 0)
 			continue;
 		if ((a = follows(&ix, &r, &gone)))
 			c = (k = vercmp(r.m.version, a->m.version)) < 0 ? '<' : k ? '>' : '=';
@@ -885,7 +886,7 @@ cmd_which(const char *arg)
 		if ((e - s == 1 && s[0] == '.') || (e - s == 2 && s[0] == '.' && s[1] == '.'))
 			return mistake("which takes a path without . or .. in it");
 	}
-	if ((who = owner(path, 1)) && readrecord(who, &r) == 0) {
+	if ((who = owner(path, 1)) && readhead(who, &r) == 0) {
 		say("/%s was installed by package %s-%s\n", path, r.m.name, r.m.version);
 		freerecord(&r);
 	} else {
@@ -907,7 +908,7 @@ cmd_check(char **args, int n)
 	if (all)
 		n = listinstalled(&names);
 	for (i = 0; i < n; i++)
-		if (all ? readrecord(names[i], &r) < 0 : installed(names[i], &r) < 0)
+		if (all ? readrecord(names[i], &r) < 0 : installed(names[i], &r, 0) < 0)
 			bad = 1;
 		else {
 			bad |= check_package(&r) < 0;
