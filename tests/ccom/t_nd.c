@@ -1,16 +1,17 @@
 /*
  * Code whose DS is not SS, like the kernel's network code (tools/ncc
- * -nd, docs/toolchain.md).  Compiled with -nd=ND, its data is in a
- * group of its own, ND_GROUP.  nd.s loads DS with ND_GROUP before
- * entering it.  Its stack frame is reached through SS.  The compiler
+ * -nd, docs/toolchain.md).  Compiled with -nd=ND, this file's data is
+ * in a group of its own, ND_GROUP.  nd.s loads DS with ND_GROUP before
+ * calling into this file.  This file's stack frames are reached through
+ * SS.  The compiler
  * must tell frame data from static data where a structure is copied or
  * passed, where the address of a frame variable is made far, and where
  * a frame variable is reached through its address cast to an ordinary
  * pointer, as the network's in_makeaddr does.  A pointer into SS is
  * declared __ss, and one into a segment of its own __based.  The checks
  * also go through nd.s, which gives support.c back its own DS.  In the
- * large model, on the system, this is compiled like any other test, and
- * its DS is SS.
+ * large model, on the system, this file is compiled like any other
+ * test, and its DS is SS.
  */
 #include "structs.h"
 

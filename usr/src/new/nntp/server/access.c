@@ -151,8 +151,8 @@ host_access(canread, canpost, canxfer, gdlist)
 	 */
 
 	/*
-	 * 80286: match was not set.  If the stack held SNETMATCH there,
-	 * the net and default lines were skipped.
+	 * 80286: match was not set.  If the stack held SNETMATCH where
+	 * match lies, the net and default lines were skipped.
 	 */
 	match = 0;
 	acs_fp = fopen(accessfile, "r");

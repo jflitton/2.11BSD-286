@@ -1,7 +1,7 @@
 /*
  * The PS/2 mouse, on the keyboard controller's second port, as
- * /dev/psm0.  Reading it gives the mouse's packets as the mouse sends
- * them, three bytes each: the buttons and the moves' signs, the move
+ * /dev/psm0.  Reading /dev/psm0 gives the mouse's packets as the mouse
+ * sends them, three bytes each: the buttons and the moves' signs, the move
  * to the right, then the move up (psm(4)).  moused(8) reads them.
  *
  * The controller's two ports share its data register.  A byte from the
@@ -100,10 +100,10 @@ psmsend(c)
 
 /*
  * Wait for a byte from the mouse (aux 1) or the controller (aux 0), at
- * attach, before interrupts can bring it.  -1 if none comes.  aux -1
- * takes the first byte that comes.  A key pressed before the keyboard's
- * port went off goes to the keyboard's code, which may be waiting for
- * the keyboard to acknowledge its lights.
+ * attach, before interrupts can bring it.  Returns -1 if none comes.  aux
+ * -1 takes the first byte that comes.  A key pressed before the
+ * keyboard's port went off goes to the keyboard's code, which may be
+ * waiting for the keyboard to acknowledge its lights.
  */
 static
 kbcpoll(aux)
@@ -146,12 +146,14 @@ kbcsetcmd(cmd)
  * Find the mouse when the system starts, if the BIOS found one: as in
  * Linux 2.0, the BIOS's equipment word says (mch_start.s).  An AT's BIOS
  * never sets that bit, and an AT's controller has no mouse port.  kbd.c
- * calls this before it sets the keyboard's lights, whose
- * acknowledgements would be taken for the controller's answers.  The keyboard's port is off meanwhile, so
- * that no key is taken for one either.  A controller with a mouse port shows the port
- * off and on in its command byte as it is turned off and on; an AT's
- * controller has no such port, and a byte sent to the port would go to
- * the keyboard.  Then the mouse must acknowledge a command.
+ * calls this before it sets the keyboard's lights, because the
+ * keyboard's acknowledgements would be taken for the controller's
+ * answers.  The keyboard's port is off meanwhile, so that no keystroke
+ * is taken for an answer either.  The probe checks two things.  First, a
+ * controller with a mouse port shows the port off and on in its command
+ * byte as the port is turned off and on; an AT's controller has no such
+ * port, and a byte sent to that port would go to the keyboard.  Second,
+ * the mouse must acknowledge a command.
  */
 psmprobe()
 {
@@ -293,7 +295,7 @@ psmselect(dev, rw)
 /*
  * A byte from the mouse, from kbd.c's interrupt handler.  A packet is
  * kept only once all three of its bytes are in.  When there is no room
- * for it, it is lost.
+ * for the packet, the packet is lost.
  */
 psmbyte(c)
 	register int c;

@@ -1,16 +1,16 @@
 #!/bin/sh
 # Test the system's assembler (usr/src/bin/as/i286) against NASM, whose
-# syntax it reads.  Each is given the same files, and the two outputs
-# must match (objcmp.py): the text and data byte for byte, and the
-# relocations and symbols in their effect.  Nothing is run, and no
+# syntax it reads.  Both assemblers are given the same files, and their
+# outputs must match (objcmp.py): the text and data byte for byte, and
+# the relocations and symbols in their effect.  Nothing is run, and no
 # emulator is needed.  Then check what the linker does with a far call
 # (far1.s, far2.s).
 #
 # The files are:
 # - all.s, which has every instruction the assembler knows, with each
 #   form its operands can take, and every directive;
-# - the boot blocks, assembled to flat images by each (as -b, nasm -f
-#   bin), /boot's start-up code, and memtest;
+# - the boot blocks, assembled to flat images by both assemblers (as -b,
+#   nasm -f bin), /boot's start-up code, and memtest;
 # - the C library's own assembly, with the start-up code, for each
 #   model;
 # - the system call stubs as the library's mkstubs writes them, for
@@ -55,8 +55,8 @@ both() {
     [ ! -f "$out/cmp" ] || cat "$out/cmp"
 }
 
-# image FILE: assemble FILE to a flat image with each (nasm -f bin,
-# as -b).  The images must match byte for byte.
+# image FILE: assemble FILE to a flat image with both assemblers (nasm
+# -f bin, as -b).  The images must match byte for byte.
 image() {
     n=$((n + 1))
     if nasm -f bin -o "$out/n.bin" "$1" && "$as" -b -o "$out/a.bin" "$1" &&
@@ -110,10 +110,10 @@ done
 
 # The linker makes a far call near when the function is in the segment
 # the call is in: push cs, a DS prefix and a near call (farcall,
-# usr/src/bin/ld/i286/ld.c).  far1.s calls a function of its own and
-# one of far2.s.  Linked into one segment, both calls are near.  With
-# 12 bytes of text to a segment, far2.s is in the next one, and the
-# call to it stays far.
+# usr/src/bin/ld/i286/ld.c).  far1.s calls a function in far1.s and a
+# function in far2.s.  Linked into one segment, both calls become near.
+# Linked with 12 bytes of text per segment, far2.s's code is in the next
+# segment, and the call to it stays far.
 # calls FLAGS BYTES: link the two with FLAGS; the program must have
 # BYTES, in hex.
 calls() {
@@ -130,5 +130,5 @@ calls() {
 "$as" -mm -o "$out/far2.o" "$here/far2.s"
 calls "" 0e3ee806000e3ee80200cbcbcb
 calls "-packcode 12" 0e3ee806009a00001700cbcb
-echo "as: $n files, $bad not as NASM has them or not linked right"
+echo "as: $n files; $bad differ from NASM's output or were linked wrong"
 [ $bad = 0 ]

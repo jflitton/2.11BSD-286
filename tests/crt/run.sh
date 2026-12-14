@@ -2,8 +2,8 @@
 # Test the compiler's helper routines (usr/src/lib/libc/i286/crt) in an
 # emulator (see tests/harness/runtest.py).  The program is built by the
 # system's own compiler, assembler and linker, in obj/tests/crt-n.  With
-# TOOLS=cross or TOOLS_PROGRAMS=cross it is built by the cross compiler,
-# in obj/tests/crt (tests/harness/system.sh).
+# TOOLS=cross or TOOLS_PROGRAMS=cross the program is built by the cross
+# compiler, in obj/tests/crt (tests/harness/system.sh).
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)

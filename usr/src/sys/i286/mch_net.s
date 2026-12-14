@@ -1,10 +1,10 @@
 ; Calls between the kernel and the network (net_mac.h, docs/network.md).
 ;
 ; The network's code is compiled with a data segment of its own,
-; NET_GROUP, and runs on the kernel's stacks.  In the network's code DS
-; is NET_GROUP and SS is the kernel's DGROUP, so it reaches the kernel's
-; data through SS.  These routines are the only way to call between the
-; two:
+; NET_GROUP, and runs on the kernel's stacks.  In the network's code DS is
+; NET_GROUP and SS is the kernel's DGROUP, so the network's code reaches
+; the kernel's data through SS.  These routines are the only way to call
+; between the two:
 ;
 ;       KScall(func, nbytes, args...)   the kernel calls the network
 ;       SKcall(func, nbytes, args...)   the network calls the kernel
@@ -14,12 +14,12 @@
 ; to the callee's segment for the call, and restores the caller's DS on
 ; return.  func's result comes back in AX, or DX:AX.
 ;
-; netuptr is the network's copy of uptr, through which it sees u.
+; netuptr is the network's copy of uptr, through which the network sees u.
 ; KScall sets it from the running process's uptr.  SKcall restores it
 ; after a call, because other processes may have run during the call and
 ; called the network themselves.  Each routine restores the value it
-; found, so a call that arrives in an interrupt leaves netuptr as it
-; was.  The network never touches u at interrupt level.
+; found, so a call that arrives in an interrupt leaves netuptr as it was.
+; The network never touches u at interrupt level.
 
 %include "mch_defs.inc"
 
@@ -31,9 +31,9 @@
         segment NET_BSS public align=2 class=FAR_DATA
         group   NET_GROUP NET_DATA NET_BSS
 
-; Kernel variables that the network reads through SS.  These hold their
-; addresses in the kernel's data segment, which the network's own code
-; cannot name (net_mac.h).
+; Kernel variables that the network reads through SS.  Each of these holds
+; a variable's address in the kernel's data segment, which the network's
+; own code cannot name (net_mac.h).
         segment NET_DATA
         global  _ktime, _klbolt, _kselwait, _kcfreecount
 _ktime:         dw      _time

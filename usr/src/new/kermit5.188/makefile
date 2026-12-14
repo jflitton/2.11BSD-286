@@ -73,9 +73,10 @@
 # The buffers that are smaller on the PDP-11 (#ifdef pdp11) are smaller
 # here too (i286).  At full size they left only 2.7K for malloc, and
 # sending a second file failed.
-# It locks a line with a file in /usr/spool/uucp, as tip and UUCP do
-# (uucp.h's LOCKDIR), not in the subdirectory LCK (LCKDIR).  Its signal
-# handlers return void, as signal.h declares them (SIG_V).
+# C-Kermit locks a line with a file in /usr/spool/uucp, as tip and UUCP
+# do (uucp.h's LOCKDIR), not in the subdirectory LCK (LCKDIR).
+# C-Kermit's signal handlers return void, as signal.h declares them
+# (SIG_V).
 #
 EXT=o
 OPT= -O

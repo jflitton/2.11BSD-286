@@ -168,12 +168,13 @@ short	*lncntp;		/* ptr to link count table */
 
 /*
  * 80286: maps too big for membase go in segments of their own
- * (segalloc(2)), at maps, which is NULL otherwise.  Together they
- * may be more than 64K, so each is found by its offset from maps.
- * MAPADDR is the address of byte n of them: segalloc gives an offset
- * of 0, and each 64K is at a selector 8 more than the one before.  It
- * is SEGADDR (<segment.h>) made shorter by that offset of 0.  The far
- * versions of dolncnt, domap and dostate reach them.
+ * (segalloc(2)), at maps, which is NULL otherwise.  Together the maps
+ * may be more than 64K, so each map is found by its offset from maps.
+ * MAPADDR is the address of byte n of the maps: segalloc gives an
+ * offset of 0, and each 64K is at a selector 8 more than the one
+ * before.  MAPADDR is SEGADDR (<segment.h>) made shorter by that
+ * offset of 0.  The far versions of dolncnt, domap and dostate reach
+ * the maps.
  */
 char	__far *maps;		/* the maps, or NULL */
 off_t	bmapoff;		/* offset of primary blk allocation map */

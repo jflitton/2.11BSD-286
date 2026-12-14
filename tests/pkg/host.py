@@ -7,9 +7,11 @@ scratch root (pkg -r).
 
 The server answers under a few prefixes, for the ways a server or network
 can behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a
-302 to /plain/), /https/ (a redirect to HTTPS), /tampered/ (the list changed
-after signing), /unsigned/ (no index.sig), /future/ (no index.sig, and a list of a format
-pkg doesn't read yet), /damaged/ (packages changed after the list was made).  /second/ is another repository, with its own key.
+302 to /plain/), /https/ (a redirect to HTTPS), /tampered/ (the list
+changed after signing), /unsigned/ (no index.sig), /future/ (no
+index.sig, and a list in a format pkg doesn't read yet), /damaged/
+(packages changed after the list was made).  /second/ is another
+repository, with its own key.
 """
 import gzip, http.server, importlib.util, io, os, re, shutil, subprocess, sys
 import tarfile, tempfile
@@ -959,8 +961,8 @@ def main():
     check(code == 1 and "matching 'nothing.*here'" in out and 'hello' not in out,
           '...and refuses a pattern that matches none', out)
 
-    # pkg upgrades itself first. With -r it carries on itself, as the pkg running isn't
-    # the one it upgraded.
+    # pkg upgrades itself first. With -r, the pkg that is running is not the
+    # one it upgraded, so the running pkg carries on with the rest itself.
     new_pkg = {'usr/local/pkg': (b'#!/bin/sh\necho the new pkg ran\n', 0o755)}
     build('pkg', '1.0', new_pkg, comment='Installs packages')
     index()

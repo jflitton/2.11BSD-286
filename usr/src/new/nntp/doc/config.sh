@@ -11,7 +11,7 @@
 # (modify these lines to suit your system)
 #
 # 80286: this system's paths.  nntpd is where server/Makefile installs
-# it, and rn's library is new's.  The pages made with them are kept in
+# nntpd, and rn's library is new's.  The pages made with them are kept in
 # this directory (Makefile).
 #
 # the location of inetd on your system (usually /usr/sbin/inetd)
@@ -51,7 +51,8 @@ echo g%HOSTFILE%s%HOSTFILE%$MHOSTFILE%
 echo g%SERVICES%s%SERVICES%$MSERVICES%
 echo g%NETWORKFILE%s%NETWORKFILE%$MNETWORKFILE%
 echo g%RNLIB%s%RNLIB%$MRNLIB%
-# 80286: getactive's page names SERVERFILE, which was not put in.
+# 80286: getactive's page names SERVERFILE, which no line above
+# replaced.
 echo g%SERVERFILE%s%SERVERFILE%$MSERVERFILE%
 echo w
 echo q

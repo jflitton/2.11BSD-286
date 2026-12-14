@@ -325,7 +325,7 @@ gnum(char **f, struct prinfo *pi)
  * without a function call for each character.  80286: when they all fit
  * in the buffer, as they do for sprintf, one memcpy puts them where
  * putc would have.  A line-buffered or unbuffered stream has no room
- * by this count (_w), so it still goes through putc.
+ * by this count (_w), so its output still goes through putc.
  */
 static void
 prstr(register char *b, char *e, register struct prinfo *pi)

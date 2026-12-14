@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Lay out, where the system is built, what its Makefiles are run in
-there: for tests/self with HOST set (tests/self/host.sh).
+"""Lay out, on the build host, the tree the system's Makefiles run in,
+for tests/self with HOST set (tests/self/host.sh).
 
 usage: hostroot.py TOP SRC ROOT
 
 SRC is what tools/srcmk.py wrote.  ROOT/usr/src gets the tree SRC/proto
-describes, each file a link to the one it names, but GNUmakefile, which
-is for where the system is built and which this machine's make would
-read before the system's Makefile beside it; ROOT/usr/include is
-the tree's; ROOT/lib and ROOT/usr/lib have the libraries of obj/nlib,
-the small model's in them and the others' in m and l, as the system
-has them.
+describes, each file a link to the file SRC/proto names, except
+GNUmakefile, which is for building the system on a host, and which the
+host's make would read instead of the system's Makefile beside it.
+ROOT/usr/include is the repository's usr/include.  ROOT/lib and
+ROOT/usr/lib get the libraries of obj/nlib: the small model's in them,
+and the other models' in m and l under them, as the system has them.
 """
 import os
 import sys

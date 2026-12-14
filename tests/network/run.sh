@@ -27,11 +27,11 @@
 # - lpr and lpd, to a printer that is a file and to the same printer
 #   over the network, with lpq, lprm, lpc and pac;
 # - mail: newaliases, which must make the same database as
-#   tools/mkaliases.py, /bin/mail and Mail sending through sendmail,
-#   Mail and from reading, sendmail's SMTP server, an alias, msgs,
-#   vacation, popper, ex's preserve, which mails the user, cron, which
-#   mails what a job printed, and rmail and sendbug, which mail the
-#   user ftp.
+#   tools/mkaliases.py; /bin/mail and Mail sending through sendmail;
+#   Mail and from(1) reading mail; sendmail's SMTP server; an alias;
+#   msgs; vacation; popper; ex's preserve, which mails the user; cron,
+#   which mails what a job printed; and rmail and sendbug, which mail
+#   the user ftp.
 # Then use the programs that need a terminal:
 # - rn, where root reads the two articles, after the page rn shows a
 #   new user once;
@@ -41,11 +41,11 @@
 #   telnet that mail has come;
 # - talk between root on the serial port and that user, whom tcpd let
 #   through.
-# comsat, which may still be running from the last letter, reads who is
-# logged in every 15 seconds, so the letter waits that long after the
-# login.  The kernel, /boot, the C library, the programs and the root
-# file system are built as they would be for a real machine, as in
-# tests/system.
+# comsat may still be running from an earlier letter, and it rereads who
+# is logged in only every 15 seconds.  So root sends the letter for biff
+# 15 seconds after the user logs in from the host.  The kernel, /boot,
+# the C library, the programs and the root file system are built as they
+# would be for a real machine, as in tests/system.
 #
 # The Ethernet card is 86Box's NETCARD, ne2k8 if it is not set, as in
 # tests/system.  TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are also as
@@ -65,10 +65,10 @@ out=$top/obj/tests/network$case
 mkdir -p "$out"
 buildsys
 
-# The file system of checks.  It also holds ntp's own test, which ntp's
-# Makefile runs after building the rest, and what a client of rexecd
-# sends: a port for the errors (here none), a user, a password and a
-# command.
+# checks.fs, the file system that holds the checks, on partition d.  It
+# also holds ntp's arithmetic test, ntest, which ntp's Makefile runs
+# after building ntp, and rexec.in, the request a client of rexecd sends: a
+# port for errors (none here), a user, a password and a command.
 cd "$out"
 cp "${ROOTFS:-$top/obj/root/root.fs}" root.fs
 rm -rf checks
@@ -95,22 +95,28 @@ python3 -I "$top/tools/mkfs.py" -s 400 checks.proto checks.fs >/dev/null
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" network.img a=root.fs b=swap:4000 d=checks.fs | tail -1)
 
-# Each typed line waits for text that only the system writes, as in
-# tests/system.  A program that sets up the terminal as it starts, as
-# rlogin does, discards what was typed before.  So what is typed to the
-# far side waits for that side's greeting.  rlogin's escape is taken by
-# the first rlogin, which the second runs inside, and it ends both.
-# rn throws away what was typed before each of its prompts, unless -T,
-# so the Return after each key would reach the next prompt or not by
-# how fast the machine is.  With -T it takes the keys in order, all
-# typed at once: a space for the new user's page, y to read the group,
-# n for the second article, q to leave the group, and q to leave rn.
-# Before the telnet from the host, a loop waits until both sessions,
-# their rlogind and guest's processes, are gone.  They free their
-# pseudo-terminals some time after the escape, and until then telnetd
-# may find the first two still in use.  talk draws with the cursor.
-# Its last line, "[Connection closing. Exiting]", is written over the
-# line before it, starting where the two differ.
+# Timing rules for the terminal steps:
+#
+# - Each typed line waits for text that only the system writes, as in
+#   tests/system.
+# - A program that sets up the terminal as it starts, as rlogin does,
+#   discards whatever was typed before.  So a line meant for the remote
+#   side of an rlogin waits for that side's greeting.
+# - The second rlogin runs inside the first.  rlogin's escape is read by
+#   the first rlogin, and closing the first ends both.
+# - rn discards what was typed before each of its prompts, unless it is
+#   given -T.  Without -T, whether the Return after each key reached the
+#   next prompt would depend on how fast the machine is.  With -T, rn
+#   takes keys in order, so they are all typed at once: a space for the
+#   page rn shows a new user, y to read the group, n for the second
+#   article, q to leave the group, and q to leave rn.
+# - Before the telnet from the host, a loop waits until both rlogin
+#   sessions are gone: their rlogind and guest's processes.  They free
+#   their pseudo-terminals some time after the escape, and until then
+#   telnetd may find ttyp0 and ttyp1 still in use.
+# - talk draws with cursor motions.  Its last line, "[Connection
+#   closing. Exiting]", is written over the line before it, starting at
+#   the first character where the two lines differ.
 CTRLC=$(printf '\003')
 CTRLD=$(printf '\004')
 # A news server for rn and nntpxfer on the host (nntpd.py), which the
@@ -203,12 +209,12 @@ if [ -n "${ONLY:-}" ]; then
     echo "network: $n checks passed (ONLY=$ONLY)"
     exit 0
 fi
-# What is typed at an rlogin's "Last login" is typed before the shell
-# there has written its prompt.  All of it may be echoed before the
-# prompt too, and then what the command writes follows the prompt on
-# the same line.  So rl-pw and rl-two are not looked for at a line's
-# start.  The quotes in the typed commands keep the echo from matching
-# them.
+# The test types a command when rlogin shows "Last login", before the
+# remote shell has written its prompt.  The echo of the whole command
+# may then come before the prompt, and the command's output follows the
+# prompt on the same line.  So rl-pw and rl-two are searched for
+# anywhere in a line, not only at its start.  The quotes inside the
+# typed commands stop the echoed command from matching.
 for want in "^rl-in vt100 /dev/ttyp0" "pc286.guest  *ttyp0 .*(localhost)" \
     "Connection closed\." "rl-pw" "^rsh-equiv" "rl-two /dev/ttyp1" \
     "^Closed connection." "Waiting for your party to respond" \
@@ -265,10 +271,10 @@ for want in "tel-in vt100" "^is y" "guest  *ttyp0 .*(10.0.2.2)" \
         exit 1
     fi
 done
-# comsat shows the new letter from where /bin/mail said it began, not
-# the cron job's letter before it.
+# comsat must show root's new letter, starting at the offset /bin/mail
+# reported for it, and not the cron job's letter just before it.
 if grep -a -q "Cron Daemon" "$out/telnet.txt"; then
-    echo "network: comsat showed the letter before the new one" >&2
+    echo "network: comsat showed the cron job's letter, not root's new one" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" network.img

@@ -9,8 +9,9 @@
  * The rest are the compiler as it compiled itself: its two passes, and
  * the object code improver, which improved all three.  The passes are
  * given prog.c as the preprocessor left it.  The improver is given the
- * assembly the passes wrote for it on the build machine.  What each
- * makes here must match what was made there, byte for byte.
+ * assembly the passes wrote for it on the build host.  What each of
+ * these programs makes on the system must match what it made on the
+ * build host, byte for byte.
  */
 #include <stdio.h>
 #include <sys/reboot.h>

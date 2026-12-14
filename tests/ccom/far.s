@@ -1,7 +1,8 @@
 ; The two far functions that support.c's fr_func returns to t_far.c.
 ; They are used when the system's own compiler compiles support.c for
 ; the small model.  That compiler makes a function far only in a model
-; where all functions are far, but the callers of these call them far.
+; where all functions are far, but t_far.c calls these two functions
+; far.
 
         bits    16
         cpu     286

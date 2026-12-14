@@ -3,22 +3,21 @@
 
 usage: srcmk.py OUT
 
-OUT/proto, for mkfs.py, describes the file system that becomes
-/usr/src on the system: the sources, in the same directories as here.
-The system builds them there with the Makefiles of their own
-directories, as given.  The libraries, the programs, the data files
-and the manual come from upstream's Makefiles: those of the
-directories usr/src's own Makefile names (LIBDIR and SRCDIR), which
-`make build` builds, and of the directories those Makefiles name in
-turn.  The kernel comes from the Makefile config writes in sys/PC
-(sys/conf/config), and /boot and the boot blocks from sys/i286stand's
-Makefile.  The directories a Makefile puts each model's objects in,
-m and l, and the profiled ones in, profiled, as upstream's did, are
-there and empty.
+OUT/proto, for mkfs.py, describes the file system that becomes /usr/src on
+the system: the sources, in the same directories as in this repository.
+The system builds the sources in /usr/src with the Makefiles of their own
+directories, as given.  The libraries, the programs, the data files and
+the manual come from upstream's Makefiles: those of the directories
+usr/src's own Makefile names (LIBDIR and SRCDIR), which `make build`
+builds, and of the directories those Makefiles name in turn.  The kernel
+comes from the Makefile config writes in sys/PC (sys/conf/config), and
+/boot and the boot blocks from sys/i286stand's Makefile.  The directories
+a Makefile puts each model's objects in, m and l, and the profiled ones
+in, profiled, as upstream's did, are there and empty.
 
-What make builds there is left where make runs, as upstream's
+What make builds in /usr/src is left where make runs, as upstream's
 Makefiles leave it.  Each file must match, to the byte, what is built
-from the same sources here (tests/self).
+from the same sources on the host (tests/self).
 """
 import os
 import re
@@ -40,8 +39,8 @@ LINKS = ["sys/machine"]
 
 
 # The directories usr/src's Makefile builds are found by walking from
-# those it names, except for the C library's, which is given whole.
-# Its Makefiles name their directories by macros, and the 286's
+# those it names, except for the C library's, which is given whole.  The
+# C library's Makefiles name their directories by macros, and the 286's
 # Makefiles name the PDP-11's C sources (lib/libc/i286/gen).
 WHOLE = ["lib/libc"]
 # Patterns for a Makefile that puts the medium model's objects in m
@@ -225,7 +224,8 @@ def main():
             # names, which may be somewhere the system has nothing.  The
             # cross compiler's messages about a file (.err), left next
             # to it, are not copied.  A file that is run, such as a
-            # script a Makefile uses, must be executable there too.
+            # script a Makefile uses, must be executable on the system
+            # too.
             if os.path.isfile(p) and not name.endswith(".err"):
                 proto.append("f /%s %s %s" % (
                     rel, "755" if os.access(p, os.X_OK) else "644", p))

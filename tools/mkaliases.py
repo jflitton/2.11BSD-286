@@ -5,11 +5,11 @@ usage: mkaliases.py ALIASES DIRECTORY
 
 sendmail looks up an alias in an ndbm database, aliases.dir and
 aliases.pag next to the file.  Until the database exists and has its
-last key, "@", every sendmail waits for someone to finish making it,
-for as long as the configuration's option `a` says: ten minutes in
+last key, "@", every sendmail waits for someone to finish making it, for
+as long as the configuration's option `a` says: ten minutes in
 upstream's sendmail.cf.  On the system, `newaliases` (sendmail -bi)
-makes it.  This script makes the same two files in DIRECTORY, byte
-for byte as newaliases on the 286 would, which tests/system checks.
+makes the database.  This script makes the same two files in DIRECTORY,
+byte for byte as newaliases on the 286 would, which tests/system checks.
 
 The file is read as sendmail's readaliases reads it
 (sendmail/src/alias.c).  A line that begins with `#`, and an empty

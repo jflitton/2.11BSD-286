@@ -1,14 +1,15 @@
 #!/bin/sh
-# Measure the system.  Boot it from a hard disk to multi-user, log in on
-# the first serial port as root, and run bench(1), this port's benchmark
-# (usr/src/local/bench).  Meanwhile the harness times each of its tests
-# from outside, by the marks bench writes, and samples where the
-# processor is (runtest.py --mark and --profile).  Then print the table
-# of what each test took, and say where tools/kprof.py's report of where
-# the time went is.  Unlike the other suites, this one is run for its
-# numbers.  It fails only if the tools fail: bench, the marks and the
-# profile, or the programs for looking at a running system that it tries
-# on the way (tracebuf, sysctl and top).
+# Measure the system.  Boot the system from a hard disk to multi-user,
+# log in on the first serial port as root, and run bench(1), this port's
+# benchmark (usr/src/local/bench).  While bench runs, the harness times
+# each of bench's tests from outside the machine, using the marks bench
+# writes, and samples which code the processor is running (runtest.py
+# --mark and --profile).  Then print the table of how long each test
+# took, and the path of tools/kprof.py's report of where the time went.
+# Unlike the other suites, this one is run for its numbers.  It fails
+# only if the tools fail: bench, the marks and the profile, or the
+# programs for looking at a running system that it tries on the way
+# (tracebuf, sysctl and top).
 #
 # usage: tests/bench/run.sh [TEST ...]
 #
@@ -25,10 +26,11 @@
 # TOOLS_KERNEL, TOOLS_PROGRAMS or TOOLS_BOOT set the tools for one part
 # alone: the kernel (usr/src/sys/PC), the programs with the C library
 # and the other libraries (usr/src's Makefiles, tools/build), or the boot
-# programs.  Without any of these, it is the default build, by the
-# system's own tools.  The profile is read with the kernel and the
-# programs that ran.  Each case has its own directory, so that one can
-# be compared with another: obj/tests/bench for the cross compiler's
+# programs.  Without any of these, the build is the default one, by the
+# system's own tools.  The profile is read with the symbols of the
+# kernel and programs that ran.  Each case has its own directory, so
+# that one case's results can be compared with another's:
+# obj/tests/bench for the cross compiler's
 # build, with -n after it for the system's own tools, and -nk, -np or
 # -nkp for their kernel, their programs or both without the boot
 # programs.
@@ -57,11 +59,11 @@ cp "$top/obj/root/root.fs" root.fs
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" bench.img a=root.fs b=swap:4000 | tail -1)
 
-# Each typed line waits for text that only the system writes.  A typed
-# line is echoed, so the text it waits for, and the mark, are split by
-# quotes in what is typed.  The second bench run has no marks and is not
-# in the table.  It shows that tests can be named and the work
-# multiplied.
+# Each typed line waits for text that only the system writes.  The
+# system echoes each typed line, so the text a step waits for, and the
+# mark, are split by quotes where they are typed.  The second bench run
+# writes no marks and is left out of the table.  It checks that bench
+# accepts test names and a work multiplier.
 rm -f marks.txt profile.txt results.txt kprof.txt
 TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --hd bench.img,$geometry,xtide --until halting \
@@ -93,9 +95,10 @@ for want in "^bench-0" "^scale-0" "^tracebuf-0" "^sysctl-0" \
 done
 python3 -I "$top/tests/bench/report.py" ${BASE:+-b "$BASE"} "$out" "$@"
 
-# Check the profile.  Each test checked must have at least 20 samples:
-# the named tests, or sieve and getpid if none is named.  Those two can
-# only spend their time in one place each, and must have it there.
+# Check the profile.  The tests checked are the named tests, or sieve
+# and getpid if no test is named, and each must have at least 20
+# samples.  sieve and getpid can each spend their time in only one
+# place, and the profile must show it there.
 python3 -I "$top/tools/kprof.py" -b "$bin" -m marks.txt "$kernel" profile.txt > kprof.txt
 for t in ${*:-sieve getpid}; do
     case $t in

@@ -13,7 +13,7 @@ date                        # check
 ```
 
 The system takes the PC's clock to be in universal time (UTC). If the
-clock keeps local time, as DOS sets it, set it to UTC in the BIOS
+clock keeps local time, as DOS sets it, set the clock to UTC in the BIOS
 setup. `date` sets the time only until the next boot.
 
 A user can choose another zone: `setenv TZ US/Eastern` in `.cshrc`.
@@ -25,8 +25,8 @@ one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
 `man 4 cons` says what each key sends.
 
 - **A terminal on COM2.** COM2 (`/dev/tty01`) is off as shipped, for
-  `tip` to call out on. To log in on it, change `off` to `on` in its
-  line in `/etc/ttys`, then run `kill -HUP 1`.
+  `tip` to call out on. To log in on COM2, change `off` to `on` in
+  COM2's line in `/etc/ttys`, then run `kill -HUP 1`.
 - **A machine with no display.** Make COM1 the console, so the kernel's
   messages and the single-user shell go there, and turn `tty00` off in
   `/etc/ttys` so two logins do not share the port:
@@ -35,32 +35,34 @@ one. `/etc/ttys` runs a login on each, and on COM1 (`/dev/tty00`).
   rm /dev/console; mknod /dev/console c 10 0
   ```
 
-- **The display going off.** It goes off after `screen_off` seconds
-  with no key pressed, 600 as shipped, set in `/etc/rc.conf`; 0 keeps
-  it on. Shift turns it on without typing anything.
-- **The mouse.** A PS/2 mouse works by itself: `/etc/rc` starts
-  `moused` when the kernel finds one. For a serial mouse, set `mouse` in
-  `/etc/rc.conf` to its port, `tty00` or `tty01` for COM1 or COM2, whose
-  line in `/etc/ttys` must then be off. `mouse=NO` turns the mouse off.
-  `mouseflags="-a 2"` makes the pointer move twice as fast.
-  `moused` shows a pointer on the screens once the mouse moves. Drag with the left button, or click it twice
-  for a word or three times for a line, to copy; the right button
-  pastes (moused(8)).
-- **Backspace.** It erases only if the user's `.login` or `.profile`
-  says so, as root's and those made by `adduser` do: `stty dec` and,
-  on the screens, `stty erase ^H`. A terminal emulator over `telnet`
-  sends DEL, which erases already.
+- **The display going off.** The display goes off after `screen_off`
+  seconds with no key pressed, 600 as shipped, set in `/etc/rc.conf`; 0
+  keeps the display on. Shift turns the display on without typing
+  anything.
+- **The mouse.** A PS/2 mouse works by itself: `/etc/rc` starts `moused`
+  when the kernel finds a PS/2 mouse. For a serial mouse, set `mouse` in
+  `/etc/rc.conf` to the mouse's port, `tty00` or `tty01` for COM1 or
+  COM2, and turn that port's line in `/etc/ttys` off. `mouse=NO` turns
+  the mouse off. `mouseflags="-a 2"` makes the pointer move twice as
+  fast. `moused` shows a pointer on the screens once the mouse moves.
+  Drag with the left button, or click the left button twice for a word
+  or three times for a line, to copy; the right button pastes
+  (moused(8)).
+- **Backspace.** Backspace erases only if the user's `.login` or
+  `.profile` says so, as root's and those made by `adduser` do:
+  `stty dec` and, on the screens, `stty erase ^H`. A terminal emulator
+  over `telnet` sends DEL, which erases already.
 
 ## Mail
 
-Mail between users on this machine works as installed.
+Mail between users of the same machine works as installed.
 
 - To send mail to other machines, change `RELAY.EXAMPLE.COM`, in the
   line `DARELAY.EXAMPLE.COM` of `/etc/sendmail.cf`, to your mail
   relay's name.
 - To receive mail from other machines by SMTP, set `sendmail=YES` in
-  `/etc/rc.conf` and reboot. The daemon holds over 100K of memory while
-  it waits.
+  `/etc/rc.conf` and reboot. The `sendmail` daemon holds over 100K of
+  memory while it waits.
 - To change the aliases, edit `/etc/aliases`, then run `newaliases`.
 - A user forwards their mail by putting the address in `~/.forward`.
 - To serve mail by POP3, remove the `#` before the `pop3` line in
@@ -79,13 +81,16 @@ lprm 12         # remove job 12
 ```
 
 - A printer on a serial port: copy the commented-out second entry, and
-  set `lp` to the port, such as `/dev/tty01` for COM2, and `br` to its
-  speed. The port must be `off` in `/etc/ttys`, as COM2 is shipped.
-- A printer on another machine: an entry with `rm=` that machine's
-  name and `rp=` its printer's name, as in the file's last examples.
+  set `lp` to the port, such as `/dev/tty01` for COM2, and `br` to the
+  port's speed. The port must be `off` in `/etc/ttys`, as COM2 is
+  shipped.
+- A printer on another machine: an entry with `rm=` that machine's name
+  and `rp=` the printer's name on that machine, as in `/etc/printcap`'s
+  last examples.
 
 `lpd`, which prints the jobs, starts at boot when `/etc/rc.conf` sets
-`lpd=YES`; it is off as shipped. Its errors go to `/usr/adm/lpd-errs`.
+`lpd=YES`; `lpd` is off as shipped. `lpd`'s errors go to
+`/usr/adm/lpd-errs`.
 
 ## Network services
 
@@ -102,7 +107,8 @@ kill -HUP 52
 
 `/etc/hosts.allow` says which clients may use the servers that `inetd`
 starts through `tcpd`. As shipped, everyone may. To accept one network
-only, change its last line to, for example, `ALL: LOCAL 192.168.0.`
+only, change `/etc/hosts.allow`'s last line to, for example,
+`ALL: LOCAL 192.168.0.`
 
 These start at boot when `/etc/rc.conf` sets them to `YES`:
 
@@ -119,9 +125,9 @@ These start at boot when `/etc/rc.conf` sets them to `YES`:
 ## Fetching from the web
 
 `wget` fetches files over HTTP and FTP. Install it with
-`pkg install wget`. It has no HTTPS. To reach HTTPS sites, run a proxy
-made for old computers, such as WebOne, on another machine. Then in
-`/etc/wgetrc`, remove the `#` before this line and change the address
+`pkg install wget`. `wget` has no HTTPS. To reach HTTPS sites, run a
+proxy made for old computers, such as WebOne, on another machine. Then
+in `/etc/wgetrc`, remove the `#` before this line and change the address
 to the proxy's:
 
 ```sh
@@ -134,9 +140,9 @@ notes](../usr/src/local/wget/README.286)).
 ## The Ethernet card
 
 The system works with an NE1000, NE2000 or clone (`ne0`), a 3Com 3C503
-(`ec0`) or a 3Com 3C509 (`ep0`). `netsetup` finds the one the machine
-has and names it in `/etc/rc.conf`. A 3C503 needs its shared memory
-turned on with its jumpers.
+(`ec0`) or a 3Com 3C509 (`ep0`). `netsetup` finds the card the machine
+has and names the card's driver in `/etc/rc.conf`. A 3C503 needs its
+shared memory turned on with its jumpers.
 
 A kernel can leave out the drivers for cards the machine does not
 have, which saves 1K to 3K of memory each: set their counts, `NEP`,
@@ -161,8 +167,9 @@ compression. Above 9600, a port without a FIFO loses characters
 
 ## UUCP
 
-UUCP is the `uucp` package: `pkg install uucp` adds it. Which systems UUCP calls, and how, is set in `/etc/uucp`. The files
-there are upstream's, and their examples are meant to be replaced:
+UUCP is the `uucp` package: `pkg install uucp` adds it. Which systems
+UUCP calls, and how, is set in `/etc/uucp`. The files in `/etc/uucp` are
+upstream's, and their examples are meant to be replaced:
 
 ```
 L.sys		each system: its name, when to call, and how: TCP, a
@@ -174,13 +181,13 @@ USERFILE	which files each login and system may read and write; as
 L.cmds		what another system may run here: rmail, who, uucp, uucico
 ```
 
-A system that calls this one logs in as a user of its own, whose shell
-is `/usr/sbin/uucico`:
+A system that calls this system logs in with a login of its own, whose
+shell is `/usr/sbin/uucico`:
 `Uname:...:/usr/spool/uucppublic:/usr/sbin/uucico` in `master.passwd`.
-It logs in on a serial line through `getty` and `login`, or by TCP
-through `uucpd`. `inetd` starts `uucpd` when the `uucpd` line of
-`/etc/inetd.conf` is not commented out. As in upstream's file, the line
-is commented out.
+The calling system logs in on a serial line through `getty` and `login`,
+or by TCP through `uucpd`. `inetd` starts `uucpd` when the `uucpd` line
+of `/etc/inetd.conf` is not commented out. As in upstream's file, the
+line is commented out.
 
 ```
 uucp -r file 'sys!~/file'	queue a file for sys's uucppublic
@@ -192,24 +199,25 @@ uusnap; uuq -l; uulog -ssys	what is queued, and what was done
 ## Disk quotas
 
 The system has upstream's quotas, which come from Melbourne. The kernel
-as shipped leaves them out: they take 9.5K of its code, 9K of memory,
-and room in its data segment, and a machine with one user has no use
-for them. To have them, change `QUOTA` to `YES` in
-`/usr/src/sys/conf/PC` and build the kernel
-([the kernel](building-on-the-286.md#the-kernel)). For each
-user on each file system that has a quota file, there is a soft and a
-hard limit on the kilobytes the user's files may hold, and on how many
-files the user may have. A file system has quotas when `/etc/fstab` says
-`rq` for it where it would otherwise say `rw`:
+as shipped leaves quotas out: quotas take 9.5K of the kernel's code, 9K
+of memory, and room in the kernel's data segment, and a machine with one
+user has no use for them. To have quotas, change `QUOTA` to `YES` in
+`/usr/src/sys/conf/PC` and build the kernel ([the
+kernel](building-on-the-286.md#the-kernel)). For each user on each file
+system that has a quota file, there is a soft and a hard limit on the
+kilobytes the user's files may hold, and on how many files the user may
+have. A file system has quotas when `/etc/fstab` says `rq` for it where
+it would otherwise say `rw`:
 
 ```
 /dev/wd0d	/home	ufs	rq		1	2
 ```
 
-At each start, if `/etc/fstab` marks any, `/etc/rc` has `quotacheck -a`
-count what each user has on those file systems, creating the quota
-file, `quotas` at the top of the file system, where there is none. Then
-`quotaon -a` turns their quotas on, as upstream's `rc` does. After that:
+At each start, if `/etc/fstab` marks any file system `rq`, `/etc/rc` has
+`quotacheck -a` count what each user has on those file systems, creating
+the quota file, `quotas` at the top of the file system, where there is
+none. Then `quotaon -a` turns their quotas on, as upstream's `rc` does.
+After that:
 
 ```
 edquota quser		quser's limits, in an editor ($EDITOR, or vi)
@@ -220,25 +228,26 @@ quotaoff /home		the kernel stops counting there, until quotacheck and quotaon
 ```
 
 When a process goes past a soft limit, the kernel says so on the
-process's terminal and lets it go on up to the hard limit. There a write
-or a new file fails with EDQUOT, "Disc quota exceeded". A user over a
-soft limit has three warnings. Each login uses one, and `login` has the
-kernel print it. With none left, the soft limit acts as a hard
-limit until the user is under it again. Root is never stopped. What is
-counted is a file's size, as 2.11BSD's kernel counts it, not the blocks
-it holds. `quota` and `repquota` show it in kilobytes.
+process's terminal and lets the process go on up to the hard limit.
+There a write or a new file fails with EDQUOT, "Disc quota exceeded". A
+user over a soft limit has three warnings. Each login uses one, and
+`login` has the kernel print the warning. With none left, the soft limit
+acts as a hard limit until the user is under the soft limit again. Root
+is never stopped. What is counted is a file's size, as 2.11BSD's kernel
+counts it, not the blocks the file holds. `quota` and `repquota` show
+the counted size in kilobytes.
 
 ## The 287
 
-The kernel as shipped uses the machine's 287 if it has one, and
-emulates it if not ([processes](processes.md#the-287)). Two lines in
-`/usr/src/sys/conf/PC` change that:
+The kernel as shipped uses the machine's 287 if there is one, and
+emulates the 287 if not ([processes](processes.md#the-287)). Two lines
+in `/usr/src/sys/conf/PC` change that:
 
 - `FPSIM NO` leaves the emulator out, which saves 16K of the kernel's
   code. On a machine without a 287, a program that uses floating point
-  then gets `SIGFPE`. `awk` is one, and `MAKEDEV` uses it.
+  then gets `SIGFPE`. `awk` is such a program, and `MAKEDEV` uses `awk`.
 - `NNPX 0` leaves the 287's driver out, so the kernel emulates the 287
-  on a machine that has one: to see what a program does without it.
+  on a machine that has one: to see what a program does without a 287.
 
 Then build the kernel
 ([the kernel](building-on-the-286.md#the-kernel)).
@@ -252,15 +261,15 @@ mkdir /usr/crash
 ln -s /usr/crash /etc/crash
 ```
 
-At the next boot `savecore` saves the dump and the kernel there
-([debugging](debugging.md#crash-dumps)). A dump is as large as memory
-plus 384K. To keep space free, put a number of kilobytes in
+At the next boot `savecore` saves the dump and the kernel in
+`/usr/crash` ([debugging](debugging.md#crash-dumps)). A dump is as large
+as memory plus 384K. To keep space free, put a number of kilobytes in
 `/usr/crash/minfree`; `savecore` then saves nothing when less is free.
 
 ## A boot diskette
 
-A diskette that starts the system on the hard disk, when the disk will
-not start it itself. On a 1.44 MB or 1.2 MB diskette:
+A diskette that starts the system on the hard disk, when the hard disk
+will not start the system itself. On a 1.44 MB or 1.2 MB diskette:
 
 ```sh
 flformat /dev/rfl0
@@ -271,12 +280,13 @@ umount /mnt
 dd if=/mdec/fluboot of=/dev/rfl0 count=1
 ```
 
-At its `:` prompt, Enter starts the diskette's kernel with its root on
-the first IDE, MFM or RLL disk, `wd(0,0)`. For a SCSI disk, type
-`sd(0,0)unix`. The two numbers are the drive and the partition, counted
-from 0: `sd(0,3)unix` puts the root on the first SCSI disk's partition
-`d`. The boot diskette does not remember what was typed, so type it at
-every boot ([booting](boot.md#from-a-diskette-with-a-file-system)).
+At the boot diskette's `:` prompt, Enter starts the diskette's kernel
+with its root on the first IDE, MFM or RLL disk, `wd(0,0)`. For a SCSI
+disk, type `sd(0,0)unix`. The two numbers are the drive and the
+partition, counted from 0: `sd(0,3)unix` puts the root on the first SCSI
+disk's partition `d`. The boot diskette does not remember what was
+typed, so type the device at every boot
+([booting](boot.md#from-a-diskette-with-a-file-system)).
 
 ## What runs by itself
 
@@ -290,7 +300,7 @@ every boot ([booting](boot.md#from-a-diskette-with-a-file-system)).
 | 00:15 Sunday | `/usr/adm/weekly`: keeps four weeks of `messages` and `cron`'s log, and rebuilds `whatis` for `man -k` and the list that `find` searches by name |
 | 00:35 on the 1st | `/usr/adm/monthly`: totals each user's login time with `ac -p` and keeps six months of `wtmp` |
 
-Each user can add their own with `crontab -e`.
+Each user can add their own jobs with `crontab -e`.
 
 ## Games
 

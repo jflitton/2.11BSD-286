@@ -373,7 +373,7 @@ main(int argc, char **argv)
 	 * 80286: predefine the names that the tree's code tests to
 	 * tell the machine and the system, as the PDP-11 code above
 	 * does.  The system's Makefiles rely on them.  When cpp is
-	 * built for the build machine, STDINC names the tree's headers.
+	 * built for the build host, STDINC names the tree's headers.
 	 */
 	bsheap(fb, "#define __BSD2_11__ 1\n");
 	bsheap(fb, "#define BSD2_11 1\n");

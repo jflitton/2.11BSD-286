@@ -1,6 +1,6 @@
 /*
  * 80286: wget's configuration for 2.11BSD on the 286, written by hand
- * from config.h.in, for what configure would have found here.
+ * from config.h.in, for what configure would have found on this system.
  */
 #ifndef CONFIG_H
 #define CONFIG_H

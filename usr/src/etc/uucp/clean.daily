@@ -6,9 +6,9 @@
 # 80286: the archive directory is made in the spool, where the logs are
 # moved to, not in the directory the script is run from.  A log or an
 # older copy is moved only if it exists, so that a new system does not
-# mail root an error for each one.  This system's spool directories are
-# named with the first seven characters of its name, as uucp names them
-# (SYSNSIZE, uucp.h).
+# mail root an error for each missing file.  This system's spool
+# directories are named with the first seven characters of its name, as
+# uucp names them (SYSNSIZE, uucp.h).
 set files=( SYSLOG LOGFILE ERRLOG )
 set days=30
 set spooldir=/usr/spool/uucp

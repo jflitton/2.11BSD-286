@@ -81,7 +81,8 @@ strings.o: strings
 	${CC} ${MODEL} -c -o strings.o xs.c
 	
 # 80286: a program's stack size is fixed when it is linked: 8K unless ld
-# is given -stack.  exrecover's listfiles keeps 50 file names, 10K, on its stack.
+# is given -stack.  exrecover's listfiles keeps 50 file names, 10K, on
+# its stack.
 exrecover: exrecover.o ex_extern.o
 	${CC} ${LDFLAGS} -stack 16384 exrecover.o ex_extern.o -o exrecover
 

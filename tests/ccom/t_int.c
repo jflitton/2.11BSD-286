@@ -501,8 +501,8 @@ incdec()
 
 /*
  * Constants the compiler folds itself.  It must compute them as the 286
- * would, in 16 bits, wherever it runs.  Built for the build machine
- * (tools/ncc), its own int is wider.
+ * would, in 16 bits, wherever it runs.  Built for the build host
+ * (tools/ncc), the compiler's own int is wider.
  */
 static unsigned fu[] = { U(-1) >> 1, U(-1) / 7, U(-1) % 7, U(-7) / 3 };
 

@@ -8,8 +8,8 @@
 # 80286: acucntrl is not built.  It switches a DZ11 or DH11 line between
 # dialling in and dialling out by changing the driver's structures
 # through /dev/kmem, and it knows only the PDP-11's and the VAX's
-# drivers.  uucico runs it only when DIALINOUT is set in uucp.h, and it
-# is not set.
+# drivers.  uucico runs acucntrl only when DIALINOUT is set in uucp.h,
+# and DIALINOUT is not set.
 ALL=	uucico uucp uux uuxqt uulog uuclean uuname uupoll uusnap \
 	uuencode uudecode uusend uucpd uuq
 # Common object files placed in uulib.a

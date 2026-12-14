@@ -2,7 +2,7 @@
  * The console: the display and the keyboard, as NCONS terminals.  Each
  * terminal is a page of the display adapter's text memory, with a VT102
  * emulator drawing on it (../i286at/vt.c).  Alt-F1 to Alt-F4 choose
- * which one is shown and gets the keystrokes (../i286at/kbd.c).  Minor
+ * which terminal is shown and gets the keystrokes (../i286at/kbd.c).  Minor
  * 0 is /dev/console.  Minors 1 to 3 are /dev/ttyv1 to /dev/ttyv3, just
  * as the PDP-11's console driver also drives its extra DL-11s.  The
  * adapter is an EGA or a VGA, colour or monochrome, which the BIOS left
@@ -17,16 +17,17 @@
  * (../i286at/com.c), without interrupts, so that a message gets out
  * whatever state the kernel is in.  A machine with no screen is used
  * through a serial port.  Making /dev/console that port's device node
- * makes the port the console.  The tests do this.
+ * makes the port the console.  The tests make the console a serial
+ * port this way.
  *
  * The mouse's pointer and the text it selects are shown on the screen
- * shown by exchanging their cells' colours (CONS_MOUSE, console.h).
- * They are taken off before anything is drawn on that screen and put
- * back after, and what is drawn ends the selection.  moused(8) reads
- * the mouse and makes these ioctls, on minor CTL, /dev/consolectl.
- * That device is no terminal: holding it open leaves the screens as
- * they are, and it reaches the screens when /dev/console is a serial
- * port.
+ * shown by exchanging their cells' colours (CONS_MOUSE, console.h).  The
+ * pointer and the selection are taken off before anything is drawn on
+ * that screen and put back after, and what is drawn ends the selection.
+ * moused(8) reads the mouse and makes these ioctls, on minor CTL,
+ * /dev/consolectl.  That device is no terminal: holding it open leaves
+ * the screens as they are, and /dev/consolectl still reaches the screens
+ * when /dev/console is a serial port.
  *
  * A screen draws what is written to it at once, without interrupts.
  * cnstart empties the output queue into the emulator at the priority
@@ -318,7 +319,8 @@ cnmarks(on)
 /*
  * The mouse's ioctls (console.h).  A paste is typed only while the
  * input queues have room for it, as if typed slowly, and cp_len says
- * how much was.  A screen not open takes it all, as typing there does.
+ * how much of the paste was typed.  A screen that is not open takes the
+ * whole paste, as typing there does.
  */
 static
 cnmouse(cmd, addr)
@@ -405,8 +407,9 @@ cnselect(dev, rw)
 /*
  * Draw what is in the output queue.  The priority level is lowered
  * while drawing, so an interrupt's echo can call cnstart again for the
- * same screen.  TS_BUSY makes that second call return at once.  What it
- * would have drawn is in the queue, and this call draws it.
+ * same screen.  TS_BUSY makes that second call return at once.  What the
+ * second call would have drawn is in the queue, and the first call draws
+ * it.
  */
 cnstart(tp)
 	register struct tty *tp;
@@ -638,8 +641,8 @@ cnwake()
 /*
  * Once a second while machdep.screen_off is set: turn the display off
  * when no key has been pressed for that many seconds.  This counts
- * seconds, not the time of day, so setting the clock does not turn it
- * off.
+ * seconds, not the time of day, so setting the clock does not turn the
+ * display off.
  */
 static
 cnidle()
@@ -660,7 +663,8 @@ cnidle()
 /*
  * machdep.screen_off: the seconds without a key before the display goes
  * off, 0 for never.  Setting it turns the display on and counts again
- * from now.  It can be set with no display, and does nothing then.
+ * from now.  machdep.screen_off can be set with no display, and then
+ * does nothing.
  */
 cnsysctl(oldp, oldlenp, newp, newlen)
 	void __far *oldp;

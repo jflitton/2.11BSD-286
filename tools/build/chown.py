@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""The system's chown(8) and chgrp(1), where the system is built, for
+"""The system's chown(8) and chgrp(1), on the build host, for
 tools/build/build.sh.
 
 usage: chown.py OUT chown|chgrp [-R] [-f] OWNER[.GROUP]|GROUP file...
 
-Only the system gives a file away.  For each file or directory that is
-one of the root, in OUT/dest, and with -R each under a directory there,
-this adds a line to OUT/meta as install.py does: its name, = for
-the mode it has, the owner and group, with = for the one that is not
-changed, and the number of its inode, which says it is the one given
-away; proto.py reads them in order after install's.
+Only the system gives a file away.  For each file or directory of the
+root, in OUT/dest, and with -R each under a directory there, chown.py
+adds a line to OUT/meta as install.py does: the file's name, = for its
+mode, the owner and group, with = for whichever of the two is not
+changed, and the number of its inode, which says which file was given
+away.  proto.py reads these lines in order after install.py's.
 """
 import os
 import sys

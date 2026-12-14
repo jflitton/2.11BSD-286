@@ -6,11 +6,11 @@ CFLAGS=	-O
 LIB=	/lib
 
 # 80286: the 80286 c2 is in i286.  c20.c and c21.c here are the PDP-11
-# version.  It is built in two memory models: c2 in the small model and
-# c2l in the large.  c2 holds a whole function in its 64K of data.
-# When a function does not fit, cc gives the file to c2l, which has
-# more memory (bin/cc.c).  The large model's objects are built in l, as
-# a library's are.
+# version.  The 80286 c2 is built in two memory models: c2 in the small
+# model and c2l in the large.  c2 holds a whole function in its 64K of
+# data.  When a function does not fit, cc gives the file to c2l, which
+# has more memory (bin/cc.c).  The large model's objects are built in l,
+# as a library's are.
 OBJS=	c20.o c21.o
 
 all: c2 c2l

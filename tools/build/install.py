@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""The system's install(1), where the system is built, for
+"""The system's install(1), on the build host, for
 tools/build/build.sh.
 
 usage: install.py OUT [-c] [-s] [-m mode] [-o owner] [-g group] file... to
 
-The root is OUT/dest: to, which is a name in the system's root, or
-that name in OUT/dest (sh.py), is the file or the directory there, a
-directory if the root has one of the name (OUT/dirs) or one is there.
-What install would have made the mode, owner and group is a line of
-OUT/meta, since only the system can give a file to another user: to
-mode owner group, with - where it is told none, when the file is
-whoever runs install's and of its directory's group; the number of its
-inode, as chown.py's; and the directory of usr/src whose Makefile
-installed it, or - for what etc's distribution installs (DISTRIBUTION
-in the environment), which is no directory's make install
-(tests/self/built.py).  The file here has the mode but for setuid,
-setgid and sticky, which this machine may not give it, and its owner
-may read and write it.
+The root is OUT/dest.  The target, to, is a name in the system's
+root, or that name under OUT/dest (sh.py), and install.py installs to
+the file or directory of that name under OUT/dest.  The target is a
+directory if the root has a directory of that name (OUT/dirs) or
+OUT/dest has one.  The mode, owner and group that install would have
+given the file go in a line of OUT/meta, since only the system can
+give a file to another user.  The line holds: the target, its mode,
+owner and group, with - for an owner or group install was not told,
+which leaves the file owned by whoever runs install and in its
+directory's group; the number of its inode, as in chown.py's lines;
+and the directory of usr/src whose Makefile installed the file, or -
+for what etc's distribution installs (DISTRIBUTION in the
+environment), which no directory's make install does
+(tests/self/built.py).  The file installed in OUT/dest has the mode
+except for setuid, setgid and sticky, which the host may not give it,
+and its owner may read and write it.
 
--s is the system's strip (tools/strip.py), but with STRIP=no in the
-environment, when the root's programs keep their symbols.  A program
+-s strips the program with the system's strip (tools/strip.py), except
+with STRIP=no in the environment, when the root's programs keep their
+symbols.  A program
 is kept with its symbols as well, in OUT/syms under the name it is
 installed by, for what reads them (tools/kprof.py).
 """

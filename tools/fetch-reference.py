@@ -4,7 +4,8 @@
 usage: fetch-reference.py [--pin] [--list] [WORD ...]
 
 With no WORD, fetches every entry that is missing or doesn't match its
-checksum or commit.  With WORDs, only entries whose path contains one.
+checksum or commit.  With WORDs, only entries whose path contains one
+of the WORDs.
 
 Each MANIFEST line is: KIND PATH ID URL
 

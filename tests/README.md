@@ -32,63 +32,69 @@ tests/kernel/run.sh     # the kernel, with a test program as init, booted
                         # from a RAM disk and then from five hard disks
 tests/libc/run.sh       # the C library, with a test program as init, in
                         # each model
-tests/ccom/run.sh       # the system's own C compiler, run here: the code
-                        # it generates, as it is and again as c2
-                        # improves it, and a program it compiled in each
-                        # model, that the system's assembler and linker
-                        # made; the same checks in the large model, run
-                        # on the system; and the compiler's two passes
-                        # and c2 as it compiled them, run there too
+tests/ccom/run.sh       # the system's own C compiler, run on the host:
+                        # the code it generates, as it is and again as
+                        # c2 improves it, and a program it compiled in
+                        # each model, assembled and linked by the
+                        # system's as and ld; the same checks in the
+                        # large model, run on the system; and the
+                        # compiler's two passes and c2 as the compiler
+                        # compiled them, run on the system too
 tests/ccom/self.sh      # the system making its compiler: cc, cpp, the
                         # passes, as, ld and the rest, twelve programs
                         # from their sources on the 286, twice, the
-                        # second time with the ones it had just made,
-                        # each to be what is made of it here
+                        # second time with the programs it had just
+                        # made; each must match the host build's copy
 tests/self/run.sh       # the system making itself: the kernel and
-                        # /boot, from /usr/src on the 286, each to be
-                        # what is made of it here; installed, and
-                        # started again (docs/building-on-the-286.md)
+                        # /boot, from /usr/src on the 286, each matching
+                        # the host build's copy; installed, and started
+                        # again (docs/building-on-the-286.md)
 tests/self/progs.sh     # the system making its compiler, libraries,
                         # programs, share's files and manual with
                         # upstream's Makefiles, make build in /usr/src,
-                        # and installing them: the root to be after it
-                        # as it was before
-tests/make/run.sh       # those Makefiles run here, with no machine:
-                        # the root they make is to have each file,
-                        # directory and device tests/make/list has,
-                        # with its mode, owner and group, and no more
-tests/self/changed.sh   # as much of that as a change calls for: the
-                        # Makefiles run here with no machine, then up
-                        # to three machines at once for what the
-                        # changed files are part of
-tests/self/split.sh     # all of it, a directory at a time, shared
-                        # between two machines or three at once
+                        # and installing them: the root afterwards must
+                        # be as it was before
+tests/make/run.sh       # upstream's Makefiles run on the host, with no
+                        # emulator: the root they make must have each
+                        # file, directory and device tests/make/list
+                        # has, with its mode, owner and group, and no
+                        # more
+tests/self/changed.sh   # only the parts of tests/self and tests/make
+                        # that a change calls for: the Makefiles run on
+                        # the host with no emulator, then up to three
+                        # emulators at once for what the changed files
+                        # are part of
+tests/self/split.sh     # all of tests/self/progs.sh, a directory at a
+                        # time, shared between two or three emulators
+                        # at once
 tests/floppy/run.sh     # the system formatting diskettes and making
                         # ones that start it, of 1.44 MB and 1.2 MB,
                         # and the machine started from each; one of
                         # 720K for tar and for a file system
-tests/install/run.sh    # the system making the diskette a machine
-                        # with nothing on its disk starts from, and
-                        # that machine restoring a dump of the root
-                        # and starting from its disk
-tests/netinstall/run.sh # the same diskette, and that machine installing
-                        # the system's packages over the network from a
-                        # server on the host: its root to be the
-                        # build's, and to start from its disk
-tests/disk/run.sh       # the system making a disk, as upstream has one
-                        # made: a label, a dump of its root restored,
-                        # the boot block and its sources on a second
-                        # drive, which must have what the system has,
-                        # and start it, alone and from the first
-                        # disk's /boot (wd(1))
+tests/install/run.sh    # the system making the install diskette; a
+                        # machine with an empty hard disk boots that
+                        # diskette, restores a dump of the root, and
+                        # starts from its hard disk
+tests/netinstall/run.sh # the same install diskette, and the machine
+                        # installing the system's packages over the
+                        # network from a server on the host: its root
+                        # must match the build's, and it must start
+                        # from its hard disk
+tests/disk/run.sh       # the system setting up a second hard disk, the
+                        # way upstream's docs do: a label, a dump of the
+                        # root restored, the boot block, and the
+                        # sources; the second disk must hold what the
+                        # first has, and must start the system both by
+                        # itself and from the first disk's /boot (wd(1))
 tests/memtest/run.sh    # memtest, which /boot loads to test the
                         # memory: from a diskette on the PS/2, two
-                        # passes, with one word changed under it, which
-                        # it must list; and a pass on an AT of 16 MB
+                        # passes, with one word changed during the
+                        # first pass, which memtest must list; and one
+                        # pass on an AT with 16 MB
 tests/as/run.sh         # the system's assembler against NASM: files
-                        # that both are to make the same of, the
-                        # kernel's assembly and the boot blocks among
-                        # them (no emulator)
+                        # that both assemblers must turn into the same
+                        # object, the kernel's assembly and the boot
+                        # blocks among them (no emulator)
 tests/preflight/run.sh  # tools/preflight.py, on two files with one of each
                         # thing it looks for (no emulator)
 tests/layouts/run.sh    # the host tools that write the system's
@@ -143,7 +149,7 @@ tests/quota/run.sh      # disk quotas: limits given with edquota, filled
                         # warnings at login used up, counted again with
                         # quotacheck and kept as the system starts again
 tests/mx/run.sh         # sendmail.MX in place of sendmail: letters
-                        # delivered here, and sent by SMTP to the
+                        # delivered locally, and sent by SMTP to the
                         # exchanger an MX record names
 tests/slip/run.sh       # SLIP on COM2, whose far end sends each packet
                         # back as its own: pings, and a program sent
@@ -170,11 +176,11 @@ tests/pascal/run.sh     # pi, px, pix and pxp: programs translated on
                         # pxp's listings, and what they print
 tests/prof/run.sh       # cc -p, f77 -p and prof: programs profiled on
                         # the system, and the calls prof counted
-tests/vt/run.sh         # the console's terminal emulator, on the machine
-                        # the system is built on
-tests/ve/run.sh         # the editor ve, built for that machine too: what
-                        # it makes of a file and the screen it draws
-                        # (no emulator)
+tests/vt/run.sh         # the console's terminal emulator, built and run
+                        # on the host
+tests/ve/run.sh         # the editor ve, also built and run on the host:
+                        # what it makes of a file and the screen it
+                        # draws (no emulator)
 ```
 
 Some tests boot the system as a real machine would have it: `tests/system`,
@@ -219,8 +225,8 @@ say. `tests/memtest` builds the boot programs and memtest as
   tools (`tools/ncc`, `as`, `ld -real`).
 - `tests/ccom` is another such program. Its tests are compiled by the
   tree's own compiler, `usr/src/lib/ccom`, with the second pass for the 286,
-  `usr/src/lib/ccom/i286`. Both passes are built for the machine the system
-  is built on, and `tools/ncc` runs them there. The code that checks each
+  `usr/src/lib/ccom/i286`. Both passes are built for the host, and
+  `tools/ncc` runs them on the host. The code that checks each
   value, `support.c`, is compiled the way the harness compiles a program: by
   the same compiler, or, with `TOOLS_PROGRAMS=cross`, by the cross compiler.
   In that case NASM assembles what the compiler under test wrote, and the
@@ -234,12 +240,12 @@ say. `tests/memtest` builds the boot programs and memtest as
   Everything else the compiler builds is built with `-O`. The suite ends by
   booting the kernel with programs built entirely by the system's own tools:
   compiled, assembled and linked by them (`tools/cc -ccom`), with the C
-  library they built. Its `/etc/init` first runs one program built for the
-  small model, again for the medium model and again for the large. Then it
+  library they built. The root's `/etc/init` first runs one program built
+  for the small model, again for the medium model and again for the large. Then it
   runs the tests above as one large-model program, with `support.c` compiled
   by the same compiler. Last, it runs the compiler as it compiled itself:
   the two passes on a C file, and `c2` on an assembly file. Each of these
-  must produce on the 286 exactly what it produced on this machine. The
+  must produce on the 286 exactly what it produced on the host. The
   library is in `obj/nlib`, where
   `make -C usr/src/lib/libc/i286 TOOLS=native` puts it and where
   `tools/cc -ccom` looks for it. By default the same tools build every
@@ -269,36 +275,36 @@ say. `tests/memtest` builds the boot programs and memtest as
   small-model one as data.
 - `tests/kernel` builds the kernel and boots it with a root file system
   made by `tools/mkfs.py`, which the kernel loads as its RAM disk. Its
-  `/etc/init` is a test program. It tests files, the break, `fork`,
-  `execve`, `vfork`, `wait`, pipes, signals, faults and a 287 error. It
-  runs twelve
-  processes at once in five slots, and 24 processes that together need more
+  `/etc/init` is a test program. The test program tests files, the
+  break, `fork`, `execve`, `vfork`, `wait`, pipes, signals, faults and a
+  287 error. It runs twelve processes at once in five slots, and 24 processes that together need more
   memory than the kernel has available, so that some are swapped out and
-  back in. The test then boots twelve more times with the root file system
-  and the swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit
-  cards, and SCSI ([disks](../docs/disks.md)). On these boots the test
+  back in. The test then boots thirteen more times with the root file
+  system and the swap area on a hard disk: IDE, MFM, IDE on each of four
+  8-bit cards, and SCSI ([disks](../docs/disks.md)). On these boots the test
   also reads and writes a partition directly and keeps files of 300K, and
   afterwards `tools/fsck.py` checks what the kernel left on the disk. On
   one boot every new process is made as when no memory at all is free
   for it, on the swap device ([processes](../docs/processes.md#swapping)).
-  Six of the twelve boot from the hard disk itself: the BIOS starts the boot
-  block, which loads `/boot`, which loads `/unix`
-  ([booting](../docs/boot.md)). Three of them need cards that 86Box
-  lacks, and are skipped unless the cards were added to it
-  ([the emulator](#the-emulator)).
+  Seven of the thirteen boot from the hard disk itself: the BIOS starts the
+  boot block, which loads `/boot`, which loads `/unix`
+  ([booting](../docs/boot.md)). Three others, loaded from a diskette, need
+  cards that 86Box lacks, and are skipped unless the cards were added to
+  86Box ([the emulator](#the-emulator)).
 - `tests/memtest` starts memtest as a user would, by typing its name at
   `/boot`: from a diskette on the PS/2, with a `miniroot` beside it that
   `/boot` must not load, and from a SCSI disk on the AT with 16 MB
   (`CPU=at`). memtest must report the memory each machine has. On the PS/2
-  it runs two passes, so that the second tests where it was in the first.
-  While the first waits in its bit fade test, the test changes a word
-  through 86Box's automation socket (`runtest.py --poke`). memtest must
-  list that word, with its address and the bit, and nothing else.
+  memtest runs two passes, so that the second pass tests the memory that
+  memtest's own code occupied during the first. While the first pass waits
+  in its bit fade test, the harness changes a word through 86Box's
+  automation socket (`runtest.py --poke`). memtest must list that word,
+  with its address and the bit, and nothing else.
 - `tests/libc` builds the C library and boots the kernel with a program as
   `/etc/init` that calls into each part of the library. The program is built
-  for each of the three models. When the small-model one is done, it runs
-  the medium-model one and then the large-model one. The large-model one has
-  extra checks of its own: `malloc` over many segments, and `__huge`
+  for each of the three models. When the small-model program is done, it
+  runs the medium-model program and then the large-model program. The
+  large-model program has extra checks of its own: `malloc` over many segments, and `__huge`
   pointers. With `TOOLS_PROGRAMS=native`, the test does the same with the
   library and the program compiled by the system's own compiler. That
   compiler has no `__huge`, so its large-model program uses `SEGADDR` to go
@@ -398,8 +404,9 @@ say. `tests/memtest` builds the boot programs and memtest as
   locally, one by an alias that `newaliases` has just rebuilt, and one with
   the configuration frozen. Then root has `named` serve a domain whose relay
   has three MX records. The two preferred records name hosts that do not
-  exist. `sendmail` sends a letter by SMTP, through the third, to its own
-  daemon, which was started while the machine had another name. A letter for
+  exist. `sendmail` sends a letter by SMTP, through the host the third
+  record names, to the system's own `sendmail` daemon, which was started
+  while the machine had another name. A letter for
   a relay that is not a host comes back at once. What these programs print
   must match `expected`
   ([sendmail.MX](../usr/src/usr.sbin/sendmail.MX/README.286)).
@@ -470,8 +477,8 @@ say. `tests/memtest` builds the boot programs and memtest as
   upstream's tests. What they print must match `expected`, which was worked
   out from the programs, because there is no other Fortran compiler to
   compare with. Also, what `f77 -O -S` makes of `libU77`'s `ioinit.f` must
-  be `tools/build/ioinit.s`, which is what the build on this machine is
-  given in its place. When it differs, the test puts the system's version in
+  be `tools/build/ioinit.s`, which the host build uses in its place. When
+  the two differ, the test puts the system's version in
   `obj/tests/fortran` for `tools/build` ([the
   toolchain](../docs/toolchain.md#fortran)).
 - `tests/pascal` boots the system with Pascal programs in `/root`, which
@@ -499,12 +506,12 @@ say. `tests/memtest` builds the boot programs and memtest as
   and `sysctl` along the way, and fails if any of them does not work
   ([performance](../docs/performance.md)).
 - `tests/vt` tests the console's terminal emulator, which touches no
-  hardware. The emulator is built with the C compiler of the machine the
-  system is built on, and runs there. The test checks what each sequence
+  hardware. The terminal emulator is built with the host's C compiler and
+  runs on the host. The test checks what each sequence
   leaves on the screen, where it leaves the cursor and what the terminal
   answers, against what a VT102 would do.
-- `tests/ve` tests the editor `ve`, built on the same machine in the same
-  way, from the same sources as the system's `ve`. It uses the system's
+- `tests/ve` tests the editor `ve`, built for the host in the same way,
+  from the same sources as the system's `ve`. It uses the system's
   termcap library, and `tests/ve/host` for what `ve` gets from the 286:
   segments, which come from `malloc`; copying between segments; and the
   terminal, of which there is none. The file that `ve`'s blocks go to can be
@@ -515,9 +522,9 @@ say. `tests/memtest` builds the boot programs and memtest as
 
 ## Not done, or not tested
 
-- The only large-model programs are `window`, `make`, `gzip`, `wget`
-  and `c2l`, the large-model build of `c2`. A program moved to the large model
-  needs checking first (`tools/lmlint.py`), and so does each library it
+- The only large-model programs are `window`, `make`, `gzip`, `wget`,
+  `pkg` and `c2l`, the large-model build of `c2`. A program moved to the
+  large model needs checking first (`tools/lmlint.py`), and so does each library it
   uses except the C library, which has been checked. A program that
   reads kernel structures with pointers in them, as `top`, `ps` and `w`
   do, cannot be moved, because the kernel's pointers are two bytes.
@@ -579,14 +586,15 @@ say. `tests/memtest` builds the boot programs and memtest as
 
 ## The system building itself
 
-`tests/self/run.sh` boots the system with that file system, and has it
-build `/boot`, run `config` and build the kernel. It compares each
-object file, the kernel, `/boot`, and what `config` writes with what
-the same sources produce on the host. Last, the kernel is built so that
-it says it was built on the system, and is installed with `/boot`, and
-the machine is restarted. It must come up on that kernel, with the
-`init`, `getty`, `login` and shell that it built. `PARTS=stand` or
-`PARTS=kernel` builds only one of the two.
+`tests/self/run.sh` boots the system from a hard disk that holds the
+sources in `/usr/src`, and has the system build `/boot`, run `config`
+and build the kernel. The test compares each object file, the kernel,
+`/boot`, and what `config` writes with what the same sources produce on
+the host. Last, the system builds the kernel again so that its version
+line says it was built on the system, and installs that kernel with
+`/boot`, and the machine restarts. The machine must come up on the new
+kernel, and root must log in. `PARTS=stand` or `PARTS=kernel` builds
+only one of the two.
 
 `tests/self/progs.sh` has the system build the compiler, the
 libraries, the programs, the files that are not programs, and the
@@ -640,9 +648,9 @@ change in two ways:
   way, which `tests/self/progs.sh` does not compare: `backgammon` and
   `pi`, whose Makefiles write the date or time into them; `adventure`'s
   game; `fortune`'s table, which `strfile -r` shuffles by the time; and
-  `phantasia`'s `void`. `tests/programs` and `tests/network` take a
-  root as `ROOTFS`.
-- With machines. Machines are then booted, at most three at once, to
+  `phantasia`'s `void`. `tests/programs` and `tests/network` can boot
+  the root that `tests/make` built, given as `ROOTFS`.
+- With emulators. Emulators are then booted, at most three at once, to
   build only what the changed files are part of
   (`tests/self/select.py`). The compiler and the kernel go to one
   machine, and the directories are shared out among the others by how
@@ -653,8 +661,10 @@ change in two ways:
   build tools, or to a header in `/usr/include` or `sys/h`, has the
   system build its compiler (`tests/ccom/self.sh`), the kernel, and one
   program of each model: `sed`, `csh` and `make`. A change to the host
-  build, or to what writes `/usr/src` for the system, has it build the
-  five programs above that the host check does not cover.
+  build, or to what writes `/usr/src` for the system, has the system
+  build the five programs that the host check does not cover, because
+  their Makefiles build and run helper programs: `awk`, `tcsh`, `ex`,
+  `battlestar` and `hack`.
   `changed.sh -n` says which, and why, and runs nothing.
 
 `tests/self/progs.sh` and `tests/self/changed.sh` boot the machine with
@@ -665,12 +675,13 @@ identical byte for byte, in less than half the time. This shows
 nothing about whether a 286 runs the system; that is for `run.sh` and
 the other suites, on the 286.
 
-`sh tests/self/split.sh` runs all of it, one directory at a time, on
-two or three machines at once, each with a fixed share. Three is the
-most, since each machine keeps one host processor busy for as long as
-it runs. With the faster processor that takes a quarter of an hour.
+`sh tests/self/split.sh` runs all of `tests/self/progs.sh`, one
+directory at a time, on two or three emulators at once, each with a
+fixed share. Three is the most, since each emulator keeps one host
+processor busy for as long as it runs. With the faster processor,
+`split.sh` takes a quarter of an hour.
 
-Those times are for building the directories one at a time.
+That quarter of an hour is for building the directories one at a time.
 `make build` builds the C library twice, and the compiler twice as
 well. With the faster processor (above),
 `make build` and `make installsrc` took 4 hours 37 minutes, which was
@@ -695,17 +706,18 @@ system.
 
 With `CPU=fast`, the same machine has a 286 at 25 MHz, the fastest 286
 86Box has, with no wait states and 86Box's fast timer chip
-(`tests/harness/86box-fast.cfg`). 86Box gives the PS/2 no highest speed,
-and keeps it. It is still a 286, which faults on anything a
-286 lacks, so it is for any test but those that time the system
+(`tests/harness/86box-fast.cfg`). 86Box sets no speed limit for the
+PS/2, so the PS/2 keeps the 25 MHz the configuration gives it. The
+processor is still a 286, which faults on anything a 286 lacks, so
+`CPU=fast` is for any test except those that time the system
 (`tests/bench`, [performance](../docs/performance.md)). Where a suite waits on
 the machine more than it waits on typed steps it gains most: `tests/system`
 took 46 seconds instead of 73. The harness runs 86Box unpaced either way:
 the speed sets how much emulated time the work takes, and so how much of
 the host's time goes on what 86Box does each emulated second, the clock,
-the devices and the screen. The exact timer chip, which 86Box gives a 286,
-steps each of its 1.19 million counts a second, and took more of the
-host's time than the 286 did.
+the devices and the screen. 86Box's exact timer chip, its default for a
+286, steps through each of its 1.19 million counts a second, and took
+more of the host's time than the emulated 286 did.
 
 With `CPU=at`, the machine is the one a release ships: a GW-286CT GEAR,
 an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB
@@ -719,20 +731,20 @@ place of 4 MB, and its CMOS memory says so, or the BIOS stops at error
 164. `MEM=1024` is the least the system runs in: there `tests/system`
 expects the second read of a file to read the disk, since 64 buffers
 keep no file data. `tests/programs` passes there with `TIMEOUT=4800`,
-since swapping makes it slower than 2400 seconds allow. Two of its
-checks are there for 1 MB, and pass without swapping with more:
-`compress-many` runs the largest program, the 16-bit `compress`, while
-18 other processes wait, and `toobig` asks for memory until it is
-refused. `tests/netinstall`
-passes with `MEM=2048`. With
-1 MB it cannot work: the install diskette's root is 800K of memory
-above 1M, where 1 MB has 384K.
+since swapping makes it slower than 2400 seconds allow. Two of
+`tests/programs`' checks exist for 1 MB, and pass without swapping when
+the machine has more: `compress-many` runs the largest program, the
+16-bit `compress`, while 18 other processes wait, and `toobig` asks for
+memory until it is refused. `tests/netinstall` passes with `MEM=2048`.
+With 1 MB, `tests/netinstall` cannot work: the install diskette's root
+takes 800K of memory above 1M, and a 1 MB machine has only 384K
+there.
 
 With `FPU=none` in the environment, the PS/2 has no 287, and its CMOS
 memory says so, or the BIOS stops at error 162. The kernel then
 emulates the 287 (`tests/fpu`). With `FPU=softfloat`, 86Box's 287 works
-out each result to the bit, as a 287 does; by default it uses the host's
-doubles, which can differ in the last bit of a long double.
+out each result to the bit, as a real 287 does; by default 86Box uses
+the host's doubles, which can differ in the last bit of a long double.
 
 `runtest.py` works with a released 86Box, which opens a window and runs in
 real time. It works better with an 86Box built with the automation socket, a

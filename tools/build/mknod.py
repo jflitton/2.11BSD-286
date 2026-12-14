@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The system's mknod(8), where the system is built, for MAKEDEV
+"""The system's mknod(8), on the build host, for MAKEDEV
 (tools/build/commands.sh).
 
 usage: mknod.py OUT NAME b|c MAJOR MINOR
 
 Only the system makes a device.  NAME is made a file, which chmod and
 chgrp then see to as any other (chmod.py, chown.py), and a line of
-OUT/devices says it is the device: the number of its inode, b or c, and
-the two numbers.  Its mode is as mknod(2) gives it, 666 less the umask,
-which a line of OUT/meta says, as install.py's do.
+OUT/devices says the file is the device: the number of its inode, b
+or c, and the two numbers.  Its mode is as mknod(2) gives it, 666 less
+the umask, which a line of OUT/meta says, as install.py's do.
 """
 import os
 import sys

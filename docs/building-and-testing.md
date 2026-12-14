@@ -1,7 +1,7 @@
 # Building and testing
 
-For anyone changing the system: how to set up, build it, and test a
-change.
+For anyone changing the system: how to set up, build the system, and
+test a change.
 
 ## Setup
 
@@ -11,7 +11,7 @@ change.
 - A case-sensitive file system for the repository: some file names in
   the tree differ only in case.
 - 86Box 6.0 or later, for the tests. A build of 86Box with the
-  automation socket runs them much faster
+  automation socket runs the tests much faster
   ([the emulator](../tests/README.md#the-emulator)).
 - Optional: the cross compiler, Open Watcom v2 with NASM
   ([the compiler](toolchain.md#open-watcom-the-cross-compiler)):
@@ -25,7 +25,7 @@ change.
 - Optional: manuals, upstream's tape and other reference material:
   `tools/fetch-reference.py` fetches what is missing, and `--list` shows
   what there is. `reference/MANIFEST` says what each item is for. To add
-  one, add a line with `-` as its checksum and run
+  an item, add a line with `-` as its checksum and run
   `tools/fetch-reference.py --pin`.
 
 ## Where things are
@@ -82,15 +82,15 @@ alone builds with `make -C usr/src/lib/libc/i286`, in `obj/nlib`.
 | `TOOLS=cross` | build with the cross compiler, in `obj/PC`, `obj/stand` and `obj/build` |
 
 [Booting](boot.md) and [disks](disks.md) give more detail, and [the root
-file system](build-internals.md#the-root-file-system) describes what is in it.
+file system](build-internals.md#the-root-file-system) describes what is in
+the root file system.
 
 ### Configuring the kernel
 
-The kernel is configured as in 2.11BSD
-(`usr/doc/2.10/setup.2.10/4.t`). `usr/src/sys/conf/PC` describes the
-machine, one name and value per line, and the script `config` turns it
-into `usr/src/sys/PC`, where the kernel is built. To make a kernel of
-your own:
+The kernel is configured as in 2.11BSD (`usr/doc/2.10/setup.2.10/4.t`).
+`usr/src/sys/conf/PC` describes the machine, one name and value per
+line, and the script `config` turns that file into `usr/src/sys/PC`,
+where the kernel is built. To make a kernel of your own:
 
 ```sh
 cd usr/src/sys/conf
@@ -99,7 +99,7 @@ sh config MINE                      # ./config MINE on the system
 make -C ../MINE                     # obj/nMINE/unix, here
 ```
 
-The file sets:
+The configuration file sets:
 
 - the clock rate (`LINEHZ`) and the time zone (`TIMEZONE`);
 - `MAXUSERS`, which sets the size of the process, file and inode tables;
@@ -121,8 +121,8 @@ device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
 ## Testing
 
 The tests boot the system, or a test program, in 86Box, and check what
-it does. [tests/README.md](../tests/README.md) says what each suite
-checks.
+the system or the program does. [tests/README.md](../tests/README.md)
+says what each suite checks.
 
 ### Running suites
 
@@ -137,16 +137,16 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
 - Each run prints one line as it ends: PASS or FAIL, how long it took,
   its log, and the system's serial output.
 - `-j N` builds the system once, then runs up to N suites at once. Each
-  machine keeps one host processor busy. Run `tests/self/changed.sh` by
-  itself: it starts three machines of its own.
+  emulator keeps one host processor busy. Run `tests/self/changed.sh` by
+  itself: it starts three emulators of its own.
 - `ONLY` names checks of `tests/programs` or `tests/network`, separated
   by spaces or commas. Only those run, without the steps at a terminal.
   `tests/network` always runs its `setup` check too, which brings the
   network up.
-- `run.sh` refuses to start while another run or a build is going in
-  the same checkout, because they share `obj/root/root.fs`, and warns
-  if the sources changed during a run. Another checkout, such as a git
-  worktree, has its own `obj`.
+- `run.sh` refuses to start while another run or a build is going in the
+  same checkout, because every run and build there shares
+  `obj/root/root.fs`, and warns if the sources changed during a run.
+  Another checkout, such as a git worktree, has its own `obj`.
 
 ### Which test a change wants
 
@@ -179,17 +179,18 @@ The times are from single runs with an 86Box that has the automation socket.
 | the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
 | `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
 
-The build on this machine makes the same files that the system makes from
-the same Makefiles, identical to the byte, except for the few files that
-`tests/self/differs` names, which contain the time they were made. Only the
-system itself can show what its tools cannot do within their 64K segments,
-and what its `sh` and `make` do differently; `tests/self/changed.sh` is for
-that.
+The host build makes the same files that the system makes from the same
+Makefiles, identical to the byte, except for the few files that
+`tests/self/differs` names, which contain the time they were made. Only
+the system itself can show what its tools cannot do within their 64K
+segments, and what its `sh` and `make` do differently;
+`tests/self/changed.sh` is for that.
 
-One program can be tried on a disk of its own. Compile it with the cross
-compiler as its Makefile would, put it in its place in the cross build's
-root (`make -C usr/src root TOOLS=cross` writes `obj/build/root.proto`), and
-boot. A disk made this way is clean, so `/etc/rc` does not check it.
+One program can be tried on a disk of its own. Compile the program with
+the cross compiler as its Makefile would, put the program in its place in
+the cross build's root (`make -C usr/src root TOOLS=cross` writes
+`obj/build/root.proto`), and boot. A disk made this way is marked clean,
+so `/etc/rc` does not check its file system.
 
 ```sh
 . tools/env.sh
@@ -211,13 +212,14 @@ disk emulator, such as a ZuluSCSI:
 python3 tools/card.py /Volumes/CARD/HD0_2.11BSD.hda
 ```
 
-It backs up the card's image to `obj/card`, builds the system, and
-makes a 128 MB image: the root, swap, and the sources on `/usr/src`. It
-carries over the machine's own files from the old image: `/etc/rc.conf`,
-the accounts, and files the machine changed or added, such as those
-under `/home`. Where the new build changed the same file, its copy goes
-beside the machine's as `FILE.new`. Then it writes the card, compares
-the copy, and ejects the card. `obj/card/report.txt` lists what was
+`card.py` backs up the card's image to `obj/card`, builds the system,
+and makes a 128 MB image: the root, swap, and the sources on `/usr/src`.
+The script carries over the machine's own files from the old image:
+`/etc/rc.conf`, the accounts, and files the machine changed or added,
+such as those under `/home`. Where the new build changed the same file,
+the new build's copy goes beside the machine's as `FILE.new`. Then the
+script writes the card, checks the card's copy against the new image,
+and ejects the card. `obj/card/report.txt` lists what was
 carried over. `--no-write` only makes `obj/card/new.hda`, and
 `--from IMAGE` takes the machine's files from another image, such as a
 backup. The comment in the script gives the rules in full.

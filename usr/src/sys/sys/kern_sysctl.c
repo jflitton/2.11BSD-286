@@ -1004,10 +1004,11 @@ again:
 	/*
 	 * 80286: while SLOAD or SLOCK is set, the user structure is in
 	 * memory, in the process's slot or at p_addr.  The machine's ucopy
-	 * knows which.  Otherwise it is on the swap device at p_addr, as
-	 * in 2.11BSD.  An address says which swap device it is on (swdev).
-	 * The process may come back into memory, and even finish, while
-	 * this waits for a buffer or for the disk.  Then what was read is
+	 * knows which.  Otherwise the user structure is on the swap device
+	 * at p_addr, as in 2.11BSD.  The address says which swap device the
+	 * structure is on (swdev).  The process may come back into memory,
+	 * and even finish, while this code waits for a buffer or for the
+	 * disk.  Then what was read is
 	 * not used.
 	 */
 	if	(p->p_flag & (SLOAD|SLOCK))

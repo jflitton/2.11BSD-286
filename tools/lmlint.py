@@ -22,9 +22,11 @@ The definition is looked for in the FILEs, in the files named with -k
 library's sources and its table of system calls.  Reported:
 
     0 for a pointer     a constant where the function takes a pointer
-    pointer for an int  a string, an address or NULL where it takes an
-                        int: NULL is 0L in the large model (tools/cc286.h)
-    count               more or fewer arguments than it is defined with
+    pointer for an int  a string, an address or NULL where the function
+                        takes an int: NULL is 0L in the large model
+                        (tools/cc286.h)
+    count               more or fewer arguments than the function is
+                        defined with
     not declared        the function returns a pointer, or a long, and
                         was not declared where it is called
     not known           a function called with no prototype whose
@@ -36,7 +38,7 @@ The compiler takes a cast as intended and says nothing about it.  So
 last, by pattern alone, the script reports a cast to an integer type
 of a name that the file declares as a pointer.
 
-What it prints is a list to read, not a verdict.  An argument that is
+What lmlint prints is a list to read, not a verdict.  An argument that is
 an expression is not checked, and for a function with a variable
 number of arguments only the first argument is known.  Needs
 `. tools/env.sh`.

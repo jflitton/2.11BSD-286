@@ -14,8 +14,8 @@
 # out, because the 286 has them in assembly too, in ../i286/gen.  The
 # 286 also leaves out fakcu.o, the empty _cleanup that exit() calls in
 # a program without stdio.  fakcu.o relies on the PDP-11's order of the
-# library.  The 286's ld took it in place of stdio's _cleanup, so stdio
-# output was not flushed at exit.
+# library.  The 286's ld took fakcu.o's _cleanup in place of stdio's,
+# so stdio output was not flushed at exit.
 #
 SRCS=	${STDSRC} ${MDSRC}
 OBJS=	${STDOBJ} ${MDOBJ}

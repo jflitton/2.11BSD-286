@@ -108,8 +108,8 @@ ec_read(struct dp_softc *sc, u_int addr, char ANYSPACE *buf, int n)
 
 /*
  * Copy the frame in the mbuf chain m to the transmit buffer, padded to
- * Ethernet's minimum with zeros, and free the chain.  Returns its
- * length.
+ * Ethernet's minimum with zeros, and free the chain.  Returns the
+ * frame's length.
  */
 static int
 ec_put(struct dp_softc *sc, struct mbuf *m)
@@ -155,7 +155,8 @@ ec_memok(struct dp_softc *sc)
 /*
  * Is there a card at the port ecport[i]?  The gate array names the port
  * the card is at, and the station address starts with one of 3Com's
- * prefixes.  If not, the one register changed is set back.
+ * prefixes.  If there is no card, the one register the probe changed is
+ * set back.
  */
 static int
 ecprobe(struct dp_softc *sc, int unit, int i)

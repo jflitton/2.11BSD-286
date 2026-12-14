@@ -1,35 +1,36 @@
 # commands.sh TOP OUT MODE LIBROOT: fill OUT/bin with the system's
-# commands, in forms that run on this machine, for the Makefiles that
+# commands, in forms that run on the host, for the Makefiles that
 # tools/build/build.sh runs.  MODE is native, cross or xlib, and says
 # which compiler to use (cc.py).  LIBROOT is the root whose libraries
 # cc links with.  The commands:
 #
 #	sh		sh.py, the shell make runs commands with.  When a
 #			Makefile builds a program and runs it, sh.py runs
-#			a version for this machine instead, compiled from
+#			a version for the host instead, compiled from
 #			the same C.  Some of these are made here, in
 #			OUT/hostbin/DIR: zic, a link to obj/host's, and
 #			three scripts, strfile, initdeck and setfiles.
 #			The scripts write files in the 286's layout with
 #			tools/strfile.py, initdeck.py and setfiles.py.
 #	cc		cc.py
-#	as		the system's, compiled for this machine.  With
+#	as		the system's, compiled for the host.  With
 #			the cross compiler, NASM (as.py).
-#	cpp		the system's, compiled for this machine
+#	cpp		the system's, compiled for the host
 #	ld		the same, set to find the root's libraries
 #			(ld.py).  With the cross compiler, cc.py links.
 #	yacc, lex	the same
 #	xstr, mkstr, tsort, what  the tree's (ucb/xstr.c, ucb/mkstr,
-#			usr.bin/tsort.c, ucb/what.c), compiled here for
-#			this machine
-#	ar, ranlib	ar.py.  It writes the whole library each time
+#			usr.bin/tsort.c, ucb/what.c), compiled for the
+#			host
+#	ar, ranlib	ar.py.  ar.py writes the whole library each time
 #			with tools/ar.py, including ranlib's symbol table.
 #			A library of the cross compiler's objects gets no
 #			table.  ranlib does nothing.
-#	lorder		tools/lorder.py.  It prints what the system's
-#			lorder prints.  For an object of the cross
-#			compiler's, it prints only the object's name.
-#	nroff, manroff	the system's nroff, compiled for this machine
+#	lorder		tools/lorder.py.  lorder.py prints what the
+#			system's lorder prints.  For an object of the
+#			cross compiler's, lorder.py prints only the
+#			object's name.
+#	nroff, manroff	the system's nroff, compiled for the host
 #			(nroff.py, which replaces each .so request with
 #			the file it names, and dates the page by when its
 #			source last changed in git)
@@ -39,63 +40,64 @@
 #			tokenscript.  pascal's Makefiles run gram.ex on
 #			eyacc's output, and px's Emake.ed.  ex.py runs
 #			these scripts as ex and ed would.
-#	spellin, tbl	the tree's, compiled here for this machine.
+#	spellin, tbl	the tree's, compiled for the host.
 #			spell's Makefile runs the installed spellin to
 #			make its lists, and phantasia's runs tbl.
 #	mkerrlst	tools/mkerrlst.py, in place of the mkerrlst that
-#			mkerrlst's Makefile installs and runs.  It writes
-#			/etc/syserrlst.
+#			mkerrlst's Makefile installs and runs.
+#			mkerrlst.py writes /etc/syserrlst.
 #	f77		only for usr.lib/libU77's ioinit.f, the one
-#			Fortran file a Makefile compiles.  It assembles
-#			tools/build/ioinit.s, which is what the system's
-#			f77 -O makes of ioinit.f, the way that f77 runs
-#			the assembler.  No f77 runs here.  Its first pass
-#			is written in an old C that this machine's
-#			compiler rejects, where any structure member can
-#			be used through any pointer.  (tests/fortran
-#			checks ioinit.s against the system's f77 output.)
+#			Fortran file a Makefile compiles.  This f77
+#			assembles tools/build/ioinit.s, which is what the
+#			system's f77 -O makes of ioinit.f, the way that
+#			f77 runs the assembler.  No f77 runs on the host.
+#			f77's first pass is written in an old C that the
+#			host's compiler rejects, where any structure
+#			member can be used through any pointer.
+#			(tests/fortran checks ioinit.s against the system's
+#			f77 output.)
 #	makewhatis	the system's script, run by sh.py
 #	mkpasswd	tools/mkpasswd.py, for the -p form that etc's
-#			distribution runs.  It writes FILE.orig, the
-#			password file, and FILE.dir and FILE.pag, its
+#			distribution runs.  mkpasswd.py writes FILE.orig,
+#			the password file, and FILE.dir and FILE.pag, its
 #			database.
 #	newaliases	tools/mkaliases.py, for distribution's
-#			newaliases -oAFILE.  It writes FILE.dir and
-#			FILE.pag.
+#			newaliases -oAFILE.  mkaliases.py writes FILE.dir
+#			and FILE.pag.
 #	uuname		only -l, which prints uucp's name for the system.
 #			uucp's Makefile names two of its spool
-#			directories after it.  The name printed is
+#			directories after that name.  The name printed is
 #			uucp.h's MYNAME, which the system uses until
-#			rc.conf gives it one, not this machine's name.
-#	mknod		mknod.py, for MAKEDEV.  It records in OUT/devices
-#			which files are devices.
-#	tar		this machine's (tar.py).  For tar xp it records in
+#			rc.conf gives it one, not the host's name.
+#	mknod		mknod.py, for MAKEDEV.  mknod.py records in
+#			OUT/devices which files are devices.
+#	tar		the host's (tar.py).  For tar xp it records in
 #			OUT/meta that the files written belong to root and
 #			group wheel.  tar xp keeps each file's owner, and
 #			the files of the system's /usr/src belong to root
 #			and wheel.
 #	strip		tools/strip.py
 #	install		install.py
-#	expr		this machine's, plus the system's substr
+#	expr		the host's, plus the system's substr
 #	size		does nothing
-#	ln, rm, mv, cp, mkdir	this machine's.  A path in the
+#	ln, rm, mv, cp, mkdir	the host's.  A path in the
 #			system's root is changed to the same path under
 #			OUT/dest.  For ln -s NAME LINK, NAME is kept as the
 #			system will read it, even if sh.py rewrote it into
 #			OUT/dest (rn's rrn links to /usr/new/rn).
 #	dd		the same, for if= and of=.  pi's Makefile uses dd
 #			to write npx_header.
-#	chmod		chmod.py, the same.  It records in OUT/meta the
-#			mode the file should have, since this machine may
+#	chmod		chmod.py, the same.  chmod.py records in OUT/meta
+#			the mode the file should have, since the host may
 #			not set setuid.
-#	chown, chgrp	chown.py.  It records in OUT/meta the owner and
-#			group a file should have, since only the system
-#			can give a file to another user.
-#	make		this machine's, told with -o that each of the
+#	chown, chgrp	chown.py.  chown.py records in OUT/meta the
+#			owner and group a file should have, since only the
+#			system can give a file to another user.
+#	make		the host's, told with -o that each of the
 #			root's directories exists and is old, as on the
 #			system.  So a rule that creates one does not run.
 #			make does not pass -o on to the makes it runs, so
-#			each of them gets it here.
+#			each of them gets -o here.
 top=$1 out=$2 mode=${3:-native} libroot=${4:-$2/dest}
 hostmake=$(command -v make)
 b=$out/bin
@@ -155,7 +157,7 @@ run() {		# run NAME COMMAND...: write OUT/bin/NAME to run COMMAND
 run sh python3 -I "$here/sh.py" "$h" "$out"
 run cc python3 -I "$here/cc.py" "$top" "$out" "$mode" "$libroot"
 run install python3 -I "$here/install.py" "$out"
-# expr substr, which the system's expr has and this machine's may not
+# expr substr, which the system's expr has and the host's may not
 cat > "$b/expr" <<'END'
 #!/bin/sh
 if [ "$1" = substr ]; then

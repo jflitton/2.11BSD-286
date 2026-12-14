@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""The system's nroff, where the system is built, for tools/build/build.sh.
+"""The system's nroff, on the build host, for tools/build/build.sh.
 
 usage: nroff.py TOP [FLAG...] [FILE...]
 
-The tree's nroff as it is compiled for this machine, TOP/obj/host/nroff,
-which looks for its macros and tables in tmac/ and term/ where it is,
-and so is run there.  What it reads, the FILEs or, with none, the
-standard input, has each `.so NAME` put in its place first, as the
-system's nroff reads NAME: from the directory it is run in, and
+The tree's nroff as it is compiled for the host, TOP/obj/host/nroff,
+which looks for its macros and tables in tmac/ and term/ beside the
+nroff program, and so is run in that directory.  What nroff reads, the
+FILEs or, with none, the standard input, has each `.so NAME` put in its
+place first, as the system's nroff reads NAME: from the directory
+nroff.py is run in, and
 /usr/include from the tree's, which is the system's.
 
 A page's footer says Printed and the date.  nroff is linked with

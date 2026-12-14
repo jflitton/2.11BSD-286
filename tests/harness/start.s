@@ -2,7 +2,7 @@
 ;
 ; The boot sector (usr/src/sys/i286stand/fdboot.s) enters here with DS set
 ; to the data segment, which tools/mkfd.py --spread made a full 64K.  The
-; stack goes at the top of it.
+; stack goes at the top of the data segment.
 ;
 ; When main returns, its value is reported on the console as a line
 ; "@exit NN" (two hex digits), which is what tests/harness/runtest.py waits

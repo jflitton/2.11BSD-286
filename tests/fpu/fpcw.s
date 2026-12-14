@@ -12,7 +12,8 @@ _setcw: push    bp
         pop     bp
         ret
 
-; getsw(): the status word.  clrex(): clear its exception flags.
+; getsw(): the status word.  clrex(): clear the status word's exception
+; flags.
         global  _getsw, _clrex
 _getsw: fstsw   ax
         ret

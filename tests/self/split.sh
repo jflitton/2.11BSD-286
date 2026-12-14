@@ -19,13 +19,14 @@
 #	with two	1  as with three
 #			2  the compiler, the libraries and the programs
 #
-# Machine 2 builds its programs with the compiler and the libraries it
-# built and installed.  Machine 3 uses the ones the system came with.
-# If machine 2 passes, those are the same, byte for byte and member for
-# member.  make build builds the compiler twice, the second time with
-# itself, and builds everything on one machine in the order of
-# usr/src's Makefile.  Only progs.sh run on its own does that.  With
-# -n, split.sh prints each machine's share and boots none.
+# Machine 2 builds its programs with the compiler and libraries that it
+# built and installed itself.  Machine 3 uses the compiler and libraries
+# its root came with.  If machine 2 passes, the two sets are identical,
+# byte for byte and library member for library member, so machine 3's
+# result holds too.  A full make build, which builds the compiler twice
+# (the second time with itself) and builds everything on one machine in
+# the order of usr/src's Makefile, runs only when progs.sh is run on its
+# own.  With -n, split.sh prints each machine's share and boots none.
 #
 # The machines emulate the faster processor (CPU=486,
 # tests/harness/runtest.py) unless CPU chooses the 286.
@@ -55,8 +56,9 @@ top=$(cd "$(dirname "$0")/../.." && pwd)
 out=$top/obj/tests/self$case-split
 mkdir -p "$out"
 
-# Build everything here once, before the machines start, so that no
-# machine builds a file another one is reading.
+# Build everything on the host once, before the machines start, so that
+# no machine's run.sh builds a host file while another machine is
+# reading it.
 if [ -z "$dry" ]; then
     buildsys
     cp "$top/obj/root/root.fs" "$out/root.fs"

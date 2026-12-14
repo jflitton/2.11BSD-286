@@ -75,9 +75,9 @@ static struct {
 /*
  * The commands that are out, at most one per driver's CCB.  r_pa is the
  * CCB's physical address, which the adapter hands back when the command
- * is done; 0 means the slot is free.  r_done is the function to call
- * then.  r_ticks is the seconds the command has been out, and r_limit
- * the seconds it may be out.
+ * is done; 0 means the slot is free.  r_done is the function to call when
+ * the command is done.  r_ticks is the seconds the command has been out,
+ * and r_limit the seconds it may be out.
  */
 #define	AHA_NRUN	2		/* one for sd, one for st */
 static struct aharun {
@@ -105,9 +105,10 @@ ahabusy()
  * How the adapter shares the AT bus.  When the SCSI bus is as fast as
  * the AT bus, this sets a disk's speed.  There are three values: the
  * microseconds the adapter holds the bus (bus on, 2 to 15); the
- * microseconds it then lets it go (bus off, 1 to 64, in steps of 4);
- * and its transfer speed on the bus in tenths of a megabyte a second.
- * A speed of 0 keeps what its switches or its own setup program set.
+ * microseconds the adapter then leaves the bus free (bus off, 1 to 64,
+ * in steps of 4); and its transfer speed on the bus in tenths of a
+ * megabyte a second.  A speed of 0 keeps the speed that the adapter's
+ * switches or its own setup program set.
  *
  * The defaults, 11 and 4, are the adapter's own.  A real disk read 32K
  * at a time gave 2.03 MB/s at 7 and 5, 2.38 at 11 and 4, and 2.77 at 15
@@ -123,16 +124,16 @@ ahabusy()
  * refresh gets no time either; that is why 15 is the maximum.
  *
  * sysctl sets the three values (machdep.aha_buson, aha_busoff,
- * aha_speed).  They are sent to the adapter again each time it is
- * reset.  A speed the machine's memory cannot keep up with corrupts the
- * data read and written.
+ * aha_speed).  The values are sent to the adapter again each time the
+ * adapter is reset.  A speed the machine's memory cannot keep up with
+ * corrupts the data read and written.
  */
 static int ahatune[3] = { 11, 4, 0 };
 static u_char ahaspeeds[] = { 50, 67, 80, 100, 57 };	/* AC_SPEED's codes */
 
 /*
- * Send one of the three values to the adapter.  Returns 0 if it took
- * it.  A speed of 0 is not sent.
+ * Send one of the three values to the adapter.  Returns 0 if the
+ * adapter accepted the value.  A speed of 0 is not sent.
  */
 static int
 ahaset(which, v)
@@ -256,9 +257,9 @@ ahasetup(how)
 	/*
 	 * A C, CF or CP whose BIOS uses 255-head translation keeps its
 	 * mailboxes locked.  This stops a driver that does not know that
-	 * translation from using the disk.  They are unlocked with the
-	 * lock code AC_EXTBIOS returns.  Older adapters do not know the
-	 * command.
+	 * translation from using the disk.  The mailboxes are unlocked
+	 * with the lock code AC_EXTBIOS returns.  Older adapters do not
+	 * know the command.
 	 */
 	c[0] = AC_EXTBIOS;
 	if (ahacmd(c, 1, aha.a_xbios, 2) == 0 &&
@@ -287,8 +288,8 @@ ahasetup(how)
 	}
 	/*
 	 * The adapter uses its DMA channel only to request the bus.  The
-	 * DMA controller does not drive it, so put the channel in
-	 * cascade mode.
+	 * DMA controller does not drive the channel, so put the channel
+	 * in cascade mode.
 	 */
 	if (aha.a_dma) {
 		outb(0xD6, 0xC0 | aha.a_dma - 4);
@@ -341,10 +342,11 @@ aharate(b, wr)
  * knows it once it has sent the target a command.  Returns the rate in
  * tenths of a megabyte a second if the transfer is synchronous, 0 if it
  * is not, or -1 if the adapter will not say.  The adapter is asked only
- * when no command is out; otherwise this returns -1.  On the C series
- * the period counts from 100 ns, by its technical reference (5-11).  On
- * a real CF that gave the rate its disk said it had agreed to.  On a B
- * it counts from 200 ns, as other drivers have it.  Called at splbio.
+ * when no command is out; otherwise this returns -1.  On the C series the
+ * period counts from 100 ns, by its technical reference (5-11).  On a
+ * real CF, that rule gave the rate the disk said it had agreed to.  On a
+ * B the period counts from 200 ns, as other drivers have it.  Called at
+ * splbio.
  */
 ahasync(target)
 	int target;
@@ -367,8 +369,8 @@ ahasync(target)
 
 /*
  * The sysctl handler for ahatune.  A read returns the value the adapter
- * reports, if there is an adapter and no command is out.  Otherwise it
- * returns the value last sent.  A new value is sent only between
+ * reports, if there is an adapter and no command is out.  Otherwise the
+ * read returns the value last sent.  A new value is sent only between
  * commands, so a write may fail with EBUSY and need trying again.
  */
 ahasysctl(which, oldp, oldlenp, newp, newlen)
@@ -622,10 +624,10 @@ ahaend(pa, st)
 }
 
 /*
- * Send a driver's CCB.  When the command is done, done(how) is called
- * at splbio.  how is the mailbox status, MBI_..., or one of two others.
- * AHA_LOST means the adapter never answered, and it and the SCSI bus
- * have been reset.  AHA_DEAD means the reset failed too, and nothing
+ * Send a driver's CCB.  When the command is done, done(how) is called at
+ * splbio.  how is the mailbox status, MBI_..., or one of two others.
+ * AHA_LOST means the adapter never answered, and the adapter and the SCSI
+ * bus have been reset.  AHA_DEAD means the reset failed too, and nothing
  * more can be sent.  The command may be out secs seconds before it is
  * given up as lost, or ahatimeout seconds if secs is 0.  Called at
  * splbio.
@@ -652,10 +654,10 @@ ahago(cp, done, secs)
 }
 
 /*
- * Send a CCB and poll until its command is done.  This is for probing
- * the bus, before there is anything else to do.  If another driver's
- * command ends meanwhile, it goes to that driver.  Returns the mailbox
- * status, or AHA_LOST.  Called at splbio.
+ * Send a CCB and poll until its command is done.  This is for probing the
+ * bus, before there is anything else to do.  If another driver's command
+ * ends meanwhile, that command's end goes to its driver.  Returns the
+ * mailbox status, or AHA_LOST.  Called at splbio.
  */
 ahapoll(cp)
 	struct ccb *cp;

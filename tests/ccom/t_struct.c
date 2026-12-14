@@ -26,7 +26,7 @@ struct s6 a6[4];
 int ncalls;
 
 /*
- * This file's own, which support.c's functions also call.
+ * This file's own functions, which support.c's functions also call.
  */
 struct s2
 n_mk2(a)
@@ -263,7 +263,7 @@ values()
 	LK(g10.l, -70000L);
 	CK(g10.v[1], -5);
 
-	/* one that is made of the one it replaces */
+	/* a structure made from the one it replaces */
 	g6 = swap6();
 	CK(g6.a, 13);
 	CK(g6.b, 12);
@@ -445,7 +445,7 @@ pointers()
 	CK(g24.v[6], 66);
 	CK(fp == &f, 1);
 
-	/* support.c calls this file's */
+	/* support.c calls this file's functions */
 	CK(call2(n_mk2, n_take2), 28);
 	CK(call4(n_mk4, n_take4), 55);
 	CK(call6(n_mk6, n_take6), 94);

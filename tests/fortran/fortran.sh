@@ -1,9 +1,9 @@
 # The script tests/fortran has the system run (tests/fortran/run.sh).
-# It compiles the programs beside this with f77 and runs them, passes
-# ratfor's program and struct's output through f77, and runs efl's
-# tests.  It compares what f77 makes of libU77's ioinit.f with
-# tools/build/ioinit.s.  f77's messages about a file are shown only if
-# it fails.
+# It compiles the programs in this directory with f77 and runs them,
+# passes ratfor's program and struct's output through f77, and runs
+# efl's tests.  It compares the assembly f77 makes from libU77's
+# ioinit.f with tools/build/ioinit.s.  f77's messages about a file are
+# shown only if f77 fails.
 cd /root
 echo "== control"
 f77 -o t1 t1.f > t1.log 2>&1 || cat t1.log

@@ -53,9 +53,10 @@ vsnprintf(char *str, size_t n, const char *fmt, va_list ap)
 	f._bf._size = f._w = n - 1;
 	/*
 	 * 80286: once the string is full, putc stores a character anyway
-	 * when _w is not below _lbfsize, which was never set here.  With
-	 * stack garbage in it, a long result ran past the end of str.  At
-	 * 0 every extra character goes to __swbuf, which drops it.
+	 * when _w is not below _lbfsize, which vsnprintf did not set.
+	 * With stack garbage in _lbfsize, a long result ran past the end
+	 * of str.  With _lbfsize at 0, every extra character goes to
+	 * __swbuf, which drops it.
 	 */
 	f._lbfsize = 0;
 	ret = __svfprintf(&f, fmt, ap);

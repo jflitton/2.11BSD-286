@@ -16,9 +16,10 @@
 # the host's processors busy.  tests/self/changed.sh runs three machines
 # of its own, so run it by itself.  With -j, the system for each -t is
 # built once before its suites start, as a run named build, and the
-# suites do not build it again (BUILT, tests/harness/system.sh): a
-# build rewrites obj/root/root.fs, which the others copy.  The suites of
-# one -t end before the next -t is built.
+# suites do not build it again (BUILT, tests/harness/system.sh),
+# because a build rewrites obj/root/root.fs, which the other suites
+# copy.  The suites of one -t end before the system for the next -t is
+# built.
 #
 # ONLY=NAMES in the environment runs only those checks of
 # tests/programs or tests/network, and skips their terminal steps:
@@ -31,13 +32,15 @@
 # line is the count of passes and failures; the exit status is 1 if any
 # failed.
 #
-# It will not start while another tests/run.sh or a build is running in
-# this checkout: builds share obj/root/root.fs.  Another checkout, such
-# as a git worktree, has its own obj, and runs there go on beside it.  It warns if the source tree changed
-# during a run, because the result may then not match the tree.
+# tests/run.sh will not start while another tests/run.sh or a build is
+# running in the same checkout, because builds share obj/root/root.fs.
+# Another checkout, such as a git worktree, has its own obj, so runs
+# there can go on at the same time.  tests/run.sh warns if the source
+# tree changed during a run, because the result may then not match the
+# tree.
 #
-# It can be run from any directory, and sets up the cross toolchain's
-# PATH itself (tools/env.sh).
+# tests/run.sh can be run from any directory, and sets up the cross
+# toolchain's PATH itself (tools/env.sh).
 
 usage() {
     sed -n '4s/^# //p' "$0" >&2
@@ -110,9 +113,11 @@ if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     exit 2
 fi
 
-# Runs go in the background, where the shell ignores an interrupt for
-# them.  Stop process P and all it started (a machine, a news server),
-# stopping each before its children so that it starts no more.
+# killtree P: stop process P and every process it started (an emulated
+# machine, a news server).  Runs go in the background, where the shell
+# does not pass an interrupt on to them, so tests/run.sh must stop them
+# itself.  Each process is stopped before its children, so that it
+# cannot start more.
 killtree() {
     kill -s STOP "$1" 2>/dev/null
     for c in $(pgrep -P "$1"); do

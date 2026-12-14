@@ -14,7 +14,7 @@ every block belongs to exactly one file or to the free list, that every
 file in use is in as many directories as its link count says, that the
 directories are well formed, and that the super block's counts are right.
 It prints what is wrong and exits 1, or prints a line of totals and exits
-0.  It is for testing the kernel: it wants a file system that was
+0.  fsck.py is for testing the kernel: it wants a file system that was
 synchronized and then left alone, and repairs nothing.
 
 The second form writes the contents of the file PATH to standard output.
@@ -105,7 +105,8 @@ class Fs:
                 "size": f[4], "addr": f[5:12]}
 
     def claim(self, b, who):
-        """Block B belongs to WHO; False if it cannot."""
+        """Block B belongs to WHO; False if B is outside the file system
+        or already belongs to another."""
         if not self.isize <= b < self.fsize:
             self.bad("%s has block %d, which is outside the file system" % (who, b))
             return False

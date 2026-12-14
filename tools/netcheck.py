@@ -19,28 +19,29 @@ objects:
   variable.
 
 Taking a routine's address, as the argument of KScall or SKcall, is
-neither, and is fine.
+neither mistake, and is fine.
 
 The objects come from the cross compiler, read by way of wdis, or from
-the system's own compiler and assembler (a.out.h), read here.  For
-those, the script reads their symbols and their relocation, which
-gives the place of each word that names a symbol.  A far call is the
-word after 9A, with the segment in the word after that.  A name is
-reached through SS if the instruction has the SS prefix.
+the system's own compiler and assembler (a.out.h), read by netcheck.py
+itself.  For the system's objects, the script reads their symbols and
+their relocation, which gives the place of each word that names a
+symbol.  A far call is the word after 9A, with the segment in the word
+after that.  A name is reached through SS if the instruction has the SS
+prefix.
 
-There is a third mistake the compiler lets through.  The network's
-locals are on the kernel's stack, so the address of one is in SS.  If
-the code makes it an ordinary near pointer, it reaches into the
-network's segment instead.  An explicit cast such as (caddr_t)&local
-does that with no warning.  The two compilers differ in what can be
-seen of it:
+There is a third mistake the compiler lets through.  The network's locals
+are on the kernel's stack, so the address of one is in SS.  If the code
+makes that address an ordinary near pointer, the pointer reaches into the
+network's segment instead.  An explicit cast such as (caddr_t)&local does
+that with no warning.  The two compilers differ in what can be seen of it:
 
 - The cross compiler makes the address of a local far, SS and offset,
   unless the code makes it a near KSPACE pointer or casts it.  Each
   address of a stack slot that the code forms without SS next to it is
   counted per function, and the counts must match BARE.
-- The system's compiler makes it an __ss pointer, which is near, as
-  KSPACE is with that compiler.  So it is formed the same way,
+- The system's compiler makes the address of a local an __ss pointer,
+  which is near, as KSPACE is with that compiler.  So the address is
+  formed the same way,
   lea r,[bp-n], whether it is kept as it is or cast.  Neither the
   object nor the assembly shows the difference, but the compiler
   does.  Where SS is not DS, it reports each such pointer made into an

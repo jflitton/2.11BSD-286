@@ -6,8 +6,9 @@ usage: mktermcap.py DIR OUTPUT
 DIR is usr/src/share/termcap.  Its Makefile makes the file with the
 editor, `ex - termcap.src < reorder`: reorder adds termcap.local and
 moves the commonest terminals to the front, where tgetent(3), which
-reads the file from the beginning, finds them soonest.  This does what
-that does, with the few editor commands reorder uses: `$r FILE`;
+reads the file from the beginning, finds them soonest.  mktermcap.py
+does what that editor script does, with the few editor commands
+reorder uses: `$r FILE`;
 `/RE/;.,/RE/-mN`, which moves an entry, from the line RE first matches
 after the current one to the line before the next that matches the
 second, to after line N; `w! FILE`, which here writes OUTPUT; and `q`.

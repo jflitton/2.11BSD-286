@@ -5,18 +5,19 @@ usage: farlint.py FILE.c ...
 
 The kernel's own pointers are 16 bits, and an address in a process or in
 memory outside the kernel's data segment is a far pointer, 32.  Both
-compilers warn when one is narrowed implicitly, and with the cross
-compiler the kernel's Makefile makes that warning an error.  Neither
-says anything about two things, which this finds by pattern:
+compilers warn when a far pointer is narrowed implicitly, and with the
+cross compiler the kernel's Makefile makes that warning an error.
+Neither compiler says anything about two things, which farlint.py finds
+by pattern:
 
   - a cast of something far to a near pointer or an integer;
   - a far argument to a function that has no prototype, which is pushed
     as four bytes where the function expects two.
 
-It knows a far thing by name: a member or variable declared with __far or
-uaddr_t in the file, the members listed below that headers declare far,
-and mapin().  So it can be wrong both ways, and what it prints is a list
-to read, not a verdict.
+farlint.py knows a far thing by name: a member or variable declared with
+__far or uaddr_t in the file, the members listed below that headers
+declare far, and mapin().  So it can be wrong both ways, and what it
+prints is a list to read, not a verdict.
 """
 import re
 import sys

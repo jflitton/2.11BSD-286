@@ -37,11 +37,11 @@
 
 /*
  * 80286: the driver is part of the network, which has a data segment of
- * its own (docs/network.md).  The terminal it is given is in the
- * kernel's data.  The driver reaches it through SS with a KSPACE
- * pointer, where the PDP-11's driver uses mfkd and mtkd.  It calls the
- * kernel's routines for the terminal's queues through SKcall
- * (net_mac.h).
+ * its own (docs/network.md).  The terminal the driver is given is in
+ * the kernel's data.  The driver reaches the terminal through SS with a
+ * KSPACE pointer, where the PDP-11's driver uses mfkd and mtkd.  The
+ * driver calls the kernel's routines for the terminal's queues through
+ * SKcall (net_mac.h).
  *
  * A PC's serial port holds one character, where the PDP-11's terminal
  * multiplexers have 64-character silos.  So nothing may hold off the

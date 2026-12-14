@@ -16,7 +16,7 @@
  * registers in stack order.  So a core dump, ptrace and adb see it as
  * they see a 287's.
  *
- * Where it differs from a 287:
+ * Where the emulator differs from a 287:
  * - A denormal or an unnormal operand is normalized first, as a 387
  *   does, so a result keeps all the precision of its operands.
  * - An unmasked exception leaves the destination and the stack as they
@@ -162,8 +162,8 @@ fetch(ip)
 }
 
 /*
- * Note exception e.  Returns 0 if it is masked, and the instruction
- * goes on with its masked response, or -1 if it is not.
+ * Note exception e.  Returns 0 if e is masked, and the instruction goes
+ * on with its masked response, or -1 if e is not masked.
  */
 static int
 except(e)
@@ -612,7 +612,8 @@ unpacki(x, v, nw)
 
 /*
  * Round an XNUM to an integer by the control word.  The magnitude goes
- * in words 1 to 4 of t.  Returns -1 if it needs more than 64 bits.
+ * in words 1 to 4 of t.  Returns -1 if the integer needs more than 64
+ * bits.
  */
 static int
 roundint(x, t)
@@ -641,7 +642,7 @@ roundint(x, t)
 /*
  * The arithmetic on numbers that are not 0, infinite or NaNs.  Each
  * result is exact to 80 bits, with the lowest bit set if anything
- * below them is not 0, ready to be rounded.
+ * below those 80 bits is not 0, ready to be rounded.
  */
 static void
 addm(r, a, b)
@@ -837,8 +838,8 @@ xdivi(x, n)
  * The 287's arithmetic: op is the reg field of the instruction, 0 add,
  * 1 multiply, 4 a - b, 5 b - a, 6 a / b, 7 b / a.  Infinities, zeros
  * and NaNs give what the 287's tables 1-10 and 1-12 give.  The result
- * is rounded by the precision control.  Returns 0, or -1 if it is not
- * to be stored.
+ * is rounded by the precision control.  Returns 0, or -1 if the result
+ * is not to be stored.
  */
 static int
 arith(op, a, b, r)
@@ -1023,8 +1024,8 @@ pop()
 
 /*
  * Unpack ST(i).  An empty register is a stack underflow, an invalid
- * operation.  Returns 0, with the real indefinite in x if it is masked,
- * or -1 if it is not.
+ * operation.  Returns 0, with the real indefinite in x if the invalid
+ * operation is masked, or -1 if it is not masked.
  */
 static int
 getst(i, x)
@@ -1049,8 +1050,8 @@ putst(i, x)
 
 /*
  * Push x.  ST(7) not being empty is a stack overflow: the real
- * indefinite is pushed if it is masked.  Returns 0, or -1 if it is not
- * masked, and the stack is as it was.
+ * indefinite is pushed if the invalid operation is masked.  Returns 0,
+ * or -1 if it is not masked, and then the stack is as it was.
  */
 static int
 push(x)
@@ -1070,7 +1071,7 @@ push(x)
 
 /*
  * The same for a register image, as FLD of temporary real or of ST(i)
- * pushes it.  It is copied before the stack turns.
+ * pushes it.  The image is copied before the stack turns.
  */
 static int
 pushr(r)
@@ -1326,7 +1327,8 @@ atan2x(r, y, x)
 /*
  * The partial remainder of a by b, both XNUMs, as FPREM gives it.  The
  * quotient's bits are worked out one at a time, up to 64 of them.  If
- * they are all of it, the remainder is complete, and its last three
+ * those bits are the whole quotient, the remainder is complete, and its
+   last three
  * bits go in C0, C3 and C1.  Otherwise C2 says that FPREM must be run
  * again.  The remainder is exact.
  */
@@ -1579,7 +1581,7 @@ fxam()
 
 /*
  * Store x in ST(i), and pop if pp, unless bad says that an unmasked
- * exception keeps it from being stored.
+ * exception keeps x from being stored.
  */
 static void
 result(i, x, bad, pp)
@@ -2047,7 +2049,8 @@ control(op, modrm)
 
 /*
  * Run the instruction at the process's CS:IP, with any prefixes.
- * Returns 0 when it has run, -1 if what is there is not a 287
+ * Returns 0 when the instruction has run, -1 if what is there is not a
+   287
  * instruction or WAIT, or a signal.
  */
 static int

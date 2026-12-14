@@ -663,9 +663,11 @@ telnet(f, p)
 			/*
 			 * 80286: the bytes before the next IAC or carriage
 			 * return need nothing done to them.  memchr finds
-			 * the first of each, and the bytes before it are
-			 * copied as one run, to the same limit as one at a
-			 * time.  One at a time was a sixth of the time of a
+			 * the first carriage return and the first IAC,
+			 * and the bytes before the earlier of the two
+			 * are copied as one run, up to the same limit as
+			 * the loop that copies a byte at a time.  Copying
+			 * a byte at a time took a sixth of the time of a
 			 * command's output over telnet.
 			 */
 			c = MIN(pcc, &netobuf[BUFSIZ] - nfrontp - 1);

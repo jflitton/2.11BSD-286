@@ -7,7 +7,7 @@
 mkgrdates \- Make the newsgroup creation date file
 for the NNTP server
 .SH SYNOPSIS
-.\" 80286: where support/Makefile installs it.
+.\" 80286: the path where support/Makefile installs mkgrdates.
 .B /usr/new/lib/news/mkgrdates
 .SH DESCRIPTION
 .I Mkgrdates

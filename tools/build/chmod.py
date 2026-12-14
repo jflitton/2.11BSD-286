@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The system's chmod(1), where the system is built, for
+"""The system's chmod(1), on the build host, for
 tools/build/build.sh.
 
 usage: chmod.py OUT [-R] [-f] MODE file...
 
-A file that is one in the system's root is the one in OUT/dest, as
-commands.sh's other commands have it.  This machine's chmod changes the
-mode, and for each file or directory of OUT/dest, and with -R each
-under a directory there, a line in OUT/meta as chown.py's says
-what MODE, a number or u+s and the like, was to be: this machine may
+A path in the system's root means the same path in OUT/dest, as for
+commands.sh's other commands.  The host's chmod changes the mode.  For
+each file or directory of OUT/dest, and with -R each under a directory
+there, chmod.py also writes a line in OUT/meta, as chown.py does,
+saying what MODE, a number or u+s and the like, was to be: the host may
 not give a file the bits of setuid, setgid and sticky, as the system
 does.
 """

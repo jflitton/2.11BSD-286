@@ -3,13 +3,13 @@
 # The system boots twice: on the PS/2 with its 287, and on the PS/2 with
 # none (FPU=none, tests/harness/runtest.py).  The 287 is 86Box's
 # softfloat one (FPU=softfloat), which works out each result to the
-# bit, as a 287 does.  Each time root runs fpu.sh, which prints what the
-# kernel found, compiles fpcheck.c and runs it, and has awk make
+# bit, as a 287 does.  On each boot root runs fpu.sh, which prints what
+# the kernel found, compiles fpcheck.c and runs it, and has awk make
 # /dev/fd and the ptys as MAKEDEV does.  fpcheck prints its results as
-# the bits of each double.  Its output and awk's must be the same from
-# both machines, and as `expected` has them.  The kernel must find the
-# 287 on the first machine, and emulate it on the second, where vmstat
-# counts the traps to the emulator.
+# the bits of each double.  fpcheck's output and awk's must be identical
+# on both boots, and match `expected`.  The kernel must find the 287 on
+# the first boot, and emulate it on the second, where vmstat counts the
+# traps to the emulator.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -56,7 +56,7 @@ for fpu in 287 none; do
     sed -n '/^== fpu$/,/^== fpcheck$/p' all > found
     sed -n '/^== count$/,/^== end$/p' all > count
     if ! diff "$here/expected" got; then
-        echo "fpu: with FPU=$machine, what ran is not as $here/expected has it" >&2
+        echo "fpu: with FPU=$machine, the output differs from $here/expected" >&2
         exit 1
     fi
     case $fpu in

@@ -37,9 +37,10 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
     proto=$top/obj/nbuild/root.proto
 fi
 cd "$out"
-# The cross compiler's kernel shows different stack frames.  Its static
-# functions have no symbols, so ktrap's frame is named after the
-# function before it.  And its reboot needs no frame and makes none.
+# A kernel built by the cross compiler shows different stack frames in
+# adb.  Its static functions have no symbols, so adb names ktrap's frame
+# after the function before ktrap.  And its reboot function needs no
+# stack frame and makes none.
 want=$here/expected
 if [ "$TOOLS_KERNEL" = cross ]; then
     want=$here/expected-cross
@@ -82,15 +83,15 @@ crash() {
     done
     tr -d '\r' < "$serial" | sed -n '/^== dump/,/^== end/p' > got.$name
     if ! diff "$want" got.$name; then
-        echo "crash: the $name system's dumps are not as $want has them" >&2
+        echo "crash: the $name system's dumps differ from $want" >&2
         exit 1
     fi
 }
 
-# An IDE disk divided by a partition table, like tests/system's, and a
-# SCSI disk on the adapter in its default setup, booted through its
-# BIOS, like tests/kernel's first.  Each has room for the root and two
-# dumps.
+# Two cases: an IDE disk with a PC partition table, like tests/system's,
+# and a SCSI disk on the Adaptec adapter in its default setup, booted
+# through the adapter's BIOS, like case sd in tests/kernel.  Each disk
+# has room for the root and two dumps.
 crash wd wd0 xtide "-g 977,10,17"
 crash sd sd0 scsi:330:11:5:0:DC000 "-t scsi -g 60,64,32"
-echo "crash: a panic's dump and reboot -d's saved and read, on IDE and SCSI"
+echo "crash: dumps from a panic and from reboot -d were saved and read, on IDE and SCSI"

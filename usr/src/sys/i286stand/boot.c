@@ -18,17 +18,17 @@
  * memory of each of its segments.  memtest, beside the kernel, tests
  * the machine's memory (memtest.s).
  *
- * Disks are read through the BIOS, and only the disk booted from is
- * read.  The drive number typed is only passed on to the kernel.  When
- * booted from a diskette, the kernel is told that its root is the first
- * hard disk, unless another device is typed, such as sd(0,3).  Then the
+ * Disks are read through the BIOS, and only the disk booted from is read.
+ * The drive number typed is only passed on to the kernel.  When booted
+ * from a diskette, the kernel is told that its root is the first hard
+ * disk, unless another device is typed, such as sd(0,3).  Then the
  * partition typed is also only passed to the kernel: the named file is
  * read from the diskette's own file system.  But if the diskette has a
- * file miniroot beside the kernel, that file is loaded too, above 1M,
- * and becomes the root.  It is not loaded with a small-model program,
- * such as memtest: the kernel is medium model.  Which device the kernel
- * will make of the BIOS's drive is a guess, shown in the first line.
- * docs/boot.md says how the guess is made and when it is wrong.
+ * file miniroot beside the kernel, that file is loaded too, above 1M, and
+ * becomes the root.  The miniroot is not loaded with a small-model
+ * program, such as memtest: the kernel is medium model.  Which device the
+ * kernel will make of the BIOS's drive is a guess, shown in the first
+ * line.  docs/boot.md says how the guess is made and when it is wrong.
  *
  * A device with only a drive, such as sd(1), names another disk to start
  * as the BIOS would, such as another system's disk: see chain().
@@ -292,11 +292,11 @@ rdsect(sn, count, buf)
 }
 
 /*
- * Find a sector, reading it with those that follow it in its track if
- * it is not in trk.  A diskette turns once for each call of the BIOS,
- * so a track is read in one call, not a block at a time.  If the track
- * cannot be read, the sector is read by itself.  Returns where the
- * sector is, or 0.
+ * Find a sector, reading it together with the sectors that follow it in
+ * its track if it is not already in trk.  A diskette turns once for each
+ * call of the BIOS, so a track is read in one call, not a block at a
+ * time.  If the track cannot be read, the sector is read by itself.
+ * Returns where the sector is, or 0.
  */
 char *
 sector(sn)
@@ -343,7 +343,8 @@ flgeom()
 }
 
 /*
- * Read a block of the file system.  Its sectors may be in two tracks.
+ * Read a block of the file system.  The block's sectors may be in two
+ * tracks.
  */
 rdblk(bn, buf)
 	daddr_t bn;
@@ -363,10 +364,10 @@ rdblk(bn, buf)
 
 /*
  * Find the system's part of the disk, the same way the kernel does
- * (../i286at/pcdisk.c).  It is the first entry in the partition table
- * of the disk's first sector that has the system's type number.  With
- * no such entry, the whole disk is the system's.  Then read the label,
- * which is the second sector of the system's part.
+ * (../i286at/pcdisk.c).  The system's part is the first entry in the
+ * partition table of the disk's first sector that has the system's type
+ * number.  With no such entry, the whole disk is the system's.  Then read
+ * the label, which is the second sector of the system's part.
  */
 finddisk()
 {
@@ -609,11 +610,11 @@ miniroot()
 }
 
 /*
- * Load the file being read as the kernel, and start it.  The segments
- * are loaded in turn from KERNSEG up.  Each starts at a multiple of 512
- * bytes, the unit the kernel counts memory in.  The size of each segment
- * is printed once it is loaded.  Returns only if the kernel cannot be
- * loaded.
+ * Load the file being read as the kernel, and start it.  The segments are
+ * loaded in turn from KERNSEG up.  Each segment starts at a multiple of
+ * 512 bytes, the unit the kernel counts memory in.  The size of each
+ * segment is printed once it is loaded.  Returns only if the kernel
+ * cannot be loaded.
  */
 load(root)
 	dev_t root;

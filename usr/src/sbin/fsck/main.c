@@ -188,7 +188,7 @@ checkfilesys(filesys)
 	}
 	/*
 	 * 80286: fsck -p is silent until it is done, and on a 286 a large
-	 * file system takes minutes.  Say what it is doing.
+	 * file system takes minutes.  Say what fsck is doing.
 	 */
 	if (preen) {
 		pwarn("not unmounted cleanly; checking it takes minutes on a large disk\n");

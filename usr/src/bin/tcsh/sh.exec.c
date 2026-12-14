@@ -207,8 +207,9 @@ doexec(t)
 	hshval = hashname(*av);
     /*
      * 80286: if the directories the hash table names hold nothing by that
-     * name, a second pass tries the others, as if there were no table: a
-     * program may have been put in one since it was made.
+     * name, a second pass tries the path's other directories, as if there
+     * were no table: a program may have been put in one of them since the
+     * table was made.
      */
     pv0 = pv;
     pass = 0;
@@ -482,9 +483,10 @@ dounhash()
 
 /*
  * 80286: before the fork, a command the hash table has in no directory of
- * the path is looked for in each, and the table told where it is, as
- * rehash would, so that a program put there since the table was made is
- * found from then on.  A name still to be globbed is left to doexec().
+ * the path is looked for in each directory of the path, and the table is
+ * told where the command is, as rehash would, so that a program put there
+ * since the table was made is found from then on.  A name still to be
+ * globbed is left to doexec().
  */
 void
 hashnew(cp)
@@ -568,8 +570,8 @@ iscommand(name)
     if (havhash)
 	hshval = hashname(name);
     /*
-     * 80286: a second pass, as in doexec(); what it finds goes in the
-     * hash table.
+     * 80286: a second pass, as in doexec(); what the second pass finds
+     * goes in the hash table.
      */
     pv0 = pv;
     pass = 0;

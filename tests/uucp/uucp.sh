@@ -1,20 +1,25 @@
-# What tests/uucp has root run.  The system calls itself twice.  As
-# loop it calls by TCP: inetd starts uucpd, which logs the call in as
-# Uloop and starts uucico, and the two talk the t protocol.  As ploop
-# it calls over a direct line that is a pty, ptyp7.  A uucico waits at
-# the other end, ttyp7, and the two talk g, the protocol for serial
-# lines.  Through loop a file and a program are sent, and a letter by
-# uux to rmail, with the From line that sendmail's uucp mailer gives
-# it.  Through ploop a program is sent and a file comes back.  uucp
-# and uux are given -r, to queue the work without starting a uucico,
-# so the work is done by the uucico this script starts.  The uucico
-# that answers ploop starts after the calling one has the line.  At
-# the far end of a real line it would start only once the caller had
-# dialled and logged in.  Started first, it could identify itself
-# before the caller had set the line's modes, and setting the modes
-# throws away what the line holds.  Last, clean.daily moves the logs
-# to its archive, as /usr/adm/daily has it do each night as root.
-# uucp, which is not root, must still be able to write the new log.
+# The script tests/uucp has root run.  The system calls itself twice.
+# As loop, it calls over TCP: inetd starts uucpd, which logs the call in
+# as Uloop and starts uucico, and the calling and answering uucico talk
+# the t protocol.  As ploop, it calls over a direct line that is a pty,
+# ptyp7.  A second uucico waits at the other end, ttyp7, and the two
+# talk g, the protocol for serial lines.
+#
+# Through loop the script sends a file and a program, and a letter by
+# uux to rmail, with the From line that sendmail's uucp mailer gives a
+# letter.  Through ploop it sends a program and fetches a file.  uucp
+# and uux are given -r, which queues the work without starting uucico,
+# so the work is done by the uucico this script starts.
+#
+# The uucico that answers ploop starts after the calling uucico has
+# opened the line.  At the far end of a real line, the answering uucico
+# would start only once the caller had dialled and logged in.  If it
+# started first, it could identify itself before the caller had set the
+# line's modes, and setting the modes discards whatever the line holds.
+#
+# Last, clean.daily moves the logs to its archive, as /usr/adm/daily has
+# it do each night as root.  The uucp user, which is not root, must
+# still be able to write the new log.
 cd /
 case "$1" in
 "")

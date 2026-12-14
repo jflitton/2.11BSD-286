@@ -226,7 +226,7 @@ realloc(p, nbytes)
 		onw = nw;
 	/*
 	 * 80286: memcpy moves the words with one instruction, where a
-	 * loop in C takes some 90 clocks for each.  It copies upward,
+	 * loop in C takes some 90 clocks for each.  memcpy copies upward,
 	 * which is right when the new block starts below the old one and
 	 * overlaps it.
 	 */

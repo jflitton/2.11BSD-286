@@ -36,9 +36,9 @@ Each PARTITION is a letter from a to h, and WHAT is one of
                     the label marks as a file system
     SECTORS         that much room and nothing in it
 
-They are laid out in the order given.  The first must be a: the label is
-kept in the file system's unused second sector.  Partition c, if not
-given, is made the whole of the system's part, as is the custom.
+The partitions are laid out in the order given.  The first must be a: the
+label is kept in the file system's unused second sector.  Partition c, if
+not given, is made the whole of the system's part, as is the custom.
 
 The last line printed is the geometry, as tests/harness/runtest.py --hd
 wants it.

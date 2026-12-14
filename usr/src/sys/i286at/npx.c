@@ -4,8 +4,9 @@
  * reset at port 0xF1, and its error output on interrupt request 13.
  * FreeBSD's driver for the same hardware has the same name.
  *
- * npxattach looks for a 287 when the system starts.  With one, a
- * process's registers stay in it until another process uses it.
+ * npxattach looks for a 287 when the system starts.  With a 287, a
+ * process's registers stay in the 287 until another process uses the
+ * 287.
  * Without one, every 287 instruction and every WAIT traps, and trap()
  * gives the instruction to the emulator (fpsim.c), or sends SIGFPE if
  * the kernel has none.
@@ -68,11 +69,11 @@ npxattach()
 }
 
 /*
- * Save the registers of npxproc, the last process to use the 287, in
- * its user structure, which must be in its slot.  An error still
- * pending in them goes with them: saving clears it from the 287, and
- * loading them raises it again, for their owner (npxintr).  So
- * npxproc changes first.
+ * Save the registers of npxproc, the last process to use the 287, in its
+ * user structure, which must be in its slot.  An error still pending in
+ * the registers goes with them: saving clears the error from the 287, and
+ * loading the registers raises the error again, for their owner
+ * (npxintr).  So npxproc changes first.
  */
 npxsave(p)
 	register struct proc *p;

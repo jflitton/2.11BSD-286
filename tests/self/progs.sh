@@ -8,21 +8,32 @@
 #	make build
 #	make installsrc
 #
-# This builds the C library and installs it, builds the compiler with
-# that library and installs it, builds both again with what it
-# installed, builds the other libraries and installs them, and then
-# builds the rest, share first and the manual last, and installs it.
-# The root file system must then be as it was before.  The root is what
-# the same Makefiles made on the build host (make -C usr/src,
-# tools/build/build.sh).  Each installed file must have the contents,
-# mode, owner and group the root had for it.  Each library must have
-# the same members.  All else must be as it was, with nothing gone and
-# nothing new (tests/self/progs.py).  Each file the Makefiles installed
-# on the build host must have been installed here too.  And make must
-# not have said that anything failed, since a Makefile that runs make
-# in its subdirectories may not stop for a failure.  A pass shows that
-# the system's make and shell read the Makefiles as the build host's
-# do, and that the tools do the same on the 286 as they do there.
+# make build does this, in order:
+#
+#	builds the C library and installs it;
+#	builds the compiler with that library and installs the compiler;
+#	builds the C library and the compiler again, with the installed
+#	    ones, and installs them;
+#	builds the other libraries and installs them;
+#	builds everything else, share first and the manual last, and
+#	    installs it.
+#
+# The root file system must then be as it was before.  That root is
+# what the same Makefiles made on the build host (make -C usr/src,
+# tools/build/build.sh).  The checks (tests/self/progs.py):
+#
+#	each installed file has the contents, mode, owner and group that
+#	    the root had for it, and each library has the same members;
+#	everything else is as it was, with nothing gone and nothing new;
+#	each file the Makefiles installed on the build host was
+#	    installed on the system too;
+#	make reported no failure.  A Makefile that runs make in its
+#	    subdirectories may carry on past a failure, so the end
+#	    result alone does not show it.
+#
+# A pass shows that the system's make and shell read the Makefiles as
+# the build host's do, and that the tools behave the same on the 286 as
+# on the host.
 #
 #	sh tests/self/progs.sh [DIR ...]
 #
@@ -33,17 +44,19 @@
 #	make install
 #
 # in each, in the order given.  Everything those directories' Makefiles
-# installed on the build host must have been installed.
+# installed on the build host must have been installed on the system.
+#
 # The whole build takes more than ten hours of 286 time.  The machine
 # emulates the faster processor unless CPU=286 is in the environment,
 # as in tests/self/changed.sh.  With ROOTFS set, that root file system
-# is booted and none is made.  With SHARE set, the directory in
-# obj/tests has SHARE added to its name (tests/self/split.sh).
+# is booted and no root is made.  With SHARE set, the test's directory
+# in obj/tests has SHARE added to its name (tests/self/split.sh).
 #
-# A manual page is compared without the date it was formatted, which
-# the page shows.  The contents of the files in tests/self/differs,
-# which are not built the same way each time, are not compared.
-# Neither is what the system changes by running (tests/self/running).
+# Some differences are expected and not compared: a manual page shows
+# the date it was formatted, so pages are compared without that date;
+# the files listed in tests/self/differs are not built the same way
+# each time, so their contents are not compared; and the files listed
+# in tests/self/running change while the system runs.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
@@ -70,10 +83,10 @@ cp "$ROOTFS" root.fs
 rm -rf fs
 mkdir -p fs/src
 python3 -I "$top/tools/srcmk.py" fs/src
-# The script the system runs.  make's output is kept with the sources,
-# one log file per run, and the end of the log is shown if a run
-# fails.  The files newer than /usr/src/made, which the script writes
-# first, are the ones installed.
+# self.sh, the script the system runs.  make's output for each run goes
+# to its own log file in /usr/src, and self.sh shows the end of the log
+# if a run fails.  self.sh first writes /usr/src/made; the files newer
+# than /usr/src/made afterwards are the ones the runs installed.
 if [ -n "$dirs" ]; then
     runs=$dirs
 else
@@ -126,17 +139,18 @@ TIMEOUT=${TIMEOUT:-90000} python3 -I "$top/tests/harness/runtest.py" \
 serial=$top/obj/tests/$name/serial.txt
 if grep -q "^self: FAILED" "$serial"; then
     grep -B20 "^self: FAILED" "$serial" >&2
-    echo "$name: make did not make those ($out/self.img, /usr/src/log.*)" >&2
+    echo "$name: the make run shown above failed ($out/self.img," \
+        "/usr/src/log.*)" >&2
     exit 1
 fi
 if ! grep -q "^self: done" "$serial"; then
-    echo "$name: the system did not get to the end" >&2
+    echo "$name: self.sh did not get to the end" >&2
     exit 1
 fi
-# Failures make reported but went on past.  make prints a line of its
-# own (starting "*** ") for a command that failed, unless it was told
-# to ignore that command ("(ignored)").  Its last line for a Makefile
-# it could not go on with ends in "Stop.".
+# Find failures that make reported but carried on past.  make prints a
+# line starting "*** " for a command that failed, unless it was told to
+# ignore that command, when the line ends "(ignored)".  make's last line
+# for a Makefile it could not carry on with ends "Stop.".
 : > failed
 for d in $runs; do
     python3 -I "$top/tools/fsck.py" -p d -x "/log.$(echo $d | tr / .)" \
@@ -145,7 +159,8 @@ for d in $runs; do
 done
 if [ -s failed ]; then
     cat failed >&2
-    echo "$name: make said those failed ($out/self.img, /usr/src/log.*)" >&2
+    echo "$name: make reported the failures above ($out/self.img," \
+        "/usr/src/log.*)" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" -l root.fs > before.list

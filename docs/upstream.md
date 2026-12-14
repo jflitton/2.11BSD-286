@@ -9,7 +9,7 @@ nothing else.
 
 ## Taking a new patch
 
-This has not been done yet. Patch 501 will be the first.
+No new patch has been taken yet. Patch 501 will be the first.
 
 1. Add the patch to `reference/MANIFEST` as `upstream/patches/NNN` and
    fetch it.
@@ -27,7 +27,7 @@ This has not been done yet. Patch 501 will be the first.
 ## What main leaves out
 
 `main` builds everything in upstream's tree except the programs below.
-Each one is specific to the PDP-11 or was only needed there:
+Each one is specific to the PDP-11 or was only needed on the PDP-11:
 
 | program | why |
 |---|---|
@@ -47,13 +47,13 @@ Each one is specific to the PDP-11 or was only needed there:
 `mkhosts`'s Makefile runs but installs nothing, as upstream's does.
 `mkhosts` needs the C library's `/etc/hosts` lookup code
 (`net/hosttable`), which the library leaves out for `named`'s
-(`HOSTLOOKUP` in `lib/libc/Makefile`), so it does not link, and
-nothing would read its database.
+(`HOSTLOOKUP` in `lib/libc/Makefile`), so `mkhosts` does not link, and
+nothing would read the database it makes.
 
 ## Where it came from
 
-It comes from the patch level 500 install tape ("35th Anniversary
-Edition", November 2026), `PL500.tap.bz2`, at
+The `upstream` branch comes from the patch level 500 install tape ("35th
+Anniversary Edition", November 2026), `PL500.tap.bz2`, at
 <https://www.tuhs.org/Archive/Distributions/UCB/2BSD/2.11BSD/Patches/>.
 Each later patch is published as its own file in the same directory. The
 maintainer's own site is `ftp.2bsd.com`.
@@ -70,9 +70,9 @@ The tape is a SimH `.tap` image that holds nine files:
 | 8 | tar of the rest of `/usr/src` | yes, as `usr/src` |
 
 In 2.11BSD, `/usr/include` is not under `/usr/src`, so it comes from
-file 6. Most of its files are links into `/sys`, and `/sys` is itself a
-link to `usr/src/sys`. The import adds that one link at the top of the
-tree so the others work.
+file 6. Most of `/usr/include`'s files are links into `/sys`, and `/sys`
+is itself a link to `usr/src/sys`. The import adds that one link at the
+top of the tree so the others work.
 
 The first commit on `upstream` holds the source trees: files 7 and 8, and
 `/usr/include`. The second holds the rest of `/usr` that has no source in
@@ -102,8 +102,9 @@ These parts of the tape are not imported:
 - `/usr/dict/spellhist`, which is a link to `/dev/null`.
 - The logs in `/usr/adm`.
 - Everything in the root dump (`/etc`, `/dev`, `/VERSION`, the `GENERIC`
-  kernel). Reading it needs a program that understands the old `dump`
-  format, and no tool here reads it yet.
+  kernel). Reading the root dump needs a program that understands the
+  old `dump` format, and no tool in this repository reads that format
+  yet.
 
 Git does not keep some things from the tape: file modes other than the
 executable bit, owners, time stamps, and empty directories. The empty
@@ -127,7 +128,7 @@ No output from the diffs means the three import commits match the tape.
 ## 2.11BSD's own papers
 
 2.11BSD's own papers document the code we keep. They are in `usr/doc`,
-as troff source. The ones that matter here:
+as troff source. The ones that matter for the port:
 
 | under `usr/doc/` | what |
 |------|------|

@@ -10,7 +10,7 @@
 /*
  * 80286: the second pass is the C compiler's c1, and the optimizer is
  * c2.  When a function is too big for c2, c2l runs instead: c2 built
- * in the large model.  cc runs them the same way.  The 287 does the
+ * in the large model.  cc runs c2 and c2l the same way.  The 287 does the
  * floating point, so -f (no floating-point hardware) uses the same c1.
  */
 #define PASS1NAME	"/usr/libexec/f77pass1"

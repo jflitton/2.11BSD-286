@@ -1,6 +1,6 @@
 #!/bin/sh
-# Test the C library: build it, build a test program with it as
-# /etc/init on a RAM disk, and boot the kernel with that
+# Test the C library: build the library, build a test program with it
+# as /etc/init on a RAM disk, and boot the kernel with that RAM disk
 # (usr/src/lib/libc/i286, tests/libc/init.c).
 #
 # TOOLS_PROGRAMS says whether the library and the test programs are

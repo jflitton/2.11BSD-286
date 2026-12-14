@@ -39,8 +39,8 @@ extern unsigned	nofault;
 int	pass, fail;
 unsigned resume;		/* for pm_asm.s; nothing here uses it */
 unsigned ucsel, udsel;		/* the process's code and data selectors */
-unsigned ulimit;		/* the limit of its data segment */
-unsigned ticks, uticks;		/* clock interrupts; those in the process */
+unsigned ulimit;		/* the limit of the process's data segment */
+unsigned ticks, uticks;		/* clock interrupts; those that came in the process */
 unsigned nsys, ufaults, kfaults;
 int	badframe;		/* entries that found the stack not empty */
 int	sysoff;			/* system calls entered with interrupts off */
@@ -96,7 +96,7 @@ setdesc(sd, addr, limit, access)
 	sd->sd_zero = 0;
 }
 
-/* Fill offsets from up to to of segment sel with zeros. */
+/* Fill segment sel with zeros, from offset from up to offset to. */
 clearseg(sel, from, to)
 	unsigned sel, from, to;
 {
@@ -141,7 +141,8 @@ load()
 			ulimit = size - 1;
 		}
 		sel = LSEL(i);
-		/* Map as data to fill it: code cannot be written. */
+		/* Map each segment as data to fill it: a code segment cannot
+		   be written. */
 		setdesc(&uldt[i], mem, size - 1, SD_UDATA);
 		error |= clearseg(sel, 0, at);
 		error |= copyout(p, UADDR(sel, at), (unsigned)xs->xs_filesz);

@@ -3,30 +3,31 @@
 # each read by moused(8), which shows a pointer on the console and
 # copies and pastes with it (cons(4)).  The machine has 86Box's PS/2
 # mouse in one run and its Microsoft serial mouse on COM2 in the other
-# (tests/harness/runtest.py --mouse).  /etc/rc starts moused for the
-# PS/2 mouse by itself, as rc.conf names no mouse, and root checks that
-# it runs; root starts it for the serial mouse.  Root logs in on the
-# screen.  The mouse then works on the screen (--point): it goes
-# to the top left corner, where it stops however far it is moved, and
-# there
+# (tests/harness/runtest.py --mouse).  In the PS/2 run, /etc/rc starts
+# moused by itself, because rc.conf names no mouse, and root checks that
+# moused is running.  In the serial run, root starts moused.  Root logs
+# in on the screen.  The harness then moves and clicks the mouse
+# (--point).  The pointer goes to the top left corner, where it stops
+# however far the mouse moves, and there the mouse:
 #
 #   - copies a line with three clicks, and pastes it with the right
-#     button at the prompt, where it runs;
+#     button at the prompt, where the pasted line runs;
 #   - copies a word with two clicks, and pastes it as the answer to
 #     sh's read;
 #   - drags along the first row, which copies the row without its
-#     trailing blanks, and pastes that to read;
+#     trailing blanks, and pastes the row as the answer to read;
 #   - clicks while a program has asked for xterm's mouse reports
-#     (mode 1000), which the program reads instead.
+#     (mode 1000), so the program reads the click instead.
 #
-# The harness counts the reversed cells on the screen (--cells): none
-# once moused has started, since the pointer shows only when the mouse
-# moves; one, the pointer, after the line is pasted, whose echo ends the
-# selection; and none once Return is typed, since typing hides it.
+# The harness counts the reverse-video cells on the screen (--cells).
+# There must be none once moused has started, because the pointer shows
+# only after the mouse moves; one, the pointer, after the line is
+# pasted, because the pasted line's echo ends the selection; and none
+# once Return is typed, because typing hides the pointer.
 #
-# What runs writes to COM1, where the harness reads it, and must match
-# `expected`, as must those counts.  The PS/2 run also wants the
-# kernel's "psm0 irq 12".
+# The commands write their results to COM1, where the harness reads
+# them.  Those results and the cell counts must match `expected`.  The
+# PS/2 run also needs the kernel's "psm0 irq 12".
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -90,13 +91,14 @@ for mouse in ps2 serial; do
         --key "# " 'echo "@ex""it 00" >/dev/tty00' \
         --boot mouse-$mouse$case
 
-    # The getty on COM1 has written "login: " before the first.
+    # The getty on COM1 wrote "login: " just before the first result
+    # line, so it is removed from the start of that line.
     tr -d '\r' < serial.txt | tr -s ' ' | sed 's/^login: //' |
         grep -e '^moused-started' -e '^line-pasted' -e '^got ' \
             -e '^dragged ' -e '^0000000 ' > got || :
     cat cells.txt >> got
     if ! diff "$here/expected" got; then
-        echo "mouse: with the $mouse mouse, what ran is not as $here/expected has it" >&2
+        echo "mouse: with the $mouse mouse, the results differ from $here/expected" >&2
         exit 1
     fi
     if [ $mouse = ps2 ] && ! tr -d '\r' < serial.txt | grep -q '^psm0 irq 12$'; then

@@ -267,14 +267,14 @@ _startboot:
         push    bx
         retf
 
-; The INT 13h handler that chain() leaves at the top of memory below
-; 640K when it starts a disk other than the first.  It swaps the BIOS
-; numbers of the first hard disk, 80h, and of the disk started, swapdrv.
-; So the system started finds itself on the first hard disk, as PC
-; systems expect.  It runs where it was copied to, with a CS chosen so
-; that its offsets are the same as here.  DL is returned as it was,
-; except after the two calls that return a value in it: 08h, a drive's
-; geometry and the number of drives, and 15h, a drive's type and size.
+; The INT 13h handler that chain() leaves at the top of memory below 640K
+; when it starts a disk other than the first.  It swaps the BIOS numbers
+; of the first hard disk, 80h, and of the disk started, swapdrv.  So the
+; system started finds itself on the first hard disk, as PC systems
+; expect.  The handler runs where it was copied to, with a CS chosen so
+; that its offsets are the same as here.  DL is returned as it was, except
+; after the two calls that return a value in it: 08h, a drive's geometry
+; and the number of drives, and 15h, a drive's type and size.
 _swap13:
         cmp     dl, 0x80
         je      .ours

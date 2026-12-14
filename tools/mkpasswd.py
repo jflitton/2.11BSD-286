@@ -8,9 +8,9 @@ database, /etc/passwd.dir and /etc/passwd.pag, and read a password from
 /etc/master.passwd only for root (lib/libc/gen/getpwent.c).  Without the
 database they read master.passwd itself, which only root may, so that
 nobody else can find out whose a file is.  Upstream's etc/Makefile runs
-`mkpasswd -p master.passwd` to make the database and /etc/passwd; this
-makes in DIRECTORY the same three files, passwd, passwd.dir and
-passwd.pag, byte for byte as sbin/mkpasswd would on the 286, which
+`mkpasswd -p master.passwd` to make the database and /etc/passwd;
+mkpasswd.py makes in DIRECTORY the same three files, passwd, passwd.dir
+and passwd.pag, byte for byte as sbin/mkpasswd would on the 286, which
 tests/system checks.
 
 Each line of MASTER.PASSWD is a user, stored twice: keyed by name and by

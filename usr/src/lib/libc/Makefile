@@ -48,7 +48,8 @@ HOSTLOOKUP=	named
 #	libc.a		small model, installed in /lib
 #	libc_m.a	medium model, installed in /lib/m
 #	libc_l.a	large model, installed in /lib/l
-# Each one holds the objects the subdirectories built for that model.
+# Each library holds the objects the subdirectories built for that
+# model.
 # cc links a program with the library for its model.
 #
 # Profiling works only in the small model, so libc_p.a is small model,

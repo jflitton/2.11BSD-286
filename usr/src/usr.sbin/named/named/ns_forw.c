@@ -254,7 +254,8 @@ again:
 		/*
 		 * 80286: a forwarder answers the query for the root's
 		 * name servers without their addresses, and no query
-		 * can go out, even to the forwarder, until they come.
+		 * can go out, even to the forwarder, until the addresses
+		 * come.
 		 * Take the addresses from the cache file meanwhile, as
 		 * findns takes the name servers from it.
 		 */

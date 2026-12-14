@@ -1,20 +1,21 @@
 # Building the system on the 286
 
 The 286 can build all of the system from its sources: the kernel, the
-programs that load it, the libraries, the programs and the manual. Each
-comes out byte for byte the same as the host's build. All of it takes
-about 12 hours on a 10 MHz 286, so usually you build only the part you
-changed.
+programs that load the kernel, the libraries, the programs and the
+manual. Each part comes out byte for byte the same as the host's build.
+All of it takes about 12 hours on a 10 MHz 286, so usually you build
+only the part you changed.
 
 ## Getting the sources
 
-The sources go on `/usr/src`, which needs room for what is built
-beside them. `/sys` is another name for `/usr/src/sys`.
+The sources go on `/usr/src`, which needs room for what is built beside
+the sources. `/sys` is another name for `/usr/src/sys`.
 
-- The release's disk has them, on partition `d`, mounted on `/usr/src`.
-- On another system, install them with `pkg install src`.
+- The release's disk has the sources, on partition `d`, mounted on
+  `/usr/src`.
+- On another system, install the sources with `pkg install src`.
 - From the repository, `tools/srcmk.py` and `tools/mkfs.py` make a file
-  system of them, for partition `d` of a disk image
+  system of the sources, for partition `d` of a disk image
   (`tools/mkdisk.py ... d=obj/src.fs`):
 
   ```sh
@@ -47,7 +48,7 @@ alone:
 |---|---|---|
 | `sys/i286stand` | `boot`, `memtest`, `hdboot.bin`, `flboot.bin`, `mbr.bin`, `fdboot.bin` | `/boot`; `/memtest`; `/mdec/wduboot`, with `sduboot` as another name for it; `/mdec/fluboot` |
 | `sys/conf`, `./config PC` | `sys/PC`: its Makefiles, the device counts and `param.c`; and `sys/h/localopts.h` | |
-| `sys/PC` | `unix`, and `unix.map` | `/unix`, owner root, group `kmem`, mode 744; the previous one becomes `/unix.old` |
+| `sys/PC` | `unix`, and `unix.map` | `/unix`, owner root, group `kmem`, mode 744; the previous kernel becomes `/unix.old` |
 | `lib` | the compiler and the C library, as `lib/ccom`, `lib/c2`, `lib/cpp` and `lib/libc` build them | |
 | `lib/ccom`, `lib/c2`, `lib/cpp` | `c0` and `c1`; `c2` and `c2l`; `cpp`, and `cpp.0` | `/lib`, keeping the previous ones as `oc0`, `oc1`, `oc2` and `oc2l`; `/usr/man/cat1/cpp.0` |
 | `lib/libc` | `libc.a`, `libc_m.a`, `libc_l.a`, and `crt0.o` for each model in `i286/csu`; `libc_p.a` and `mcrt0.o`, for profiling | `/lib`, `/lib/m`, `/lib/l`; `libc_p.a` in `/usr/lib` |
@@ -67,10 +68,10 @@ cd /usr/src/sys/conf; ./config PC       # only after changing conf/PC
 cd /usr/src/sys/PC; make; make install
 ```
 
-The new kernel runs after `reboot`, and the old one is kept as
-`/unix.old`. If the new one fails to start, type `wd(0,0)unix.old`
-(`sd(0,0)unix.old` on SCSI) at the boot prompt, `:`. To make a kernel
-of your own, see [Configuring the
+The new kernel runs after `reboot`, and the old kernel is kept as
+`/unix.old`. If the new kernel fails to start, type `wd(0,0)unix.old`
+(`sd(0,0)unix.old` on SCSI) at the boot prompt, `:`. To make a kernel of
+your own, see [Configuring the
 kernel](building-and-testing.md#configuring-the-kernel).
 
 ## How long it takes

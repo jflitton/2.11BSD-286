@@ -7,8 +7,9 @@ usage: ne2aout.py [--model s|m|l] [--gdt FIRST | --real BASE] [--map FILE]
 
 wlink is run with `format os2`, which writes a "new executable": a segment
 table, and for each segment its contents and a list of places that hold a
-segment number still to be filled in.  This fills them in for good and
-writes the system's own format, described in docs/executable-format.md.
+segment number still to be filled in.  ne2aout.py fills those places in
+for good and writes the system's own format, described in
+docs/executable-format.md.
 
 The selector of segment N (counting from 1) is fixed here, not at load
 time:
@@ -163,8 +164,8 @@ def low_stack(info, segs, stack, mapf):
 def write_out(path, model, info, segs, syms, stack, flags):
     # Zeros at the end of a data segment need not be in the file: whatever
     # loads the program clears what the file does not cover.  The linker
-    # leaves out a program's own uninitialized data already; this does
-    # the same for far data, which it writes in full.
+    # leaves out a program's own uninitialized data already; ne2aout.py
+    # does the same for far data, which the linker writes in full.
     for s in segs:
         if s["is_data"]:
             s["data"] = s["data"].rstrip(b"\0")

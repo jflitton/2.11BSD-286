@@ -6,7 +6,7 @@ usage: strip.py IN OUT
 IN is in the system's format (usr/src/sys/h/exec.h): a header, a table of
 segments, the segments, each made up to an even length, and after them the
 symbol table and its strings.  OUT is IN to the end of the last segment,
-with the sizes of the two tables in the header zero.  It is what the
+with the sizes of the two tables in the header zero.  OUT is what the
 system's strip makes of the file, to the byte (tests/programs).
 
 The kernel loads neither table, so a program runs the same without them;

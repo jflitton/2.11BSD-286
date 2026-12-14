@@ -57,11 +57,12 @@ extern short intguard;		/* below the interrupt stack (mch_trap.s) */
 extern short intstack[];	/* and its top */
 
 /*
- * What the word just below each kernel stack holds: u_stack[0] at the
- * end of the user structure, and the word below the interrupt stack.
- * A stack that grows too far overwrites it (uswitch).  The stacks start
- * out filled with it too, so the deepest word that holds something else
- * shows how much of a stack has been used.
+ * The value of the guard word just below each kernel stack: u_stack[0]
+ * at the end of the user structure, and the word below the interrupt
+ * stack.  A stack that grows too far overwrites its guard word (uswitch
+ * checks).  The stacks also start out filled with STKGUARD, so the
+ * deepest word that holds another value shows how much of a stack has
+ * been used.
  */
 #define	STKGUARD	0x5ac3
 
@@ -96,10 +97,10 @@ startup()
 	/*
 	 * Fill each slot's kernel stack, and the word below it, with
 	 * STKGUARD, and the same for the interrupt stack.  The first slot's
-	 * stack is the one this runs on, so only the part well below this
-	 * function's variables is filled.  Every other user structure is
-	 * copied from process 0's, which is in the first slot, and so gets
-	 * its u_stack[0] from it.  Interrupts are off.
+	 * stack is the one this code runs on, so only the part well below
+	 * this function's variables is filled.  Every other user structure
+	 * is copied from process 0's, which is in the first slot, and so
+	 * gets its u_stack[0] from process 0's.  Interrupts are off.
 	 */
 	for (i = 0; i < nslot; i++) {
 		w = ((struct user *)uslot[i])->u_stack;
@@ -113,8 +114,9 @@ startup()
 	printf("\n%s\n", version);
 	/*
 	 * The root is the RAM disk the boot program loaded, if any.
-	 * Otherwise it is the disk the boot program says it loaded the
-	 * kernel from.  If the boot program does not say, it is diskroot.
+	 * Otherwise the root is the disk the boot program says it loaded
+	 * the kernel from.  If the boot program does not say, the root is
+	 * diskroot.
 	 */
 #if NRD > 0
 	if (bootinfo.bi_rdsize)
@@ -180,7 +182,7 @@ startup()
 		nbuf = nbufmax;
 
 	/*
-	 * The buffers' data.  binit gives each 64K of it a segment.
+	 * The buffers' data.  binit gives each 64K of the data a segment.
 	 */
 	if ((bpaddr = malloc(coremap, btoc((long)nbuf * MAXBSIZE))) == 0)
 		panic("buffers");
@@ -257,9 +259,10 @@ gdtalloc(paddr, limit)
 /*
  * Move count bytes between the place uio describes and the memory at
  * click addr, from off bytes into it.  A pipe keeps its data there
- * (sys_pipe.c).  The memory is reached through one descriptor, pointed
- * at it each time.  Only system calls use it, and the move cannot sleep,
- * so no other move can come between.
+ * (sys_pipe.c).  The memory is reached through one descriptor, which
+ * is pointed at the memory for each move.  Only system calls use the
+ * descriptor, and a move cannot sleep, so no other move can come
+ * between.
  */
 pipemove(addr, off, count, uio)
 	memaddr addr;
@@ -284,10 +287,11 @@ pipemove(addr, off, count, uio)
 
 /*
  * pcopy for an interrupt handler.  The code that was interrupted may be
- * in pcopy, pclear or copy itself, with the two descriptors they share
- * pointing at its memory.  So the descriptors are put back as they
- * were.  The interrupted code's segment registers are loaded from them
- * again when the interrupt returns.
+ * in pcopy, pclear or copy itself, with the two descriptors those
+ * routines share pointing at the memory they work on.  So the
+ * descriptors are put back as they were.  The interrupted code's segment
+ * registers are loaded from the descriptors again when the interrupt
+ * returns.
  */
 void
 ipcopy(from, to, count)
@@ -337,12 +341,12 @@ clear(addr, count)
 /*
  * A process's descriptors.  Its segments are listed in its part of pseg.
  * setldt updates the descriptor for one of them to match the list.
- * setldts does that for all of a process's segments, and sureg for all
- * of the running process's.  They are called whenever a segment has
- * been created, moved, resized or removed.
- * That is also when the processor's cached copy of a descriptor goes out
- * of date.  The cached copy is replaced when the segment register is
- * next loaded, and every return to the process loads all four.
+ * setldts does that for all of a process's segments, and sureg for all of
+ * the running process's.  These three are called whenever a segment has
+ * been created, moved, resized or removed.  That is also when the
+ * processor's cached copy of a descriptor goes out of date.  The cached
+ * copy is replaced when the segment register is next loaded, and every
+ * return to the process loads all four segment registers.
  */
 setldt(p, n)
 	register struct proc *p;
@@ -355,8 +359,8 @@ setldt(p, n)
 	/*
 	 * Work out the slot's index in both tables once.  The system's
 	 * own compiler, like upstream's, does not see that PSEG and PLDT
-	 * divide by the same value.  And this is called for every slot of
-	 * a process that forks or execs.
+	 * divide by the same value.  And setldt is called for every slot
+	 * of a process that forks or execs.
 	 */
 	n += (p - proc) * NSEG;
 	sp = &pseg[n];
@@ -380,8 +384,8 @@ setldt(p, n)
 
 /*
  * A process uses few of its NSEG slots: two for a small-model program.
- * fork, exec and exit each go through all of them.  So this walks the
- * two tables itself.  An unused slot gets what setldt would give it,
+ * fork, exec and exit each go through all of them.  So setldts walks
+ * the two tables itself.  An unused slot gets what setldt would give it,
  * without the call.
  */
 setldts(p)
@@ -426,19 +430,20 @@ sureg()
  *
  * swtch comes here at the level sleep raised, splhigh.  Copying two
  * pieces of up to 3.5K each takes a millisecond or more.  That is longer
- * than a character takes to arrive at a serial port at 9600 baud, and
- * the port holds only one.  So the terminal and clock interrupts are let
- * in meanwhile.  Their handlers run on a stack of their own, and touch
- * neither the slot nor the memory at p_addr.
+ * than a character takes to arrive at a serial port at 9600 baud, and the
+ * port holds only one character.  So the terminal and clock interrupts
+ * are let in meanwhile.  Their handlers run on a stack of their own, and
+ * touch neither the slot nor the memory at p_addr.
  *
  * Every switch from one process to another comes here, so this is also
  * where the kernel stacks are checked.  Each stack has the word just
  * below it set to STKGUARD: the last word of the user structure, and the
  * word below the interrupt stack.  If the running process's stack or the
- * interrupt stack has grown too far, the word has changed, and the
- * system panics.  This finds an overflow only after it has happened, and
- * only if something was written to that word.  A function whose local
- * variables lie across it may write past it without touching it.
+ * interrupt stack has grown too far, the guard word has changed, and
+ * the system panics.  This check finds an overflow only after the
+ * overflow has happened, and only if something was written to the guard
+ * word.  A function whose local variables lie across the guard word may
+ * write past it without touching it.
  */
 uswitch(p, off)
 	register struct proc *p;
@@ -507,7 +512,7 @@ ustack(su, lp)
 }
 
 /*
- * Copy process q out of its slot.  It left by way of swtch, so it will
+ * Copy process q out of its slot.  q left by way of swtch, so q will
  * continue from u_rsave or from somewhere higher on the stack.
  */
 usave(q)
@@ -550,8 +555,8 @@ uload(p, off)
 
 /*
  * Put the frame that the running process entered the kernel with just
- * below the physical address top.  It is all there is on the kernel
- * stack of a process the running one creates.
+ * below the physical address top.  That frame is all there is on the
+ * kernel stack of a process that the running process creates.
  */
 static
 uframe(top)
@@ -574,9 +579,10 @@ uframe(top)
  * new process starts at forkret (mch_swtch.s) with that frame, as if it
  * had called setjmp(&u.u_ssave) there.
  *
- * If inbuf is not 0, there was no memory for the two, and p_addr is the
- * data of a buffer (newproc).  That has room for the structure only.
- * The frame is put on the swap device with it later (unewout).
+ * If inbuf is not 0, there was no memory for the user structure and
+ * kernel stack, and p_addr is the data of a buffer (newproc).  The
+ * buffer has room for the user structure only.  The frame is written to
+ * the swap device with the user structure later (unewout).
  */
 unew(rpp, inbuf)
 	register struct proc *rpp;
@@ -635,9 +641,10 @@ unew(rpp, inbuf)
 /*
  * Process p is being swapped out, and a is the place on the swap device
  * for its user structure and kernel stack (swapout).  If p is a new
- * process whose user structure is in a buffer (unew), write the two
- * from buffers, give the buffer back, and return 1: the running process
- * is p's parent, in newproc.  Otherwise return 0.
+ * process whose user structure is in a buffer (unew), write the user
+ * structure and kernel stack from buffers, give the buffer back, and
+ * return 1: the running process is p's parent, in newproc.  Otherwise
+ * return 0.
  *
  * The first clicks written hold the structure, and the last ones the
  * frame, from a second buffer.  Those between are not written: they are
@@ -720,13 +727,13 @@ ucopy(p, off, to, count)
 }
 
 /*
- * Process p is being swapped out, and its user structure and kernel
- * stack are about to be written to the swap device from p_addr
- * (swapout).  The copy there is out of date if p is in its slot, so
- * copy p out of the slot.  usave copies the stack from where u_rsave
- * was saved.  For the running process that is here.  The process never
- * continues from this setjmp: swtch saves u_rsave again before anything
- * goes back to it.
+ * Process p is being swapped out, and its user structure and kernel stack
+ * are about to be written to the swap device from p_addr (swapout).  The
+ * copy there is out of date if p is in its slot, so copy p out of the
+ * slot.  usave copies the stack from where u_rsave was saved.  For the
+ * running process, u_rsave is saved by the setjmp below.  The process
+ * never continues from that setjmp: swtch saves u_rsave again before
+ * anything goes back to it.
  */
 uout(p)
 	register struct proc *p;
@@ -740,8 +747,8 @@ uout(p)
 
 /*
  * A process is finished, or its user structure has been written to the
- * swap device and p_addr is no longer memory.  Nothing of it is to be
- * copied out of its slot or out of the 287.
+ * swap device and p_addr is no longer memory.  Nothing of the process
+ * is to be copied out of its slot or out of the 287.
  */
 ufree(p)
 	register struct proc *p;
@@ -855,7 +862,8 @@ portclaim(int port, int n)
 
 /*
  * Find the disks, before the network's drivers look for their cards
- * (main).  An installed system has found its root's already.
+ * (main).  An installed system has already found the disk its root is
+ * on.
  */
 void
 devattach()
@@ -940,9 +948,10 @@ intr(tf)
 	cpl = irqlevel[irq];
 	/*
 	 * The code interrupted may be a copy routine that has set
-	 * nofault (mch_copy.s).  What runs here must not see it: a fault
-	 * here is not that routine's.  And it must find it again: bcopy
-	 * and pcopy, which a handler may call, clear it as they return.
+	 * nofault (mch_copy.s).  The handler must not see nofault set: a
+	 * fault in the handler is not that routine's.  And the routine
+	 * must find nofault set again when it resumes: bcopy and pcopy,
+	 * which a handler may call, clear nofault as they return.
 	 */
 	nf = nofault;
 	nofault = 0;
@@ -1264,8 +1273,8 @@ boot(dev, howto)
 #define	PANICWAIT	15	/* seconds before restarting after a panic */
 
 /*
- * 80286: after a panic, wait before restarting, so that its message can
- * be read on the screen, which the restart clears.  A key stops the
+ * 80286: after a panic, wait before restarting, so that the panic message
+ * can be read on the screen, which the restart clears.  A key stops the
  * wait, and another then restarts.  FreeBSD's i386 boot() does the same.
  * Interrupts are off: the timer and the keyboard are asked in turn.
  */
@@ -1291,13 +1300,13 @@ panicwait()
 #define	DUMPCHUNK	64		/* sectors per write of a dump */
 
 /*
- * Write a crash dump: all memory from address 0 to its end, with a
- * header in its first bytes that says how to read it (seg.h).  The
- * driver's d_dump writes it to dumpdev, starting dumplo sectors in, a
- * piece at a time.  savecore saves it at the next start.  Whatever does
- * not fit in the partition is left out.  That is acceptable because the
- * kernel's own segments are in the first 640K.  The dump is taken only
- * once, in case the dump itself panics.
+ * Write a crash dump: all memory from address 0 to the end of memory,
+ * with a header in its first bytes that says how to read the dump
+ * (seg.h).  The driver's d_dump writes the dump to dumpdev, starting
+ * dumplo sectors in, a piece at a time.  savecore saves it at the next
+ * start.  Whatever does not fit in the partition is left out.  That is
+ * acceptable because the kernel's own segments are in the first 640K.
+ * The dump is taken only once, in case the dump itself panics.
  */
 dumpsys()
 {

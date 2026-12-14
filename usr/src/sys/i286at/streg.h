@@ -32,7 +32,8 @@
  * The registers MTIOCGET returns, and their bit names for mt(1).
  * mt_dsreg has mtio.h's MTF_ bits in its high byte.  mt_erreg has the
  * third byte of the last sense data in its low byte, which is the key
- * under the SF_ bits.  Its high byte is the additional sense code.
+ * under the SF_ bits.  mt_erreg's high byte is the additional sense
+ * code.
  */
 #define	STDS_BITS \
 "\20\12EOM\14WRTLCK\15WRITTEN"

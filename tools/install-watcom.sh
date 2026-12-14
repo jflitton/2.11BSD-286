@@ -3,7 +3,7 @@
 #
 # usage: tools/install-watcom.sh
 #
-# Unpacks the build of Open Watcom that matches this machine, and its
+# Unpacks the build of Open Watcom that matches the host, and its
 # manuals, from reference/toolchain/open-watcom-2.0-2026-11-01.tar.xz
 # (tools/fetch-reference.py toolchain) into toolchain/openwatcom.  Nothing is
 # installed outside the repository.  Afterwards `. tools/env.sh` puts the

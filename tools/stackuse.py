@@ -9,8 +9,8 @@ system's format with its symbol table (docs/executable-format.md).  In
 a directory, files that are not such programs are skipped.  The stack
 is the size the header gives, which ld's -stack sets; a program that
 goes past it gets SIGSEGV (docs/processes.md).  tools/build/build.sh
-runs this on OUT/syms, where the build keeps each program with its
-symbols, and warns of each program that this prints.
+runs stackuse.py on OUT/syms, where the build keeps each program with
+its symbols, and warns of each program that stackuse.py prints.
 
 The estimate is the deepest chain of direct calls among the program's
 functions:
@@ -27,7 +27,8 @@ functions:
   compiler, or one linked with ld -X.  It is found from its prologue
   or from a call to it, and named by its address, segment:offset.
 - A function that can call itself, directly or through others, counts
-  once.  The program's input decides how many times it goes down.
+  once.  The program's input decides how many times such a function
+  calls itself.
 - Not counted: the arguments each call pushes, a few bytes each.
 
 So the estimate can be low, and it can be high when the deepest chain
@@ -198,8 +199,8 @@ def prologues(code):
 
 def analyze(path):
     """(stack, estimate, chain) for the program at PATH: the chain is
-    [(name, bytes, can call itself)].  None if it has no stack below
-    its data."""
+    [(name, bytes, can call itself)].  None if the program has no stack
+    below its data."""
     exe = kprof.Exe(path)
     (_magic, model, _nseg, _es, _eo, _ds, stack, flags, _sy, _st) = \
         struct.unpack_from(kprof.HDR, exe.b, 0)

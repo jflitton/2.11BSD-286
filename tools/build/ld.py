@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The system's ld, for building the system on this machine
+"""The system's ld, for building the system on the host
 (tools/build/build.sh).
 
 usage: ld.py TOP OUT MODE LIBROOT [ld's arguments]
 
 Some Makefiles link a program themselves, as qterm's does with ld,
 /lib/crt0.o and -lc.  For them, ld.py runs the system's ld, compiled
-for this machine (obj/host/ccom/ld).  ld finds each -l library where
+for the host (obj/host/ccom/ld).  ld finds each -l library where
 the system's ld would, in /lib, /usr/lib and /usr/local/lib, but under
 the root LIBROOT.  sh.py has already changed the start-up code's path
 to the one in OUT/dest.  MODE and LIBROOT are as for cc.py.  ld cannot
