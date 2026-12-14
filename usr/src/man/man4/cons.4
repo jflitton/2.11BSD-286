@@ -172,6 +172,13 @@ show that screen, and send what is typed to it.
 Scroll Lock
 the stop character, or the start character if the output is stopped,
 as the VT102's NO SCROLL key does.
+.TP
+Ctrl-Alt-Delete
+nothing to the program: it reboots the system.
+The kernel sends SIGINT to
+.IR init (8),
+which stops every process and reboots.
+Either Ctrl key, either Alt key and either Delete key will do.
 .PP
 The lock keys have their lights.
 Num Lock is on when the system starts.
