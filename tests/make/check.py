@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What the root that was made has against what it is to have, for
-tests/make/run.sh.
+"""Compare the root that the Makefiles made with the root as it should
+be, for tests/make/run.sh.
 
 usage: tools/fsck.py -l root.fs | check.py LIST SECONDS [-u]
 
@@ -8,8 +8,9 @@ The root is listed as tools/fsck.py -l lists it: a name, its type, its
 mode, its owner and group, and after them a file's size and sum, which
 are left out here, a device's numbers, what a symbolic link names, and
 = and the first of a file's names where it has more than one.  LIST is
-the same of the root it is to be, without the size and the sum; with
--u it is written so.  The time made was in SECONDS.
+the same listing of the root as it should be, without the size and the
+sum.  With -u, check.py writes LIST from the root instead of comparing.
+SECONDS is how long the build took, for the report.
 """
 import sys
 
@@ -44,6 +45,6 @@ for n in sorted(set(gotn) | set(wantn)):
 for line in bad:
     print(line, file=sys.stderr)
 if bad:
-    sys.exit("make: %d names are not as %s has them" % (len(bad), path))
-print("make: the Makefiles made the root of %d names as the list has it, "
+    sys.exit("make: %d names differ from %s" % (len(bad), path))
+print("make: the Makefiles made the root of %d names, matching the list, "
       "in %s s" % (len(got), took))

@@ -20,12 +20,13 @@ The first form builds a small-model program that runs in real mode.  Each
 .c is compiled with tools/cc286 and each .s assembled with NASM.  They are
 linked after tests/harness/start.s and converted with tools/ne2aout.py,
 like any program.  With TOOLS_PROGRAMS=native in the environment, the
-system's own compiler, assembler and linker build it instead, as built
-for this machine (tools/ncc, obj/host/ccom/as and ld -real).
+system's own compiler, assembler and linker build the program instead,
+as built for the host (tools/ncc, obj/host/ccom/as and ld -real).
 
 The second form takes an executable already built, such as a kernel, that
-starts itself as docs/boot.md describes.  A file system image given with
-it goes on the diskette after it, for the kernel to load as its RAM disk.
+starts itself as docs/boot.md describes.  A file system image given after
+the executable goes on the diskette after the executable, for the kernel
+to load as its RAM disk.
 
 With --hd the machine also has a hard disk.  IMAGE is its contents, as
 tools/mkdisk.py makes them, and whatever the program writes changes it.
@@ -49,11 +50,11 @@ BUS says what the disk is attached to:
   card:TYPE[:PORT]
          an 8-bit card at I/O address PORT (hexadecimal, 200 to 3F0 in
          steps of 10; 300 if not given) with no interrupt line, and
-         nothing at the AT disk controller's ports.  TYPE is rev1, an XT-IDE rev 1
-         card, with the XTIDE Universal BIOS in its ROM, which boots
-         from it.  Or it is rev2, an XT-IDE rev 2; xtcf, an XT-CF,
-         which reaches 8 of the drive's data lines; or lotech, a
-         Lo-tech 8-bit IDE adapter.  86Box has only rev 1: the others
+         nothing at the AT disk controller's ports.  TYPE is rev1, an
+         XT-IDE rev 1 card, with the XTIDE Universal BIOS in its ROM,
+         which boots from the card.  Or TYPE is rev2, an XT-IDE rev 2;
+         xtcf, an XT-CF, which connects 8 of the drive's data lines; or
+         lotech, a Lo-tech 8-bit IDE adapter.  86Box has only rev 1: the others
          need the cards added to it (tests/harness/86box-xtide.patch).
          86Box's copy of the Universal BIOS looks at 0x300 only: for a
          rev1 card at another port, 86Box is given a copy set to PORT,
@@ -90,7 +91,8 @@ date before it stops, and says when it has.  With --resets the machine
 may be reset N times, as a system restarting itself is, before a reset
 ends the run.  After each reset, until the machine next writes to the
 serial port, its exceptions and resets are the BIOS's and are not
-counted.  (It writes once the BIOS is done and the boot program runs.)
+counted.  (The boot program writes to the serial port once the BIOS is
+done.)
 
 With --end the run ends when the machine has written TEXT, as if the
 program had written "@exit 00": for a program that runs until it is
@@ -129,17 +131,18 @@ large move over several packets.  86Box with the automation socket only.
 --cells waits for AFTER as --key does, then writes a line to cells.txt:
 "cells", LABEL, and how many cells of the screen have a background that
 is not black, as the mouse's pointer and selection have on a screen in
-white on black.  It leaves the screen that the next --key or --point
-must differ from as it was.  86Box with the automation socket only.
+white on black.  --cells does not change the screen that the next --key
+or --point waits to see change.  86Box with the automation socket only.
 
 With --net the machine has one of 86Box's NE1000, NE2000, 3C503 or 3C509B
 cards.  CARD is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k,
 ne2k8, 3c503 or 3c509b), at I/O address PORT (hexadecimal) and interrupt
 request IRQ, 300 and 3 if not given.  The 3C503's are 300 and 5: the
-system chooses 5 for it, and 86Box's card ignores the choice and uses
-its own.  Its memory is at 0xCC000.  The 3C509B's are 300 and 10, what
-its EEPROM says as it ships, and they cannot be changed.  It is on 86Box's SLiRP, a network of its own, where the
-machine must be 10.0.2.15 and 10.0.2.2 answers for the host.  A host port
+system chooses IRQ 5 for the 3C503, and 86Box's card ignores the choice
+and uses its own setting.  The 3C503's memory is at 0xCC000.  The
+3C509B's are 300 and 10, as its EEPROM ships, and cannot be changed.
+The card is on 86Box's SLiRP, a network of its own, where the machine
+must be 10.0.2.15 and 10.0.2.2 answers for the host.  A host port
 that is free when the run starts is forwarded to the machine's port 23,
 the telnet server's.  86Box listens on it on every interface the host
 has, so it can be reached from other machines while the run lasts, but
@@ -182,10 +185,11 @@ machine echoes counts, so a typed line that contains TEXT must have it
 split by quotes.
 
 With --profile the machine is stopped every MS milliseconds of emulated
-time on average, 5 if not given.  Where its processor is goes to
-profile.txt, with the name of the running program and, in the kernel,
-where the function it is in returns to.  That name is read
-from the memory of KERNEL, the running kernel, using its symbol table.
+time on average, 5 if not given.  Each stop writes the processor's
+address to profile.txt, with the name of the running program and, in
+the kernel, the return address of the current function.  The program's
+name is read from the kernel's memory, using the symbol table of
+KERNEL, the running kernel.
 tools/kprof.py reads the samples and reports on them.  Each sample costs
 a few milliseconds of the host's time and none of the machine's.  The
 samples are from 1 to 2 MS - 1 milliseconds apart, chosen by a random
@@ -194,8 +198,9 @@ would keep step with the system's clock (kprof.py).  The time the --key
 steps take is not sampled.  --mark and --profile are for 86Box with the
 automation socket only.
 
-A program given is put on a diskette image by tools/mkfd.py, after the
-boot sector, usr/src/sys/i286stand/fdboot.s, and the emulator boots it.
+A program given on the command line is put on a diskette image by
+tools/mkfd.py, after the boot sector, usr/src/sys/i286stand/fdboot.s,
+and the emulator boots that diskette.
 The boot sector is assembled by NASM, or with TOOLS_BOOT=native in the
 environment by the system's own assembler, with -b (obj/host/ccom/as).
 What the program writes to the serial port is printed.  The program ends
@@ -445,8 +450,9 @@ class Typist:
     def nextdisplay(self, text, state):
         """The keys to press now that TEXT has been written and the
         display is in STATE: "" for none, or None if the next --display
-        waits on.  Its AFTER counts in what was written since the last
-        --type, which a --display leaves where it was."""
+        is still waiting.  The --display's AFTER is looked for in what was
+        written since the last --type; a --display does not move that
+        starting point."""
         if self.kind() != "display" or self.todo[0][1] not in text[self.since:]:
             return None
         want, _, keys = self.todo[0][2].partition(" ")
@@ -707,16 +713,21 @@ def free_port():
 
 
 # CPU in the environment picks the machine, and the file that describes
-# it.  286 is the IBM PS/2 Model 30 286, the machine the system was
-# first made for.  486 is the same machine with IBM's 486SLC3 in place
-# of its 286.  It does the same work in less than half the time.  It is
-# for a test of what the system produces, not of whether a 286 runs it.
-# fast is the same machine with a 25 MHz 286: for any test but those
-# that time the system.  at is a 25 MHz AT clone with 16 MB, the machine
-# a release ships (tools/release.py).  Each machine's CMOS memory is the
-# file named for it in 86Box (machine = NAME), NAME.nvr.  MEM in the
-# environment, in K, is how much memory the machine has in place of the
-# file's mem_size: 1024 for the least the system runs in.
+# the machine:
+#   286   the IBM PS/2 Model 30 286, the machine the system was first
+#         made for;
+#   486   the same machine with IBM's 486SLC3 in place of its 286.  It
+#         does the same work in less than half the time.  Use it for a
+#         test of what the system produces, not of whether a 286 runs
+#         the system;
+#   fast  the same machine with a 25 MHz 286: for any test except those
+#         that time the system;
+#   at    a 25 MHz AT clone with 16 MB, the machine a release ships
+#         (tools/release.py).
+# Each machine's CMOS memory is the file named for it in 86Box
+# (machine = NAME), NAME.nvr.  MEM in the environment, in K, sets how
+# much memory the machine has, in place of the configuration file's
+# mem_size: 1024 for the least the system runs in.
 CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
         "at": "86box-at.cfg"}
 
@@ -726,12 +737,13 @@ CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
 # works only with a VGA, because an EGA's registers cannot be read.
 VIDEOS = {"ega": 0x09, "ega-mono": 0x5B}
 
-# FPU=none in the environment takes the 287 out of the PS/2.  Its CMOS
-# memory then says so too: the BIOS looks for the 287 and stops at
+# FPU=none in the environment takes the 287 out of the PS/2.  The PS/2's
+# CMOS memory then says so too: the BIOS looks for the 287 and stops at
 # error 162 if the CMOS memory disagrees.  The kernel emulates the 287
 # (usr/src/sys/i286/fpsim.c).  FPU=softfloat keeps the 287 and has
-# 86Box work out its results to the bit, with its softfloat code, as
-# the 287 does; by default it works them out in the host's doubles.
+# 86Box work out the 287's results to the bit, with its softfloat code,
+# as a real 287 does; by default 86Box works them out in the host's
+# doubles.
 
 
 def find_86box():
@@ -832,7 +844,8 @@ def machine_config(img, com1, path=os.path.abspath):
     by the configuration lines COM1.  The hard disks, tapes, diskette
     drive B, parallel port and network card are as the options set
     them.  PATH gives the name the configuration uses for each image
-    file.  tools/release.py makes the released machine with it."""
+    file.  tools/release.py makes the released machine with this
+    function."""
     cpu = os.environ.get("CPU", "286")
     if cpu not in CPUS:
         sys.exit("CPU must be one of " + ", ".join(sorted(CPUS)))
@@ -951,8 +964,8 @@ def xub_rom(roms, port):
     """Write into the directory roms, as 86Box finds them there, a copy
     of 86Box's XTIDE Universal BIOS for the rev 1 card that looks for its
     first controller at port, and its control block at port + 8, in place
-    of 0x300 and 0x308.  Its last byte is set again so that its bytes
-    still sum to 0, which the BIOS checks."""
+    of 0x300 and 0x308.  The copy's last byte is adjusted so that its
+    bytes still sum to 0, which the BIOS checks."""
     rel = os.path.join("hdd", "xtide", "ide_xt.bin")
     for d in (os.path.expanduser("~/Library/Application Support/"
                                  "net.86Box.86Box/roms"),
@@ -1171,13 +1184,16 @@ def run_86box_socket(box, img, out):
     tel = None
     try:
         auto = Automation(path, p)
-        # The BIOS is done with its own exceptions and resets once the
-        # boot sector is in memory.  86Box looks for it between slices of
-        # a millisecond.  A hard disk's first sector may be mbr.s, which
-        # reads the system's boot block over itself, and on a fast
-        # machine is gone before that.  So with a partition table, the
-        # sector looked for is the boot block, the first of the active
-        # partition.  It stays until /boot's load reaches it.
+        # The BIOS has finished with its own exceptions and resets once
+        # the boot sector is in memory at 0:7C00.  86Box's "wait mem"
+        # request looks for the boot sector's first 16 bytes there,
+        # between slices of a millisecond.  On a hard disk with a
+        # partition table, the first sector is mbr.s, which reads the
+        # system's boot block over itself, and on a fast machine mbr.s
+        # is overwritten before 86Box looks.  So with a partition table,
+        # the sector looked for is the boot block, the first sector of
+        # the active partition.  The boot block stays at 0:7C00 until
+        # /boot's loading overwrites it.
         with open(img or HD[0], "rb") as f:
             first = f.read(512)
             if not img and first[510:] == b"\x55\xaa" and first[446] == 0x80:
@@ -1189,11 +1205,12 @@ def run_86box_socket(box, img, out):
         cells = open(os.path.join(out, "cells.txt"), "w")
         def keep(rows):
             screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
-        # The machine runs a slice at a time until then: a wait as long
-        # as TIMEOUT would outlast the socket's own limit (Automation).
-        # A --key may answer the BIOS before it loads the boot sector,
-        # such as a prompt to press F1 after an error.  While one waits,
-        # the slices are short, and the screen is looked at between them.
+        # Until the boot sector is loaded, the machine runs a slice at a
+        # time, because one wait as long as TIMEOUT would outlast the
+        # socket's own time limit (Automation).  A --key may answer the
+        # BIOS before the BIOS loads the boot sector, such as a prompt to
+        # press F1 after an error.  While a --key is waiting, the slices
+        # are short, and the harness reads the screen between them.
         limit = auto.ask("status")["ms"] + TIMEOUT * 1000
         while True:
             now = auto.ask("status")["ms"]

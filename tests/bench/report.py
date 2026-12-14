@@ -10,10 +10,10 @@ wrote two marks, one as its work began and one as it ended.  These give
 the time by the emulator's clock.  The table shows both, and is also
 written to results.txt in DIRECTORY.
 
-It is an error if a named TEST has no line (with no TEST named, any of
-bench's tests).  It is also an error if a test's two times differ by
-more than a twentieth plus 50 ms.  That would show a system that loses
-clock interrupts.
+report.py fails if a named TEST has no line (with no TEST named, if any
+of bench's tests has none).  It also fails if a test's two times differ
+by more than a twentieth plus 50 ms.  A larger difference would mean
+the system loses clock interrupts.
 
 With -b, RESULTS is the results.txt of another run.  The table then
 shows how much quicker or slower each test is than in that run.

@@ -5,13 +5,19 @@ usage: checks.py CHECKS DIR
 
 CHECKS holds data files and checks.  "=file NAME" begins a data file,
 and "== NAME" a check: lines for the shell up to a line "--", then what
-they must write, to the byte.  DIR gets each check's lines in t/NAME,
-what they must write in x/NAME, the data files in d, the checks' names
-in names, in the order given, and check.sh, which the system runs once
-DIR is mounted on /mnt: it runs each check in an empty directory with
-nothing to read, compares what it wrote, and says "ok NAME", or "BAD
-NAME", what it did write, and "END NAME"; and at the end how many of
-each there were.  tests/programs and tests/network are made of these.
+they must write, to the byte.  DIR gets:
+
+    t/NAME     each check's shell lines
+    x/NAME     what each check must write
+    d/         the data files
+    names      the checks' names, in the order given
+    check.sh   the script the system runs once DIR is mounted on /mnt
+
+check.sh runs each check in an empty directory with nothing to read,
+and compares what the check wrote with x/NAME.  For each check it says
+"ok NAME", or "BAD NAME", what the check did write, and "END NAME".  At
+the end it says how many passed and how many failed.  tests/programs
+and tests/network are made of these checks.
 
 With ONLY set in the environment to some check names, separated by
 spaces or commas, only those checks run, in the file's order.  A name
