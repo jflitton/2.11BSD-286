@@ -196,6 +196,7 @@
 /etc/aliases.dir f 644 0.0
 /etc/aliases.pag f 644 0.0
 /etc/crontab f 644 0.0
+/etc/csh.cshrc f 644 0.0
 /etc/disktab f 644 0.0
 /etc/dumpdates f 664 0.5
 /etc/fstab f 644 0.0

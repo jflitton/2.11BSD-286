@@ -29,7 +29,8 @@
 # the Ethernet interface with /etc/rc.conf and /etc/netstart, pings the
 # network's gateway, shows the gateway's address with arp and flushes
 # the routes with route.  It logs in from the host with telnet, sends
-# a file each way and uses vi in a big window.  It runs the user's job
+# a file each way, uses vi in a big window and uses Home, End and
+# Delete in tcsh's line editor.  It runs the user's job
 # with atrun, waits for cron to run the user's table, and halts the
 # system.  The kernel, /boot, the C library, the programs and the root
 # file system are all built as for a real machine (usr/src/sys/PC,
@@ -112,6 +113,13 @@ DEL=$(printf '\177')
 KHOME=${ESC}OH
 KEND=${ESC}OF
 KDELETE=${ESC}[3~
+# Home and End as an xterm sends them in its normal mode, which tcsh
+# leaves it in, and as the console's screens send them.  Page Up.
+XHOME=${ESC}[H
+XEND=${ESC}[F
+VHOME=${ESC}[1~
+VEND=${ESC}[4~
+KPGUP=${ESC}[5~
 # /etc/services with its last newline kept.  The host sends it three
 # times.
 services=$(cat "$top/usr/src/etc/services"; echo x)
@@ -256,7 +264,12 @@ $services$services$services${CTRLD}" \
     --telnet "dd-done" "echo \"era\"\"x${DEL}se-ok\"; vi /tmp/bs" \
     --telnet "[New file]" "ione${CR}twoX${DEL}${CR}three${ESC}${KHOME}dd${KEND}${KDELETE}:wq" \
     --telnet "# " 'cat /tmp/bs; echo "vi""-done"' \
-    --telnet "vi-done" 'top -s 1' \
+    --telnet "vi-done" 'tcsh; echo "sh""-again"' \
+    --telnet "# " "Xecho \"te\"\"rm\"${XHOME}${KDELETE}${XEND}\"-keys\"" \
+    --telnet "term-keys" "Xecho \"vt\"\"220\"${VHOME}${KDELETE}${VEND}\"-keys\"" \
+    --telnet "vt220-keys" "${KDELETE}${KPGUP}"'echo "in-tc""sh-$?tcsh"' \
+    --telnet "in-tcsh-1" 'exit' \
+    --telnet "sh-again" 'top -s 1' \
     --telnet "COMMAND" 'q' \
     --telnet "# " 'echo "top""-done"' \
     --telnet "top-done" "${CTRLD}" \
@@ -347,16 +360,24 @@ fi
 # was set to expand them.  vi in a window of 200 by 80: its last line
 # is on the window's last line, it takes DEL for erase too, and it
 # gets Home (to the top of the screen) from the termcap and End and
-# Delete from root's .exrc.  top in that window: its two screen copies
-# in curses take most of top's data segment.
+# Delete from root's .exrc.  tcsh, with the keys /etc/csh.cshrc binds.
+# Each typed line starts with an X and ends with text typed after End.
+# Its echo prints only if Home went to the line's start, Delete removed
+# the X and End went back to the end.  The first line has the keys as
+# an xterm sends them and the second as the console's screens send
+# them.  Then Delete and Page Up on an empty line: tcsh must still be
+# running, and the line must still be empty, for the echo to print
+# in-tcsh-1.  top in that window: its two screen copies in curses take
+# most of top's data segment.
 python3 -I - "$out/telnet.txt" "$made/share/termcap/termcap" <<'EOF'
 import re, sys
 text = open(sys.argv[1], encoding="latin-1").read().replace("\r\n", "\n")
 termcap = open(sys.argv[2], encoding="latin-1").read()[:20480]
 bad = [w for w in ("erase DEL, kill ^U, intr ^C", "over-ne0 xterm\n",
                    "same-in", "dd-done", "\nerase-ok\n", "\033[80;1H",
-                   "\ntwo\nhree\nvi-done", "COMMAND", "Mem  :",
-                   "\ntop-done") if w not in text]
+                   "\ntwo\nhree\nvi-done", "\nterm-keys\n",
+                   "\nvt220-keys\n", "\nin-tcsh-1\n", "\nsh-again\n",
+                   "COMMAND", "Mem  :", "\ntop-done") if w not in text]
 if "Screen too large" in text:
     bad.append("vi's window")
 if "Cannot allocate" in text or "too large" in text:

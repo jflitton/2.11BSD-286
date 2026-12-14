@@ -151,7 +151,7 @@ def files(d, *names):
 # root but those left out must be in a package: cut says which is not.
 RULES = [
     ('base-kernel', ['unix', 'boot', 'memtest', 'mdec']),
-    ('base-csh', ['bin/csh', 'bin/tcsh', 'etc/tcsh6.00strgs']),
+    ('base-csh', ['bin/csh', 'bin/tcsh', 'etc/csh.cshrc', 'etc/tcsh6.00strgs']),
     ('base-cc', files('bin', 'adb', 'ar', 'as', 'cc', 'ld', 'make', 'nm', 'size', 'strip') +
      files('lib', 'c0', 'c1', 'c2', 'c2l', 'cpp') +
      files('usr/bin', 'cb', 'lex', 'lint', 'lorder', 'm4', 'mkdep', 'mkerrlst', 'prof',

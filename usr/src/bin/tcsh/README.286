@@ -10,3 +10,8 @@ directs, xstr takes its other strings. The Makefile also makes three of
 its headers from its C source. One of them, sh.err.h, holds the 16-bit
 flags of its error numbers, which the Makefile selects with unifdef, now
 with -Di286 where it had -Dpdp11.
+
+The Delete key, which /etc/csh.cshrc binds to delete-char, would have
+ended the shell on an empty line, as ^D does. delete-char now beeps
+there, as it does at the end of any line, which is what later tcsh
+does (ed.chared.c).

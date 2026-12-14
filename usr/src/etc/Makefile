@@ -29,7 +29,7 @@ GRP=wheel
 
 SUBDIR= root uucp
 
-FILES=	acctd.cf aliases crontab disktab fstab ftpusers gettytab group \
+FILES=	acctd.cf aliases crontab csh.cshrc disktab fstab ftpusers gettytab group \
 	hosts hosts.allow hosts.deny inetd.conf inetd.conf.nowrappers \
 	motd netstart networks ntp.conf printcap protocols rc rc.conf \
 	remote sendmail.cf services shells syslog.conf ttys wgetrc
