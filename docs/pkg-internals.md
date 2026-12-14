@@ -279,6 +279,21 @@ some 1,500 packages. `+PKG` may be 4K. `fe.s` and `b2s.s` take far
 pointers and return far. Packages are unpacked by `/usr/local/gunzip`,
 in a process of its own. It is in `base-gzip`, so every system has it.
 
+Most commands want only a record's first lines, which say what the
+package is and where it came from: `info`, `version`, and what
+`install`, `upgrade` and `delete` look up about what is installed. They
+stop at the first file's line (`readhead`). The files' lines are read
+for `check`, `info -l`, and the package an install replaces or takes a
+file from. `which`, and an install that finds a file in its way, look
+through the records for that file's line, comparing lines without
+making entries of them. A line is found by `memchr` and copied by
+`memcpy`, its numbers are read without `strtol`, and the `+PKG` lines
+`pkg` does not know are added to the end of what it keeps of them, not
+formatted again with all before them. With the 48 packages of
+`tests/netinstall` installed, `pkg info` takes 2.5 seconds on the
+emulated 286, `pkg version` 2.3 and `pkg which` 2.6; `pkg` 0.15 took
+15.8, 16.3 and 17.5, most of it making an entry of every file's line.
+
 On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
 and 0.2 when it has not, and installing a small package a second. The
 system's 23 packages install over the network in 12 minutes on the

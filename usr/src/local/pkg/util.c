@@ -34,28 +34,23 @@ warn(const char *fmt, ...)
 	write(2, buf, n);
 }
 
-/* The length fmt makes. 2.11BSD's vsnprintf refuses a size of 0, so a byte is given;
-   it still returns the whole length. */
-static int
-measure(const char *fmt, va_list ap)
-{
-	char c;
-
-	return vsnprintf(&c, 1, fmt, ap);
-}
-
 void
 say(const char *fmt, ...)
 {
 	va_list ap;
-	char *p;
+	char buf[320], *p;
 	int n;
 
+	/* as xsprintf: made once, here, unless it's longer */
 	va_start(ap, fmt);
-	n = measure(fmt, ap);
+	n = vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
 	if (n <= 0)
 		return;
+	if (n < (int)sizeof(buf)) {
+		write(1, buf, n);
+		return;
+	}
 	p = xmalloc(n + 1);
 	va_start(ap, fmt);
 	vsnprintf(p, n + 1, fmt, ap);
@@ -194,10 +189,16 @@ openreader(struct reader *r, const char *path)
 	return (r->fd = open(path, O_RDONLY)) < 0 ? -1 : 0;
 }
 
+/*
+ * memchr finds the newline and memcpy copies the line, each in one instruction repeated
+ * (REPNE SCASB, REP MOVSW): a loop of C a byte at a time took the 286 about 240 cycles
+ * for each byte, and a record has a line for each of a package's files.
+ */
 int
 readline(struct reader *r, char *line, int max)
 {
-	int n = 0, c, toolong = 0;
+	int n = 0, k, room, toolong = 0;
+	char *p, *nl;
 
 	for (;;) {
 		if (r->pos == r->len) {
@@ -209,15 +210,46 @@ readline(struct reader *r, char *line, int max)
 				break;
 			}
 		}
-		if ((c = r->buf[r->pos++]) == '\n')
-			break;
-		if (n < max - 1)
-			line[n++] = c;
-		else
+		p = r->buf + r->pos;
+		k = r->len - r->pos;
+		if ((nl = memchr(p, '\n', k)))
+			k = nl - p;
+		room = max - 1 - n;
+		if (k > room)
 			toolong = 1;
+		memcpy(line + n, p, k < room ? k : room);
+		n += k < room ? k : room;
+		r->pos += k;
+		if (nl) {
+			r->pos++;
+			break;
+		}
 	}
 	line[n] = 0;
 	return toolong ? -2 : n;
+}
+
+/*
+ * The number s starts with, in base 8, 10 or 16, in the digits pkg writes in a record:
+ * 0 to 9, and a to f. strtol checks for a sign, for space and for overflow, and works
+ * each digit in 32 bits, which on the 286 are calls; a record has five numbers for
+ * each file. Here a number is worked in 16 bits while it fits, and then by shifts.
+ */
+#define DIGIT(c)	((c) >= '0' && (c) <= '9' ? (c) - '0' : \
+			 (c) >= 'a' && (c) <= 'f' ? (c) - 'a' + 10 : 99)
+
+unsigned long
+number(const char *s, int base)
+{
+	unsigned long l;
+	unsigned n = 0, d;
+	int c;
+
+	for (; c = *s, (d = DIGIT(c)) < (unsigned)base && n < 4096; s++)
+		n = n * base + d;
+	for (l = n; c = *s, (d = DIGIT(c)) < (unsigned)base; s++)
+		l = (base == 16 ? l << 4 : base == 8 ? l << 3 : (l << 3) + (l << 1)) + d;
+	return l;
 }
 
 void

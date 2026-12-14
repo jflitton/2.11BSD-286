@@ -145,7 +145,7 @@ maytake(struct inst *s, const char *who, const char *path, struct entry *e)
 	struct entry *f;
 	int ok;
 
-	if (!ofsystem(&s->new.m) || readrecord(who, &r) < 0)
+	if (!ofsystem(&s->new.m) || (e ? readrecord(who, &r) : readhead(who, &r)) < 0)
 		return 0;
 	ok = ofsystem(&r.m) && (r.server && s->server ? !strcmp(r.server, s->server) :
 	    r.server == s->server);
