@@ -103,8 +103,9 @@ main(argc, argv, envp)
 
 	/*
 	 * A file in which every byte encodes its own position
-	 * (pattern.py).  On the first boot it lies in the part of the RAM
-	 * disk where the kernel tests address line 20 as it starts.
+	 * (pattern.py).  On the first boot, the file lies in the part of
+	 * the RAM disk where the kernel, as it starts, tests address line
+	 * 20.
 	 */
 	fd = open("/etc/pattern", O_RDONLY, 0);
 	u = 0;
@@ -340,9 +341,9 @@ work(i)
 }
 
 /*
- * Recurse until the stack runs out.  The stack is the bottom of the data
- * segment, so it wraps past offset 0 to the top of the segment, beyond
- * its end, and the processor faults.
+ * Recurse until the stack runs out.  The stack is at the bottom of the
+ * data segment, so the stack pointer wraps past offset 0 to the top of
+ * the segment, beyond the segment's end, and the processor faults.
  */
 deep(n)
 	int n;
@@ -386,9 +387,9 @@ segments()
 	for (k = 0; k < 1000; k++)
 		p[k] = k * 3;
 	/*
-	 * (Its first and last bytes are stored apart.  Side by side, the
-	 * compiler would combine the two stores into one word store at
-	 * offset 65535, which faults.)
+	 * (The 64K segment's first and last bytes are stored apart.  Side
+	 * by side, the compiler would combine the two stores into one word
+	 * store at offset 65535, which faults.)
 	 */
 	q = segalloc(65536L);
 	q[65535U] = 'z';
@@ -425,7 +426,7 @@ segments()
 	for (i = 0; i < 3; i++) {
 		r = FARP(SELOF(h) + 8 * i, 0);
 		r[0] = 'A' + i;
-		r[18927] = 'a' + i;		/* the last has 18928 bytes */
+		r[18927] = 'a' + i;	/* the third segment has 18928 bytes */
 	}
 	r = FARP(SELOF(h) + 8, 65535U);
 	check(h[0] == 'A' && h[18927] == 'a' && r[0] == 0 &&
@@ -452,7 +453,7 @@ segments()
 	check(segfree(FARP(SELOF(h) + 8, 0)) == -1 && errno == EINVAL,
 	    "nor a long piece from its middle");
 
-	/* Another program has none of them. */
+	/* Another program has none of this program's segments. */
 	np = num + sizeof (num) - 1;
 	*np = 0;
 	for (k = SELOF(p); k; k /= 10)
@@ -509,7 +510,7 @@ hogs()
 		if (pid == 0) {
 			close(gate[1]);
 			close(done[0]);
-			/* every other one in a segment it asks for */
+			/* every other child in a segment it asks for */
 			if (i & 1)
 				m = segalloc((long)HOGSIZE);
 			else if ((m = sbrk(HOGSIZE)) == (char *)-1)
@@ -549,11 +550,11 @@ hogs()
 }
 
 /*
- * A hard disk.  run.sh boots the kernel again from one that
+ * A hard disk.  run.sh boots the kernel again from a hard disk that
  * tools/mkdisk.py made, with this file system in partition a, the swap
  * area in b and nothing in d, and names the driver in the file
- * /etc/disk: "wd" or "sd".  "wd2" says the drive has a second drive
- * beside it, with nothing on it, not even a label.
+ * /etc/disk: "wd" or "sd".  "wd2" says the first drive has a second
+ * drive beside it, with nothing on the second drive, not even a label.
  */
 #define	DIOCGDINFO	0x40D86465L	/* _IOR('d', 101, struct disklabel) */
 #define	RAWSIZE		20480		/* more than the drive moves at once */

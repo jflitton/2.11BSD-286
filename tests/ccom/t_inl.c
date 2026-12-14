@@ -108,7 +108,7 @@ t_inl()
 	CK(nz(-3), 1);
 	CK(nz(clamp(0)) + nz(clamp(7)), 1);
 
-	/* a variable that the body changes is fetched again after */
+	/* a variable that the body changes is fetched again after the body */
 	inlv = 5;
 	a = inlv;
 	bump();

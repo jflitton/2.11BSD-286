@@ -10,7 +10,7 @@
 ; This file is linked first, so the order of segments here is their order
 ; in the program.  _STACK comes first in the data segment.  The cross
 ; build links tools/stack.asm next, which reserves the stack there; the
-; system's own ld puts the stack below the data without it.
+; system's own ld puts the stack below the data without tools/stack.asm.
         segment _TEXT public align=2 class=CODE
         segment _STACK public align=2 class=BEGDATA
         segment _DATA public align=2 class=DATA
