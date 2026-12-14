@@ -164,7 +164,7 @@ ecprobe(struct dp_softc *sc, int unit, int i)
 	int pcfr, ctrl, xsel = ecaui[unit] ? 0 : CTRL_XSEL;
 	u_char *a = sc->ds_addr;
 
-	if (portbusy(port, EC_NPORT) || portbusy(port + EC_GA, EC_NPORT) ||
+	if (PORTBUSY(port, EC_NPORT) || PORTBUSY(port + EC_GA, EC_NPORT) ||
 	    inb(port + EC_BCFR) != (0x80 >> i))
 		return (0);
 	pcfr = inb(port + EC_PCFR);
@@ -254,8 +254,8 @@ ecattach()
 		sc->ds_read = ec_read;
 		sc->ds_put = ec_put;
 		dp_attach(sc, "ec", unit, ecinit, ecwatch);
-		portclaim(sc->ds_port, EC_NPORT);
-		portclaim(sc->ds_port + EC_GA, EC_NPORT);
+		PORTCLAIM(sc->ds_port, EC_NPORT);
+		PORTCLAIM(sc->ds_port + EC_GA, EC_NPORT);
 		unit++;
 	}
 	return (unit);

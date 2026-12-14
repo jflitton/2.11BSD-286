@@ -439,6 +439,21 @@ kbdbyte(c)
  * The keyboard's interrupt, and the mouse's (psm.c).  Either may find
  * the other's byte waiting, since they share the data register.
  */
+/*
+ * Whether a key has been pressed, asked with interrupts off (machdep.c's
+ * wait after a panic).  The mouse's bytes, and keys let go, are dropped.
+ */
+kbdcheckc()
+{
+	register int st, c;
+
+	st = inb(KBD_STAT);
+	if ((st & KBS_OBF) == 0)
+		return (0);
+	c = inb(KBD_DATA);
+	return ((st & KBS_AUX) == 0 && (c & 0x80) == 0);
+}
+
 /*ARGSUSED*/
 kbdintr(arg, tf)
 	int arg;

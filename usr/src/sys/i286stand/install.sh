@@ -103,6 +103,11 @@ umount /dev/${disk}a > /dev/null 2>&1
 # with less than 4 MB.  Swap on the disk's as well.  Run again, install
 # adds the line again, and swapon -a passes over what it swaps on already.
 echo "/dev/${disk}b	none	swap	sw	0	0" >> /etc/fstab
+case "`sed -n '$p' /etc/fstab`" in
+"/dev/${disk}b	"*)	;;
+*)	echo "install: can't write /etc/fstab" >&2
+	exit 1 ;;
+esac
 swapon -a || exit 1
 newfs ${disk}a > /dev/null || exit 1
 mount /dev/${disk}a /mnt || exit 1

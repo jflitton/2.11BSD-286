@@ -24,7 +24,9 @@ upstream's `MAKEDEV`).
 
 The kernel prints its messages on the first screen and on COM1 without
 using interrupts, so that they get out whatever state the kernel is in.
-A panic switches the display to the first screen.
+A panic switches the display to the first screen. The kernel then waits
+15 seconds before it restarts the machine, so the message can be read:
+a key stops the wait, and another key restarts.
 
 On a machine with no display, the kernel finds no display memory and
 there are no screens: opening one fails with `ENXIO`. Such a machine is

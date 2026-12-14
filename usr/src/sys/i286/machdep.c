@@ -820,6 +820,55 @@ setmask(irq)
 }
 
 /*
+ * The I/O ports that drivers have found cards at, so that one driver's
+ * probe leaves another's card alone, as NetBSD's ISA drivers map ports
+ * from one table.  The network's drivers reach these with SKcall
+ * (net_mac.h).
+ */
+static struct ioport {
+	int	ip_port, ip_n;
+} ioports[8];
+
+int
+portbusy(int port, int n)
+{
+	register struct ioport *ip;
+
+	for (ip = ioports; ip < &ioports[8] && ip->ip_n; ip++)
+		if (port < ip->ip_port + ip->ip_n && ip->ip_port < port + n)
+			return (1);
+	return (0);
+}
+
+void
+portclaim(int port, int n)
+{
+	register struct ioport *ip;
+
+	for (ip = ioports; ip < &ioports[8]; ip++)
+		if (ip->ip_n == 0) {
+			ip->ip_port = port;
+			ip->ip_n = n;
+			return;
+		}
+}
+
+/*
+ * Find the disks, before the network's drivers look for their cards
+ * (main).  An installed system has found its root's already.
+ */
+void
+devattach()
+{
+#if NSD > 0
+	sdattach();
+#endif
+#if NWD > 0
+	wdattach();
+#endif
+}
+
+/*
  * Arrange for handler(arg, frame) to be called at the given level when
  * the line requests an interrupt.  frame is 0 if the call was deferred.
  * A handler in the network is marked with SUPERFUN, and is called with
@@ -1206,8 +1255,37 @@ boot(dev, howto)
 #if NWD > 0
 	wdshutdown(howto);
 #endif
+	if (panicstr)
+		panicwait();
 	doboot();
 	/*NOTREACHED*/
+}
+
+#define	PANICWAIT	15	/* seconds before restarting after a panic */
+
+/*
+ * 80286: after a panic, wait before restarting, so that its message can
+ * be read on the screen, which the restart clears.  A key stops the
+ * wait, and another then restarts.  FreeBSD's i386 boot() does the same.
+ * Interrupts are off: the timer and the keyboard are asked in turn.
+ */
+panicwait()
+{
+	register int i;
+	long n;
+
+	for (i = 0; i < 16; i++)
+		(void) kbdcheckc();	/* keys pressed before the panic */
+	printf("Automatic reboot in %d seconds - press a key on the console to abort\n",
+	    PANICWAIT);
+	clkset();
+	for (n = (long)PANICWAIT * 2 * hz; n > 0; n -= clkreloaded())
+		if (kbdcheckc()) {
+			printf("--> Press a key on the console to reboot <--\n");
+			while (!kbdcheckc())
+				;
+			return;
+		}
 }
 
 #define	DUMPCHUNK	64		/* sectors per write of a dump */

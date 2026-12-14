@@ -112,8 +112,11 @@ and accept the same commands. The driver handles that controller, at
 the two drives of an 8-bit XT-IDE or XT-CF card
 ([below](#xt-ide-and-xt-cf-cards)).
 
-- The driver looks for all its drives when the first of them is opened.
-  They are numbered in the order the BIOS numbers them: the
+- The driver looks for all its drives at start-up, before the
+  network's drivers look for their cards, or when the root's drive is
+  opened, if that is sooner. It claims the ports it finds a controller
+  at, as the SCSI driver claims the adapter's, so that no other
+  driver's probe touches them. They are numbered in the order the BIOS numbers them: the
   controller's first drive, its second, then the card's. So a drive on
   a card is `wd0` if the controller has none. An IDE drive answers the
   identify command, which reports its size and geometry:
@@ -203,8 +206,10 @@ are and in how the drive's 16 data lines cross the 8-bit bus:
 The layouts, and the way to tell the cards apart, are the XTIDE
 Universal BIOS's.
 
-- The driver looks for one card, at 0x300, 0x320, 0x340 and 0x240 in
-  turn (`wdxtport`). A card has no registers of its own, so what the
+- The driver looks for one card, at 0x300 and then every 0x10 from
+  0x200 to 0x3E0 (`wdxtport`), as a card's switches can set any of
+  them. It passes over 0x2F0 (COM2) and 0x3B0 to 0x3D0 (the display).
+  A card has no registers of its own, so what the
   driver finds is the card's drive. The drive's status can be read at
   two ports, and which two tells an XT-CF from an XT-IDE. The driver
   only reads until the status has shown at both. An XT-IDE is a rev 2
@@ -257,7 +262,8 @@ in the kernel, and why no data is copied.
 - A C, CF or CP whose BIOS is set for disks over 1 GB locks its
   mailboxes against drivers that do not know about that setting. The
   driver unlocks them.
-- The driver scans the SCSI bus when a disk is first opened. Each disk
+- The driver scans the SCSI bus at start-up, or when the root's disk
+  is opened, if that is sooner. Each disk
   it finds, in order of SCSI ID, becomes the next drive: `sd0`, `sd1`,
   up to four. Only logical unit 0 of each target is used, and only disks
   with 512-byte sectors.
@@ -433,7 +439,9 @@ to it. `tools/fsck.py` then found nothing wrong with the diskettes. A
 
 After a panic the kernel syncs the disks, writes its memory to the swap
 area and restarts the machine, as upstream's kernel does (`dumpsys`,
-`sys/i286/machdep.c`). `reboot -d` does the same without a panic. At the
+`sys/i286/machdep.c`). Before restarting it waits 15 seconds, as
+FreeBSD's does, so the message can be read on the screen
+([console](console.md)). `reboot -d` does the same without a panic. At the
 next boot `/etc/rc` runs `savecore` to save the dump
 ([crash dumps](debugging.md#crash-dumps)).
 

@@ -262,6 +262,10 @@ main()
 	iunlock(u.u_cdir);
 	u.u_rdir = NULL;
 
+#ifdef i286
+	/* 80286: find the disks before the network looks for its cards */
+	devattach();
+#endif
 #ifdef INET
 #ifdef i286
 	/* the network is part of the kernel's image (docs/network.md) */
