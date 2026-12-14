@@ -168,7 +168,13 @@ main()
 	if	((bdevsw[i].d_strategy != nodev) && !(boothowto & RB_DFLTROOT))
 		{
 		rootdev = makedev(i, minor(bootdev) & 077);
-		swapdev = rootdev | 1;	/* partition 'b' */
+		/*
+		 * 80286: the swap area is partition b of the root's drive,
+		 * whatever the root's partition.  Upstream took the root's
+		 * partition with its low bit set.  That is b only for a root
+		 * on a; for a root on d it is d itself.
+		 */
+		swapdev = (rootdev & ~07) | 1;	/* partition 'b' */
 		pipedev = rootdev;
 /*
  * We check that the dump device is the same as the boot device.  If it is 
