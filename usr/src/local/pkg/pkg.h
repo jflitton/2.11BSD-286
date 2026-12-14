@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.13"
+#define PKG_VERSION	"0.16"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -16,8 +16,8 @@
 #define CONFFILE	"/etc/pkg.conf"
 
 /*
- * The most of a text file pkg reads whole: a package list, /etc/passwd. A record is read
- * a line at a time, as it grows with the package.
+ * The most of a text file pkg reads whole: /etc/passwd, /etc/pkg.conf. A record and a
+ * package list are read a line at a time, as they grow.
  */
 #define TEXTMAX		((size_t)32000)
 #define LINEMAX		4100	/* the longest line of a record: +PKG is at most 4096 */
@@ -62,6 +62,7 @@ struct writer {
 int openwriter(struct writer *w, const char *path);	/* to a temporary beside path */
 void wputs(struct writer *w, const char *s);
 int closewriter(struct writer *w);	/* renames it to path; -1, with errno, if anything failed */
+unsigned long number(const char *s, int base);	/* 8, 10 or 16, as a record has them */
 char *nextline(char **p);		/* splits a buffer into lines, in place */
 int splittab(char *line, char **f, int max);	/* number of fields */
 int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
@@ -114,8 +115,10 @@ struct record {
 	int *ix;	/* findentry's hash table of e by path, -1 where empty, */
 	int ixsize;	/* its size, a power of 2, */
 	int ixn;	/* and how many of e are in it */
+	int head;	/* read by readhead: e is empty */
 };
 int readrecord(const char *name, struct record *r);	/* -1 if not installed */
+int readhead(const char *name, struct record *r);	/* the same without the files */
 int writerecord(struct record *r);
 void freerecord(struct record *r);
 void addentry(struct record *r, struct entry *e);
@@ -139,12 +142,11 @@ struct server {
 	char *name, *url;	/* url ends in / */
 	char *key;		/* the key that signed its list, in hex; NULL if it wasn't */
 	long date;		/* its list's */
-	char *buf;		/* its list, which its packages' strings point into */
 };
 struct avail {
 	struct meta m;		/* name, version, comment and flatsize */
 	long size;
-	char *hash;	/* its BLAKE2s hash: 64 hex digits, in the list */
+	char *hash;	/* its BLAKE2s hash: 64 hex digits */
 	char *file;
 	struct server *s;	/* the server it's on */
 };

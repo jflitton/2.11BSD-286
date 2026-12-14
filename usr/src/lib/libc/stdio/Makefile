@@ -7,9 +7,10 @@
 
 # 80286: there is no fpfcom.o.  On the PDP-11, fpfcom.o is printf's
 # floating-point code for a program that uses no floating point.  ld
-# takes it unless the compiler's mark of a program that uses floating
-# point, fltused, pulls in pfcom.o instead.  The 286's compiler makes no
-# such mark, so every program that formats gets the real pfcom.o.
+# takes fpfcom.o unless the compiler's mark of a program that uses
+# floating point, fltused, pulls in pfcom.o instead.  The 286's compiler
+# makes no such mark, so every program that formats gets the real
+# pfcom.o.
 
 CFLAGS=	-O ${DEFS}
 

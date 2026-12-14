@@ -53,6 +53,7 @@ struct	xexec {
 
 #define	A_SMALL	1	/* one code segment, near data */
 #define	A_MEDIUM	2	/* many code segments, near data */
+#define	A_LARGE	3	/* many of both: pointers are far */
 
 #define	XS_CODE	1
 #define	XS_DATA	2
@@ -143,7 +144,7 @@ A program has A_LOWSTACK set in
 the system does not execute a file without it, made before the stack
 moved below the data.
 The segments before it are text, one in the small model and one or
-more in the medium, which are not writable by the program;
+more in the medium and large models, which are not writable by the program;
 if other processes are executing the same file,
 they will share them.
 Any after it are data too, the named segments of the objects it was
@@ -165,6 +166,13 @@ for its data and stack.
 .PP
 .IR "Object files" :
 If the magic number is A_OBJECT, the file is an object.
+Its
+.I a_model
+is 0 if
+.IR as (1)
+was given no model, and
+.IR ld (1)
+links such an object into a program of any model.
 It has three segments, the text, the data, and the uninitialized
 data (bss), of which nothing is in the file; and may have more after
 them, named segments of data that is not in the program's data

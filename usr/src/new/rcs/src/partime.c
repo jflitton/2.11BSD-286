@@ -222,7 +222,7 @@ hh2:            if(ptstash(&tp[TM_HOUR], i))
 			goto hhmm4;
 		/* 80286: year 2000 fix.  YYYY/MM/DD is the form rlog
 		 * prints.  Before 2000 the (i%100) > 59 test above caught
-		 * it; from 2000 to 2059 it was taken as HHMM.
+		 * this form; from 2000 to 2059 the form was taken as HHMM.
 		 */
 		if(btoken.tbrkl == '-'		/* DD-Mon-YYYY */
 		  || btoken.tbrkl == ','	/* Mon DD, YYYY */

@@ -225,7 +225,8 @@ execve()
 		swkill(u.u_procp, "exec");
 		goto bad;
 	}
-	/* 80286: the device the area is on, and where there (vm_swp.c) */
+	/* 80286: the device the area is on, and the area's place on that
+	   device (vm_swp.c) */
 	sbno = bno;
 	sdev = swdev(&sbno);
 	/*

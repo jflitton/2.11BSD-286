@@ -9,16 +9,16 @@ under a stand-in for the kernel.
 ## A process's segments
 
 Each process has a local descriptor table. Segment N of its executable
-uses slot N of that table, so its selector is `(N << 3) | 7`. This is
-the value the linker step wrote into the program
-([executable format](executable-format.md)). A small-model program runs
-with CS = 0x0F and DS = SS = ES = 0x17.
+uses slot N of that table, so segment N's selector is `(N << 3) | 7`.
+This is the value the linker step wrote into the program ([executable
+format](executable-format.md)). A small-model program runs with CS =
+0x0F and DS = SS = ES = 0x17.
 
 A process's memory is that list of segments, 31 at most, and nothing
 else. There is no fixed text, data and stack as on the PDP-11. The
 kernel keeps two tables with an entry for every slot of every process
-(`pseg` and `ldt`, `sys/i286/seg.h`). One holds what the kernel knows
-about the segment, and the other holds the descriptor the processor
+(`pseg` and `ldt`, `sys/i286/seg.h`). `pseg` holds what the kernel
+knows about the segment, and `ldt` holds the descriptor the processor
 uses. Both are far arrays outside the kernel's data segment.
 
 - **Code segments are shared.** All the code segments of one executable
@@ -51,34 +51,36 @@ program whose deepest calls may need more stack than it has
 
 A process can ask for more segments than its program started with
 ([`segalloc(2)`](../usr/src/man/man2/segalloc.2)). A piece of more than
-64K takes consecutive slots, so its selectors are 8 apart, which is what
-a `__huge` pointer's arithmetic and `SEGADDR` (`<segment.h>`) expect.
+64K takes consecutive slots, so the piece's selectors are 8 apart, which
+is what a `__huge` pointer's arithmetic and `SEGADDR` (`<segment.h>`)
+expect.
 
 The kernel marks each slot of a piece (`PS_ALLOC`, plus `PS_MORE` on all
 but the last slot). This way `segsize` and `segfree` accept only an
 address that `segalloc` returned, and never a segment the program
-started with. The memory belongs to the process like the rest of its
-memory. It counts against the same limit of 2 MB (`MAXMEM`), `fork`
-copies it, it is swapped with the process, it is written to a core file,
-and it is freed at `exec` and `exit`.
+started with. Memory from `segalloc` belongs to the process like the
+rest of its memory. It counts against the same limit (`maxmem`,
+[swapping](#swapping)), `fork` copies it, it is swapped with the
+process, it is written to a core file, and it is freed at `exec` and
+`exit`.
 
 A selector that `segfree` or a shrinking `segsize` removes may still be
 in DS or ES when the call returns. The kernel puts the null selector in
 that register, as it does for any selector that is no longer valid. A
 piece that holds the stack is not freed (`EBUSY`).
 
-This lets a small-model or medium-model program keep a large amount of
-data behind `__far` pointers without being converted. `ve` keeps the
-part of the file it edits that is in memory this way
-([ve](../usr/src/local/ve/README.286)). The large model's `malloc` also gets its
-memory this way ([memory model](memory-model.md)).
+`segalloc` lets a small-model or medium-model program keep a large
+amount of data behind `__far` pointers without being converted. `ve`
+keeps the part of the file it edits that is in memory this way
+([ve](../usr/src/local/ve/README.286)). The large model's `malloc` also
+gets its memory this way ([memory model](memory-model.md)).
 
 The global descriptor table has one slot, `GDT_LDT`, that points to the
 running process's local descriptor table.
 
 A process runs with interrupts enabled and I/O privilege level 0. The
-processor then refuses it the following. Each one causes a fault that
-the kernel receives:
+processor then refuses the process the following, and each refusal is a
+fault that the kernel receives:
 
 | the process tries | exception |
 |---|---|
@@ -111,18 +113,18 @@ first instruction, and returns through it.
 On the way back to a process, the kernel reloads the selectors in the
 frame. If one of them is no longer valid, the resulting fault happens in
 the kernel. `trap` knows the three instructions where this can happen.
-It puts the null selector in DS or ES, and sends the process a
+`trap` puts the null selector in DS or ES, and sends the process a
 segmentation violation.
 
-The same fault can happen on the way back to the kernel itself, after
-an interrupt that arrived while the kernel was running. Then no process
-is to blame. The kernel does not preserve ES. ES holds whatever the last
+The same fault can happen on the way back to the kernel itself, after an
+interrupt that arrived while the kernel was running. Then no process is
+to blame. The kernel does not preserve ES. ES holds whatever the last
 far pointer loaded into it, and after a copy to or from a process that
-is the process's selector. It stays in ES when the kernel goes on to
-another process, or when the process executes a program with fewer
-segments. An interrupt saves ES and then cannot restore it, since the
-process now running has no such segment. `trap` sees that the frame is
-the kernel's, puts the null selector in ES and continues. The
+is the process's selector. That selector stays in ES when the kernel
+goes on to another process, or when the process executes a program with
+fewer segments. An interrupt saves ES and then cannot restore it, since
+the process now running has no such segment. `trap` sees that the frame
+is the kernel's, puts the null selector in ES and continues. The
 interrupted code was not using ES, or it would have loaded ES since.
 
 ## System calls
@@ -143,13 +145,13 @@ program's model to find or widen an argument.
 
 `mch_trap.s` pushes the registers one at a time so that those six are
 next to each other in the frame, in argument order. `syscall` copies the
-six words from there to `u.u_arg`. It copies them instead of using them
-in place because the kernel's system call code changes its arguments as
-it runs, and a call that is interrupted and restarted must find the
-process's registers as the process left them.
+six words from there to `u.u_arg`. `syscall` copies the words instead of
+using them in place because the kernel's system call code changes its
+arguments as the call runs, and a call that is interrupted and restarted
+must find the process's registers as the process left them.
 
 A call with more than six words of arguments takes one argument instead:
-the far address of all of them. The kernel copies them in.
+the far address of all of them. The kernel copies the arguments in.
 
 On success the kernel returns with the carry flag clear and the result
 in AX, or in DX:AX for a `long` or a second value. On error it returns
@@ -157,18 +159,20 @@ with carry set and the error number in AX. The stub stores the error
 number in `errno` and returns -1. Every other register is unchanged.
 
 The system call gate leaves interrupts enabled. Apart from 3
-(breakpoint) and 4 (`INTO`), it is the only gate a process may use.
+(breakpoint) and 4 (`INTO`), the system call gate is the only gate a
+process may use.
 
 The kernel takes a structure that holds pointers with every pointer
 far: `struct iovec`, `struct msghdr`, `struct sigaction` and
-`struct sigaltstack`. A program declares them with its own model's
-pointers, and the library for a model with near pointers converts them.
+`struct sigaltstack`. A program declares these structures with its own
+model's pointers, and the library for a model with near pointers
+converts the structures.
 One structure cannot be converted this way, because an `ioctl` passes
 it: `struct ifconf`. Its pointer is far in every model
 ([the network](network.md)). The one exception to the rule is the lists
 of arguments and environment strings given to `execve`, which may be
-long. The kernel reads them in the form the calling program's model
-uses: near pointers in the list's own segment, or far pointers.
+long. The kernel reads the lists in the form the calling program's
+model uses: near pointers in the list's own segment, or far pointers.
 
 The C library's `mkstubs` (`usr/src/lib/libc/i286/sys/mkstubs.c`)
 writes the stubs for each model from `syscalls.tab`, beside it, and
@@ -181,13 +185,13 @@ return address in a register across the call.
 
 `execve` reads the executable's header and segment table, attaches or
 loads the code, creates each data segment and reads its contents, and
-copies the arguments and environment above the data. They are laid out
-as at the top of a PDP-11 program's stack: the argument count, the
-pointers to the arguments, a null pointer, the pointers to the
-environment strings, a null pointer, the strings, and a word of zero.
-Each pointer is the size of a data pointer in the program's model. So
-the stack size a program is linked with only has to cover the program's
-own needs. The program starts with:
+copies the arguments and environment above the data. The arguments and
+environment are laid out as at the top of a PDP-11 program's stack: the
+argument count, the pointers to the arguments, a null pointer, the
+pointers to the environment strings, a null pointer, the strings, and a
+word of zero. Each pointer is the size of a data pointer in the
+program's model. So the stack size a program is linked with only has to
+cover the program's own needs. The program starts with:
 
 | | |
 |---|---|
@@ -201,20 +205,21 @@ own needs. The program starts with:
 made before the stack moved below the data
 ([executable format](executable-format.md)).
 
-The stack is at offset 0, so no object a program can point at is there,
-where its address would be the same as a null pointer's. The stack's
-last word is there, zero until the stack is nearly full, so a null
+The stack is at offset 0, so no object a program can point at is at
+offset 0, where the object's address would be the same as a null
+pointer. The stack's last word is at offset 0, zero until the stack is
+nearly full, so a null
 string pointer reads as `""`.
 
 ## The process's memory, from the kernel
 
 An address in a process is a selector and an offset, 32 bits in all,
-while the kernel's own pointers are 16 bits. Its type is `uaddr_t`
-(`sys/i286/seg.h`), a far pointer that the kernel never dereferences
-directly. It is used wherever such an address is passed: system call
-argument structures, `copyin`, `copyout` and their relatives, `struct
-uio` and `struct iovec`, and `namei`'s path name. The PDP-11 uses
-`caddr_t` for both kinds of address.
+while the kernel's own pointers are 16 bits. Such an address has the
+type `uaddr_t` (`sys/i286/seg.h`), a far pointer that the kernel never
+dereferences directly. `uaddr_t` is used wherever such an address is
+passed: system call argument structures, `copyin`, `copyout` and their
+relatives, `struct uio` and `struct iovec`, and `namei`'s path name. The
+PDP-11 uses `caddr_t` for both kinds of address.
 
 `copyin` and `copyout` (`sys/i286/mch_copy.s`) do the copying. They do
 no checking themselves:
@@ -234,12 +239,12 @@ resumes at that address, and the routine returns `EFAULT`. This costs
 the successful path two stores.
 
 `nofault` belongs to the routine that set it, and an interrupt may
-arrive while it is set. So `intr` clears it while a handler runs and
-puts it back after: a handler's own fault is not the routine's, and
-`bcopy`, which handlers call, clears `nofault` as it returns. A fault
-on the interrupt's way back, when a stale selector in ES will not
-load, is dealt with before `nofault` is looked at. `trap` sends a
-fault to `nofault` only if it happened in the copy routines.
+arrive while `nofault` is set. So `intr` clears `nofault` while a
+handler runs and puts it back after: a handler's own fault is not the
+routine's, and `bcopy`, which handlers call, clears `nofault` as it
+returns. A fault on the interrupt's way back, when a stale selector in
+ES will not load, is dealt with before `nofault` is looked at. `trap`
+sends a fault to `nofault` only if it happened in the copy routines.
 
 In `tests/user` a process passes every selector of the global
 descriptor table to system calls that read and write through them, and
@@ -258,17 +263,17 @@ A process's user structure and kernel stack form one piece of memory of
 grows down toward it from the top. While the process runs, that piece
 is in the kernel's data segment, in a *slot*. `u` is `*uptr`, and
 `uptr` points at that piece. The kernel has a few slots (6 as
-configured, `NSLOT` in `sys/conf/PC`). The first is used only by the
-swapper.
+configured, `NSLOT` in `sys/conf/PC`). The first slot is used only by
+the swapper.
 
 A kernel stack is full of pointers into itself and into the user
 structure, so a process can only ever run in the slot it was given when
 it was created. Switching between processes in different slots needs no
-copying at all. Processes given the same slot take turns in it. When
-one is to run and another is in the slot, the one in the slot is copied
-out to memory of its own (`p_addr`) and the one to run is copied in.
-For each, only the user structure and the part of the stack in use are
-copied. A new process gets the slot with the fewest processes.
+copying at all. Processes given the same slot take turns in it. When one
+process is to run and another is in the slot, the one in the slot is
+copied out to memory of its own (`p_addr`) and the one to run is copied
+in. For each, only the user structure and the part of the stack in use
+are copied. A new process gets the slot with the fewest processes.
 
 `swtch` goes from one process to another by way of the swapper, as
 2.11BSD does everywhere. This is what makes the copying safe: the
@@ -284,8 +289,8 @@ memory the process is copied to or from.
 Switching uses `setjmp` and `longjmp` (`sys/i286/mch_swtch.s`), which
 save and restore SI, DI, BP, SP and a return address. A `longjmp` to
 another process changes `uptr` and the kernel stack pointer in the task
-state segment. If the process is not the last one to have run, it also
-changes the local descriptor table.
+state segment. If the process is not the last one to have run,
+`longjmp` also changes the local descriptor table.
 
 Each kernel stack has a guard word just below it: the last word of the
 user structure, `u_stack[0]`, and a word below the interrupt stack. Both
@@ -293,13 +298,13 @@ are set to `STKGUARD` (`sys/i286/machdep.c`). A stack that grows too
 far overwrites its word. Each switch from one process to another checks
 the running process's word and the interrupt stack's, and the system
 panics with `kernel stack overflow` or `interrupt stack overflow` if
-either has changed. This finds an overflow after it has happened, and
-only one that writes to that word.
+either has changed. This check finds an overflow after it has
+happened, and only one that writes to the guard word.
 
 When the kernel starts, it fills the stacks with `STKGUARD` too. The
 deepest word that holds something else shows how far a stack has
-reached. `tools/kstack.py` reads this from the emulator at the end of a
-test's run ([`tools/kstack.py`](../tools/README.md)). On 2 December
+reached. `tools/kstack.py` reads that depth from the emulator at the end
+of a test's run ([`tools/kstack.py`](../tools/README.md)). On 2 December
 the suites used at most 1,662 of a process's 2,706 bytes
 (`tests/kernel`'s system calls) and 740 of the interrupt stack's 2,048
 (`tests/slip`). The figures change a little from run to run, with when
@@ -309,12 +314,13 @@ The interrupt stack is larger than the tests need because interrupts
 nest on it. The network's software interrupt can be interrupted by a
 disk, which a network card can interrupt, then a serial line, then the
 clock. The tests do not reach that depth, but a busy machine could.
-`INTSTACK` (`sys/i286/mch_defs.inc`) sets its size.
+`INTSTACK` (`sys/i286/mch_defs.inc`) sets the interrupt stack's size.
 
 ### A new process
 
 On the PDP-11, every process's kernel stack is at the same address, and
-a child starts on a copy of its parent's kernel stack. Here it cannot:
+a child starts on a copy of its parent's kernel stack. On the 286 a
+child cannot:
 the copy would be in a different slot, and every pointer in it would
 point into the parent's slot. So a child starts on a stack that holds
 only a copy of the frame its parent entered the kernel with. The child
@@ -327,52 +333,54 @@ instructions that execute `/etc/init`, as its own code segment.
 
 ## Swapping
 
-A process is swapped as a whole, as in 2.11BSD. Each of its own
-segments is written to the swap device and its memory is freed. The
-code is released if no other process in memory is using it. The user
-structure and kernel stack are written last, 7 clicks, and their memory
-is freed too. So a process that is swapped out has no memory at all,
-and its `p_addr` is where its user structure is on the swap device. The
-kernel needs nothing from there meanwhile: the segment tables are the
+A process is swapped as a whole, as in 2.11BSD. Each of its own segments
+is written to the swap device and its memory is freed. The code is
+released if no other process in memory is using it. The user structure
+and kernel stack are written last, 7 clicks, and their memory is freed
+too. So a process that is swapped out has no memory at all, and its
+`p_addr` is where its user structure is on the swap device. The kernel
+needs nothing from the swap device meanwhile: the segment tables are the
 kernel's own.
 
 A process that is in its slot when it is swapped out is copied out of
 the slot first (`uout`, `sys/i286/machdep.c`). A process that swaps
-itself out is running in its slot. It runs on there until it gives up
-the processor, and comes back at the place it saved before the swap
-(`u_ssave`), as on the PDP-11. A user structure is in memory while
-either `SLOAD` or `SLOCK` is set in `p_flag`, and on the swap device
-when neither is. `ps` and the other programs that read a user structure
-look there for a process that is swapped out, as upstream's do.
+itself out is running in its slot. The process runs on in its slot until
+it gives up the processor, and comes back at the place it saved before
+the swap (`u_ssave`), as on the PDP-11. A user structure is in memory
+while either `SLOAD` or `SLOCK` is set in `p_flag`, and on the swap
+device when neither is. `ps` and the other programs that read a user
+structure look on the swap device for a process that is swapped out, as
+upstream's do.
 
 Swapping a process in takes a piece of memory for its code, for each
 of its own segments, the biggest first, and last for its user structure
 (`swapmem`, `sys/sys/vm_swap.c`). Memory is taken first-fit, so the
 small pieces go where the big ones leave room, not into the 64K a big
-one needs. 2.11BSD's own `swapin` says it would be better to do this.
+piece needs. 2.11BSD's own `swapin` says in a comment that taking the
+largest first would be better.
 
 One thing stays in memory that 2.11BSD keeps on disk: each pipe's 8K.
-It can sit where a process needs memory. So when a process does not
+That 8K can sit where a process needs memory. So when a process does not
 fit, empty pipes give their memory back (`pipefree`,
-`sys/sys/sys_pipe.c`); the next write takes it again. Then `swapin`
-tries once more. If the process still does not fit and nothing in
-memory can be swapped out, the swapper brings in another runnable
+`sys/sys/sys_pipe.c`); a pipe's next write takes the memory again. Then
+`swapin` tries once more. If the process still does not fit and nothing
+in memory can be swapped out, the swapper brings in another runnable
 process that fits, so that it can run and give its memory back
 (`swapany`, `sys/sys/vm_sched.c`). 2.11BSD's swapper waits instead,
-which here would stop every process.
+which on this system would stop every process.
 
 A process may be as large as the memory that is free when the system
 starts, or 2 MB (`MAXMEM`) if that is less. The kernel prints the limit
-as `user mem` (`maxmem`, `sys/sys/init_main.c`). On the PDP-11 the
-limit is 300K, less than any machine's memory, so 2.11BSD never has to
-ask whether a process fits. Here the memory is also in three places,
-below the kernel, after it and above 1M, and each segment must lie in
-one of them. So `exec`, `sbrk`, `segalloc` and `segsize` work out
+as `user mem` (`maxmem`, `sys/sys/init_main.c`). On the PDP-11 the limit
+is 300K, less than any machine's memory, so 2.11BSD never has to ask
+whether a process fits. On the 286 the memory is also in three places,
+below the kernel, after the kernel and above 1M, and each segment must
+lie in one of them. So `exec`, `sbrk`, `segalloc` and `segsize` work out
 whether the process would fit with every other process swapped out,
 placing its pieces as `swapin` would (`memfits`, `sys/sys/vm_proc.c`).
 If not, they fail with `ENOMEM`: a program too large for the machine is
-told there is no memory. Without this it would swap itself out and
-never come back.
+told there is no memory. Without this check, such a program would swap
+itself out and never come back.
 
 With 1 MB this matters. 553K is free, with room for seven pieces of 64K
 at most. The 16-bit `compress` needs 466K, six pieces of it 64K.
@@ -383,17 +391,18 @@ room, with the segment at its new size. When there is no memory for the
 child, `fork` writes the child's segments to the swap device directly
 from the parent's, and then the child's user structure.
 
-`fork` does not fail for want of memory, as 2.11BSD's does not. There,
-when nothing is free, the parent's user structure and stack are written
-out as the child's. Here the child's are not a copy of the parent's
-([a new process](#a-new-process)), and they need 3,584 bytes to be made
-in. When not even that is free, the structure is made in a buffer from
-the buffer pool and written to the swap device from there, and the one
-frame of its stack from a second buffer (`unewout`,
-`sys/i286/machdep.c`). Until it is written, the buffer is where `ps`
-finds the structure. A `vfork` child is then written from the parent's
-memory, which is freed. `forkswap`, set in a kernel file with
-`tools/kpatch.py`, makes every new process this way, for testing.
+`fork` does not fail for want of memory, as 2.11BSD's does not. In
+2.11BSD, when nothing is free, the parent's user structure and stack are
+written out as the child's. On this system the child's user structure
+and stack are not a copy of the parent's ([a new
+process](#a-new-process)), and they need 3,584 bytes to be made in. When
+not even that is free, the structure is made in a buffer from the buffer
+pool and written to the swap device from there, and the one frame of its
+stack from a second buffer (`unewout`, `sys/i286/machdep.c`). Until it
+is written, the buffer is where `ps` finds the structure. A `vfork`
+child is then written from the parent's memory, which is freed.
+`forkswap`, set in a kernel file with `tools/kpatch.py`, makes every new
+process this way, for testing.
 
 Memory is counted in clicks of 512 bytes, one sector of the swap device.
 
@@ -404,8 +413,8 @@ device's addresses start a little past the end of those before it, so
 the swap map never joins two devices' space into one piece, and `swap`
 and `exec`'s arguments find the device from the address (`swdev`,
 `sys/vm_swp.c`). The addresses reach 65535 sectors, 32 MB, in all. The
-install diskette's swap is 256K of memory, and `install` adds the
-disk's.
+install diskette's swap is 256K of memory, and `install` adds the hard
+disk's swap partition.
 
 ## Interrupts and their priority
 
@@ -417,8 +426,8 @@ recorded in `ipending`. Its handler runs when `splx` or `spl0` lowers
 the level far enough. The clock's deferred work (`softclock`) and the
 network's software interrupt (`netintr`, [the network](network.md)) are
 requested and run the same way. A device's handler is registered with
-`setirq`, which refuses a line that already has a handler. One handler
-is in the network code, the Ethernet card's. It is marked in the same
+`setirq`, which refuses a line that already has a handler. The Ethernet
+cards' handlers are in the network code. Each is marked in the same
 way as the functions given to `timeout`, and is called through
 `KScall`, which gives it the network's data segment.
 
@@ -428,11 +437,11 @@ lower or higher, as the PDP-11 versions do. Upstream calls them where
 it means to set the level. After a panic, `boot` and `tsleep` lower the
 level so that disk interrupts come in while the disks are brought up to
 date. `boot` also turns the processor's interrupts on, since an
-exception in the kernel arrives with them off.
+exception in the kernel arrives with the processor's interrupts off.
 
 A process runs at level 0. The PDP-11 does this by restoring the PS on
-the way back to user mode. Here `userret`, which every return path to a
-process passes through, lowers the level.
+the way back to user mode. On the 286, `userret`, which every return
+path to a process passes through, lowers the level.
 
 Interrupt handlers run on a stack of their own, so a process's kernel
 stack does not need room for them. On the way back to a process, if
@@ -452,10 +461,10 @@ charged to user time, nice time, system time or idle time
   is idle time. This is the kernel waiting in `idle()`.
 - Any other tick in the kernel is system time.
 
-On the PDP-11 the interrupted level is in the processor status word
-that the interrupt saved. Here `intr` records it for the clock
-(`intrcpl`). `idle()` sets `noproc`, which says that no process is
-running, as the PDP-11 version does.
+On the PDP-11 the interrupted level is in the processor status word that
+the interrupt saved. On the 286, `intr` records the interrupted level
+for the clock (`intrcpl`). `idle()` sets `noproc`, which says that no
+process is running, as the PDP-11 version does.
 
 Traps and system calls are counted in `trap.c`. Interrupts, including
 the software interrupts of the clock and the network, are counted in
@@ -482,16 +491,16 @@ may have changed. It refuses a context in which:
 - SS is not one of its own writable data segments; or
 - DS or ES is neither null nor a segment the process can read.
 
-It also does not let the flags turn interrupts off or give the process
-the I/O ports.
+`sigreturn` also does not let the flags turn interrupts off or give the
+process the I/O ports.
 
 ## The 287
 
 When the system starts, the 287's driver, `npx` (`i286at/npx.c`), looks
-for a 287 as FreeBSD's does: it resets it and has it store its control
-word and its status word, without waiting for it. A 287 that is there
-stores what `fninit` leaves in them; without one, the memory keeps what
-it held. The kernel says which:
+for a 287 as FreeBSD's does: `npx` resets the 287 and has the 287 store
+its control word and its status word, without waiting for the 287 to
+answer. A 287 that is there stores what `fninit` leaves in those words;
+without a 287, the memory keeps what it held. The kernel says which:
 
 ```
 npx0: at 0xf0 irq 13
@@ -509,36 +518,37 @@ switch.
 
 A process starts with every 287 exception masked, as `fninit` leaves
 them, so dividing by zero gives an infinity and no signal. A process
-that unmasks an exception in the control word gets `SIGFPE` when it
-happens, with code 16, the 287's exception. On an AT-compatible machine,
-the PS/2 included, the error does not reach the processor as exception
-16. It is interrupt request 13, and the machine holds the 287 busy until
-port 0xF0 is written, so the next 287 instruction of any process waits
-until the kernel has seen the error. The kernel writes the port, clears
-the 287's exception flags, so that the process can go on using the 287,
-and sends the signal (`npxintr`). The error belongs to
-the process whose registers are in the 287. If they were saved before
-the interrupt came, loading them again raises the error again.
+that unmasks an exception in the control word gets `SIGFPE` when the
+exception happens, with code 16, the 287's exception. On an
+AT-compatible machine, the PS/2 included, the error does not reach the
+processor as exception 16. It is interrupt request 13, and the machine
+holds the 287 busy until port 0xF0 is written, so the next 287
+instruction of any process waits until the kernel has seen the error.
+The kernel writes the port, clears the 287's exception flags, so that
+the process can go on using the 287, and sends the signal (`npxintr`).
+The error belongs to the process whose registers are in the 287. If
+those registers were saved before the interrupt came, loading them again
+raises the error again.
 
 ### Without a 287
 
 Without a 287, the kernel has the processor trap on every 287
 instruction and every `wait`. The trap goes to the emulator
-(`i286/fpsim.c`, with its arithmetic in `i286/mch_fpsim.s`). It runs the
-instruction on the process's 287 registers, which it keeps in the user
-structure as `fsave` stores them, and goes on with the 287 instructions
-that follow, so that a run of them costs one trap. The instructions
-that compiled programs use most, on ordinary numbers, run in assembly
-(`fpfast`); the rest, and any operand or result that needs more, run in
-the C. 2.11BSD's PDP-11 kernel ran floating point the same way on a
-machine without it (`FPSIM`), and Linux and FreeBSD did on a 386
-without a 387. `vmstat -s` counts the traps as floating point simulator
-faults. A core dump, `ptrace` and `adb` see the registers as they would
-see a 287's.
+(`i286/fpsim.c`, with its arithmetic in `i286/mch_fpsim.s`). The
+emulator runs the instruction on the process's 287 registers, which it
+keeps in the user structure as `fsave` stores them, and goes on with the
+287 instructions that follow, so that a run of them costs one trap. The
+instructions that compiled programs use most, on ordinary numbers, run
+in assembly (`fpfast`); the rest, and any operand or result that needs
+more, run in the C. 2.11BSD's PDP-11 kernel ran floating point the same
+way on a machine without floating-point hardware (`FPSIM`), and Linux
+and FreeBSD did on a 386 without a 387. `vmstat -s` counts the traps as
+floating point simulator faults. A core dump, `ptrace` and `adb` see the
+registers as they would see a 287's.
 
 The emulator gives the 287's results, to the bit: its precision and
 rounding control, its exceptions and their masked responses, and its
-projective infinity. It differs from a 287 in three ways:
+projective infinity. The emulator differs from a 287 in three ways:
 
 - A denormal or unnormal operand is normalized first, as a 387 does.
 - An unmasked exception leaves the destination and the stack as they

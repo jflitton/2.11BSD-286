@@ -25,13 +25,12 @@ int incr;
 sets the system's idea of the lowest data segment 
 location not used by the program (called the break)
 to
-.I addr
-(rounded up to the next multiple of the system's page size).
-Locations greater than
-.I addr
-and below the stack pointer
-are not in the address space and will thus
+.IR addr .
+The data segment then ends exactly at
+.IR addr :
+locations at or above it are outside the segment, and will
 cause a memory violation if accessed.
+The stack is at the bottom of the same segment, below the data.
 .PP
 In the alternate function
 .IR sbrk ,
@@ -42,9 +41,8 @@ start of the new area is returned.
 .PP
 When a program begins execution via
 .I execve
-the break is set at the
-highest location defined by the program
-and data storage areas.
+the break is set just above the program's
+arguments and environment, which the system places above its data.
 Ordinarily, therefore, only programs with growing
 data areas need to use
 .IR sbrk .
@@ -59,12 +57,9 @@ it will not be possible to set the break
 beyond the
 .I rlim_max
 value returned from a call to
-.IR getrlimit ,
-e.g. \*(lqetext + rlp\(->rlim_max.\*(rq
-(see
-.IR end (3)
-for the definition of
-.IR etext ).
+.IR getrlimit .
+The limit applies to the break's offset in the data segment, which
+counts the stack as well as the data.
 .SH "RETURN VALUE
 Zero is returned if the 
 .I brk
@@ -84,8 +79,8 @@ The limit, as set by
 was exceeded.
 .TP 15
 [ENOMEM]
-The maximum possible size of a data segment (compiled into the
-system) was exceeded.
+The process would need more memory than one process may have, or
+its data segment would not fit in memory.
 .TP 15
 [ENOMEM]
 Insufficient space existed in the swap area

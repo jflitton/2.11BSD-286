@@ -141,7 +141,7 @@ pointers returned by these subroutines point into static storage
 that is changed by subsequent calls.
 .PP
 The sum of the sizes of a key/content pair must not exceed
-the internal block size (currently 4096 bytes).
+the internal block size (currently 1024 bytes).
 Moreover all key/content pairs that hash together must fit on a single block.
 .B dbm_store
 will return an error in the event that a disk block fills with inseparable data.

@@ -5,9 +5,9 @@
 echo "== probe"
 dmesg | grep '^lp'
 echo "== direct"
-# More than a page, which the printer ends by itself.  The driver is
-# given more than it buffers (LPHWAT), so the write waits for the
-# printer.
+# More than a page: the printer starts a new page by itself when the
+# first is full.  The driver is given more than it buffers (LPHWAT),
+# so the write waits for the printer.
 lptest 79 70 > /dev/lp0
 # A tab, a carriage return and the line struck over, spaces at the end
 # of a line, and a form feed between two pages.

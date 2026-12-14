@@ -5,24 +5,24 @@ pkg on the host.
   base.py PKG PROTO SRCPROTO
 
 PROTO is the root the build made (obj/nbuild/root.proto), and SRCPROTO
-the sources tools/srcmk.py lists for /usr/src.  Its packages
-are made, and pkg installs every one into an empty root (pkg -r).  That
-root must then be the proto's, entry for entry: each file's contents
-and mode, the owner and group each record gives it (pkg runs as a user
-here, and gives no file away), each other name of a file, each link and
-each directory, with nothing more but pkg's own records, and nothing
-less but what pkg-base.py leaves out.  The records must be the ones
+the sources tools/srcmk.py lists for /usr/src.  The system's packages
+are made from PROTO, and pkg installs every one into an empty root (pkg
+-r).  That root must then match PROTO, entry for entry: each file's
+contents and mode, the owner and group each record gives it (pkg runs
+as a user here, and gives no file away), each hard link, each symbolic
+link and each directory, with nothing extra except pkg's own records,
+and nothing missing except what pkg-base.py leaves out.  The records must be the ones
 pkg-base.py writes for an image, and pkg check must pass.
 
 Then a patch: the same root with a program, a config file and the
-kernel changed.  Only the packages that have them are made again, at
-the patch's version; pkg upgrades those, keeps the config file the
+kernel changed.  Only the packages that hold those files are made
+again, at the patch's version; pkg upgrades those, keeps the config file the
 system changed with the new one beside it, and keeps the old kernel.
 
 The sources' packages are installed into another empty root, which must
-then have the sources under /usr/src.  A patch to one source file makes
-only its package again, with that file's time now and the others' as
-they were.
+then have the sources under /usr/src.  A patch to one source file
+remakes only that file's package, with that file's modification time
+now and the other files' times unchanged.
 """
 import importlib.util, os, shutil, subprocess, sys, time
 

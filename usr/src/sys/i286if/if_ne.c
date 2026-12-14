@@ -13,19 +13,22 @@
  *
  * - The station address PROM is read a byte at a time.  A card with a
  *   16-bit data path gives each byte twice; an 8-bit card gives it once.
- * - The data port is used 16 bits at a time only if the PROM reads
- *   doubled and the card passes a check.  The check writes a block 16
- *   bits at a time and reads it back a byte at a time, then the other
- *   way round.  A check that used 16 bits both ways would pass on a
- *   16-bit card in an 8-bit slot, or on an 8-bit card that answers like
- *   a 16-bit one, and the card would then lay its memory out wrong.
- *   Otherwise the port is used a byte at a time: with the 286's rep insb
- *   and rep outsb if they pass a check of their own, or with a loop.
- * - The buffer memory is found by writing to it.  The layouts tried are
- *   32K at 0x4000 (some NE2000 emulations), 16K at 0x4000 (the NE2000),
- *   8K at 0x2000 (the NE1000), and memory from 0x100 (Cabletron's).
- *   Every 8K block of a layout is written before any is read back, so
- *   that memory which repeats is not mistaken for more memory.
+ * - A card whose PROM reads doubled is tried 16 bits at a time first.
+ *   A real 16-bit card reaches its memory only that way: a byte at a
+ *   time, the controller moves data on the low 8 of its 16 data lines.
+ *   The card is used 16 bits at a time if the PROM reads right that way
+ *   and memory is found.  On a 16-bit card in an 8-bit slot, each half
+ *   of a word the host moves takes a whole word of the card's memory,
+ *   so the PROM reads as every other byte.  An 8-bit card that drops
+ *   the high half of each word fails the memory test.
+ * - Otherwise the data port is used a byte at a time: with the 286's
+ *   rep insb and rep outsb if they pass a check, or with a loop.
+ * - The buffer memory is found by writing to it, in the mode being
+ *   tried.  The layouts tried are 32K at 0x4000 (some NE2000
+ *   emulations), 16K at 0x4000 (the NE2000), 8K at 0x2000 (the NE1000),
+ *   and memory from 0x100 (Cabletron's).  Every 8K block of a layout is
+ *   written before any is read back, so that memory which repeats is
+ *   not mistaken for more memory.
  * - The interrupt request line is found by making the card request an
  *   interrupt, unless neirq sets the line.
  */
@@ -84,9 +87,9 @@ int	neintr(), neinit(), newatch();
 /*
  * Start a remote DMA of count bytes at addr in the card's memory.  This
  * also starts the controller, because some clones do no remote DMA while
- * it is stopped.  Until dp8390.c sets the controller up, the receiver is
- * off and the transmitter is in loopback, so starting the controller
- * does nothing else.
+ * the controller is stopped.  Until dp8390.c sets the controller up, the
+ * receiver is off and the transmitter is in loopback, so starting the
+ * controller does nothing else.
  */
 static void
 ne_rdma(int port, u_int addr, u_int count, int cmd)
@@ -156,8 +159,8 @@ ne_out(struct dp_softc *sc, char ANYSPACE *buf, int n)
 
 /*
  * ne_read reads n bytes at addr in the card's memory into buf.  ne_write
- * writes them.  In 16-bit mode the transfer is rounded up to whole
- * words.
+ * writes n bytes from buf to addr.  In 16-bit mode the transfer is
+ * rounded up to whole words.
  */
 static void
 ne_read(struct dp_softc *sc, u_int addr, char ANYSPACE *buf, int n)
@@ -229,8 +232,8 @@ ne_put(struct dp_softc *sc, struct mbuf *m)
 
 /*
  * Is there a DP8390 at port?  A DP8390's tally counters go to zero when
- * they are read.  If the counter does not, the two registers changed
- * here are set back.
+ * they are read.  If the counter read does not, the two registers the
+ * probe changed are set back.
  */
 static int
 ne_is8390(int port)
@@ -298,14 +301,56 @@ ne_memok(struct dp_softc *sc, int start, int stop, char ANYSPACE *pat,
 }
 
 /*
- * Do transfers work in the mode flags gives?  64 bytes are written in
- * that mode and read back a byte at a time with a loop.  (The PROM and
- * the memory were read with that loop.)  Then 64 bytes are written with
- * the loop and read back in the mode.
+ * Set the transfer mode to the one flags gives, and leave the card quiet.
+ */
+static void
+ne_mode(struct dp_softc *sc, int flags)
+{
+	sc->ds_flags = flags;
+	sc->ds_dcr = DCR_SET | (flags & NS_WORD ? DCR_WTS : 0);
+	dp_quiet(sc->ds_port, sc->ds_dcr);
+}
+
+/*
+ * Does the PROM read right 16 bits at a time?  The low byte of each word
+ * must be the byte at its address, which prom holds as it was read a
+ * byte at a time.  prom and got are 32-byte buffers.
  */
 static int
-ne_xfercheck(struct dp_softc *sc, int flags, char ANYSPACE *pat,
-    char ANYSPACE *got)
+ne_promok(struct dp_softc *sc, char ANYSPACE *prom, char ANYSPACE *got)
+{
+	register int i;
+
+	ne_read(sc, 0, got, 32);
+	for (i = 0; i < 32; i += 2)
+		if (got[i] != prom[i])
+			return (0);
+	return (1);
+}
+
+/*
+ * Find the card's memory in the current transfer mode.  Returns the
+ * memory's layout, or 0.  pat and got are 16-byte buffers.
+ */
+static struct nemem *
+ne_findmem(struct dp_softc *sc, char ANYSPACE *pat, char ANYSPACE *got)
+{
+	register struct nemem *nm;
+
+	for (nm = nemem; nm->nm_start; nm++)
+		if (ne_memok(sc, nm->nm_start, nm->nm_stop, pat, got))
+			return (nm);
+	return (0);
+}
+
+/*
+ * Do rep insb and rep outsb work?  64 bytes are written with rep outsb
+ * and read back with a loop, then written with the loop and read back
+ * with rep insb.  (The PROM and the memory were read with the loop.)
+ * The card is in byte mode.
+ */
+static int
+ne_fastok(struct dp_softc *sc, char ANYSPACE *pat, char ANYSPACE *got)
 {
 	register int i, pass;
 	int ok = 1;
@@ -313,21 +358,16 @@ ne_xfercheck(struct dp_softc *sc, int flags, char ANYSPACE *pat,
 	for (pass = 0; pass < 2; pass++) {
 		for (i = 0; i < 64; i++)
 			pat[i] = i * 13 + 7 + pass * 101;
-		sc->ds_flags = pass ? 0 : flags;
-		outb(sc->ds_port + DP_DCR,
-		    DCR_SET | (sc->ds_flags & NS_WORD ? DCR_WTS : 0));
+		sc->ds_flags = pass ? 0 : NS_FAST;
 		if (!ne_write(sc, sc->ds_tx << 8, pat, 64))
 			ok = 0;
-		sc->ds_flags = pass ? flags : 0;
-		outb(sc->ds_port + DP_DCR,
-		    DCR_SET | (sc->ds_flags & NS_WORD ? DCR_WTS : 0));
+		sc->ds_flags = pass ? NS_FAST : 0;
 		ne_read(sc, sc->ds_tx << 8, got, 64);
 		for (i = 0; i < 64; i++)
 			if (got[i] != pat[i])
 				ok = 0;
 	}
 	sc->ds_flags = 0;
-	outb(sc->ds_port + DP_DCR, DCR_SET);
 	return (ok);
 }
 
@@ -352,10 +392,10 @@ ne_irr()
  * request registers just then, and clear before and after.  The line is
  * masked, since it has no handler yet, so the request stays pending.
  * (Other drivers make the card request with a remote read of no bytes,
- * which is done as soon as it starts.  But an emulated card may only
+ * which is done as soon as the read starts.  But an emulated card may only
  * pulse its line for that, which leaves no request behind.)  The test
  * runs twice, to be sure.  Returns -1 if no single line is found.  The
- * controller is in byte mode, as neprobe leaves it.
+ * controller is in the transfer mode neprobe chose.
  */
 static int
 ne_findirq(struct dp_softc *sc)
@@ -368,8 +408,12 @@ ne_findirq(struct dp_softc *sc)
 		before = ne_irr();
 		outb(port + DP_IMR, ISR_RDC);
 		ne_rdma(port, sc->ds_tx << 8, 2, CR_RWRITE);
-		outb(port + NE_DATA, 0);
-		outb(port + NE_DATA, 0);
+		if (sc->ds_flags & NS_WORD)
+			outw(port + NE_DATA, 0);
+		else {
+			outb(port + NE_DATA, 0);
+			outb(port + NE_DATA, 0);
+		}
 		dp_wait(port, 20);
 		during = ne_irr();
 		outb(port + DP_IMR, 0);
@@ -398,11 +442,10 @@ neprobe(struct dp_softc *sc, int port)
 	register int i, doubled;
 	register struct nemem *nm;
 
-	if (portbusy(port, NE_NPORT) || !ne_is8390(port) || !ne_reset(port))
+	if (PORTBUSY(port, NE_NPORT) || !ne_is8390(port) || !ne_reset(port))
 		return (0);
 	sc->ds_port = port;
-	sc->ds_flags = 0;
-	dp_quiet(port, DCR_SET);
+	ne_mode(sc, 0);
 
 	/*
 	 * Read the station address PROM, at 0 in the card's memory.
@@ -422,10 +465,17 @@ neprobe(struct dp_softc *sc, int port)
 		return (0);
 	}
 
-	for (nm = nemem; nm->nm_start; nm++)
-		if (ne_memok(sc, nm->nm_start, nm->nm_stop, buf[0], buf[1]))
-			break;
-	if (nm->nm_start == 0) {
+	nm = 0;
+	if (doubled) {
+		ne_mode(sc, NS_WORD);
+		if (ne_promok(sc, buf[0], buf[1]))
+			nm = ne_findmem(sc, buf[0], buf[1]);
+	}
+	if (nm == 0) {
+		ne_mode(sc, 0);
+		nm = ne_findmem(sc, buf[0], buf[1]);
+	}
+	if (nm == 0) {
 		printf("ne at 0x%x: no buffer memory found\n", port);
 		return (0);
 	}
@@ -433,14 +483,10 @@ neprobe(struct dp_softc *sc, int port)
 	sc->ds_pstart = nm->nm_start + DP_TXPAGES;
 	sc->ds_pstop = nm->nm_stop;
 
-	if (doubled && ne_xfercheck(sc, NS_WORD, buf[0], buf[1]))
-		sc->ds_flags = NS_WORD;
-	else if (ne_xfercheck(sc, NS_FAST, buf[0], buf[1]))
-		sc->ds_flags = NS_FAST;
+	if (!(sc->ds_flags & NS_WORD) && ne_fastok(sc, buf[0], buf[1]))
+		ne_mode(sc, NS_FAST);
 	else
-		sc->ds_flags = 0;
-	sc->ds_dcr = DCR_SET | (sc->ds_flags & NS_WORD ? DCR_WTS : 0);
-	dp_quiet(port, DCR_SET);
+		ne_mode(sc, sc->ds_flags);
 	return (1);
 }
 
@@ -478,7 +524,7 @@ neattach()
 		sc->ds_read = ne_read;
 		sc->ds_put = ne_put;
 		dp_attach(sc, "ne", unit, neinit, newatch);
-		portclaim(sc->ds_port, NE_NPORT);
+		PORTCLAIM(sc->ds_port, NE_NPORT);
 		unit++;
 	}
 	return (unit);

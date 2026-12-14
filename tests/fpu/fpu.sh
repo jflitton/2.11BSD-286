@@ -1,8 +1,8 @@
 # Run by root for tests/fpu: what the system says of its 287, then
-# fpcheck, compiled here, then awk, as MAKEDEV uses it to make /dev/fd
-# and the ptys, then how long fpcheck and a loop in awk take.  Each
-# part begins with a line "== part".  awk reads its input even when
-# the program is all BEGIN, so it is given none.
+# fpcheck, compiled on the system, then awk, as MAKEDEV uses awk to make
+# /dev/fd and the ptys, then how long fpcheck and a loop in awk take.
+# Each part begins with a line "== part".  awk reads its input even
+# when the awk program is all BEGIN, so awk is given no input.
 echo "== fpu"
 sysctl hw.floatingpoint
 dmesg | grep '^npx0'

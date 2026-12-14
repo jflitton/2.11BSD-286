@@ -4,3 +4,14 @@ csh
 On the PDP-11, csh was linked with two overlays. Here its code is in two
 segments. Its data segment has 11K of data and 8K of stack, which leaves
 about 45K for its heap.
+
+A command is found without rehash. csh hashes the directories of its
+path when it starts, and looked for a command only in the directories
+its table named, so a program put in one later, by pkg or make install,
+was "not found" until rehash. Now, if those directories hold nothing by
+that name, doexec tries the others too. Before the fork, hashnew looks
+for a command that the table has in no directory and marks where it is,
+so the table catches up. This goes past fixing upstream, on purpose:
+the table went stale each time a program was added. A mistyped command
+costs one stat for each directory of the path. sh.exec.c and sh.sem.c
+have 80286: notes, and csh.1 says so.

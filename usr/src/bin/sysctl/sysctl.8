@@ -29,9 +29,9 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.\"	@(#)sysctl.8	8.1.7 (2.11BSD) 2026/12/6
+.\"	@(#)sysctl.8	8.1.8 (2.11BSD) 2026/12/13
 .\"
-.TH SYSCTL 8 "December 6, 2026"
+.TH SYSCTL 8 "December 13, 2026"
 .UC 4
 .SH NAME
 sysctl \- get or set kernel state
@@ -97,7 +97,8 @@ consists of integers, strings, and tables.
 The tabular information can only be retrieved by special
 purpose programs such as
 \fBps\fP,
-\fBsystat\fP,
+\fBpstat\fP,
+\fBvmstat\fP
 and
 \fBnetstat\fP.
 The string and integer information is summaried below.
@@ -179,6 +180,8 @@ privilege can change the value.
 	user.posix2_localedef	integer	no
 	user.posix2_sw_dev	integer	no
 	user.posix2_upe	integer	no
+	user.stream_max	integer	no
+	user.tzname_max	integer	no
 .fi
 .SH EXAMPLES
 .PP

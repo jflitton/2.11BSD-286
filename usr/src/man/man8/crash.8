@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)crash.8v	6.2 (Berkeley) 5/20/86
+.\"	@(#)crash.8v	6.3 (2.11BSD) 2026/12/13
 .\"
-.TH CRASH 8V "July 11, 1987"
+.TH CRASH 8V "December 13, 2026"
 .UC 2
 .SH NAME
 crash \- what happens when the system crashes
@@ -84,11 +84,14 @@ The trap types are the processor's exceptions, in decimal:
 .nf
 0	divide error
 1	single step
+2	NMI: a memory parity error or an I/O channel check
 3	breakpoint
 4	overflow (INTO)
 5	BOUND
 6	invalid instruction
+7	287 instruction with no 287
 8	double fault
+9	287 operand past the end of its segment
 10	invalid task state segment
 11	segment not present
 12	stack segment
@@ -124,13 +127,15 @@ This is bad news, as no new
 users will then be able to log in.  Rebooting is the only fix, so the
 system just does it right away.
 .TP
-out of swap space
-This really shouldn't be panics but there's no other
-satisfactory solution.
-The size of the swap area must be increased.
-The system attempts to avoid running out of swap by refusing to
-start new processes when short of swap space (resulting in
-``No more proceses'' messages from the shell).
+.B out of swap space
+The system had to write a process to the swap area, and the swap area
+was full.
+Make the swap area larger, or add another with
+.IR swapon (8).
+The system prints ``lo swap'' when it first finds the swap area full.
+A program being started is killed instead, with
+``sorry, pid \fIn\fP killed in exec: no swap space'',
+or ``killed in xalloc'' when its text did not fit.
 .PP
 That completes the list of panic types you are likely to see.
 There are many other panic messages which are less likely to occur;
@@ -227,7 +232,7 @@ of system debugging is impossible here.
 See, however,
 ``Using ADB to Debug the UNIX Kernel''.
 .SH "SEE ALSO"
-adb(1), ps(1), pstat(8), boot(8), disklabel(8), fsck(8), reboot(8),
+adb(1), ps(1), pstat(8), disklabel(8), fsck(8), reboot(8),
 savecore(8)
 .br
 .I "Using ADB to Debug the UNIX Kernel"

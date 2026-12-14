@@ -458,7 +458,8 @@ register struct smproc *smp;
 			continue;
 		if (up.u_ttyp == NULL)
 			continue;
-		/* 80286: the arguments end at the break it started with */
+		/* 80286: the arguments end at the break the program
+		   started with */
 		saddr = datmap.f1 + (up.u_brk0 ? (long)up.u_brk0 : 0x10000L);
 #else
 		if (p->p_flag & SLOAD) {

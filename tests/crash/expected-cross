@@ -20,8 +20,8 @@ n/ 96 files
 n/ 96 inodes
 n/ 52 processes
 n/ 32 texts active
-n/ 46 swapmap entries
-n/ 52 coremap entries
+n/103 swapmap entries
+n/103 coremap entries
 == end
 == dump 1
 bounds core.0 core.1 unix.0 unix.1
@@ -40,6 +40,6 @@ n/ 96 files
 n/ 96 inodes
 n/ 52 processes
 n/ 32 texts active
-n/ 46 swapmap entries
-n/ 52 coremap entries
+n/103 swapmap entries
+n/103 coremap entries
 == end

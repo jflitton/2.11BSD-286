@@ -15,9 +15,9 @@ Download the zip and install diskettes from
 
 1. Install 86Box 6.0 or later, with its ROM set.
 2. Unzip `2.11BSD-286-VERSION.zip` into your 86Box machines directory
-   and add it, or run `86Box -P 2.11BSD-286-VERSION`.
-3. Start it and log in as `root`. For a second session from the host:
-   `telnet localhost 2323`.
+   and add the machine, or run `86Box -P 2.11BSD-286-VERSION`.
+3. Start the machine and log in as `root`. For a second session from the
+   host: `telnet localhost 2323`.
 4. Continue with [After installing](#after-installing).
 
 ## On a SCSI disk
@@ -36,18 +36,19 @@ of RAM or more (tested with 2 MB and 4 MB), and Internet access. A
 3C503 must have its shared memory turned on with its jumpers. Takes up
 to an hour.
 
-Have three addresses ready: one for this machine, your router's, and
-your DNS server's (often the router's).
+Have three addresses ready: one for the machine you are installing, your
+router's, and your DNS server's (often the router's).
 
 1. Put the install diskette where the machine boots from:
    - a diskette: write `2.11BSD-286-VERSION-install-1.44.img` or
      `-install-1.2.img` to it with a raw image writer, such as `dd` or
      RawWrite;
-   - a Gotek: copy the image to its USB stick;
-   - a PicoMEM: copy it to the `FLOPPY` folder of its SD card, renamed
-     to 13 characters or fewer before `.img`, such as `bsd286.img`.
-2. Boot from it, and type `install` at the `#` prompt.
-3. Answer its questions. Enter takes the default in brackets.
+   - a Gotek: copy the image to the Gotek's USB stick;
+   - a PicoMEM: copy the image to the `FLOPPY` folder of the PicoMEM's
+     SD card, renamed to 13 characters or fewer before `.img`, such as
+     `bsd286.img`.
+2. Boot from the install diskette, and type `install` at the `#` prompt.
+3. Answer `install`'s questions. Enter takes the default in brackets.
    - Serial mouse: `com1` or `com2` if a mouse is plugged into that
      port. A PS/2 mouse needs no answer; it works by itself.
    - The disk is `wd0` for IDE, MFM or RLL, or `sd0` for SCSI. An MFM
@@ -56,25 +57,27 @@ your DNS server's (often the router's).
    - [Partitioning a disk](#partitioning-a-disk) explains swap and the
      sources partition.
    - Nothing is erased until you answer `y` to `Write label`.
-4. At the end it asks for a password for root. Type it twice; it does
-   not show.
-5. When it prints `Installation complete`, remove the diskette and type `reboot`.
+4. At the end, `install` asks for a password for root. Type the password
+   twice; it does not show on the screen.
+5. When `install` prints `Installation complete`, remove the diskette
+   and type `reboot`.
 6. Continue with [After installing](#after-installing).
 
 The system's own messages, such as `lo swap` and `no disk label`, can
 appear among the questions. They are harmless. If `install` stops with
-an error, type `install` again. It offers your answers as the
-defaults.
+an error, type `install` again. `install` offers your earlier answers as
+the defaults.
 
 ### By hand
 
 The same install with 2.11BSD's own commands, typed at the diskette's
-`#` prompt. For a SCSI disk, type `sd0` wherever they say `wd0`, and
-change `wd0` to `sd0` in `/mnt/etc/fstab` before `umount`. For a 3C509,
-type `ep0` where they say `ne0`; for a 3C503, `ec0`.
+`#` prompt. For a SCSI disk, type `sd0` wherever the commands say `wd0`,
+and change `wd0` to `sd0` in `/mnt/etc/fstab` before `umount`. For a
+3C509, type `ep0` where the commands say `ne0`; for a 3C503, `ec0`.
 
 ```
 partition wd0                                # divide the disk
+swapon /dev/wd0b                             # swap on the disk
 newfs wd0a                                   # make the root file system
 mount /dev/wd0a /mnt                         # attach it at /mnt
 ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
@@ -94,15 +97,16 @@ To add the sources, run `pkg -r /mnt install src` before `umount`.
 
 From a dump on diskettes instead, made on a running system with
 `dump 0Bf 1440 /dev/rfl0 /dev/rwd0a`: after `newfs`, run
-`restor rf /dev/rfl0 /dev/rwd0a`, then the last three lines. Once the
-new system is up, run `netsetup`.
+`restor rf /dev/rfl0 /dev/rwd0a`, then the last three lines above
+(`fsck`, `disklabel` and `reboot`). Once the new system is up, run
+`netsetup`.
 
 ## Partitioning a disk
 
 The partitions are kept in the disk's label. Partitioning erases the
-disk. `install` runs `partition`; run it yourself to label another
-disk. To share a disk with another operating system through the PC
-partition table, see [PC partitions](disks.md#pc-partitions).
+disk. `install` runs `partition`; run `partition` yourself to label
+another disk. To share a disk with another operating system through the
+PC partition table, see [PC partitions](disks.md#pc-partitions).
 
 1. Run `partition` with the disk's name: `wd0` for IDE, MFM or RLL,
    `sd0` for SCSI, or `wd1`/`sd1` for a second disk.
@@ -111,14 +115,15 @@ partition table, see [PC partitions](disks.md#pc-partitions).
    partition wd0
    ```
 
-2. Answer its two questions. Press Enter for the default in brackets.
+2. Answer `partition`'s two questions. Press Enter for the default in
+   brackets.
    - Swap: where programs go when memory is full, 1 to 32 MB. 16 MB
      is enough.
    - Size of /usr/src: 0 puts the sources on the root. A partition of
      their own, 64 MB or more, keeps a big build from filling the
      root.
-3. Check the partitions it shows, and type `y`. It prints
-   `wd0: labeled`.
+3. Check the partitions `partition` shows, and type `y`. `partition`
+   prints `wd0: labeled`.
 
 The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 `d`, and `c` is the whole disk. For other layouts, use `disklabel`
@@ -135,14 +140,14 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 3. Install updates with `pkg upgrade` ([pkg](pkg.md)).
 4. Installed over the network, the system has none of its optional
    parts, such as `games`, `news` and the editor `ve`. `pkg search`
-   lists them, and `pkg install games` adds one.
+   lists the optional parts, and `pkg install games` adds one.
 5. Before powering off, run `halt` and wait for `halting`.
 
 ## Testing the memory
 
-1. Start the machine from the install diskette, or from its disk.
+1. Start the machine from the install diskette, or from its hard disk.
 2. At the `:` prompt, type `memtest`.
-3. Let it run a pass or two. A pass over 4 MB takes about 5 minutes on
-   a 10 MHz 286, and over 14 MB about 12.
-4. It lists each error with its address. Press Esc to restart the
+3. Let memtest run a pass or two. A pass over 4 MB takes about 5 minutes
+   on a 10 MHz 286, and over 14 MB about 12.
+4. memtest lists each error with its address. Press Esc to restart the
    machine.

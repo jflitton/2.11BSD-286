@@ -5,9 +5,9 @@
 # form a medium-model kernel that carries that program as data, loads
 # it and runs it.  Both are built by the system's own compiler,
 # assembler and linker, or with TOOLS=cross by the cross compiler.
-# TOOLS_PROGRAMS and TOOLS_KERNEL choose for the process or the kernel
-# alone (tests/harness/system.sh, which also gives the name of the
-# directory in obj/tests for each case).
+# TOOLS_PROGRAMS and TOOLS_KERNEL choose the tools for the process or
+# the kernel alone.  tests/harness/system.sh reads them, and also sets
+# each case's directory name in obj/tests.
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 if [ "$EMU" = qemu ]; then

@@ -22,15 +22,14 @@ memory model (sed, csh and make).  A change to the host build
 programs built with helper programs that their Makefiles build and
 run.  The host build runs its own builds of those helpers, and only
 the 286 runs the 286's.  Any other file of usr/src calls for what is
-built from it.  That is the deepest directory the file is in that
-make runs in when usr/src's Makefile runs (tools/srcmk.py), and each
-directory that compiles the file, as the host build did
-(tests/self/built.py).  A file of the kernel's sources or its
+built from it: the deepest directory containing the file that make runs
+in when usr/src's Makefile runs (tools/srcmk.py), and each directory
+that compiles the file, as the host build did (tests/self/built.py).  A file of the kernel's sources or its
 configuration (sys/conf, sys/PC) calls for the kernel, and a file of
 /boot's sources calls for /boot.  A file that upstream has but does
 not build, which the host build builds but does not install (EXTRA in
 tools/build/build.sh), calls for nothing here: the test that installs
-it tests it.
+that program tests it.
 """
 import os
 import sys

@@ -1,8 +1,8 @@
 #!/bin/sh
-# Build the system on this machine the way the system builds itself
+# Build the system on the host the way the system builds itself
 # (docs/build-internals.md).  The build uses upstream's Makefiles, run by
-# this machine's make, with the system's commands in forms that run
-# here (commands.sh).  It installs into a separate root, as `make
+# the host's make, with the system's commands in forms that run on the
+# host (commands.sh).  It installs into a separate root, as `make
 # install` installs into the system's own.  usr/src/GNUmakefile runs
 # this script: make -C usr/src builds the system, and make -C usr/src
 # root also makes the root file system, obj/root/root.fs, which the
@@ -13,15 +13,16 @@
 # Settings from the environment, as the GNUmakefile passes them:
 #
 #	TOOLS		native: the system's own compiler, assembler and
-#			linker, built for this machine (tools/cc -ccom),
+#			linker, built for the host (tools/cc -ccom),
 #			in obj/nbuild.  Or cross: the cross compiler, in
 #			obj/build (docs/building-and-testing.md).
 #	KERNEL, STAND	the kernel to install as /unix, and the directory
 #			that holds /boot and the boot blocks.  By default
 #			they come from the same kind of build: obj/nPC and
 #			obj/nstand for native, obj/PC and obj/stand for
-#			cross.  Their own GNUmakefiles build them, as
-#			upstream builds them separately.
+#			cross.  The kernel's and the boot programs' own
+#			GNUmakefiles build them, as upstream builds them
+#			separately.
 #	ROOTDISK	the disk the root is on, for /etc/fstab.  By
 #			default wd0, the first disk on the AT disk
 #			controller.  Or sd0, the first SCSI disk, or
@@ -31,53 +32,56 @@
 #			in use writes there.
 #	STRIP		no, to keep the symbols in the root's programs
 #	JOBS		how many commands make may run at once.  By
-#			default as many as this machine has processors.
+#			default as many as the host has processors.
 #			With 1 the build does one thing at a time.
 #
 # The steps, in OUT, which is obj/nbuild or obj/build:
 #
 #  1. Build the tools the build runs.  In obj/host: the system's
-#     compiler, assembler and linker for this machine
+#     compiler, assembler and linker for the host
 #     (usr/src/lib/ccom/i286), and its yacc, lex, nroff, eqn and zic
 #     (host.mk).  In obj/nlib: the C library, built with those
 #     (usr/src/lib/libc/i286).  And OUT/bin, the commands.  With the
 #     cross compiler, first build the libraries that its programs link
 #     with, from its own objects.  The Makefiles of the C library and
 #     the other libraries build them into a separate root,
-#     OUT/xlib/dest.  This runs steps 2 and 4 in OUT/xlib, for lib/libc
-#     and usr.lib only.  obj/lib's C library (usr/src/lib/libc/i286
-#     TOOLS=cross) is installed there first.  Steps 3 and 4 do not use
-#     these libraries, so they are built while those steps run.
+#     OUT/xlib/dest.  Building them runs steps 2 and 4 in OUT/xlib, for
+#     lib/libc and usr.lib only.  obj/lib's C library
+#     (usr/src/lib/libc/i286 TOOLS=cross) is installed in OUT/xlib/dest
+#     first.  Steps 3 and 4 do not use these libraries, so the libraries
+#     are built while those steps run.
 #  2. Copy usr/src to OUT/root/usr/src, keeping what earlier builds
 #     made there (stage.py).  Clean each directory whose Makefile or
 #     sources have changed.  When something every program is built with
 #     has changed, rebuild everything.  That means the compiler, its
-#     tools, or the headers (usr/include's .h files, not the kernel
-#     sources reached through its links).
+#     tools, the headers (usr/include's .h files, not the kernel
+#     sources reached through its links), or nroff and its macros, which
+#     format the manual.
 #  3. Make the root, OUT/dest, from scratch.  etc's distribution target
 #     makes its directories, /etc and /dev (usr/src/etc/Makefile).
 #     tape.py adds the files of 2.11BSD's distribution that /usr/src
 #     does not build.
-#  4. Build the C library and the compiler and install them there, then
-#     the other libraries, as make build in usr/src does, but only once.
-#     A system that builds itself already has a C library.  The C
-#     library's Makefile links a program with it before it installs the
-#     new one (lib/libc/i286/sys's mkstubs).  So the root first gets
+#  4. Build the C library and the compiler and install them in
+#     OUT/dest, then the other libraries, as make build in usr/src does,
+#     but only once.  A system that builds itself already has a C
+#     library.  The C library's Makefile links a program with the
+#     installed C library before it installs the new one
+#     (lib/libc/i286/sys's mkstubs).  So the root first gets
 #     obj/nlib's C library, and make build's own replaces it.  make
 #     build does everything twice, so that the newly built compiler
 #     builds the library and itself.  Here the compiler that runs is the
-#     build for this machine either way.  When a library has changed,
+#     one built for the host either way.  When a library has changed,
 #     the programs are rebuilt.  When the C library has changed, the
 #     compiler is rebuilt.
 #  5. Build the rest: make in each of usr/src's SRCDIR, then make
-#     installsrc to install it.  Before that, install the scripts that
-#     the manual's Makefiles run, which a system has before it builds
-#     anything.  A command that fails fails the build, and the build
-#     says where (OUT/log).  Programs that upstream has but does not
-#     build, and that were ported, are built too but not installed
-#     (EXTRA).  The tests install them where they test them.  Last,
-#     warn of each program whose deepest calls may need more stack than
-#     it has (tools/stackuse.py), which is not an error.
+#     installsrc to install what each built.  Before that, install the
+#     scripts that the manual's Makefiles run, which a system has before
+#     it builds anything.  A command that fails fails the build, and the
+#     build says where (OUT/log).  Programs that upstream has but does
+#     not build, and that were ported, are built too but not installed
+#     (EXTRA).  The tests install them where they test them.  Last, warn
+#     of each program whose deepest calls may need more stack than it
+#     has (tools/stackuse.py), which is not an error.
 #  6. Install the kernel and the boot programs, as their Makefiles
 #     install them.  With root, record pkg as a package installed from
 #     its repository (tools/pkg-self.py), then make the root file system
@@ -96,8 +100,8 @@
 # With JOBS, make builds the directories that a Makefile lists at once:
 # lib/libc's parts, usr.lib's libraries and usr/src's SRCDIR.  libplot's
 # parts are built at once before the rest of usr.lib, as it takes the
-# longest.  Each directory is built one command at a time (rules.mk).
-# Their output is mixed in the log, and make's last lines name the
+# longest.  Each directory is built one command at a time (rules.mk).  The
+# directories' output is mixed in the log, and make's last lines name the
 # directory that failed.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
@@ -122,8 +126,9 @@ esac
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES
 log=$out/log
 mkdir -p "$log" "$top/obj/root"
-# tests/run.sh reads this, and starts no run while this checkout builds:
-# the tests boot obj/root/root.fs, which the build writes.
+# tests/run.sh reads obj/build.pid, and starts no run while this
+# checkout builds: the tests boot obj/root/root.fs, which the build
+# writes.
 echo $$ > "$top/obj/build.pid"
 
 step() {	# step NAME COMMAND...: run COMMAND, its output in OUT/log/NAME
@@ -221,6 +226,12 @@ names = [os.path.join(top, "obj/host/ccom", n)
 names += [os.path.join(top, n) for n in ("tools/cc", "tools/ncc",
           "tools/build/cc.py", "tools/build/ld.py", "tools/build/sh.py",
           "tools/build/rules.mk")]
+# The manual is formatted with nroff and its macros, by nroff.py, which
+# dates each page.
+names += [os.path.join(top, n) for n in ("obj/host/nroff",
+          "tools/build/nroff.py")]
+names += [os.path.join(top, "obj/host/tmac", n)
+          for n in sorted(os.listdir(os.path.join(top, "obj/host/tmac")))]
 if tools == "cross":
     names += [os.path.join(top, n) for n in ("tools/cc286",
               "tools/cc286.h", "tools/commonize.py", "tools/build/as.py")]

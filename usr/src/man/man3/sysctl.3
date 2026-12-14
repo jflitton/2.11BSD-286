@@ -29,9 +29,9 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.\"	@(#)sysctl.3	8.1.4 (2.11BSD) 2026/12/6
+.\"	@(#)sysctl.3	8.1.5 (2.11BSD) 2026/12/13
 .\"
-.TH SYSCTL 3 "December 6, 2026"
+.TH SYSCTL 3 "December 13, 2026"
 .UC 4
 .SH NAME
 sysctl \- get or set system information
@@ -60,7 +60,7 @@ The information available from
 consists of integers, strings, and tables.
 Information may be retrieved and set from the command interface
 using the 
-\fIsysctl\fP(1)
+\fIsysctl\fP(8)
 utility.
 .PP
 Unless explicitly noted below,
@@ -128,7 +128,7 @@ listed here, and described in separate sections below.
 	CTL\_FS	sys/sysctl.h	File system
 	CTL\_HW	sys/sysctl.h	Generic CPU, I/O
 	CTL\_KERN	sys/sysctl.h	High kernel limits
-	CTL\_MACHDEP	sys/sysctl.h	Machine dependent
+	CTL\_MACHDEP	machine/cpu.h	Machine dependent
 	CTL\_NET	sys/socket.h	Networking
 	CTL\_USER	sys/sysctl.h	User-level
 	CTL\_VM	sys/vmparam.h	Virtual memory
@@ -164,6 +164,10 @@ sysctl(mib, 2, p, &len, NULL, 0);
 .in -.5i
 .fi
 .SH CTL_DEBUG
+The system's kernel is built without the DEBUG option and has no
+debugging variables: CTL_DEBUG fails with EOPNOTSUPP.
+The rest of this section is for a kernel built with DEBUG.
+.PP
 The debugging variables vary from system to system.
 A debugging variable may be added or deleted without need to recompile
 \fBsysctl\fP
@@ -207,8 +211,8 @@ privilege may change the value.
 	HW\_MODEL	string	no
 	HW\_NCPU	integer	no
 	HW\_BYTEORDER	integer	no
-	HW\_PHYSMEM	integer	no
-	HW\_USERMEM	integer	no
+	HW\_PHYSMEM	long	no
+	HW\_USERMEM	long	no
 	HW\_PAGESIZE	integer	no
 	HW\_TRACEBUF	struct	no
 	HW\_FLOATINGPT	integer	no
@@ -239,7 +243,7 @@ HW_PHYSMEM
 .sp
 HW_USERMEM
 .br
-	The bytes of non-kernel memory.
+	The bytes of memory free now.
 .sp
 HW_PAGESIZE
 .br
@@ -261,7 +265,7 @@ is detailed below.
 The changeable column shows whether a process with appropriate
 privilege may change the value.
 The types of data currently available are process information,
-system inodes, the open file entries, routing table entries,
+system inodes, the open file entries,
 virtual memory statistics, load average history, and clock rate
 information.
 .sp
@@ -271,7 +275,7 @@ information.
 	Second level name	Type	Changeable
 	KERN\_OSTYPE	string	no
 	KERN\_OSRELEASE	string	no
-	KERN\_OSREV	integer	no
+	KERN\_OSREV	long	no
 	KERN\_VERSION	string	no
 	KERN\_MAXINODES	integer	no
 	KERN\_MAXPROC	integer	no
@@ -339,7 +343,7 @@ KERN_FILE
 Return the entire file table as an array of extended \fIfile\fP
 structures.
 Each element of the array contains the kernel address of a file
-\fIstruct inode *\fP
+\fIstruct file *\fP
 followed by the file itself
 \fIstruct file\fP.
 There can never be more than \fBKERN_MAXFILES\fP
@@ -403,7 +407,8 @@ The system release string.
 KERN_OSREV
 .br
 .in +.5i
-The system revision string.
+The system revision, a long: the year and month of the release,
+as in 202610.
 .sp
 .in -.5i
 KERN_OSTYPE
@@ -547,33 +552,9 @@ privilege may change the value.
 .sp
 .ta .25i 2.25i 4.0i
 	Second level name	Type	Changeable
-	PF\_ROUTE	routing messages	no
 	PF\_INET	internet values	yes
 .fi
 .PP
-PF_ROUTE
-.br
-.in +.5i
-Return the entire routing table or a subset of it.
-The data is returned as a sequence of routing messages (see
-\fIroute(4)\fP
-for the header file, format and meaning).
-The length of each message is contained in the message header.
-.in -.5i
-.PP
-The third level name is a protocol number, which is currently always 0.
-The fourth level name is an address family, which may be set to 0 to
-select all address families.
-The fifth and sixth level names are as follows:
-.nf
-.sp
-.ta .25i 2.75i
-	Fifth level name	Sixth level is:
-	NET\_RT\_FLAGS	rtflags
-	NET\_RT\_DUMP	None
-	NET\_RT\_IFLIST	None
-.fi
-.sp
 PF_INET
 .br
 .in +.5i
@@ -589,6 +570,8 @@ The currently defined protocols and names are:
 	ip	forwarding	integer	yes
 	ip	redirect	integer	yes
 	ip	ttl	integer	yes
+	ip	forwsrcrt	integer	yes
+	ip	tcp_fw2timeout	integer	yes
 	icmp	maskrepl	integer	yes
 	udp	checksum	integer	yes
 .fi
@@ -616,6 +599,19 @@ ip.ttl
 The maximum time-to-live (hop count) value for an IP packet sourced by
 the system.
 This value applies to normal transport protocols, not to ICMP.
+.sp
+.in -.5i
+ip.forwsrcrt
+.br
+.in +.5i
+Returns 1 when source-routed packets are forwarded.
+.sp
+.in -.5i
+ip.tcp_fw2timeout
+.br
+.in +.5i
+How long a TCP connection waits in FIN_WAIT_2, in half-seconds,
+or 0 for no limit.
 .sp
 .in -.5i
 icmp.maskrepl
@@ -869,7 +865,11 @@ variable 'nswap'.
 VM_SWAPDEV
 .br
 .in +.5i
-Return the swap device.  This is the value of the kernel variable 'swapdev'.
+Return the swap device the system started with.
+This is the value of the kernel variable 'swapdev'.
+Partitions added with
+.IR swapon (2)
+are not included; VM_NSWAP counts them.
 .br
 .in -.5i
 .sp
@@ -925,6 +925,25 @@ The
 \fIname\fP
 array specifies a value that is unknown.
 .TP 15
+EINVAL
+A value being set is out of its range.
+.TP 15
+EISDIR
+A CTL_NET name has fewer than four levels.
+.TP 15
+ENOPROTOOPT
+A CTL_NET name gives a protocol family or protocol that is unknown.
+.TP 15
+EBUSY
+A CPU_AHA value was set while the SCSI host adapter was busy.
+Try again.
+.TP 15
+EIO
+The SCSI host adapter did not take a new CPU_AHA value.
+.TP 15
+ENXIO
+A CPU_AHA value was set and there is no SCSI host adapter.
+.TP 15
 EPERM
 An attempt is made to set a read-only value.
 .TP 15
@@ -939,8 +958,8 @@ identifiers, and user level identifiers
 <sys/socket.h>
 definitions for second level network identifiers
 .TP 15
-<sys/gmon.h>
-definitions for third level profiling identifiers
+<machine/cpu.h>
+definitions for second level machine dependent identifiers
 .TP 15
 <sys/vmparam.h>
 definitions for second level virtual memory identifiers

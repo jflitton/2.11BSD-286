@@ -14,12 +14,12 @@
  * for PC consoles expect.  Linux's console has all of them: colours
  * (SGR 30 to 49), erasing in the background colour, ICH, ECH, CHA, VPA,
  * CNL, CPL, HPR, VPR, SCOSC and SCORC (CSI s and u), and hiding the
- * cursor (DECTCEM).  It also keeps xterm's mouse modes 1000 and 1002,
+ * cursor (DECTCEM).  vt.c also keeps xterm's mouse modes 1000 and 1002,
  * for moused(8), which reports the mouse's buttons to a program that
- * sets one.  The keyboard half of the terminal is kbd.c.
+ * sets one of those modes.  The keyboard half of the terminal is kbd.c.
  *
  * Nothing here touches the hardware, so tests/vt can test this code on
- * the machine the system is built on.
+ * the build host.
  */
 #include "param.h"
 #include "vt.h"
@@ -58,7 +58,7 @@
 
 /*
  * The DEC special graphics character set, 0137 to 0176, mapped to code
- * page 437.  The font lacks some of its symbols: the single-character
+ * page 437.  The font lacks some of the set's symbols: the single-character
  * forms of the control characters HT, FF, CR, LF, NL and VT, and "not
  * equal".  These are shown as a small square.  Scan lines 1, 3 and 7
  * are shown as the line in the middle.
@@ -157,7 +157,7 @@ lf(vp)
 	/*
 	 * A kernel message printed from an interrupt may have moved the
 	 * cursor down between the test and the step.  Past the last row
-	 * it would never scroll again.
+	 * the cursor would never scroll again.
 	 */
 	if (vp->v_y > LASTROW)
 		vp->v_y = LASTROW;
@@ -458,7 +458,8 @@ vtreset(vp)
  * Put the cell w at the cursor, and move the cursor right.  With
  * insert, the rest of the line moves right to make room.  At the last
  * column the cursor stays where it is.  The next character then goes on
- * the next line if autowrap is on, or over this one if not.
+ * the next line if autowrap is on, or over the last column's
+ * character if not.
  */
 static
 put(vp, w, insert)

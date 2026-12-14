@@ -101,9 +101,9 @@ unsigned char a, b;
 }
 
 /*
- * Characters against constants.  Those a character can hold are
- * compared as bytes.  200 is not one for a signed character, and -1 is
- * not one for an unsigned one: -56 is not 200, and 255 is not -1.  A
+ * Characters against constants.  A constant that the character can
+ * hold is compared as a byte.  A signed character cannot hold 200, and
+ * an unsigned one cannot hold -1: -56 is not 200, and 255 is not -1.  A
  * signed and an unsigned character are compared as ints: -1 is not 255.
  */
 static

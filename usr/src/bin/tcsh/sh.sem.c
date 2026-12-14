@@ -188,6 +188,8 @@ execute(t, wanttty, pipein, pipeout)
 	     * Check if we have a builtin function and remember which one.
 	     */
 	    bifunc = isbfunc(t);
+	    if (bifunc == NULL)
+		hashnew(t->t_dcom[0]);	/* 80286: sh.exec.c */
 	}
 	else {			/* not a command */
 	    bifunc = NULL;

@@ -27,9 +27,9 @@
 
 /*
  * 80286: the swap area is swapdev's, and after it the partitions swapon
- * adds, up to the 65535 sectors a swap address reaches.  An added one's
- * addresses begin a little past the end of those before it, so that the
- * swap map never makes one piece of two devices' space.
+ * adds, up to the 65535 sectors a swap address reaches.  An added
+ * partition's addresses begin a little past the end of those before
+ * it, so that the swap map never makes one piece of two devices' space.
  */
 #define	NSWDEV	3		/* partitions swapon can add */
 static struct swdevt {
@@ -41,7 +41,7 @@ static int nswdev;
 
 /*
  * 80286: the device swap address *bnp is on.  *bnp is made the sector
- * there.
+ * on that device.
  */
 dev_t
 swdev(bnp)
@@ -59,7 +59,8 @@ swdev(bnp)
 
 /*
  * 80286: swapon(2), as 4.3BSD's: swap on the block device name as well.
- * If its driver reads labels, the label must mark it as swap.  The
+ * If the device's driver reads labels, the label must mark the
+ * partition as swap.  The
  * install diskette's swap is in memory and small; install adds the
  * disk's.
  */

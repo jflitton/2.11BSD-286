@@ -2,15 +2,15 @@
 
 For anyone changing the linker, `execve` or a tool that reads programs:
 the format of programs and of the kernel image, and why it is so. The
-system's linker writes it (`usr/src/bin/ld/i286`). For code built with the cross
-compiler, `tools/ne2aout.py` writes it. The kernel's `execve` reads it
-(`sys/h/exec.h`, `sys/sys/kern_exec.c`). `tools/mkfd.py` reads it too,
-to make a diskette that the boot sector can load ([booting](boot.md)).
-Nothing outside this tree depends on the format, so the layout can still
-change.
+system's linker writes the format (`usr/src/bin/ld/i286`). For code built
+with the cross compiler, `tools/ne2aout.py` writes it. The kernel's
+`execve` reads the format (`sys/h/exec.h`, `sys/sys/kern_exec.c`).
+`tools/mkfd.py` reads it too, to make a diskette that the boot sector can
+load ([booting](boot.md)). Nothing outside this tree depends on the
+format, so the layout can still change.
 
-An object file uses the same format, with relocation entries added. It
-is described in [the compiler, the assembler and the
+An object file uses the same format, with relocation entries added. The
+object format is described in [the compiler, the assembler and the
 linker](toolchain.md#object-files).
 
 ## How an executable is made
@@ -18,9 +18,11 @@ linker](toolchain.md#object-files).
 ```sh
 . tools/env.sh
 tools/cc286 -ml -o a.o a.c                     # one object per source file
+nasm -f obj -DSIZE=8192 -o stack.o tools/stack.asm   # the stack, 8K
 wlink op q format os2 name prog.ne \
-      op nodefaultlibs,start=_start,map=prog.map file a.o,b.o
-tools/ne2aout.py --model l --map prog.map prog.ne prog
+      op nodefaultlibs,stack=0,map=prog.map \
+      file obj/lib/l/crt0.o,stack.o,a.o,b.o library obj/lib/l/libc.lib
+tools/ne2aout.py --model l --stack 8192 --map prog.map prog.ne prog
 tools/ne2aout.py --dump prog
 ```
 
@@ -39,10 +41,10 @@ variables.
 
 ## Selectors are fixed when the file is made
 
-A far pointer or far call in a 286 program holds a selector. Most systems
-fill in selectors when the program is loaded. Here every process has its
-own local descriptor table (LDT), so every program can use the same
-selector numbers:
+A far pointer or far call in a 286 program holds a selector. Most
+systems fill in selectors when the program is loaded. On this system
+every process has its own local descriptor table (LDT), so every program
+can use the same selector numbers:
 
 | | selector of segment N, counting from 1 |
 |---|---|
@@ -58,11 +60,11 @@ every process that runs it, both in memory and on the swap device.
 
 ## Layout
 
-[`sys/h/exec.h`](../usr/src/sys/h/exec.h) defines it: a 24-byte header
-(`struct exec`), a 12-byte entry per segment (`struct exseg`), each
-segment's contents padded to an even length, the symbol table and the
-string table. All fields are little-endian. The segment table takes the
-place of 2.11BSD's table of overlay sizes.
+[`sys/h/exec.h`](../usr/src/sys/h/exec.h) defines the layout: a 24-byte
+header (`struct exec`), a 12-byte entry per segment (`struct exseg`),
+each segment's contents padded to an even length, the symbol table and
+the string table. All fields are little-endian. The segment table takes
+the place of 2.11BSD's table of overlay sizes.
 
 The sizes are 32 bits because a full segment is 65,536 bytes, one more
 than 16 bits can hold. A data segment's uninitialized data is left out
@@ -70,18 +72,19 @@ of the file, and the converter leaves out its trailing zeros too, so a
 far array that starts out all zeros takes no space in the file.
 
 In a program, the data segment that the header names starts with the
-stack. That segment's sizes in the table leave the stack out, and its
-contents go above it, so a symbol's offset there counts from the bottom
-of the stack. The PDP-11 puts the stack at the top of the address
-space, with free space below it, but a 286 segment cannot have holes.
-At the bottom, a stack that grows too far wraps past offset 0 to the top
-of the segment, beyond its end, and the processor faults instead of the
-stack overwriting the data ([processes](processes.md)). The system's
-own `ld` leaves room for the stack below the data. The cross compiler's
-linker, `wlink`, cannot, so `tools/cc` links `tools/stack.asm` after the
-start-up code to reserve it, and `ne2aout.py` leaves it out of the file.
-The kernel does not run a program without `A_LOWSTACK`, which was made
-before the stack moved there.
+stack. That segment's sizes in the table leave the stack out, and the
+segment's contents go above the stack, so a symbol's offset in that
+segment counts from the bottom of the stack. The PDP-11 puts the stack
+at the top of the address space, with free space below it, but a 286
+segment cannot have holes. At the bottom, a stack that grows too far
+wraps past offset 0 to the top of the segment, beyond the segment's end,
+and the processor faults instead of the stack overwriting the data
+([processes](processes.md)). The system's own `ld` leaves room for the
+stack below the data. The cross compiler's linker, `wlink`, cannot, so
+`tools/cc` links `tools/stack.asm` after the start-up code to reserve
+the stack, and `ne2aout.py` leaves the stack out of the file. The kernel
+does not run a program whose header lacks `A_LOWSTACK`: such a program
+was made before the stack moved below the data.
 
 ## Symbols
 
@@ -102,6 +105,6 @@ kernel](porting.md#programs-that-read-the-kernel)).
 - How the code of a medium- or large-model program is split into
   segments. The linker packs the code into segments of nearly 64K, in
   the order the files are linked, and `tools/cc -packcode N` makes the
-  segments smaller. Code that calls itself often would be better in one
-  segment, where the linker makes its calls near
+  segments smaller. Functions that call each other often would be better
+  in one segment, where the linker makes their calls near
   ([the linker](toolchain.md#the-linker)).

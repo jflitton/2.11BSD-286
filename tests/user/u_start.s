@@ -7,8 +7,8 @@
         cpu     286
 
 ; _STACK is the stack, the bottom of the data segment.  The cross build
-; links tools/stack.asm next, which reserves it; the system's own ld puts
-; the stack below the data without it.
+; links tools/stack.asm next, which reserves the stack; the system's own
+; ld puts the stack below the data without tools/stack.asm.
         segment _TEXT public align=2 class=CODE
         segment _STACK public align=2 class=BEGDATA
         segment _DATA public align=2 class=DATA
@@ -151,7 +151,8 @@ ENTRY sum6
         ret
 
 ; sum8(a, b, c, d, e, f, g, h): more words than registers, so the call
-; takes one argument, a pointer to them.  They are on the stack already.
+; takes one argument, a pointer to the eight words, which are on the
+; stack already.
 ENTRY sum8
         mov     bx, sp
         add     bx, 2

@@ -17,23 +17,23 @@ For each program this reports what is known to go wrong with the tree's
 old C on the 286 (docs/porting.md), found in four ways.
 
   The compiler.  Every file is compiled as tools/cc compiles it, and
-  what the compiler says is counted by kind.  Its errors are what must
-  change before the program builds.
+  what the compiler says is counted by kind.  The compiler's errors are
+  what must change before the program builds.
 
   Across files.  The compiler checks a call against an old-style
   definition's number and types of arguments only when both are in one
-  file.  Nothing checks calls between files, or between a program and
-  the library: the PDP-11 had lint for that.  Here the compiler is made
-  to do it.  First it is asked what each function a file defines takes
-  and returns: a call that is wrong in every argument is appended to the
-  file, and the compiler's complaint names each type, with typedefs
-  resolved.  Then each file is compiled again with an empty definition
-  appended, with the same arguments, for every function it calls that
-  another file defines.  The compiler checks the file's calls against
-  those.  The same is done for the C library, libutil, libtermcap,
-  libcurses and libm, and for the system calls, whose arguments
-  sys/syscalls.tab gives.  A function that a prototype in scope declares
-  is left to the compiler, which converts its arguments.
+  file.  Nothing checks calls between files, or between a program and the
+  library: the PDP-11 had lint for that.  preflight makes the compiler do
+  that check.  First the compiler is asked what each function a file
+  defines takes and returns: a call that is wrong in every argument is
+  appended to the file, and the compiler's complaint names each type, with
+  typedefs resolved.  Then each file is compiled again with an empty
+  definition appended, with the same arguments, for every function it
+  calls that another file defines.  The compiler checks the file's calls
+  against those empty definitions.  The same is done for the C library,
+  libutil, libtermcap, libcurses and libm, and for the system calls, whose
+  arguments sys/syscalls.tab gives.  A function that a prototype in scope
+  declares is left to the compiler, which converts its arguments.
 
   What is found is one of:
 
@@ -47,7 +47,7 @@ old C on the 286 (docs/porting.md), found in four ways.
                  caller removes them; read each one.  A function that walks
                  its arguments from the address of the first, as an old
                  printf of a program's own does, shows up here and
-                 under wrong size, and is neither.
+                 under wrong size, and is neither problem.
     medium       an int where a pointer to a function is taken: the same
                  size in the small model, not in the medium.
     same size    an int where a data pointer is taken, usually a 0.
@@ -58,12 +58,12 @@ old C on the 286 (docs/porting.md), found in four ways.
   program that reads the kernel's memory or an executable's header,
   varargs.h, the heap taken to begin at end, a null pointer given to
   ioctl, a year printed after "19", an allocation of a bare count
-  (malloc(0) is null here).  A list to read: it has false alarms and
-  misses.
+  (malloc(0) is null here).  The traps are a list to read: it has
+  false alarms and misses.
 
   A trial build.  If every file compiles the program is linked, with
   whichever of the libraries it turns out to need, in the small model
-  and, if it does not fit, the medium.  This gives the names the
+  and, if the program does not fit, the medium.  This gives the names the
   libraries do not have, the program's size, and the functions with
   more than 1K of local variables: the stack is 8K unless the program
   is linked with more.

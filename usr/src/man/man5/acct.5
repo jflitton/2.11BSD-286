@@ -7,9 +7,11 @@ acct \- execution accounting file
 .SH SYNOPSIS
 .B #include <sys/acct.h>
 .SH DESCRIPTION
-The
-.IR acct (2)
-system call arranges for entries to be made in an accounting file
+The accounting daemon
+.IR acctd (8),
+set up with
+.IR accton (8),
+makes an entry in an accounting file
 for each process that terminates.
 The accounting file is a sequence of entries whose layout,
 as defined by the include file is:
@@ -27,4 +29,4 @@ The accounting flag contains bits indicating whether
 .IR execve (2)
 was ever accomplished, and whether the process ever had super-user privileges.
 .SH SEE ALSO
-acct(2), execve(2), sa(8)
+accton(8), acctd(8), execve(2), sa(8)

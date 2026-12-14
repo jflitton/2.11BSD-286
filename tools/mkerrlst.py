@@ -6,11 +6,12 @@ usage: mkerrlst.py ERRLST.C OUTPUT
 ERRLST.C is usr/src/usr.lib/liberrlst/errlst.c, whose array sys_errlist[]
 has the message for each error number in order.  2.11BSD keeps the
 messages in a file rather than in every program's data, and strerror(),
-perror() and the rest read them from it (lib/libc/gen/syserrlst.c).  The
-layout is <errlst.h>'s, as the 286 has it: a header of eight shorts
-(magic, the highest message number, the longest message's length, and
-five reserved); then for each message its offset in the file, a long,
-and its length, an int; then the messages, each followed by a newline.
+perror() and the rest read the messages from that file
+(lib/libc/gen/syserrlst.c).  The layout is <errlst.h>'s, as the 286 has
+it: a header of eight shorts (magic, the highest message number, the
+longest message's length, and five reserved); then for each message its
+offset in the file, a long, and its length, an int; then the messages,
+each followed by a newline.
 """
 import re
 import struct

@@ -45,8 +45,8 @@ doexec(t)
 	register char *dp, **pv, **av;
 	register struct varent *v;
 	bool slash = any('/', t->t_dcom[0]);
-	int hashval, hashval1, i;
-	char *blk[2];
+	int hashval, hashval1, i, pass;
+	char *blk[2], **pv0;
 
 	/*
 	 * Glob the command name.  If this does anything, then we
@@ -110,6 +110,14 @@ doexec(t)
 #endif
 	if (havhash)
 		hashval = hashname(*av);
+	/*
+	 * 80286: if the directories the hash table names hold nothing by
+	 * that name, a second pass tries the path's other directories, as
+	 * if there were no table: a program may have been put in one of
+	 * them since the table was made.
+	 */
+	pv0 = pv;
+	pass = 0;
 	i = 0;
 #ifdef VFORK
 	hits++;
@@ -117,9 +125,10 @@ doexec(t)
 	do {
 		if (!slash && pv[0][0] == '/' && havhash) {
 			hashval1 = hash(hashval, i);
-			if (!bit(xhash, hashval1))
+			if (!bit(xhash, hashval1) != pass)
 				goto cont;
-		}
+		} else if (pass)
+			goto cont;
 		if (pv[0][0] == 0 || eq(pv[0], "."))	/* don't make ./xxx */
 			texec(*av, av);
 		else {
@@ -139,6 +148,11 @@ doexec(t)
 cont:
 		pv++;
 		i++;
+		if (*pv == 0 && !pass && havhash && !slash) {
+			pass = 1;
+			pv = pv0;
+			i = 0;
+		}
 	} while (*pv);
 #ifdef VFORK
 	hits--;
@@ -297,6 +311,49 @@ dounhash()
 {
 
 	havhash = 0;
+}
+
+/*
+ * 80286: before the fork, a command the hash table has in no directory
+ * of the path is looked for in each directory of the path, and the
+ * table is told where the command is, as rehash would, so that a
+ * program put there since the table was made is found from then on.  A
+ * name still to be globbed is left to doexec.
+ */
+hashnew(cp)
+	register char *cp;
+{
+	struct stat stb;
+	struct varent *v = adrof("path");
+	register char **pv;
+	register int i;
+	int hashval;
+	char name[MAXNAMLEN + 1], path[MAXPATHLEN];
+
+	if (!havhash || v == 0)
+		return;
+	for (i = 0; cp[i]; i++) {
+		if (i == MAXNAMLEN || (cp[i] & TRIM) == '/' ||
+		    (cp[i] & QUOTE) == 0 && any(cp[i], "*?[{~`"))
+			return;
+		name[i] = cp[i] & TRIM;
+	}
+	if (i == 0)
+		return;
+	name[i] = 0;
+	hashval = hashname(name);
+	for (pv = v->vec, i = 0; *pv; pv++, i++)
+		if (pv[0][0] == '/' && bit(xhash, hash(hashval, i)))
+			return;
+	for (pv = v->vec, i = 0; *pv; pv++, i++)
+		if (pv[0][0] == '/' &&
+		    strlen(*pv) + 1 + strlen(name) < sizeof path) {
+			(void) strcpy(path, *pv);
+			(void) strcat(path, "/");
+			(void) strcat(path, name);
+			if (stat(path, &stb) == 0)
+				bis(xhash, hash(hashval, i));
+		}
 }
 
 #ifdef VFORK

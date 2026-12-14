@@ -119,8 +119,8 @@ role is so critical that if it dies, the system will reboot itself
 automatically.
 If, at bootstrap time, the
 .I init
-process cannot be located, the system will loop in user mode at location
-0x13.
+program cannot be run, the first process exits and the system panics
+with ``init died''.
 .SH DIAGNOSTICS
 \fB/usr/libexec/getty\fP \fIgettyargs\fP\fB failing, sleeping\fP.
 A process being started to service a line is exiting quickly

@@ -2,8 +2,9 @@
 """Write the C test for the compiler's helper routines to standard output.
 
 The cases and the answers are worked out here, on the host.  The test
-program does the same arithmetic on the 286 and compares.  It prints
-nothing in decimal, because that would need the routines under test.
+program does the same arithmetic on the 286 and compares.  The test
+program prints nothing in decimal, because printing in decimal would
+use the routines under test.
 """
 import random
 

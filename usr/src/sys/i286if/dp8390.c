@@ -9,8 +9,8 @@
  * driven as National's later data sheets say, and the clones follow
  * those sheets.  An overflow of the receive ring is recovered the way the
  * sheets prescribe, which keeps the frames the ring holds.  Some clones
- * write a frame header wrong.  When the driver finds one, it drops
- * everything in the ring.  The card's request to the 8259 is
+ * write a frame header wrong.  When the driver finds such a header, it
+ * drops everything in the ring.  The card's request to the 8259 is
  * edge-triggered, and the driver makes sure the request is not lost while
  * the card still wants service.  A watchdog catches work whose interrupt
  * was lost, and a transmission that never ends.
@@ -104,8 +104,8 @@ dp_quiet(int port, int dcr)
 
 /*
  * Make a card that its driver has found, and whose interrupt request line
- * it has taken, an interface.  init and watch are the driver's routines
- * that call dp_init and dp_watch with the unit's softc.
+ * the driver has taken, an interface.  init and watch are the driver's
+ * routines that call dp_init and dp_watch with the unit's softc.
  */
 void
 dp_attach(struct dp_softc *sc, char *name, int unit, int (*init)(),
@@ -468,10 +468,10 @@ dp_intr(struct dp_softc *sc)
 }
 
 /*
- * Runs once a second while the interface is running (if_slowtimo).  It
- * does any work whose interrupt was lost.  It restarts a card whose
- * frame has not been sent in DP_TXTIME seconds.  If it finds work time
- * after time, the card's interrupts are not arriving.
+ * Runs once a second while the interface is running (if_slowtimo).  The
+ * watchdog does any work whose interrupt was lost, and restarts a card
+ * whose frame has not been sent in DP_TXTIME seconds.  If the watchdog
+ * finds work time after time, the card's interrupts are not arriving.
  */
 void
 dp_watch(struct dp_softc *sc)

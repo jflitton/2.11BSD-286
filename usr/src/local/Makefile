@@ -5,8 +5,9 @@ CFLAGS=	-O
 LDFLAGS= -i
 
 # Programs that live in subdirectories, and have makefiles of their own.
-# 80286: UPSTREAM are upstream's, without mkovmake, for the PDP-11's
-# overlays.  PORT are this port's own, which `make port' makes alone.
+# 80286: UPSTREAM lists upstream's programs, without mkovmake, which is
+# for the PDP-11's overlays.  PORT lists this port's own programs, which
+# `make port' makes alone.
 UPSTREAM= afio cxref ddd less mtools welcome qterm zmodem
 PORT=	adduser bench gzip pkg ve wget
 SUBDIR=	${UPSTREAM} ${PORT}

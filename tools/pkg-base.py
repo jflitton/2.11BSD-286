@@ -8,8 +8,8 @@ checks as it does any other (docs/pkg-internals.md, "The system's packages").
 
 PROTO is a root's proto, as tools/build/proto.py writes it
 (obj/nbuild/root.proto): each file's type, path, mode, owner and group,
-and where its contents are.  packages cuts it into the packages that
-PACKAGES below lists, by RULES, and writes each to OUTDIR as
+and where its contents are.  packages cuts PROTO into the packages
+that PACKAGES below lists, by RULES, and writes each to OUTDIR as
 NAME-VERSION.pkg.  Each package is a part of the system, such as
 base-mail or games: the base- ones are the system itself, which pkg
 upgrades together, and the others can be left out.  Left out of every
@@ -24,29 +24,29 @@ With --src, PROTO is the sources' proto, as tools/srcmk.py writes it,
 whose paths are under /usr/src, and the packages are SRC_PACKAGES: each
 package's sources, as src- and its name (src-mail for base-mail, src-games
 for games), by SRC_RULES.  pkg install base installs the system without
-them, and without the packages that can be left out.
+the sources, and without the packages that can be left out.
 
-With PREVIOUS, a directory of these packages made before (the ones on
-the server), a package whose files are the same as in its newest
-version there is copied from there, keeping that version, and only the
-others are VERSION.  The same means the same paths, kinds, modes,
-owners, groups, links and contents, and the same +PKG but for its
-version: not the same times, which differ from build to build.  In a
-package made again, a file that is the same as in the version before
-keeps that version's time, and a file that is not has the time now.
-So make, on the system, finds a source file that a patch changed newer
-than what it built from the one before.
+With PREVIOUS, a directory of these packages made before (the ones on the
+server), a package whose files are the same as in its newest version in
+PREVIOUS is copied from PREVIOUS, keeping that version, and only the other
+packages are VERSION.  The same means the same paths, kinds, modes,
+owners, groups, links and contents, and the same +PKG but for its version:
+not the same times, which differ from build to build.  In a package made
+again, a file that is the same as in the version before keeps that
+version's time, and a file that is not has the time now.  So make, on the
+system, finds a source file that a patch changed newer than what it built
+from the one before.
 
 previous fetches into DIR the newest version of each of these packages
-on pkg's own server, main, checked against its list, which
+on pkg's own server, main, checked against the server's list, which
 must be signed by a key pkg has built in
 (usr/src/local/pkg/defaults.h).  That DIR is PREVIOUS for a release or
 a fix (docs/release.md).
 
 records writes into DIR the record pkg keeps of each package in the
-directory PACKAGES, as pkg would if it had installed it from the main
-server (tools/pkg-self.py does the same for pkg): an image that has
-these in /var/db/pkg/installed has the packages installed, and pkg
+directory PACKAGES, as pkg would if it had installed the package from
+the main server (tools/pkg-self.py does the same for pkg): an image that
+has these in /var/db/pkg/installed has the packages installed, and pkg
 upgrade brings them up to date.  The records list no directories, as
 pkg-self.py's do not: pkg removes only directories it made.
 """
@@ -148,7 +148,8 @@ def files(d, *names):
 # Which package each path of the root is in: the first rule with a pattern
 # of fnmatch's for it, a pattern taking what is under a directory too.  The
 # manual's pages are placed after the rest (MAN_RULES).  Every path of the
-# root but those left out must be in a package: cut says which is not.
+# root but those left out must be in a package: cut() names any path
+# that is not.
 RULES = [
     ('base-kernel', ['unix', 'boot', 'memtest', 'mdec']),
     ('base-csh', ['bin/csh', 'bin/tcsh', 'etc/csh.cshrc', 'etc/tcsh6.00strgs']),
@@ -262,9 +263,10 @@ RULES = [
                       'usr/src', 'usr/skel']),
 ]
 
-# A manual page goes in the package of the program it is named after, unless
-# one of these places it; one named after no program goes in base-man, or for
-# /usr/new's and /usr/local's, as these say.
+# A manual page goes in the package of the program it is named after,
+# unless one of these rules places it; a page named after no program goes
+# in base-man, or, for /usr/new's and /usr/local's pages, where these
+# rules say.
 MAN = re.compile(r'usr/(new/|local/)?man/cat(\w+)/(.+)\.0$')
 PROGRAM = re.compile(r'(bin|sbin|usr/(bin|ucb|sbin|libexec|games|new|local))/[^/]+$')
 MAN_RULES = [
@@ -273,7 +275,7 @@ MAN_RULES = [
 ]
 MAN_AFTER = [
     ('games', ['usr/man/cat6']),
-    ('rcs', files('usr/new/man', 'cat1/rcsfreeze.0', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
+    ('rcs', files('usr/new/man', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
     ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
     ('mtools', ['usr/local/man/cat1/mtools.0']),
     ('base-man', ['usr/man']),
@@ -622,7 +624,7 @@ def previous(outdir):
         die('%sindex isn\'t signed by a key pkg has built in' % url)
     best = {}
     ours = {n for n, c in PACKAGES + SRC_PACKAGES}
-    for name, version, size, sha, path in pkg_publish.entries(index)[1]:
+    for name, version, size, sha, path, _ in pkg_publish.entries(index)[1]:
         if name in ours and (name not in best or debcmp(version, best[name][0]) > 0):
             best[name] = (version, size, sha, path)
     shutil.rmtree(outdir, ignore_errors=True)

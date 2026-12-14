@@ -4,8 +4,8 @@
 # 80286: each file is compiled for all three models.  The medium-model
 # object goes in m and the large-model object in l, where the PDP-11's
 # profiled object went in profiled.  The small-model object stays here.
-# Each model has its own library.  It is installed where cc links a
-# program of that model with it: /usr/lib, /usr/lib/m and /usr/lib/l.
+# Each model has its own library, installed where cc links a program
+# of that model with the library: /usr/lib, /usr/lib/m and /usr/lib/l.
 # The PDP-11's ld -X -r step is not done, because the 286's ld makes
 # only programs.
 #

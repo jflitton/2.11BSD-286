@@ -6,10 +6,10 @@ tests/harness/runtest.py calls report() at the end of a run when STACKS
 in the environment names the kernel that ran.
 
 When the kernel starts, it fills its stacks with STKGUARD (startup, in
-usr/src/sys/i286/machdep.c): the kernel stack in each slot, from the
-last word of the user structure up, and the interrupt stack, from the
-word below it up.  The deepest word that no longer holds that value is
-as far as the stack has reached since then.  The limits:
+usr/src/sys/i286/machdep.c): the kernel stack in each slot, from the last
+word of the user structure up, and the interrupt stack, from the word
+below the interrupt stack up.  The deepest word that no longer holds that
+value is as far as the stack has reached since then.  The limits:
 
 - A slot is shared by the processes given it, so its figure is the
   most that any of them used.  The first slot is the swapper's.

@@ -28,13 +28,42 @@ static int clkintr();
 
 clkstart()
 {
+	clkset();
+	setirq(0, IPL_CLOCK, clkintr, 0);
+	enable();		/* for the first time since the BIOS */
+}
+
+/*
+ * Set channel 0 to count hz ticks a second.
+ */
+clkset()
+{
 	register u_int count = TIMER_RATE / hz;
 
 	outb(TIMER_MODE, TIMER_SQWAVE);
 	outb(TIMER0, count);
 	outb(TIMER0, count >> 8);
-	setirq(0, IPL_CLOCK, clkintr, 0);
-	enable();		/* for the first time since the BIOS */
+}
+
+/*
+ * Whether channel 0 has started its count again since the last call,
+ * which in mode 3 it does twice each tick.  For a wait with interrupts
+ * off (machdep.c).
+ */
+clkreloaded()
+{
+	static u_int last;
+	register u_int now;
+
+	outb(TIMER_MODE, 0);		/* latch channel 0's count */
+	now = inb(TIMER0);
+	now |= inb(TIMER0) << 8;
+	if (now > last) {
+		last = now;
+		return (1);
+	}
+	last = now;
+	return (0);
 }
 
 /*

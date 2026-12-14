@@ -1,16 +1,17 @@
 #!/bin/sh
-# Test UUCP.  The system boots with /etc/uucp/L.sys naming it twice: as
-# loop, called by TCP, and as ploop, called over a direct line that is
-# a pty.  Through uucp.sh, root queues work for each and runs uucico to
-# do it.  Over TCP, inetd starts uucpd, which logs the call in as
-# Uloop, a login whose shell is uucico, and the two talk the t
-# protocol.  Over the pty, the other end runs a uucico of its own, and
-# the two talk g, the protocol for serial lines and modems.  Over TCP a
-# file and a program are sent, and a letter by uux, which uuxqt gives
-# to rmail and sendmail delivers.  Over the pty a program is sent and a
-# file comes back.  Then clean.daily archives the logs, as
-# /usr/adm/daily has it do.  The output of uuname, uusnap and uulog,
-# what arrived, and what clean.daily left must match `expected`.
+# Test UUCP.  The system boots with /etc/uucp/L.sys naming the system
+# itself twice: as loop, called over TCP, and as ploop, called over a
+# direct line that is a pty.  Running uucp.sh, root queues work for
+# each and runs uucico to do the work.  Over TCP, inetd starts uucpd,
+# which logs the call in as Uloop, a login whose shell is uucico, and
+# the calling and answering uucico talk the t protocol.  Over the pty,
+# the far end runs a uucico of its own, and the two talk g, the
+# protocol for serial lines and modems.  Over TCP, uucp.sh sends a file
+# and a program, and a letter by uux, which uuxqt hands to rmail and
+# sendmail delivers.  Over the pty, uucp.sh sends a program and fetches
+# a file.  Then clean.daily archives the logs, as /usr/adm/daily has it
+# do.  The output of uuname, uusnap and uulog, what arrived, and what
+# clean.daily left must match `expected`.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -35,12 +36,15 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
 fi
 cd "$out"
 
-# Uloop, the login that a system calling by TCP gives uucpd, with no
-# password.  The systems to call, and the line to call ploop over.  A
-# USERFILE that lets root send and fetch any file.  Upstream's USERFILE
-# keeps everyone to /usr/spool/uucppublic, and this one still keeps
-# the calling systems there.  inetd is told to start uucpd, using the
-# line upstream's inetd.conf has for it.
+# The files the test adds or changes in the root:
+# - master.passwd: Uloop, the login that uucpd logs a system calling
+#   over TCP in as, with no password;
+# - L.sys, the systems to call, and L-devices, the line to call ploop
+#   over;
+# - USERFILE, which lets root send and fetch any file.  Upstream's
+#   USERFILE keeps everyone to /usr/spool/uucppublic, and this one
+#   still keeps the calling systems there;
+# - inetd.conf, with upstream's commented-out line for uucpd turned on.
 rm -rf etc && mkdir etc
 cp "$dest/etc/master.passwd" etc/master.passwd
 echo 'Uloop::67:1::0:0:UUCP login for loop:/usr/spool/uucppublic:/usr/sbin/uucico' \
@@ -79,7 +83,7 @@ serial=$top/obj/tests/uucp$case/serial.txt
 tr -d '\r' < "$serial" | sed -n '/^== names$/,/^== end$/p' |
     sed -e '/^$/d' > got
 if ! diff "$here/expected" got; then
-    echo "uucp: what the system said is not as $here/expected has it" >&2
+    echo "uucp: the system's output differs from $here/expected" >&2
     exit 1
 fi
 echo "uucp: files, programs and a letter sent and fetched by TCP and by g"

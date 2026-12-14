@@ -3,12 +3,12 @@
 
 usage: dsfree.py EXECUTABLE
 
-EXECUTABLE is in the system's format (docs/executable-format.md).  Its
-data segment is the one DS holds when it starts.  A segment is at most
-64K, so what is free is 65,536 bytes less the segment's size in memory
-and the stack the header asks for.  The kernel's build prints this for
-the kernel, whose near variables and tables all share that one segment
-(sys/conf/param.c).
+EXECUTABLE is in the system's format (docs/executable-format.md).  The
+program's data segment is the one DS holds when the program starts.
+A segment is at most 64K, so what is free is 65,536 bytes less the
+segment's size in memory and the stack the header asks for.  The
+kernel's build prints this for the kernel, whose near variables and
+tables all share that one segment (sys/conf/param.c).
 """
 import struct
 import sys

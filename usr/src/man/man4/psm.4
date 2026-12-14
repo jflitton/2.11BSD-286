@@ -1,8 +1,8 @@
 .\" Public Domain.
 .\"
-.\"	@(#)psm.4	1.0 (2.11BSD) 2026/12/10
+.\"	@(#)psm.4	1.1 (2.11BSD) 2026/12/13
 .\"
-.TH PSM 4 "December 10, 2026"
+.TH PSM 4 "December 13, 2026"
 .UC 2
 .SH NAME
 psm \- PS/2 mouse
@@ -24,7 +24,8 @@ minor device encoding:
 .I Psm
 reads a mouse on the PS/2 mouse port, the second port of the
 keyboard controller.
-The system looks for the mouse when it starts, and prints
+The system looks for the mouse when it starts, if the BIOS reports a
+pointing device, and prints
 .RS
 .nf
 .ft B

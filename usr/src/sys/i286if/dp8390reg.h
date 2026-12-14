@@ -1,8 +1,8 @@
 /*
  * The National Semiconductor DP8390 network interface controller, and
  * its clones.  The NE1000, the NE2000 (if_ne.c) and the 3Com 3C503
- * (if_ec.c) are built round one.  Its registers are the card's first 16
- * ports.
+ * (if_ec.c) are built round one.  The controller's registers are the
+ * card's first 16 ports.
  */
 
 /* registers, in page 0 unless noted */

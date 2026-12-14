@@ -51,11 +51,11 @@ Examples:
 .sp
 -k /usr/crash/core.1
 .sp
--k savedcore.1:genunix
+-k savedcore.1:unix.1
 .sp
--k /usr/crash/core.1:/unix:/dev/xp1b
+-k /usr/crash/core.1:/unix:/dev/wd0b
 .sp
-Empty fields default.  Thus '-k ::/dev/xp1b' only affects the swap filename
+Empty fields default.  Thus '-k ::/dev/wd0b' only affects the swap filename
 and '-k core.9:unix.9' sets the memory and kernel files and defaults the
 swap file.
 .sp
@@ -181,7 +181,8 @@ so the names cannot be counted on too much.
 .br
 /dev/kmem	kernel memory
 .br
-/dev/swap	swap device
+/dev/wd0b	the swap device; see
+.IR swapdevname (3)
 .br
 /var/run/psdatabase	system namelist and device information
 .SH "SEE ALSO"

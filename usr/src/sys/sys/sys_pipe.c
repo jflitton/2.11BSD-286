@@ -32,9 +32,10 @@ extern	int	ino_ioctl();
  * less than MAXPIPSIZ takes a write of up to MAXPIPSIZ.  When no memory
  * is free, the pipe goes through the file system as before, and tries
  * again the next time it is empty.  IPMEM says that the pipe has its
- * memory, and i_pipemem is where.  IRENAME's bit can mean that because
- * a pipe has no name to be renamed by, and i_lastr's place is free
- * because a pipe that has its memory no longer reads its blocks.
+ * memory, and i_pipemem says where that memory is.  IRENAME's bit can
+ * mean that because a pipe has no name to be renamed by, and i_lastr's
+ * place is free because a pipe that has its memory no longer reads its
+ * blocks.
  */
 #define	PIPEMEM		btoc(2 * MAXPIPSIZ)
 #define	IPMEM		IRENAME
@@ -311,10 +312,10 @@ pipe_select(fp, which)
 
 /*
  * 80286: give back the memory of every empty pipe, and return how many
- * gave theirs back.  swapin calls this when a process does not fit: a
- * pipe keeps its memory while its processes are swapped out.  A locked
- * pipe is in the middle of a read or a write and keeps its memory.  The
- * next write to an empty pipe tries to get memory again.
+ * pipes gave their memory back.  swapin calls this when a process does
+ * not fit: a pipe keeps its memory while its processes are swapped out.
+ * A locked pipe is in the middle of a read or a write and keeps its
+ * memory.  The next write to an empty pipe tries to get memory again.
  */
 pipefree()
 {

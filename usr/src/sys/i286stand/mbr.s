@@ -1,8 +1,8 @@
 ; The first sector of a hard disk that is shared between systems (NASM,
 ; flat binary).
 ;
-; The BIOS loads this sector and starts it.  It loads the first sector
-; of the partition that the partition table marks active, and starts
+; The BIOS loads this sector and starts it.  This code loads the first
+; sector of the partition that the partition table marks active, and starts
 ; that sector as the BIOS would have, with:
 ;
 ;       DL      the BIOS's number for the drive

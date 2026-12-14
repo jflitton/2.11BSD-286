@@ -67,7 +67,15 @@ int	ntext = NTEXT;
 int	ninode = NINODE;
 #define NFILE ((8 * NINODE / 10) + 20)
 int	nfile = NFILE;
-#define NCALL (16 + MAXUSERS)
+/*
+ * 80286: a process that waits with a time limit holds a callout until
+ * it wakes (tsleep), and sleep(3) and select(2) wait that way.  So
+ * there is a callout for every process, and 16 for the drivers and the
+ * network, as in 4.3BSD.  With 2.11BSD's 16 + MAXUSERS, 22 here, a few
+ * more than a dozen commands sleeping at once ran the system out of
+ * callouts, and the system stopped with "timeout table overflow".
+ */
+#define NCALL (16 + NPROC)
 int	ncallout = NCALL;
 int	nbuf;			/* set at startup from the memory found: */
 int	bufshare = 16;		/* 1/bufshare of it, 1/16 (patchable), */
@@ -110,20 +118,34 @@ struct	namecache namecache[NNCH];
 char	uslot[NSLOT][UBYTES];
 struct	proc *slotproc[NSLOT];
 
-#define CMAPSIZ	NPROC			/* size of core allocation map */
-#define SMAPSIZ	((9 * NPROC) / 10)	/* size of swap allocation map */
+/*
+ * 80286: the maps of free memory and free swap space.  A map needs an
+ * entry for each free piece, and one to mark its end.  There can be
+ * about as many free pieces as pieces in use, and here a process is
+ * more pieces than the PDP-11's three: its user structure, and each of
+ * its segments.  2.11BSD's sizes, NPROC and nine tenths of it, ran out
+ * when 30 small processes ended together.  A map that is full loses
+ * the memory it is given, with a message.
+ *
+ * m_limit is the last entry, as map.h says.  2.11BSD gives the address
+ * past it.  Then the free piece that fills the map puts the end mark
+ * after the array, over the map's own start and limit just below, and
+ * the next malloc or mfree goes through memory from address 0.
+ */
+#define CMAPSIZ	(2 * NPROC)		/* size of core allocation map */
+#define SMAPSIZ	(2 * NPROC)		/* size of swap allocation map */
 
 struct mapent	_coremap[CMAPSIZ];
 struct map	coremap[1] = {
 	_coremap,
-	&_coremap[CMAPSIZ],
+	&_coremap[CMAPSIZ - 1],
 	"coremap",
 };
 
 struct mapent	_swapmap[SMAPSIZ];
 struct map	swapmap[1] = {
 	_swapmap,
-	&_swapmap[SMAPSIZ],
+	&_swapmap[SMAPSIZ - 1],
 	"swapmap",
 };
 

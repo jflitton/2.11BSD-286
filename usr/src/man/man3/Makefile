@@ -14,13 +14,15 @@
 # IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
 # WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 #
-#	@(#)Makefile	5.4.19 (2.11BSD) 2026/6/5
+#	@(#)Makefile	5.4.20 (2.11BSD) 2026/12/13
 #
+# 80286: no pages for functions the libraries do not have: asinh,
+# funopen and remove, and the PDP-11's l3tol, ldfps and lib2648.
 MDIR=	/usr/man/cat3
-SRCS1=	abort.3 abs.3 alarm.3 asinh.3 assert.3 atof.3 bstring.3 byteorder.3 \
+SRCS1=	abort.3 abs.3 alarm.3 assert.3 atof.3 bstring.3 byteorder.3 \
 	compat-sys5.3 creat.3 crypt.3 ctime.3 ctype.3 curses.3 dbm.3 daemon.3 \
 	devname.3 directory.3 ecvt.3 end.3 erf.3 err.3 execl.3 exit.3 \
-	exp.3 fclose.3 fflush.3 ferror.3 floor.3 fgetln.3 funopen.3 \
+	exp.3 fclose.3 fflush.3 ferror.3 floor.3 fgetln.3 \
 	fopen.3 fread.3 frexp.3 fseek.3 getc.3 getdisk.3 getenv.3 getfsent.3 \
 	getgrent.3 gethostbyname.3 getnetent.3 getopt.3 getpass.3 \
 	getgrouplist.3 getloadavg.3 getmntinfo.3 getsubopt.3 \
@@ -28,10 +30,10 @@ SRCS1=	abort.3 abs.3 alarm.3 asinh.3 assert.3 atof.3 bstring.3 byteorder.3 \
 	getusershell.3 getwd.3 hypot.3 inet.3 initgroups.3 \
 	isalnum.3 isalpha.3 isascii.3 isblank.3 iscntrl.3 isdigit.3 isgraph.3 \
 	islower.3 isprint.3 ispunct.3 isspace.3 isupper.3 isxdigit.3
-SRCS2=	insque.3 intro.3 j0.3 l3tol.3 ldfps.3 lgamma.3 lib2648.3 \
+SRCS2=	insque.3 intro.3 j0.3 lgamma.3 \
 	malloc.3 math.3 mktemp.3 monitor.3 mp.3 ndbm.3 nice.3 nlist.3 ns.3 \
 	pause.3 perror.3 plot.3 popen.3 printf.3 psignal.3 putc.3 fputs.3 \
-	qsort.3 rand.3 random.3 rcmd.3 regex.3 resolver.3 rexec.3 remove.3 \
+	qsort.3 rand.3 random.3 rcmd.3 regex.3 resolver.3 rexec.3 \
 	scandir.3 \
 	scanf.3 setbuf.3 setjmp.3 siginterrupt.3 signal.3 sin.3 \
 	sinh.3 sleep.3 sqrt.3 stdarg.3 stdio.3 strftime.3 string.3 \
@@ -42,10 +44,10 @@ SRCS2=	insque.3 intro.3 j0.3 l3tol.3 ldfps.3 lgamma.3 lib2648.3 \
 	toascii.3 tolower.3 toupper.3 ttyname.3 ualarm.3 uname.3 ungetc.3 \
 	syserrlst.3 \
 	utime.3 valloc.3 varargs.3
-OBJS1=	abort.0 abs.0 alarm.0 asinh.0 assert.0 atof.0 bstring.0 byteorder.0 \
+OBJS1=	abort.0 abs.0 alarm.0 assert.0 atof.0 bstring.0 byteorder.0 \
 	compat-sys5.0 creat.0 crypt.0 ctime.0 ctype.0 curses.0 dbm.0 daemon.0 \
 	devname.0 directory.0 ecvt.0 end.0 erf.0 err.0 execl.0 exit.0 \
-	exp.0 fclose.0 fflush.0 ferror.0 floor.0 fgetln.0 funopen.0 \
+	exp.0 fclose.0 fflush.0 ferror.0 floor.0 fgetln.0 \
 	fopen.0 fread.0 frexp.0 fseek.0 getc.0 getdisk.0 getenv.0 getfsent.0 \
 	getgrent.0 gethostbyname.0 getnetent.0 getopt.0 getpass.0 \
 	getprotoent.0 getpwent.0 fgets.0 getservent.0 getttyent.0 \
@@ -53,10 +55,10 @@ OBJS1=	abort.0 abs.0 alarm.0 asinh.0 assert.0 atof.0 bstring.0 byteorder.0 \
 	getusershell.0 getwd.0 hypot.0 inet.0 initgroups.0 \
 	isalnum.0 isalpha.0 isascii.0 isblank.0 iscntrl.0 isdigit.0 isgraph.0 \
 	islower.0 isprint.0 ispunct.0 isspace.0 isupper.0 isxdigit.0
-OBJS2=	insque.0 intro.0 j0.0 l3tol.0 ldfps.0 lgamma.0 lib2648.0 \
+OBJS2=	insque.0 intro.0 j0.0 lgamma.0 \
 	malloc.0 math.0 mktemp.0 monitor.0 mp.0 ndbm.0 nice.0 nlist.0 ns.0 \
 	pause.0 perror.0 plot.0 popen.0 printf.0 psignal.0 putc.0 fputs.0 \
-	qsort.0 rand.0 random.0 rcmd.0 regex.0 resolver.0 rexec.0 remove.0 \
+	qsort.0 rand.0 random.0 rcmd.0 regex.0 resolver.0 rexec.0 \
 	scandir.0 \
 	scanf.0 setbuf.0 setjmp.0 siginterrupt.0 signal.0 sin.0 \
 	sinh.0 sleep.0 sqrt.0 stdarg.0 stdio.0 strftime.0 string.0 \
@@ -250,12 +252,9 @@ install: _make_01 _make_02
 	ln ${MDIR}/rand.0 ${MDIR}/srand.0
 	ln ${MDIR}/sinh.0 ${MDIR}/tanh.0
 	ln ${MDIR}/ctime.0 ${MDIR}/timezone.0
-	ln ${MDIR}/l3tol.0 ${MDIR}/ltol3.0
 	ln ${MDIR}/setjmp.0 ${MDIR}/_longjmp.0
 	ln ${MDIR}/setjmp.0 ${MDIR}/_setjmp.0
-	ln ${MDIR}/asinh.0 ${MDIR}/acosh.0
 	ln ${MDIR}/malloc.0 ${MDIR}/alloca.0
-	ln ${MDIR}/asinh.0 ${MDIR}/atanh.0
 	ln ${MDIR}/hypot.0 ${MDIR}/cabs.0
 	ln ${MDIR}/malloc.0 ${MDIR}/calloc.0
 	ln ${MDIR}/floor.0 ${MDIR}/ceil.0
@@ -390,8 +389,6 @@ install: _make_01 _make_02
 	ln ${MDIR}/getenv.0 ${MDIR}/unsetenv.0
 	ln ${MDIR}/setruid.0 ${MDIR}/setrgid.0
 	ln ${MDIR}/fflush.0 ${MDIR}/fpurge.0
-	ln ${MDIR}/funopen.0 ${MDIR}/fropen.0
-	ln ${MDIR}/funopen.0 ${MDIR}/fwopen.0
 	ln ${MDIR}/strtol.0 ${MDIR}/strtoimax.0
 	ln ${MDIR}/strtoul.0 ${MDIR}/strtoumax.0
 

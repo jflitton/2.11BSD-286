@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The system's cc, for building the system on this machine
+"""The system's cc, for building the system on the host
 (tools/build/build.sh).
 
 usage: cc.py TOP OUT MODE LIBROOT [cc's arguments]
@@ -14,7 +14,7 @@ ignores them.
 
 MODE says which compiler to use:
 
-    native  the system's own, compiled for this machine (tools/cc
+    native  the system's own, compiled for the host (tools/cc
             -ccom, and tools/ncc for one file at a time).  It links
             with the libraries of the root being built, OUT/dest, which
             is LIBROOT.

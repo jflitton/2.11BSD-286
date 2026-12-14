@@ -1,12 +1,16 @@
 #!/bin/sh
-# Test the kernel: build it, build a root file system with a test program
-# as /etc/init, and boot the two in the emulator (usr/src/sys/PC,
-# tests/kernel/init.c).  The kernel, the test programs, /boot and the
-# boot blocks are built by the system's own compiler, assembler and
-# linker, or with TOOLS=cross by the cross compiler.  TOOLS_KERNEL,
-# TOOLS_PROGRAMS and TOOLS_BOOT choose the tools for one part alone
-# (tests/harness/system.sh, which also gives the suffix after "kernel"
-# in the names of the directories in obj/tests for each case).
+# Test the kernel.  Build the kernel (usr/src/sys/PC), build a root file
+# system whose /etc/init is a test program (tests/kernel/init.c), and
+# boot that kernel with that root in the emulator, first from a RAM disk
+# and then from each kind of hard disk below.
+#
+# The kernel, the test programs, /boot and the boot blocks are built by
+# the system's own compiler, assembler and linker, or with TOOLS=cross
+# by the cross compiler.  TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT
+# choose the tools for one of those parts alone.  tests/harness/system.sh
+# reads them, and also sets the suffix added to "kernel" in each case's
+# directory name in obj/tests.
+#
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 if [ "$EMU" = qemu ]; then
@@ -28,7 +32,7 @@ else
     mk -C "$top/usr/src/sys/PC" TOOLS=cross
 fi
 
-# The test programs: small model.
+# The test programs, init and child, in the small model.
 cd "$out"
 ${HOSTCC:-cc} -std=gnu89 -w -o mkstubs \
     "$top/usr/src/lib/libc/i286/sys/mkstubs.c"
@@ -74,65 +78,77 @@ else
     done
 fi
 
-# The root file system, as the RAM disk of the first boot.  The first
-# file in it is one for the test to read back, in which every byte
-# encodes its own position.  It lies across the word at offset 7DFEh in
-# the RAM disk.  The kernel's test of address line 20 writes on that
-# word, at 1M + 7DFEh, when it starts, after the RAM disk has been
-# loaded there.  The kernel must put that word back.
+# root.fs, the root file system, which the first boot loads as its RAM
+# disk.  The first file in root.fs, /pattern, is for the test program to
+# read back: every byte of /pattern encodes its own position.
+# pattern.py checks that /pattern lies across offset 7DFEh of root.fs.
+# When the kernel starts, after the RAM disk is loaded at 1M, it tests
+# address line 20 by writing the word at 1M + 7DFEh, which is a word of
+# /pattern.  The kernel must restore that word afterwards.
 cp "$here/proto" proto
 echo "The kernel's test file system." > motd
 python3 -I "$here/pattern.py" pattern 40960
 python3 -I "$top/tools/mkfs.py" -s 200 proto root.fs
 python3 -I "$here/pattern.py" pattern root.fs 0x7DFE
 
-# A swap area that takes most of the machine's 4M, so that the test's
-# processes do not all fit in what is left.
+# rdswap=5000 makes the swap area in memory take most of the machine's
+# 4 MB.  The memory left over cannot hold all the test's processes at
+# once, so the kernel must swap.
 cp "$kernel" unix
 python3 -I "$top/tools/kpatch.py" unix rdswap=5000
 
-# Each boot is over when the kernel has stopped, not when the test has
-# given its result: the kernel writes what it still holds to the disk
-# after that.
+# Each boot ends when the kernel halts (--until halting), not when the
+# test program prints its result, because the kernel writes its
+# buffered data to the disk after that.
 python3 -I "$top/tests/harness/runtest.py" --until halting \
     --boot $t unix root.fs
 
-# Then the same from a hard disk, which has the root file system (with
-# room in it this time), a swap area, and a partition for the test to
-# write on.  The kernel is told to use little of the machine's memory,
-# again so that it must swap.  Afterwards, check what the kernel left on
-# the disk: a file system that checks clean, the file the test wrote
-# last, and something in the swap area.
+# diskboot runs the same test from a hard disk.  The hard disk holds the
+# root file system (with room to spare this time), a swap area, and a
+# partition d for the test program to write on.  The kernel is patched
+# to use only 384K of the memory above 1M (extlimit), so it must swap
+# here too.  Afterwards the test checks what the kernel left on the hard
+# disk: the file system checks clean, /persist holds the line the test
+# program wrote last, and the swap area was used (swapused.py).
 #
 #       diskboot NAME DRIVER BUS FROM "MKDISK OPTIONS" VARIABLE=VALUE ...
 #
-# FROM is where the kernel comes from:
+# NAME names the case and its files.  DRIVER is the driver that has the
+# root, wd or sd.  BUS is where runtest.py attaches the hard disk.
+# MKDISK OPTIONS are passed to tools/mkdisk.py.  Each VARIABLE=VALUE
+# patches a variable in the kernel (tools/kpatch.py).
 #
-#   diskette    a diskette, as on the first boot
-#   disk        the disk itself, with no diskette in the machine: the
-#               BIOS starts what is on the disk (usr/src/sys/i286stand),
-#               and /boot is left to load /unix by itself
-#   disk:NAME   the same, but the kernel is the file /sys/unix, and NAME
-#               is typed at /boot after a name that is not a file
+# FROM is where the kernel is loaded from:
 #
-# If disk2 is set, to CYLINDERS,HEADS,SECTORS[,TYPE], a second drive of
-# that shape, with nothing on it, is the slave, and the test writes its
-# last sector.  TYPE is its BIOS drive type on a WD1003, or card:TYPE
-# to put it on an 8-bit card of its own instead (runtest.py).  If
-# biosf1 is set, F1 is pressed when the BIOS stops at a disk it cannot
-# find.
+#   diskette    a boot diskette that runtest.py makes, as for the first
+#               boot
+#   disk        the hard disk, with no diskette in the machine: the BIOS
+#               starts the hard disk's boot block (usr/src/sys/i286stand),
+#               and /boot loads /unix with nothing typed
+#   disk:NAME   as disk, but the kernel is the file /sys/unix.  At
+#               /boot's prompt the test types unix, which does not
+#               exist, and after /boot's "no such file" it types NAME
 #
-# /boot and the boot blocks, and the diskette's boot sector
-# (tests/harness/runtest.py), are built by the tools TOOLS_BOOT names
-# (usr/src/sys/i286stand).
+# If the variable disk2 is set to CYLINDERS,HEADS,SECTORS[,TYPE], a
+# blank second drive of that geometry is attached as the slave, and the
+# test program writes its last sector.  TYPE is the second drive's BIOS
+# drive type on a WD1003, or card:TYPE to put the second drive on an
+# 8-bit card of its own instead (runtest.py).  If the variable biosf1 is
+# set, the test presses F1 when the BIOS stops at a disk it cannot find.
+#
+# The tools that TOOLS_BOOT names build /boot, the boot blocks
+# (usr/src/sys/i286stand), and the boot sector of the diskettes that
+# runtest.py makes.
 if [ "$TOOLS_BOOT" = native ]; then
     mk -C "$top/usr/src/sys/i286stand" TOOLS=native
 else
     mk -C "$top/usr/src/sys/i286stand" TOOLS=cross
 fi
 cp "$stand/boot" boot
-# The boot block finds a file's blocks past the fourth in another way,
-# and that code runs only if /boot has more than four blocks.
+# The boot block reads a file's first four blocks through the inode's
+# direct block numbers, and later blocks through an indirect block.
+# That indirect-block code runs only if /boot is larger than four 1K
+# blocks, so the test requires it to be.
 [ $(wc -c < boot) -gt 4096 ]
 
 diskboot() {
@@ -191,30 +207,35 @@ diskboot() {
     fi
 }
 
-# An IDE drive the size of a PC/AT's, divided by a partition table, that
-# the machine boots from.  The BIOS starts the disk's first sector, which
-# starts the system's boot block, which starts /boot.  /boot starts the
-# kernel and tells it its root is wd0a.  The drive addresses sectors by
-# cylinder, head and sector, and moves 16 sectors per interrupt.
+# Case wd: an IDE drive the size of a PC/AT's, with a PC partition
+# table, which the machine boots from.  The BIOS runs the drive's first
+# sector (mbr.s), which runs the system's boot block, which loads /boot.
+# /boot loads the kernel and tells it the root is wd0a.  The drive
+# addresses sectors by cylinder, head and sector, and moves 16 sectors
+# per interrupt.
 diskboot wd wd xtide disk "-p"
 
-# A small drive, all of it the system's, that addresses sectors by
-# number and moves one sector per interrupt.  The BIOS starts the boot
-# block itself.  /boot is told what to load: first a file that is not
-# there, then the kernel by its device and a path.  Here every new
-# process is made as when there is no memory even for its user
-# structure: on the swap device, the structure from a buffer.
+# Case wdlba: a small drive with no partition table, so the whole drive
+# is the system's.  The drive addresses sectors by number, and moves one
+# sector per interrupt (wdmulti=1).  The BIOS runs the system's boot
+# block directly.  At /boot's prompt the test types unix, which does not
+# exist, and then wd(0,0)sys/unix.  forkswap=1 makes fork create every
+# new process as it does when memory is too short even for the new
+# process's user structure: the new process goes straight to the swap
+# device, with its user structure built in a buffer.
 diskboot wdlba wd xtide "disk:wd(0,0)sys/unix" "-g 1024,2,17" wdmulti=1 \
     forkswap=1
 grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
 
-# A drive of 2.6 GB, with the system at its end: past the sectors whose
-# numbers fit in 16 bits, and past the bytes whose offsets fit in 31
-# bits.  That is also past what a BIOS can read, so the kernel comes from
-# a diskette.  Here an interrupt is ignored, and a command is never
-# given to the drive.  The driver must notice both and carry on.  When
-# the kernel halts, the drive is told to write its cache, which no drive
-# in the emulator says it has.  It takes the command.
+# Case wdbig: a 2.6 GB drive with the system's part at its end, from
+# sector 5000000.  Those sector numbers do not fit in 16 bits, and their
+# byte offsets do not fit in 31 bits.  The BIOS cannot read that far, so
+# the kernel is loaded from a diskette.  wdtest=11 makes the driver
+# ignore one interrupt and never give one command to the drive; the
+# driver must detect both and carry on.  wdtest=11 also makes the driver
+# tell the drive to write its cache when the kernel halts.  No drive in
+# the emulator says it has a cache, but the drive accepts the command,
+# so the driver must not print "cache not written".
 diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000" \
     wdtest=11 wdtimeout=5
 grep -q "wd0: lost interrupt" "$top/obj/tests/$t-wdbig/serial.txt"
@@ -223,21 +244,22 @@ if grep -q "cache not written" "$top/obj/tests/$t-wdbig/serial.txt"; then
     exit 1
 fi
 
-# An ST-506 drive on the AT's own disk controller, a WD1003, that the
-# machine boots from, divided by a partition table.  The machine is the
-# AT clone (CPU=at), since the PS/2's BIOS does not boot from a WD1003.
-# The drive cannot report its geometry, so the kernel takes it from the
-# BIOS's table for the drive type that the CMOS memory gives it: type
-# 9, with 15 heads, more than the controller reaches unless told.  A
-# second drive, of type 2, is the slave.  Its table is another, which
-# also says to precompensate writes from cylinder 300.  Here an
-# interrupt is ignored, a command is never given to the drive, and a
-# command asks for a sector that is not on the track.  The driver must
-# notice the first two and carry on, and must have the drive
-# recalibrate and try the last again.  It must give the drives their
-# geometry again after it resets them.  When the kernel halts, the
-# drives park their heads, and are told to write their caches, which a
-# WD1003 refuses.  The driver must not report that.
+# Case mfm: an ST-506 drive on the AT's own disk controller, a WD1003,
+# with a PC partition table, which the machine boots from.  The machine
+# is the AT clone (CPU=at), because the PS/2's BIOS does not boot from a
+# WD1003.  An ST-506 drive cannot report its geometry, so the kernel
+# takes the geometry from the BIOS's table entry for the drive type in
+# the CMOS memory: type 9, with 15 heads, more heads than the controller
+# reaches unless it is told.  A second ST-506 drive, of type 2, is the
+# slave.  The BIOS's table entry for type 2 also says to precompensate
+# writes from cylinder 300.  wdtest=15 makes the driver ignore one
+# interrupt, never give one command to the drive, and ask for one
+# sector that is not on the track.  The driver must detect the first two
+# and carry on, and must have the drive recalibrate and retry the third.
+# After the driver resets the drives, it must give them their geometry
+# again.  When the kernel halts, both drives park their heads, and the
+# driver tells them to write their caches.  A WD1003 refuses that
+# command, and the driver must not report the refusal.
 (
     CPU=at disk2=615,4,17,2
     export CPU
@@ -257,13 +279,14 @@ if grep -q "cache not written" "$serial"; then
     exit 1
 fi
 
-# Another ST-506 drive, of type 17, past the 14 types that every AT BIOS
-# has, which the CMOS memory therefore gives in a byte of its own.  Its
-# table also says to precompensate writes from cylinder 300.  The CMOS
-# memory says too that drive 1 is of type 2, but there is no drive 1,
-# as when one has failed.  The BIOS stops to say so and goes on when F1
-# is pressed, but then starts only a diskette, so the kernel comes from
-# one.  The driver must find no drive 1 (init.c).
+# Case mfm17: an ST-506 drive of type 17.  Every AT BIOS has types 1 to
+# 14, and the CMOS memory gives a type past 14 in a byte of its own.
+# The BIOS's table entry for type 17 also says to precompensate writes
+# from cylinder 300.  The CMOS memory also says that drive 1 is of type
+# 2, but there is no drive 1, as when a drive has failed.  The BIOS
+# stops to report the missing drive, and continues when F1 is pressed,
+# but then it can boot only from a diskette, so the kernel is loaded
+# from a diskette.  The driver must find no drive 1 (init.c).
 (
     CPU=at biosf1=1
     export CPU
@@ -272,16 +295,17 @@ fi
 grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
     "$top/obj/tests/$t-mfm17/serial.txt"
 
-# An IDE drive on an XT-IDE rev 1 card: an 8-bit card at 0x300, with
-# no interrupt line, that holds the high byte of the drive's data in a
-# latch.  Nothing is at the AT disk controller's ports.  The XTIDE
-# Universal BIOS in the card's ROM starts the disk.  The kernel must
-# find the card, tell which it is, and make its drive wd0, which /boot
-# has told it is the root.  It asks the drive what an interrupt would
-# have told it.  This is the slowest of the boots, since the card moves
-# the data a byte at a time: with the kernel that the system's own
-# compiler makes it takes 108 of the 120 seconds that a run is allowed,
-# so it is allowed twice that.
+# Case xtide1: an IDE drive on an XT-IDE rev 1 card.  The card is an
+# 8-bit card at 0x300, with no interrupt line, that holds the high byte
+# of the drive's data in a latch.  Nothing answers at the AT disk
+# controller's ports.  The XTIDE Universal BIOS in the card's ROM boots
+# the drive.  The kernel must find the card, identify which kind of card
+# it is, and make the card's drive wd0, which /boot named as the root.
+# The driver polls the drive's status where it would otherwise wait for
+# an interrupt.  This is the slowest boot, because the card moves the
+# data a byte at a time.  With the kernel built by the system's own
+# compiler, the boot takes 108 of the 120 seconds a run is allowed by
+# default, so this case is allowed 240.
 (
     TIMEOUT=${TIMEOUT:-240}
     export TIMEOUT
@@ -289,10 +313,23 @@ grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
 )
 grep -q "^wd: XT-IDE rev 1 at 0x300" "$top/obj/tests/$t-xtide1/serial.txt"
 
-# Both controllers in one machine, the AT clone: an ST-506 drive on the
-# WD1003, with the root, and an IDE drive on the XT-IDE card.  The
-# kernel must number the card's drive after the WD1003's, as the BIOS
-# does, and run the one by its interrupts and the other without.
+# Case xtide380: the same XT-IDE rev 1 card at 0x380, another address
+# its switches can select, with the Universal BIOS set to look there, as
+# the card's owner would set it (runtest.py).  The kernel must find the
+# card at 0x380, past the ports it tries first, and the BIOS gives the
+# kernel no hint of where the card is.
+(
+    TIMEOUT=${TIMEOUT:-240}
+    export TIMEOUT
+    diskboot xtide380 wd card:rev1:380 disk "-p"
+)
+grep -q "^wd: XT-IDE rev 1 at 0x380" "$top/obj/tests/$t-xtide380/serial.txt"
+
+# Case mfmxt: both controllers in one machine, the AT clone: an ST-506
+# drive on the WD1003, with the root, and an IDE drive on an XT-IDE rev
+# 1 card.  The kernel must number the card's drive after the WD1003's
+# drive, as the BIOS does.  It must run the WD1003 by its interrupts and
+# poll the card.
 (
     CPU=at disk2=615,4,17,card:rev1
     export CPU
@@ -303,16 +340,21 @@ grep -q "^wd0: BIOS type 9, 112 MB" "$serial"
 grep -q "^wd: XT-IDE rev 1 at 0x300" "$serial"
 grep -q "^wd1: 86B_HD01, 20 MB" "$serial"
 
-# The other 8-bit cards, which the emulator has only if they were added
-# to it (tests/harness/86box-xtide.patch).  They have no ROM here, so
-# the kernel comes from a diskette.  An XT-IDE rev 2 has its registers
-# at other ports than rev 1, and the latch beside the data.  An XT-CF
-# card has them at others again, and reaches 8 of the drive's 16 data
-# lines, so the drive must be in its 8-bit mode.  It has two drives
-# here.  A command is never given to a drive, and the driver must reset
-# the drives and put them in that mode again.  A Lo-tech 8-bit IDE
-# adapter is at the XT-CF's ports with all 16 data lines, and its
-# drive must be left in the 16-bit mode.
+# Cases xtide2, xtcf and lotech: the other 8-bit cards.  86Box has them
+# only if they were added to it (tests/harness/86box-xtide.patch).  They
+# have no ROM here, so the kernel is loaded from a diskette.
+#
+#	xtide2: an XT-IDE rev 2 has its registers at different ports
+#	    from rev 1, and its latch next to the data register.
+#	xtcf: an XT-CF card has its registers at different ports again,
+#	    and connects only 8 of the drive's 16 data lines, so the
+#	    drive must be in its 8-bit mode.  The card has two drives
+#	    here.  wdtest=2 makes the driver never give one command to a
+#	    drive; the driver must then reset the drives and put them in
+#	    8-bit mode again.
+#	lotech: a Lo-tech 8-bit IDE adapter uses the XT-CF's ports but
+#	    connects all 16 data lines, so its drive must be left in
+#	    16-bit mode.
 cards=$(python3 -I "$top/tests/harness/runtest.py" --cards)
 case $cards in
 *rev2*)
@@ -334,28 +376,30 @@ case $cards in
     boots=ten ;;
 esac
 
-# A SCSI disk on an Adaptec adapter in its default setup, divided by a
-# partition table, and booted through the adapter's BIOS.  The label
-# says it is a SCSI disk, so /boot tells the kernel its root is sd0a.
-# Here an eighth of the memory is buffers, not a sixteenth: 128 of them,
-# so that some are left to keep file contents.  The other boots from a
-# disk have the 64 of a machine with 1 MB.  Also, the driver does not
-# see a command's end until the clock's next tick (ahatest).  So
-# transfers wait in the queue behind the one in progress, as on a real
-# disk, and are sent several to a command, writes as well as reads,
-# while others arrive.  The emulator's disk answers too soon for any of
-# that to happen otherwise.
+# Case sd: a SCSI disk on an Adaptec adapter in its default setup, with
+# a PC partition table, booted through the adapter's BIOS.  The disk's
+# label says it is a SCSI disk, so /boot tells the kernel the root is
+# sd0a.  bufshare=8 makes an eighth of the memory buffers, not a
+# sixteenth: 128 buffers, so that some are left to hold file contents.
+# The other cases that boot from a hard disk have 64 buffers, as a
+# machine with 1 MB has.  ahatest=8 makes the driver handle a finished
+# command only at the next clock tick.  Transfers then wait in the
+# queue behind the one in progress, as on a real disk, and the driver
+# sends several in one command, writes as well as reads, while more
+# arrive.  The emulator's disk answers too quickly for any of that to
+# happen otherwise.
 diskboot sd sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" bufshare=8 ahatest=8
 grep -q "^buffers   = 131072" "$top/obj/tests/$t-sd/serial.txt"
 
-# Another SCSI disk, of 2.6 GB with the system at its end, at another
-# SCSI id, on an adapter set up differently, with its BIOS off.  The
-# kernel comes from a diskette, which does not say where the root is.
-# diskroot does: it is the device number of sd0a.  Here an interrupt is
-# ignored, and a command is never given to the adapter.  The driver must
-# notice both and carry on.  Also, the first command for several
-# transfers at once fails however often it is tried, so each of those
-# transfers must then be sent by itself.
+# Case sdlost: a 2.6 GB SCSI disk with the system's part at its end, at
+# a different SCSI id, on an adapter set up differently, with its BIOS
+# off.  The kernel is loaded from a diskette, and the diskette does not
+# tell the kernel where the root is.  diskroot=512, the device number of
+# sd0a, tells the kernel instead.  ahatest=7 makes the driver ignore
+# one interrupt and never give one command to the adapter; the driver
+# must detect both and carry on.  ahatest=7 also makes the first command
+# that carries several transfers fail every time it is tried, so the
+# driver must then send each of those transfers by itself.
 diskboot sdlost sd scsi:334:10:6:5:0 diskette "-g 2600,64,32 -p -o 5000000" \
     diskroot=512 ahatest=7 ahatimeout=5
 grep -q "aha: lost interrupt" "$top/obj/tests/$t-sdlost/serial.txt"

@@ -13,19 +13,19 @@ it meets and ignores the rest (warning W1027), even when a later one is
 the definition with the initial value.  A program then finds its tables
 empty.
 
-This rewrites each object, in place, the way a compiler with common
-storage would have written it: each public variable in _BSS becomes a
-communal (an OMF COMDEF) of the same size, which the linker merges with
-the others of that name and with a definition that has a value, if there
-is one.  The compiler refers to a module's own public variables by name,
-through its list of external names, so moving the name moves every
-reference.  The storage left behind in _BSS is unused.  A variable the
-module never refers to is not on that list, and its communal is added
-at the end of the list.
+commonize.py rewrites each object, in place, the way a compiler with
+common storage would have written it: each public variable in _BSS
+becomes a communal (an OMF COMDEF) of the same size, which the linker
+merges with the others of that name and with a definition that has a
+value, if there is one.  The compiler refers to a module's own public
+variables by name, through its list of external names, so moving the
+name moves every reference.  The storage left behind in _BSS is unused.
+A variable the module never refers to is not on that list, and its
+communal is added at the end of the list.
 
-The size of each is the distance to the next variable in _BSS, public or
-static, or to the end of the segment: never too small, and too large only
-by the padding between variables.
+The size of each communal is the distance to the next variable in _BSS,
+public or static, or to the end of the segment: never too small, and too
+large only by the padding between variables.
 
 What is then left in _BSS is the module's static variables.  _BSS is
 shrunk to the size they need: each is moved down in turn, keeping its
@@ -115,7 +115,8 @@ def bss_fixups(recs, bss):
     [value, record, byte, wide].  VALUE is the offset.  RECORD and BYTE
     say where the offset is kept: in the fixup's displacement if it has
     one (WIDE if that is 32 bits), and otherwise in the data being fixed
-    up.  Returns None if there is a fixup of a kind this cannot move."""
+    up.  Returns None if there is a fixup of a kind this script cannot
+    move."""
     threads = [None] * 4        # target threads: (method, index)
     data = None                 # the last LEDATA: (record, where its data starts)
     out = []

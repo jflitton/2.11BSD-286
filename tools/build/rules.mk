@@ -1,5 +1,5 @@
 # The built-in rules of the system's make (usr/src/bin/make/files.c),
-# for this machine's make.  tools/build/build.sh runs that make without
+# for the host's make.  tools/build/build.sh runs that make without
 # its own built-in rules (make -r) and with this file in MAKEFILES.  So
 # a Makefile that relies on a built-in rule gets the rule it gets on
 # the system, and gets no rule that the system's make lacks.
@@ -61,8 +61,8 @@ LOADLIBES=
 	rm lex.yy.c
 
 # The system's make runs one command at a time, and the Makefiles count
-# on it: libc's compiles each file under one name for every model, then
-# moves it.  build.sh's own make may run several directories of a
+# on that: libc's compiles each file under one name for every model,
+# then moves it.  build.sh's own make may run several directories of a
 # Makefile at once (JOBS), but each make that a Makefile's command
 # starts runs one command at a time, as on the system.
 ifneq ($(MAKELEVEL),0)

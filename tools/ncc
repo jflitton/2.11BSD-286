@@ -7,16 +7,16 @@ usage: ncc [-E|-S] [-O] [-p] [-k] [-local] [-ms|-mm|-ml] [-nd=NAME] [-o OUT]
 
 The tree's C compiler (usr/src/lib/ccom) has two passes: c0 reads C
 and writes trees, and c1, which for the 286 is usr/src/lib/ccom/i286,
-turns them into assembly.  This script runs the two as built for this
-machine (`make -C usr/src/lib/ccom/i286 host`), then runs the system's
-assembler, also built for this machine (usr/src/bin/as/i286), on the
+turns them into assembly.  This script runs the two as built for the
+host (`make -C usr/src/lib/ccom/i286 host`), then runs the system's
+assembler, also built for the host (usr/src/bin/as/i286), on the
 output.  So the compiler and the assembler can be worked on, and what
 they make linked and run (tests/ccom), on the build host.  With -O
 the assembly goes through c2, the object code improver
 (usr/src/lib/c2/i286), on the way, as cc -O does.
 
 The file is first given to the system's preprocessor, /lib/cpp, also
-built for this machine (usr/src/lib/cpp/i286), as cc gives it on the
+built for the host (usr/src/lib/cpp/i286), as cc gives it on the
 286 (usr/src/bin/cc.c): first the model, then the -D, -U and -I flags
 in their order.  The -I directories are searched before the system's
 headers, which are the tree's usr/include.

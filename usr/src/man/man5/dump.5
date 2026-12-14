@@ -189,8 +189,12 @@ record and then the tapemark.
 The structure
 .I idates
 describes an entry of the file
-.I /etc/ddate
+.I /etc/dumpdates
 where dump history is kept.
+The file holds each entry as a line of text:
+the name, the level, and the date as
+.IR ctime (3)
+prints it.
 The fields of the structure are:
 .TP \w'TS_INODE\ 'u
 id\_name
@@ -209,6 +213,6 @@ see
 .IR types (5).
 .PD
 .SH FILES
-/etc/ddate
+/etc/dumpdates
 .SH "SEE ALSO"
 filsys(5), types(5), dump(8), dumpdir(8), restor(8)

@@ -1,7 +1,7 @@
 """Where the system is built with the cross compiler (TOOLS=cross), the
 directories of usr/src whose objects are the system's own all the same:
 made by the system's compiler, assembler and linker, as compiled for
-this machine, for cc.py, as.py and ld.py.
+the host, for cc.py, as.py and ld.py.
 
     lib, usr.lib    the libraries, which the root has of the system's
                     own objects whoever made its programs
@@ -23,6 +23,7 @@ NATIVE = ("lib", "usr.lib", "usr.bin/f77", "usr.bin/efl", "usr.bin/struct",
 
 
 def native(here):
-    """Whether HERE, a directory named from usr/src, is one of them."""
+    """Whether HERE, a directory named from usr/src, is one of those
+    directories."""
     return here.startswith("..") or \
         any(here == d or here.startswith(d + "/") for d in NATIVE)

@@ -10,15 +10,17 @@
 ; It runs in protected mode with interrupts off.  It reaches the memory
 ; through a descriptor whose base it moves, in chunks of 64K or less
 ; that do not cross a 64K boundary.  It leaves out its own code, data
-; and stack.  After each pass it moves them, between where /boot loaded
-; them and the top of the memory below 640K.  So each pass tests where
-; it was in the pass before.
+; and stack.  After each pass memtest moves its code, data and stack,
+; between where /boot loaded them and the top of the memory below 640K.
+; So each pass tests the memory that memtest occupied in the pass
+; before.
 ;
 ; Each pass runs these tests:
 ;
 ;  1. address, A1-A16: each word holds bits 1 to 16 of its own address.
-;     All are written, then all are read.  A word that reads another's
-;     value shares its place, or an address line is stuck or shorted.
+;     All are written, then all are read.  A word that reads another
+;     word's value shares that word's place in the memory, or an address
+;     line is stuck or shorted.
 ;  2. address, A8-A23: the same with bits 8 to 23, inverted, for the
 ;     high address lines.
 ;  3. March C-, 0000 and FFFF: write 0000 everywhere.  Then up through
@@ -30,8 +32,8 @@
 ;  4. moving inversions, 5555, 3333, 0F0F and 00FF: write the pattern
 ;     everywhere; up, read it and write its inverse; down, read the
 ;     inverse and write the pattern; read the pattern everywhere.  With
-;     test 3's, these patterns give every two bits of a word the same
-;     value once and different values once.
+;     test 3's patterns, these patterns give every two bits of a word the
+;     same value once and different values once.
 ;  5. random data: write a random sequence; read it, writing its
 ;     inverse; read the inverse.
 ;  6. block moves: in each chunk, copy one half to the other with
@@ -52,12 +54,12 @@
 ;
 ; A parity error (port 61h bit 7) or an I/O channel check (bit 6,
 ; which a memory card raises on a parity error of its own) is a
-; nonmaskable interrupt.  It is listed with the 64K being tested when
-; it came.
+; nonmaskable interrupt.  The interrupt is listed with the 64K that was
+; being tested when it came.
 ;
-; ld -ms -gdt 1 links it: its code segment's selector is then GDT slot
-; 1, and its data segment's slot 2.  docs/boot.md says how /boot starts
-; it.
+; ld -ms -gdt 1 links memtest: its code segment's selector is then GDT
+; slot 1, and its data segment's slot 2.  docs/boot.md says how /boot
+; starts memtest.
 
         bits    16
         cpu     286
@@ -86,7 +88,8 @@ LOGTOP  equ     4               ; the screen's first row of the log
 ; time of a test fetching its instructions.
 ;
 ; One word of a check: the word lodsw reads must be DX.  %1 labels the
-; way to report it (BAD), and %2 the way back.
+; code that reports a word that is not (BAD), and %2 the place that code
+; returns to.
 %macro  RD 2
         lodsw
         cmp     ax, dx
@@ -244,9 +247,9 @@ LOGTOP  equ     4               ; the screen's first row of the log
         mov     byte [noa20], 1
 .a20on:
 
-; Parity errors and channel checks: clear what is latched and let them
-; be latched again.  They may interrupt (port 70h bit 7 clear) only in
-; protected mode, once the IDT is there for them (pmode).
+; Parity errors and channel checks: clear the errors that are latched, and
+; let new ones be latched.  They may interrupt (port 70h bit 7 clear) only
+; in protected mode, once the IDT is there for them (pmode).
         mov     al, 0x8D
         out     0x70, al
         in      al, 0x61
@@ -256,9 +259,9 @@ LOGTOP  equ     4               ; the screen's first row of the log
         and     al, 0x03
         out     0x61, al
 
-; Where memtest is, how big it is with what lies between its code and
-; its data, and where else it can be: at the top of the memory below
-; 640K, if that is clear of where it is.
+; Where memtest is, how big memtest is with what lies between its code
+; and its data, and where else memtest can be: at the top of the memory
+; below 640K, if that place does not overlap where memtest is now.
         mov     ax, [datapara]
         sub     ax, [codepara]
         shl     ax, 4
@@ -517,7 +520,7 @@ main:   call    rtcsec
 
 ; Move memtest's code and data to DL:AX, and go on there.  The copy is
 ; made as it stands, stack and all, so the return is to the same place
-; in the copy.  The tables in the copy already say where it is.  NMIs
+; in the copy.  The tables in the copy already say where the copy is.  NMIs
 ; are held off meanwhile: the GDT says memtest is in the copy before
 ; the copy is made.
 move:   mov     cl, al
@@ -651,8 +654,8 @@ map:    mov     bx, si
 
 ; Call [op] for each chunk, the last first if [down] is set.  The op is
 ; called with DS and ES the chunk's window, SI = DI = 0, CX the chunk's
-; words, DX = [want] and BX = [put].  It may change any register but
-; SS and SP, and leaves the direction flag clear.  After each chunk,
+; words, DX = [want] and BX = [put].  The op may change any register
+; but SS and SP, and leaves the direction flag clear.  After each chunk,
 ; poll.
 sweep:  xor     si, si
         cmp     byte [down], 0
@@ -1031,10 +1034,10 @@ op_rcheck:
         pop     ax
         jmp     .back
 
-; Test 6.  The lower half of the chunk gets a pattern, which is copied
-; up to the upper half, and both are checked.  Then the upper half gets
-; its inverse, which is copied down, from the top, and both are checked.
-; BP is the half, in words: a multiple of 4.
+; Test 6.  The lower half of the chunk gets a pattern, which is copied up
+; to the upper half, and both are checked.  Then the upper half gets the
+; pattern's inverse, which is copied down, from the top, and both are
+; checked.  BP is the half, in words: a multiple of 4.
 op_block:
         mov     bp, cx
         shr     bp, 1
@@ -1282,8 +1285,8 @@ tick:   call    rtcsec
 .out:   ret
 
 ; The clock chip's seconds, in binary, in AL.  The chip is not read
-; while it updates, but a stopped chip may say it always is: then it is
-; read after 10000 tries (../i286/clock.c).
+; while it updates, but a stopped chip may say it is always updating:
+; then the chip is read after 10000 tries (../i286/clock.c).
 rtcsec: push    cx
         mov     cx, 10000
 .uip:   mov     al, 0x0A

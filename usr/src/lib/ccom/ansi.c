@@ -82,8 +82,9 @@ ansidecl()
 		t |= (nm.htype & TYPE);
 		/*
 		 * 80286: a typedef's own dimensions follow the declarator's,
-		 * as decl1 adds them (c03.c).  Without them a parameter
-		 * "gf r[4]", where gf is an array type, had none for gf.
+		 * as decl1 adds them (c03.c).  Without the typedef's
+		 * dimensions, a parameter "gf r[4]", where gf is an array
+		 * type, had no dimensions for gf.
 		 */
 		if (nm.hsubsp)
 			for (i = 0, u = nm.htype; u & XTYPE;
@@ -99,9 +100,10 @@ ansidecl()
 			/*
 			 * 80286: the array became a pointer, so its first
 			 * dimension goes, as funchead drops it for a K&R
-			 * parameter (c02.c).  Kept, it was taken for the size
-			 * of what the pointer points to: in "long r[4][32]",
-			 * r[1] was 16 bytes on, not 128.
+			 * parameter (c02.c).  Kept, the first dimension was
+			 * taken for the size of what the pointer points to:
+			 * in "long r[4][32]", r[1] was 16 bytes on, not
+			 * 128.
 			 */
 			for (i = 1; i < dim.rank; i++)
 				dim.dimens[i - 1] = dim.dimens[i];

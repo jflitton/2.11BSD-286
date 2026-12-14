@@ -108,8 +108,8 @@ ec_read(struct dp_softc *sc, u_int addr, char ANYSPACE *buf, int n)
 
 /*
  * Copy the frame in the mbuf chain m to the transmit buffer, padded to
- * Ethernet's minimum with zeros, and free the chain.  Returns its
- * length.
+ * Ethernet's minimum with zeros, and free the chain.  Returns the
+ * frame's length.
  */
 static int
 ec_put(struct dp_softc *sc, struct mbuf *m)
@@ -155,7 +155,8 @@ ec_memok(struct dp_softc *sc)
 /*
  * Is there a card at the port ecport[i]?  The gate array names the port
  * the card is at, and the station address starts with one of 3Com's
- * prefixes.  If not, the one register changed is set back.
+ * prefixes.  If there is no card, the one register the probe changed is
+ * set back.
  */
 static int
 ecprobe(struct dp_softc *sc, int unit, int i)
@@ -164,7 +165,7 @@ ecprobe(struct dp_softc *sc, int unit, int i)
 	int pcfr, ctrl, xsel = ecaui[unit] ? 0 : CTRL_XSEL;
 	u_char *a = sc->ds_addr;
 
-	if (portbusy(port, EC_NPORT) || portbusy(port + EC_GA, EC_NPORT) ||
+	if (PORTBUSY(port, EC_NPORT) || PORTBUSY(port + EC_GA, EC_NPORT) ||
 	    inb(port + EC_BCFR) != (0x80 >> i))
 		return (0);
 	pcfr = inb(port + EC_PCFR);
@@ -254,8 +255,8 @@ ecattach()
 		sc->ds_read = ec_read;
 		sc->ds_put = ec_put;
 		dp_attach(sc, "ec", unit, ecinit, ecwatch);
-		portclaim(sc->ds_port, EC_NPORT);
-		portclaim(sc->ds_port + EC_GA, EC_NPORT);
+		PORTCLAIM(sc->ds_port, EC_NPORT);
+		PORTCLAIM(sc->ds_port + EC_GA, EC_NPORT);
 		unit++;
 	}
 	return (unit);

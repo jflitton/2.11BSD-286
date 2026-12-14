@@ -8,15 +8,15 @@ usage: layouts.py headers DIR [HEADER ...]
 The system is built either by its own compiler or by the cross
 compiler, and what one build writes the other must read.  So a
 structure kept in a file, sent on the network, or passed between the
-kernel and a program must be laid out the same by both.  They do not
-lay out every structure the same (docs/toolchain.md).
+kernel and a program must be laid out the same by both.  The two
+compilers do not lay out every structure the same (docs/toolchain.md).
 
 The first form finds every structure and union that the headers
 define, in usr/include and in the kernel's headers (usr/src/sys/h,
 i286, i286at, i286if, net, netinet), or only in the HEADERs given.
 Headers in usr/include are compiled as a program sees them, in the
-small, medium and large models.  The kernel's are compiled as the
-kernel sees them, in the medium model.  For each structure, each
+small, medium and large models.  The kernel's headers are compiled as
+the kernel sees them, in the medium model.  For each structure, each
 compiler compiles the size, each member's offset, and, for a bit
 field, the bits that a store of all ones sets.  The script prints
 what differs, and how many it compared.  DIR holds the files made
@@ -25,8 +25,8 @@ along the way, and results.json.
 The second form does the same for what the programs' own sources
 define: each C file the build compiled (make -C usr/src,
 tools/build/cc.py), or only those compiled in the DIRECTORYs of
-usr/src or under them.  Each is compiled in the model and with the
-flags the build used, from the tree as the build left it.
+usr/src or under them.  Each file is compiled in the model and with
+the flags the build used, from the tree as the build left it.
 
 What a file defines is read from clang's syntax tree (clang -Xclang
 -ast-dump=json) of the system preprocessor's output, so clang must be
@@ -38,12 +38,13 @@ the other does not is left out.
 
 The third form checks the host tools that write one of the system's
 structures to a file (tools/mkfs.py and the rest; TOOLS, below).  It
-compares each against the system compiler's layout of the structure,
+compares each tool against the system compiler's layout of the
+structure,
 in the memory model of the program that reads it, and against the
 cross compiler's layout if that compiler is installed.  Each member
 must be where the tool puts it, and the whole must have the tool's
-size.  It exits 1 if a tool differs from either.  It needs only
-tools/ncc.
+size.  layouts.py exits 1 if a tool differs from either layout.  The
+third form needs only tools/ncc.
 """
 import concurrent.futures
 import glob
@@ -256,10 +257,10 @@ def records(ifile, keep):
         walk(n, True)
 
     def mine(n):
-        """Whether keep() accepts the file that n is in.  That is one of
-        the tree's files, which tools/ncc names as the system does
-        (/usr/include/... for TOP/usr/include/...), or one named
-        relative to ifile's directory."""
+        """Whether keep() accepts the file that n is in.  n's file is
+        named as tools/ncc names one of the tree's files, as the system
+        does (/usr/include/... for TOP/usr/include/...), or relative to
+        ifile's directory."""
         f = n.get("_file") or ""
         if not f:
             return False
@@ -456,8 +457,8 @@ def programs(outdir, only):
     has a line for each C file the build compiled: the directory of
     usr/src, the file, the model and the flags (tools/build/cc.py).  The
     file read is the one in OUT/root/usr/src, which holds what the build
-    made there.  For a file the Makefile made and removed, it is the
-    file that one was made from (made_of)."""
+    made there.  For a file the Makefile made and removed, the file read
+    is the one it was made from (made_of)."""
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(TOP, "obj", "nbuild")
     src_root = os.path.join(out, "root", "usr", "src")

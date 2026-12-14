@@ -617,6 +617,13 @@ last -1 | awk 'END { print NR }'
 --
 root tty00
 1
+== sleep-many
+for i in 1 2 3 4 5 6; do for j in 1 2 3 4 5; do sleep 3000 & done; done >/dev/null 2>&1
+sleep 2
+ps ax | grep -c '[s]leep 3000'
+exec kill `ps ax | awk '/[s]leep 3000/ { print $1 }'`
+--
+30
 == leave
 leave +0100 >o
 awk '{ print $1, $2, $3 }' o
@@ -733,7 +740,7 @@ $P add /mnt/d/pdp11-1.pkg; echo $?
 /usr/local/pkg was installed by package pkg
 0
 Installing hello-1.0...
-hello-1.0                      Prints a greeting
+hello-1.0            Prints a greeting
 hello-1.0:
 	/usr/local/bin/hello
 	/usr/local/share/hello/README
@@ -800,6 +807,8 @@ sed -n '/three/w /tmp/w/out' one; cat /tmp/w/out
 sed '2r nums' one | sed -n '3,4p'
 sed -n '$=' words
 sed 's/\(t\)\(.*\)/\2\1/' one | sed -n 2,3p
+echo a | sed p >&-; echo $?
+sed p /etc/rc.conf >&-; echo $?
 --
 two
 onE
@@ -819,6 +828,10 @@ three
 7
 wot
 hreet
+sed: can't write the output
+2
+sed: can't write the output
+2
 == shar
 cp /mnt/d/one /mnt/d/words .
 shar one words >x.shar
@@ -1141,10 +1154,11 @@ total
 # sh /mnt/d/manroff SOURCE PAGE: check that nroff, run the way manroff
 # runs it, makes PAGE from SOURCE, as the build did.  The build ran the
 # manroff command from the page's Makefile, as tools/build has it.  The
-# date each page was printed on is ignored, with the spaces after it,
-# which are one fewer for a date of one more digit.
-nroff -man -h $1 | sed 's,^Printed [0-9/]* *,Printed ,' > a
-sed 's,^Printed [0-9/]* *,Printed ,' $2 | cmp - a && echo $2
+# date each page was printed on is ignored, with the spaces or tab
+# after it, which differ with the date's width.  The build dates a page
+# by when its source last changed, and nroff here by today.
+nroff -man -h $1 | sed 's,^Printed [0-9/]*[ 	]*,Printed ,' > a
+sed 's,^Printed [0-9/]*[ 	]*,Printed ,' $2 | cmp - a && echo $2
 == nroff
 sh /mnt/d/manroff /mnt/d/ls.1 /usr/man/cat1/ls.0
 sh /mnt/d/manroff /mnt/d/mkdir.1 /usr/man/cat1/mkdir.0
@@ -1789,6 +1803,10 @@ sed 's/[ 	][ 	]*/ /g' etc/hosts
 cat etc/resolv.conf
 (echo; echo 192.168.1.61; echo; echo; echo) | netsetup . > /dev/null; echo $?
 sed 's/[ 	][ 	]*/ /g' etc/hosts
+(echo; echo 192.168.1.1; echo; echo; echo 192.168.1.1; echo 192.168.1.254; echo) | netsetup . > o; echo $?
+grep -c 'four numbers' o
+grep -c 'own address' o
+grep '^gateway=' etc/rc.conf
 --
 netsetup: no Ethernet card found
 0
@@ -1804,6 +1822,11 @@ netsetup: no Ethernet card found
 0
 127.0.0.1 localhost
 192.168.1.61 bsd.home.lan bsd
+netsetup: no Ethernet card found
+0
+1
+1
+gateway=192.168.1.254
 == badsect
 mkdir m
 mount /dev/wd1e /tmp/w/m

@@ -1,6 +1,6 @@
 .\"	wget.1: the 286 port's own, for GNU wget 1.6
 .\"
-.TH WGET 1 "December 10, 2026"
+.TH WGET 1 "December 13, 2026"
 .UC 4
 .SH NAME
 wget \- fetch files over HTTP and FTP
@@ -34,10 +34,16 @@ A file that exists is not overwritten: the new one gets
 .BR .1 ,
 .B .2
 and so on after its name, unless
-.B \-nc
+.BR \-nc ,
+.B \-c
 or
 .B \-N
 is given.
+When wget makes directories, with
+.B \-x
+or
+.BR \-r ,
+the file is replaced instead.
 .SS HTTPS
 .I Wget
 has no HTTPS of its own.

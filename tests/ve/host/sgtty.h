@@ -1,6 +1,6 @@
 /*
- * <sgtty.h> for ve built on the test host (tests/ve/run.sh).  There is
- * no terminal there.  term.c's terminal requests go to shim.c, which
+ * <sgtty.h> for ve built on the test host (tests/ve/run.sh).  The test
+ * host gives ve no terminal.  term.c's terminal requests go to shim.c, which
  * only reports the window size.  The names are the 2.11BSD system's,
  * and any host definitions with the same names are put out of the way.
  */

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Test Pascal on the system: pi, px, pix and pxp.  Through pascal.sh,
-# root translates the programs here with pi and runs them:
+# Test Pascal on the system: pi, px, pix and pxp.  Running pascal.sh,
+# root translates the test programs with pi and runs them:
 # - control (t1.p) and arithmetic and how numbers are written (t2.p),
 #   with px;
 # - sets, arrays, records, strings and pointers (t3.p), with pix;
@@ -9,8 +9,8 @@
 # - each error px finds as a program runs, with the calls it was made
 #   in (errors.p);
 # - pxp on prof.p, reprinting it, and its profile after a run.
-# Their output must match `expected`, which was worked out from the
-# programs and from how px prints.
+# The programs' output must match `expected`, which was worked out by
+# hand from the programs and from how px prints.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -51,7 +51,7 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
 # What the system wrote from the first part to the last.
 tr -d '\r' < serial.txt | sed -n '/^== control$/,/^== end$/p' > got
 if ! diff "$here/expected" got; then
-    echo "pascal: what the system said is not as $here/expected has it" >&2
+    echo "pascal: the system's output differs from $here/expected" >&2
     exit 1
 fi
-echo "pascal: pi, px, pix and pxp, as written"
+echo "pascal: pi, px, pix and pxp gave the expected output"

@@ -1,52 +1,68 @@
 #!/bin/sh
-# Test the system.  It boots from a hard disk whose root file system
-# was not unmounted cleanly.  /etc/rc has fsck check it, and the
-# system restarts and comes up to multi-user mode.  Then the test does
-# the following.  It logs in on the first serial port as root and uses
-# the shell, the C shell, the editor, tcsh and some programs.  In the
-# C shell, a file read a second time must be read without reading a
-# block from the disk (the "0+" in time's line): the kernel's buffers
-# keep file data when there are more than 64 of them.  It logs in on
-# two of the console's screens with the keyboard and uses the editor
-# there.  It turns the display off and on with sysctl, and finds that
-# sysctl cannot change the clock's rate (kern.linehz), which the timer
-# chip sets.  It makes the password database the way tools/mkpasswd.py
-# made the one on the disk, and the two must be the same.  It adds a
-# user with adduser, and makes, checks and mounts a file system.  It
-# looks at the processes, the kernel's tables, the system's counters
-# and the disk's with ps, pstat, vmstat and iostat.  It finds in the
-# log what the kernel printed as it started, a line from logger, and
-# the kernel's complaint when a small file system fills up.  It uses
-# find, and reads the accounting, which it turns on, with lastcomm and
-# sa.  It calculates with expr, awk, bc and dc, searches with egrep, and
-# makes a file with make.  It has yacc and lex process awk's grammar and scanner, which
-# must give what the yacc and lex the system was built with gave.
-# It pings the loopback interface and logs in over it with telnet as
-# the new user, in the C shell.  That user looks at its processes, the
-# users and the connections with ps, w and netstat, gives cron a table
-# and at a job, changes the full name with chfn and the password with
-# passwd, and logs in again with the new password.  The test sets up
-# the Ethernet interface with /etc/rc.conf and /etc/netstart, pings the
-# network's gateway, shows the gateway's address with arp and flushes
-# the routes with route.  It logs in from the host with telnet, sends
-# a file each way, uses vi in a big window and uses Home, End and
-# Delete in tcsh's line editor.  It runs the user's job
-# with atrun, waits for cron to run the user's table, and halts the
-# system.  The kernel, /boot, the C library, the programs and the root
-# file system are all built as for a real machine (usr/src/sys/PC,
-# usr/src/sys/i286stand, and usr/src's Makefiles, tools/build).
+# Test the system.  The machine boots from a hard disk whose root file
+# system was not unmounted cleanly.  /etc/rc has fsck check the root,
+# the system restarts, and it comes up to multi-user mode.  Then the
+# test does the following.
 #
-# The Ethernet card is 86Box's NETCARD, ne2k8 by default: an 8-bit
-# NE2000, like the PicoMEM's.  ne2k is a 16-bit NE2000, and
-# novell_ne1k an NE1000, with half the memory (tests/harness/runtest.py
-# describes them, and docs/network.md says how the driver tells which
-# it has).  3c503 is a 3C503 and 3c509b a 3C509B.  With TOOLS=cross
-# the system is built by the cross compiler.  With TOOLS=native it is
-# built by its own compiler, assembler and linker.  TOOLS_KERNEL,
-# TOOLS_PROGRAMS and TOOLS_BOOT choose for the kernel, the programs or
-# the boot programs alone.  With none of these set it is the default
-# build (tests/harness/system.sh).  Each case has a directory of its
-# own, obj/tests/system-n and so on.
+# As root on the first serial port, the test:
+# - uses sh, csh, vi, tcsh and some programs.  csh and tcsh must run,
+#   without rehash, a program put in a directory of their path after
+#   they hashed the path, and a program moved from one such directory to
+#   another.  In csh, reading a file a second time must read no block
+#   from the disk (the "0+" in time's line): the kernel's buffers keep
+#   file data when there are more than 64 buffers;
+# - turns the display off and on with sysctl, and finds that sysctl
+#   cannot change the clock's rate (kern.linehz), which the timer chip
+#   sets;
+# - makes the password database the way tools/mkpasswd.py made the one
+#   on the disk, and the two must be identical;
+# - adds a user with adduser, and makes, checks and mounts a file
+#   system;
+# - looks at the processes, the kernel's tables, the system's counters
+#   and the disk's counters with ps, pstat, vmstat and iostat;
+# - finds in the log what the kernel printed as it started, a line from
+#   logger, and the kernel's complaint when a small file system fills
+#   up;
+# - uses find, turns accounting on, and reads it with lastcomm and sa;
+# - calculates with expr, awk, bc and dc, searches with egrep, and
+#   makes a file with make;
+# - has the system's yacc and lex process awk's grammar and scanner.
+#   The C they make must be identical to what the build's yacc and lex
+#   made.
+#
+# On two of the console's screens, with the keyboard, the test logs in
+# and uses vi.
+#
+# Over the loopback interface, the test pings, and logs in with telnet
+# as the new user, in csh.  The new user looks at its processes, the
+# users and the connections with ps, w and netstat, gives cron a table
+# and at a job, changes its full name with chfn and its password with
+# passwd, and logs in again with the new password.
+#
+# On the Ethernet, the test sets up the interface with /etc/rc.conf and
+# /etc/netstart, pings the network's gateway, shows the gateway's
+# address with arp, and flushes the routes with route.  Then the host
+# logs in with telnet, sends a file each way, uses vi in a big window,
+# and uses Home, End and Delete in tcsh's line editor.
+#
+# Last, the test runs the new user's at job with atrun, waits for cron
+# to run the new user's table, and halts the system.
+#
+# The kernel, /boot, the C library, the programs and the root file
+# system are all built as for a real machine (usr/src/sys/PC,
+# usr/src/sys/i286stand, usr/src's Makefiles, and tools/build).
+#
+# NETCARD chooses 86Box's Ethernet card: ne2k8, the default, an 8-bit
+# NE2000 like the PicoMEM's; ne2k, a 16-bit NE2000; novell_ne1k, an
+# NE1000, with half an NE2000's memory; 3c503, a 3C503; or 3c509b, a
+# 3C509B.  tests/harness/runtest.py describes them, and docs/network.md
+# says how the driver tells which card it has.  TOOLS=cross builds the
+# system with the cross compiler, and TOOLS=native with the system's
+# own compiler, assembler and linker.  TOOLS_KERNEL, TOOLS_PROGRAMS and
+# TOOLS_BOOT choose the tools for the kernel, the programs or the boot
+# programs alone.  With none of these set, the build is the default one
+# (tests/harness/system.sh).  Each case has its own directory,
+# obj/tests/system-n and so on.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
@@ -75,9 +91,9 @@ with open(sys.argv[1], "r+b") as f:
     f.write(struct.pack("<H", flags & ~0x2000))
 EOF
 
-# A file system holding awk's grammar and scanner, and the C made from
-# them by the yacc and lex that build the system's programs (obj/host).
-# The system's own yacc and lex must make the same C.
+# gram.fs, a file system holding awk's grammar and scanner, and the C
+# that the build's yacc and lex (obj/host) made from them.  The system's
+# own yacc and lex must make the same C.
 rm -rf gram && mkdir gram
 cp "$top/usr/src/bin/awk/awk.g.y" "$top/usr/src/bin/awk/awk.lx.l" gram
 (cd gram && "$top/obj/host/yacc" -d awk.g.y >/dev/null &&
@@ -86,20 +102,24 @@ cp "$top/usr/src/bin/awk/awk.g.y" "$top/usr/src/bin/awk/awk.lx.l" gram
 for f in gram/*; do echo "f /${f#gram/} 644 $f"; done > gram.proto
 python3 -I "$top/tools/mkfs.py" -s 400 gram.proto gram.fs >/dev/null
 
-# An IDE disk divided by a partition table, like tests/kernel's first
-# disk.  The root is in partition a, a swap area in b, and room for a
-# file system in d.  Partition e has room for a file system too small
-# to hold the kernel.  The yacc and lex file system is in f.
+# system.img, an IDE disk with a PC partition table, like case wd in
+# tests/kernel.  The root is in partition a, a swap area in b, and room
+# for a file system in d.  Partition e has room for a file system too
+# small to hold the kernel.  gram.fs is in f.
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" system.img a=root.fs b=swap:4000 d=fs:4000 e=fs:200 f=gram.fs | tail -1)
 
-# Each text to type waits for something only the system writes.  A
-# typed line is echoed, so text that a step waits for is split with
-# quotes where it is typed.  A text may hold several lines, which the
-# terminal keeps until the program reads them.  It may hold an escape
-# for vi, or other control characters for tcsh's line editor.  --type
-# types on the serial port.  --key types on the keyboard, once the
-# screen shows what it waits for (see tests/harness/runtest.py).
+# How the test types (see tests/harness/runtest.py):
+#
+# - --type types on the serial port, and --key types on the keyboard
+#   once the screen shows the text it waits for.
+# - Each text to type waits for text that only the system writes.  The
+#   system echoes each typed line, so any text that a later step waits
+#   for is split with quotes where it is typed, and the echo does not
+#   match.
+# - A text may hold several lines; the terminal keeps them until the
+#   program reads them.  A text may also hold an escape for vi, or
+#   other control characters for tcsh's line editor.
 CR=$(printf '\r')
 ESC=$(printf '\033')
 TAB=$(printf '\t')
@@ -114,14 +134,16 @@ KHOME=${ESC}OH
 KEND=${ESC}OF
 KDELETE=${ESC}[3~
 # Home and End as an xterm sends them in its normal mode, which tcsh
-# leaves it in, and as the console's screens send them.  Page Up.
+# leaves the xterm in, and as the console's screens send them.  Page Up.
 XHOME=${ESC}[H
 XEND=${ESC}[F
 VHOME=${ESC}[1~
 VEND=${ESC}[4~
 KPGUP=${ESC}[5~
-# /etc/services with its last newline kept.  The host sends it three
-# times.
+# $services is /etc/services with its final newline kept, which a plain
+# $(cat) would drop.  Over telnet the host types it three times into
+# cat, and the system compares what arrived with three copies of its
+# own /etc/services.
 services=$(cat "$top/usr/src/etc/services"; echo x)
 services=${services%x}
 # The card's interface, and what the kernel says when it finds it.
@@ -130,8 +152,9 @@ case ${NETCARD:-ne2k8} in
 3c503)	iface=ec0 found="ec0 at 0x300 irq 5: " ;;
 *)	iface=ne0 found="ne0 at 0x300 irq 3: " ;;
 esac
-# With 1 MB (MEM=1024, tests/harness/runtest.py) the kernel has 64
-# buffers, which keep no file data, so the second read reads the disk.
+# With 1 MB of memory (MEM=1024, tests/harness/runtest.py) the kernel
+# has only 64 buffers, which keep no file data, so csh's second read of
+# the file reads the disk again.
 reread="% 0+"
 if [ "${MEM:-4096}" -le 1024 ]; then
     reread=sw
@@ -163,7 +186,9 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "aliased" 'say xy' \
     --type "said xy" 'if (-d /tmp && ! -e /nonesuch) echo "is""dir"' \
     --type "isdir" 'sh -c "exit 4"; echo "st=$status"' \
-    --type "st=4" 'echo $nosuch' \
+    --type "st=4" 'mkdir /tmp/na /tmp/nb; echo "echo mo""ved-ok" > /tmp/na/moved; chmod 755 /tmp/na/moved; set path = ($path /tmp/na /tmp/nb); echo "ha""shed"' \
+    --type "hashed" 'mv /tmp/na/moved /tmp/nb; echo "echo fr""esh-ok" > /tmp/nb/fresh; chmod 755 /tmp/nb/fresh; fresh; moved' \
+    --type "moved-ok" 'echo $nosuch' \
     --type "Undefined variable" 'cd /tmp; pushd /etc; dirs' \
     --type "/etc /tmp" 'sleep 30 &' \
     --type "[1] " 'kill %1' \
@@ -188,7 +213,9 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "view*" 'sleep 30 &' \
     --type "[1] " 'jobs' \
     --type "Running" 'kill %1' \
-    --type "Terminated" 'exit' \
+    --type "Terminated" 'mkdir /tmp/ta /tmp/tb; echo "echo tmo""ved-ok" > /tmp/ta/tmoved; chmod 755 /tmp/ta/tmoved; set path = ($path /tmp/ta /tmp/tb); echo "tha""shed"' \
+    --type "thashed" 'mv /tmp/ta/tmoved /tmp/tb; echo "echo tfr""esh-ok" > /tmp/tb/tfresh; chmod 755 /tmp/tb/tfresh; tfresh; tmoved' \
+    --type "tmoved-ok" 'exit' \
     --key "login: " 'root' \
     --key "# " 'echo abcX{Backspace}d' \
     --key "# " 'echo "te""rm-$TERM"' \
@@ -282,13 +309,15 @@ serial=$out/serial.txt
 for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "/dev/acctlog /dev/console /dev/consolectl /dev/errlog /dev/fl0 /dev/fl1 " "master.passwd" \
     "in-csh" "n=3 b v42" "f:/etc/motd" "f:/etc/group" "hist one two" \
-    "said xy" "isdir" "st=4" "nosuch: Undefined variable" "/etc /tmp" \
+    "said xy" "isdir" "st=4" "^fresh-ok" "^moved-ok" \
+    "nosuch: Undefined variable" "/etc /tmp" \
     "Terminated *sleep 30" "[0-9.]*u [0-9.]*s 0:0[12] " \
     "alpha delta" "More \\\\('s than \\\\)'s in regular expression" \
     "No files saved." "screen_off: 600 -> 2" "screen_off: 2 -> 0" \
     "kern.linehz: Operation not permitted" "kern.linehz = 60" \
     'e" 2 lines, 14 characters' "gamma epsilon" \
-    "host-i286" "tcsh-edit" "view\\*" "Running *sleep 30" \
+    "host-i286" "tcsh-edit" "view\\*" "Running *sleep 30" "^tfresh-ok" \
+    "^tmoved-ok" \
     "lo0: flags=9<UP,LOOPBACK>" "inet 127.0.0.1 netmask 0xff000000" \
     "2 packets transmitted, 2 packets received" "Connected to 127.0.0.1" \
     "db-same" "Added guest, uid 100, in /home/guest." \
@@ -331,10 +360,11 @@ if ! tr -d '\r' < "$serial" | grep -a -A2 '^zero$' | tr '\n' ' ' |
     echo "system: /tmp/k is not as vi on the console left it" >&2
     exit 1
 fi
-# A tab erased and a line typed again.  The terminal driver reads back
-# the characters waiting in the queue, from the segment that holds the
-# character blocks.  It does this to find how wide the tab was (seven
-# columns, after "# echo ta"), and to write the line again after ^R.
+# Erasing a tab, and retyping a line with ^R.  For both, the terminal
+# driver reads back the characters waiting in its input queue, from the
+# segment that holds the character blocks.  For the tab, it does this to
+# find how wide the tab was: seven columns, after "# echo ta".  For ^R,
+# it does this to write the line again.
 if ! python3 -I - "$serial" <<'EOF'
 import sys
 text = open(sys.argv[1], "rb").read()
@@ -342,33 +372,40 @@ sys.exit(not (b"# echo ta" + b" " * 7 + b"x\b \b" + b"\b" * 7 + b'b""-ok\r' in t
     and b"# echo ret^R\r\necho retyped" in text))
 EOF
 then
-    echo "system: a tab was not erased, or a line not typed again, as typed" >&2
+    echo "system: the terminal driver did not erase the tab, or did not" \
+        "retype the line after ^R" >&2
     exit 1
 fi
-# The user could read the password database, but not root's
-# master.passwd.
+# The new user, logged in over the loopback interface, lists
+# /etc/passwd, which everyone may read, and tries to read
+# /etc/master.passwd, which only root may read.  ls must show
+# /etc/passwd's mode and its owner, root.
 if ! tr -d '\r' < "$serial" | grep -a -A1 '^as-guest$' |
     grep -q '^-rw-r--r--  1 root '; then
     echo "system: the user could not find out who owns /etc/passwd" >&2
     exit 1
 fi
 
-# What came over telnet from the host.  The login, with TERM set to
-# xterm, which telnetd made of xterm-ghostty, and DEL as the erase
-# character.  The file the host sent.  The first 20K of /etc/termcap,
-# with the terminal's newlines, and its tabs expanded if the terminal
-# was set to expand them.  vi in a window of 200 by 80: its last line
-# is on the window's last line, it takes DEL for erase too, and it
-# gets Home (to the top of the screen) from the termcap and End and
-# Delete from root's .exrc.  tcsh, with the keys /etc/csh.cshrc binds.
-# Each typed line starts with an X and ends with text typed after End.
-# Its echo prints only if Home went to the line's start, Delete removed
-# the X and End went back to the end.  The first line has the keys as
-# an xterm sends them and the second as the console's screens send
-# them.  Then Delete and Page Up on an empty line: tcsh must still be
-# running, and the line must still be empty, for the echo to print
-# in-tcsh-1.  top in that window: its two screen copies in curses take
-# most of top's data segment.
+# What the host's telnet session must have shown:
+# - the login, with TERM set to xterm, which telnetd made of
+#   xterm-ghostty, and DEL as the erase character;
+# - the file the host sent, received intact;
+# - the first 20K of /etc/termcap, with the terminal's newlines, and its
+#   tabs expanded if the terminal was set to expand them;
+# - vi in a window of 200 by 80: vi's last line is on the window's last
+#   line, vi takes DEL for erase too, and vi gets Home (to the top of
+#   the screen) from the termcap and End and Delete from root's .exrc;
+# - tcsh with the keys /etc/csh.cshrc binds.  Each typed line starts
+#   with an X and ends with text typed after End.  The line's echo
+#   prints only if Home went to the line's start, Delete removed the X
+#   and End went back to the end.  The first line has the keys as an
+#   xterm sends them (term-keys) and the second as the console's screens
+#   send them (vt220-keys);
+# - Delete and Page Up on an empty line in tcsh: tcsh must still be
+#   running, and the line must still be empty, for the echo to print
+#   in-tcsh-1;
+# - top in that window.  top's two screen copies in curses take most of
+#   top's data segment.
 python3 -I - "$out/telnet.txt" "$made/share/termcap/termcap" <<'EOF'
 import re, sys
 text = open(sys.argv[1], encoding="latin-1").read().replace("\r\n", "\n")
@@ -392,12 +429,13 @@ if bad:
     sys.exit("system: telnet did not show %s" % ", ".join(bad))
 EOF
 
-# What the screens showed.  What /etc/rc printed as the system came
-# up: fsck said it was checking the root, which was not clean, then,
-# after the restart, found it clean.  vi's screen, all 25 lines of it,
-# as the console's terminal drew it.  What the keyboard typed, with the
-# Backspace key erasing a character on the screen too, as root's
-# .profile sets it to.
+# What the console's screens must have shown:
+# - what /etc/rc printed as the system came up: fsck said it was
+#   checking the root, which was not clean, and after the restart said
+#   the root was clean;
+# - vi's screen, all 25 lines of it, as the console's terminal drew it;
+# - what the keyboard typed, with the Backspace key also erasing a
+#   character on the screen, as root's .profile sets it to.
 python3 -I - "$out/screen.txt" <<'EOF'
 import re, sys
 screens = open(sys.argv[1], encoding="utf-8").read().split("=" * 80 + "\n")
@@ -426,4 +464,4 @@ python3 -I "$top/tools/fsck.py" -p d system.img
 python3 -I "$top/tools/fsck.py" -p d -x /termcap system.img |
     cmp -s - "$made/share/termcap/termcap"
 python3 -I "$top/tools/fsck.py" -p f system.img
-echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"
+echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, ran programs put in the path after csh and tcsh started, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, and halted"

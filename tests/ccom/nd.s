@@ -1,8 +1,8 @@
 ; The entry to t_nd.c.  t_nd.c is compiled with -nd=ND (tools/ncc -nd),
-; so its DS is ND_GROUP, not SS.  t_nd here loads DS with ND_GROUP and
-; calls the test.  The test's checks come back through ndcheck and
-; ndlcheck.  These restore the DS that support.c's check and lcheck
-; expect, which is SS here, before calling them.
+; so its DS is ND_GROUP, not SS.  This file's t_nd loads DS with
+; ND_GROUP and calls the test.  The test's checks come back through
+; ndcheck and ndlcheck, which restore the DS that support.c's check and
+; lcheck expect, SS in this program, before calling check and lcheck.
 
         bits    16
         cpu     286

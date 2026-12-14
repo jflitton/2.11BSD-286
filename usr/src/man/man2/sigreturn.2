@@ -15,11 +15,11 @@ sigreturn \- return from signal
 .B struct	sigcontext {
 .B 	int	sc_onstack;
 .B 	long	sc_mask;
-.B 	int	sc_sp;
-.B 	int	sc_fp;
-.B 	int	sc_ap;
-.B 	int	sc_pc;
-.B 	int	sc_ps;
+.B 	int	sc_ax, sc_bx, sc_cx, sc_dx;
+.B 	int	sc_si, sc_di, sc_bp;
+.B 	int	sc_ds, sc_es;
+.B 	int	sc_ip, sc_cs, sc_flags;
+.B 	int	sc_sp, sc_ss;
 .B };
 .PP
 .B sigreturn(scp);
@@ -31,9 +31,10 @@ and return from a signal context.
 The processes signal mask and stack status are
 restored from the context.
 The system call does not return;
-the users stack pointer, frame pointer, argument pointer,
-and processor status longword are restored from the context.
-Execution resumes at the specified pc.
+every register in the context is restored, the segment registers and
+the flags among them.
+Execution resumes at
+.IR sc_cs : sc_ip .
 This system call is used by the trampoline code, and
 .IR longjmp (3)
 when returning from a signal to the previously executing program.
@@ -43,8 +44,8 @@ hence it should not be used if backward compatibility is needed.
 .PP
 The definition of the
 .I sigcontext
-structure is machine dependent (the structure cited above is that for a VAX
-running 4.3BSD); no program should depend on its internal structure.
+structure is machine dependent (the structure cited above is the 80286's);
+no program should depend on its internal structure.
 .IR Setjmp (3)
 may be used to build sigcontext structures in a machine independent manner.
 .SH "RETURN VALUE
@@ -63,27 +64,9 @@ points to memory that is not a valid part of the process
 address space.
 .TP
 [EINVAL]
-The process status longword is invalid or would improperly
-raise the privilege level of the process.
+A segment register in the context holds a selector the process could
+not load itself.
+Flags that would give the process the I/O ports or turn interrupts off
+are cleared, not refused.
 .SH "SEE ALSO"
 sigvec(2), setjmp(3)
-.SH "NOTES  (PDP-11)"
-On the PDP-11 the field \fIsc_ap\fP (argument pointer) does not exist and
-the field \fIsc_fp\fP (frame pointer) is the PDP-11 register \fIr5\fP.
-Additionally, three new fields \fIsc_r0\fP, \fIsc_r1\fP and \fIsc_ovno\fP are
-present on the PDP-11 which hold register values r0 and r1 and the text
-overlay number to restore (see \fIld\fP(1)).
-.nf
-.ta \w' struct 'u +\w'long  'u +\w'sc_onstack  'u
-.PP
-.B struct	sigcontext {
-.B 	int	sc_onstack;		/* sigstack state to restore */
-.B 	long	sc_mask;		/* signal mask to restore */
-.B 	int	sc_sp;			/* sp to restore */
-.B 	int	sc_fp;			/* fp to restore */
-.B 	int	sc_r1;			/* r1 to restore */
-.B 	int	sc_r0;			/* r0 to restore */
-.B 	int	sc_pc;			/* pc to restore */
-.B 	int	sc_ps;			/* psl to restore */
-.B 	int	sc_ovno			/* overlay to restore */
-.B };

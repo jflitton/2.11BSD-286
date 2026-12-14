@@ -7,9 +7,11 @@ scratch root (pkg -r).
 
 The server answers under a few prefixes, for the ways a server or network
 can behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a
-302 to /plain/), /https/ (a redirect to HTTPS), /tampered/ (the list changed
-after signing), /unsigned/ (no index.sig), /future/ (no index.sig, and a list of a format
-pkg doesn't read yet), /damaged/ (packages changed after the list was made).  /second/ is another repository, with its own key.
+302 to /plain/), /https/ (a redirect to HTTPS), /tampered/ (the list
+changed after signing), /unsigned/ (no index.sig), /future/ (no
+index.sig, and a list in a format pkg doesn't read yet), /damaged/
+(packages changed after the list was made).  /second/ is another
+repository, with its own key.
 """
 import gzip, http.server, importlib.util, io, os, re, shutil, subprocess, sys
 import tarfile, tempfile
@@ -196,6 +198,10 @@ def main():
     port = server.server_address[1]
     base = 'http://localhost:%d' % port
     url = base + '/plain/'
+    spec = importlib.util.spec_from_file_location('pkg_build',
+                                                  os.path.join(TOOLS, 'pkg-build.py'))
+    pkg_build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_build)
 
     pub = tool(os.path.join(TOOLS, 'pkg-repo.py'), 'keygen', KEY).strip()
     hello10 = build('hello', '1.0', {
@@ -281,6 +287,29 @@ def main():
     index()
     code, out = pkg('update')
     check(code == 0 and 'update completed' in out, 'a newer one taken', out)
+
+    # a long list: pkg reads it a line at a time, so it may be any size
+    fills = [pkg_build.write([('name', 'fill%03d' % i), ('version', '1'),
+                              ('comment', 'A package to make the list long')], [],
+                             [pkg_build.Member('usr', 'd', 0o755)], os.path.join(REPO, 'All'))
+             for i in range(400)]
+    index()
+    size = os.path.getsize(os.path.join(REPO, 'index'))
+    code, out = pkg('update')
+    check(code == 0 and '403 packages processed' in out and size > 40000,
+          'a list of more than 32000 bytes', '%d bytes\n%s' % (size, out))
+    conf('server %s' % (base + '/chunked/'), 'key %s' % pub)
+    code, out = pkg('update')
+    check(code == 0 and '403 packages processed' in out, '...sent in chunks', out)
+    code, out = pkg('install', '-y', 'fill399')
+    check(code == 0 and record('fill399'), '...and its packages install', out)
+    pkg('delete', '-y', 'fill399')
+    for f in fills:
+        os.remove(f)
+    conf('server %s' % url, 'key %s' % pub)
+    index()
+    code, out = pkg('update')
+    check(code == 0 and '3 packages processed' in out, '...and a short one after it', out)
 
     # finding packages
     code, out = pkg('search', 'hel')
@@ -612,7 +641,7 @@ def main():
           'extra repository update completed. 2 packages processed.\n' in out,
           'update gets every repository', out)
     code, out = pkg('search', 'hello')
-    check(out == '%-30s Prints a greeting\n%-30s A test package\n' % ('hello-1.1',
+    check(out == '%-20s Prints a greeting\n%-20s A test package\n' % ('hello-1.1',
                                                                      'hello-2.0'),
           "search shows each repository's", out)
     code, out = pkg('install', '-y', 'hello')
@@ -813,10 +842,6 @@ def main():
     code, out = pkg('delete', '-y', 'inway')
     check(code == 0, '...and the package in its way goes', out)
 
-    spec = importlib.util.spec_from_file_location('pkg_build',
-                                                  os.path.join(TOOLS, 'pkg-build.py'))
-    pkg_build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pkg_build)
     src = os.path.join(WORK, 'owned')
     with open(src, 'wb') as f:
         f.write(b'game\n')
@@ -936,8 +961,8 @@ def main():
     check(code == 1 and "matching 'nothing.*here'" in out and 'hello' not in out,
           '...and refuses a pattern that matches none', out)
 
-    # pkg upgrades itself first. With -r it carries on itself, as the pkg running isn't
-    # the one it upgraded.
+    # pkg upgrades itself first. With -r, the pkg that is running is not the
+    # one it upgraded, so the running pkg carries on with the rest itself.
     new_pkg = {'usr/local/pkg': (b'#!/bin/sh\necho the new pkg ran\n', 0o755)}
     build('pkg', '1.0', new_pkg, comment='Installs packages')
     index()

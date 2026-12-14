@@ -106,7 +106,7 @@ ENTRY peek
 .on:    pop     es
         retf
 
-; poke(sel, offset, value): write one.
+; poke(sel, offset, value): write a word through a selector.
 ENTRY poke
         mov     bx, sp
         mov     word [_resume], .on
@@ -125,7 +125,7 @@ ENTRY settask
         lmsw    ax
         retf
 
-; cleartask(): clear it.
+; cleartask(): clear the task-switched flag.
 ENTRY cleartask
         clts
         retf

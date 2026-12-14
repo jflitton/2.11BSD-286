@@ -88,8 +88,9 @@ u_long	ntohl(), htonl();
 /*
  * A process's user structure and kernel stack are one piece of USIZE
  * clicks.  The structure is at the bottom, and the stack grows down
- * toward it from the top.  While the process runs they are in one of
- * the kernel's slots (param.c).  Otherwise they are kept at p_addr.
+ * toward it from the top.  While the process runs, the user structure
+ * and stack are in one of the kernel's slots (param.c).  Otherwise they
+ * are kept at p_addr.
  */
 #define	USIZE		7
 #define	UBYTES		(USIZE * NBPG)
@@ -216,10 +217,10 @@ _splset(int ipl)
  * SS.  KSPACE makes such an SS-based pointer in the network's code.  In
  * the kernel's own code it makes an ordinary pointer.
  *
- * Addresses the kernel keeps for the network, as on the PDP-11.
- * SUPERADD makes a sleep channel that cannot match any of the kernel's
- * own.  SUPERFUN marks a network function for softclock to call with
- * KScall.  It sets bit 0 of the selector, which is otherwise 0 for the
+ * Addresses the kernel keeps for the network, as on the PDP-11.  SUPERADD
+ * makes a sleep channel that cannot match any of the kernel's own.
+ * SUPERFUN marks a network function for softclock to call with KScall.
+ * SUPERFUN sets bit 0 of the selector, which is otherwise 0 for the
  * kernel's code.
  */
 #ifdef SUPERVISOR
@@ -243,13 +244,13 @@ _splset(int ipl)
 #define	ANYSPACE
 #endif
 /*
- * The character blocks of the terminal queues (clist.h) are in a
- * segment of their own, CLIST.  A pointer to a block, or to a character
- * in one, is CLSPACE: a 16-bit offset in that segment.  Wherever such a
- * pointer is followed, the compiler loads ES with the CLIST segment.
- * The compiler gives no warning when one is assigned to an ordinary
- * pointer, which then points at whatever is at that offset in the
- * kernel's data.  To a program, a queue's pointers are just numbers,
+ * The character blocks of the terminal queues (clist.h) are in a segment
+ * of their own, CLIST.  A pointer to a block, or to a character in one,
+ * is CLSPACE: a 16-bit offset in that segment.  Wherever such a pointer
+ * is followed, the compiler loads ES with the CLIST segment.  The
+ * compiler gives no warning when a CLSPACE pointer is assigned to an
+ * ordinary pointer, which then points at whatever is at that offset in
+ * the kernel's data.  To a program, a queue's pointers are just numbers,
  * like any other kernel pointer.
  */
 #ifdef KERNEL

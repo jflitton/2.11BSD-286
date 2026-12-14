@@ -1,8 +1,8 @@
 
 # 80286: build and install nntpxfer.  Upstream left it to make's own
-# rule, which does not link the dbm library it uses.  BSD43 has it use
-# fd_set and h_addr_list, which this system has.  It goes with
-# nntpxmit, in /usr/new/lib/news.
+# rule, which does not link the dbm library nntpxfer uses.  BSD43 has
+# nntpxfer use fd_set and h_addr_list, which this system has.  nntpxfer
+# goes with nntpxmit, in /usr/new/lib/news.
 CFLAGS=	-O -DBSD43
 
 all: nntpxfer

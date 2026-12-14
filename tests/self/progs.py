@@ -74,7 +74,8 @@ def contents(path, image):
     return fs.read(n, fs.inode(n))
 
 
-DAY = re.compile(rb"Printed [0-9]+/[0-9]+/[0-9]+")
+# The date, and the spaces or tab after it, which differ with its width.
+DAY = re.compile(rb"Printed [0-9]+/[0-9]+/[0-9]+[ \t]*")
 
 
 def formatted(p):

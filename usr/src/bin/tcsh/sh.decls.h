@@ -97,6 +97,7 @@ extern	void		  stderror	__P((int, ...));
 extern	void		  doexec	__P((struct command *));
 extern	void		  dohash	__P((void));
 extern	void		  dounhash	__P((void));
+extern	void		  hashnew	__P((Char *));	/* 80286 */
 extern	void		  execash	__P((char **, struct command *));
 #ifdef VFORK
 extern	void		  hashstat	__P((void));

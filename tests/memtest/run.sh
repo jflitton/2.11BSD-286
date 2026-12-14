@@ -2,21 +2,22 @@
 # Test memtest (usr/src/sys/i286stand/memtest.s), which /boot loads to
 # test the machine's memory.
 #
-# First on the PS/2, with 4 MB.  A diskette holds /boot, memtest and a
-# file miniroot, as the boot diskette does (buildmini).  The machine
-# starts from it, and memtest is typed at /boot, which must load it
-# without the miniroot.  memtest must find the 639K below 1M and the
-# 3456K above, and run two passes: the first from where /boot loaded
-# it, the second from where it moved to.  While the first pass's test 7
-# holds 0000, a word of 0020 is written at 2A1234, as a bit that does
-# not hold would leave it.  The first pass must list that word and no
-# other, and count it in its bits and its megabyte.  The second must
-# find no error.
+# The first boot is on the PS/2, with 4 MB.  A diskette holds /boot,
+# memtest and a file named miniroot, as the install diskette does
+# (buildmini).  The machine boots from the diskette, and the test types
+# memtest at /boot's prompt; /boot must load memtest without loading the
+# miniroot.  memtest must find the 639K below 1M and the 3456K above,
+# and run two passes: the first from where /boot loaded memtest, the
+# second from where memtest moved itself.  While the first pass's test
+# 7 has memory filled with 0000, the harness writes 0020 at 2A1234, as
+# a bit stuck at 1 would leave it.  The first pass must list that word
+# and no other, and count the error in its per-bit and per-megabyte
+# totals.  The second pass must find no error.
 #
-# Then on the AT of CPU=at, with 16 MB, from a disk on its SCSI
-# adapter.  memtest must find the 640K below 1M and the 15232K above
-# that the BIOS reports, up to FDFFFF, past address line 23, and run a
-# pass with no error.
+# The second boot is on the AT clone (CPU=at), with 16 MB, from a disk
+# on its SCSI adapter.  memtest must find the 640K below 1M and the
+# 15232K above that the BIOS reports, up to FDFFFF, past address line
+# 23, and run a pass with no error.
 #
 # TOOLS_BOOT says which tools build /boot and memtest
 # (tests/harness/system.sh).
@@ -39,7 +40,8 @@ else
 fi
 cd "$out"
 
-# Each line of the serial output in FILE that RE must match.
+# check FILE RE...: for each RE, some line of the serial output in FILE
+# must match it.
 check() {
     file=$1
     shift
@@ -78,7 +80,7 @@ if [ "$(grep -c '^test ' serial.ps2)" != 1 ]; then
     exit 1
 fi
 
-# The AT.
+# The second boot: the AT clone, with 16 MB.
 {
     echo "f /boot 644 $stand/boot"
     echo "f /memtest 644 $stand/memtest"

@@ -729,7 +729,7 @@ hidden()
 /*
  * c2 keeps a value from the stack frame in a register across a store
  * through a pointer, unless the routine takes an address in the frame.
- * This routine takes them, and each store must be seen: through the
+ * This routine takes such addresses, and each store must be seen: through the
  * address of a local, of an argument, and into a local array, which
  * the compiler indexes from BP.  A register holds the old value each
  * time.

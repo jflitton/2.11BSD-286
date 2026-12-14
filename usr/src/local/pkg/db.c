@@ -42,10 +42,18 @@ metaline(struct meta *m, char *line, const char **err)
 		*err = "it has an installed, from or server line, which are pkg's own";
 		return -1;
 	} else {
-		char *old = m->extra;
+		/* added to the end: made again by printf, the lines before took the
+		   286 more than all else in reading a record's first lines */
+		size_t o = m->extra ? strlen(m->extra) : 0, k = strlen(line), n = strlen(v);
+		char *p;
 
-		m->extra = xsprintf("%s%s %s\n", old ? old : "", line, v);
-		free(old);
+		m->extra = xrealloc(m->extra, o + k + n + 3);
+		p = m->extra + o;
+		memcpy(p, line, k);
+		p[k] = ' ';
+		memcpy(p + k + 1, v, n);
+		p[k + 1 + n] = '\n';
+		p[k + 2 + n] = 0;
 	}
 	return 0;
 }
@@ -231,8 +239,12 @@ findentry(struct record *r, const char *path)
 	return NULL;
 }
 
-int
-readrecord(const char *name, struct record *r)
+/*
+ * A record, or with head only its first lines, which say what the package is and where it
+ * came from: its files' lines follow them, and most commands want none of those.
+ */
+static int
+readrec(const char *name, struct record *r, int head)
 {
 	static char line[LINEMAX];
 	char *path = recordpath(name);
@@ -241,6 +253,7 @@ readrecord(const char *name, struct record *r)
 	int len;
 
 	memset(r, 0, sizeof(*r));
+	r->head = head;
 	len = openreader(&rd, path);
 	free(path);
 	if (len < 0)
@@ -267,16 +280,18 @@ readrecord(const char *name, struct record *r)
 				metaline(&r->m, line, &err);
 			continue;
 		}
+		if (head)
+			break;
 		memset(&e, 0, sizeof(e));
 		e.type = line[0];
 		n = splittab(line + 2, f, 7);
 		e.path = f[0];
 		if (e.type == 'f' && n == 6) {
-			e.mode = strtol(f[1], NULL, 8);
-			e.uid = strtol(f[2], NULL, 10);
-			e.gid = strtol(f[3], NULL, 10);
-			e.size = strtol(f[4], NULL, 10);
-			e.crc = strtoul(f[5], NULL, 16);
+			e.mode = number(f[1], 8);
+			e.uid = number(f[2], 10);
+			e.gid = number(f[3], 10);
+			e.size = number(f[4], 10);
+			e.crc = number(f[5], 16);
 		} else if ((e.type == 'l' || e.type == 'h') && n == 2) {
 			e.target = f[1];
 		} else if (e.type != 'd' || n != 1) {
@@ -296,6 +311,18 @@ readrecord(const char *name, struct record *r)
 	return 0;
 }
 
+int
+readrecord(const char *name, struct record *r)
+{
+	return readrec(name, r, 0);
+}
+
+int
+readhead(const char *name, struct record *r)
+{
+	return readrec(name, r, 1);
+}
+
 /* line to w, freed */
 static void
 put(struct writer *w, char *line)
@@ -311,6 +338,12 @@ writerecord(struct record *r)
 	struct writer w;
 	int i, ret;
 
+	if (r->head) {		/* its files' lines would be lost */
+		warn("the record of %s was read without its files", r->m.name);
+		free(dir);
+		free(path);
+		return -1;
+	}
 	ret = mkdirs(dir, 0755, NULL, NULL);
 	if (ret == 0)
 		ret = openwriter(&w, path);
@@ -415,22 +448,40 @@ listinstalled(char ***names)
 	return l.n;
 }
 
+/*
+ * Whether the record of name has a line for path, of a file or link, or with dirs of a
+ * directory too. Its lines are only compared: made into entries, the lines of every
+ * package installed took the 286 most of a minute.
+ */
+static int
+haspath(const char *name, const char *path, int len, int dirs)
+{
+	static char line[LINEMAX];
+	char *p = recordpath(name);
+	struct reader rd;
+	int k, found = 0;
+
+	k = openreader(&rd, p);
+	free(p);
+	if (k < 0)
+		return 0;
+	while (!found && (k = readline(&rd, line, sizeof(line))) != -1)
+		if (k >= len + 2 && line[1] == '\t' && (line[len + 2] == '\t' || !line[len + 2]) &&
+		    !memcmp(line + 2, path, len) && (dirs || line[0] != 'd'))
+			found = 1;
+	closereader(&rd);
+	return found;
+}
+
 char *
 owner(const char *path, int dirs)
 {
 	char **names, *found = NULL;
-	int i, n = listinstalled(&names);
+	int i, n = listinstalled(&names), len = strlen(path);
 
 	for (i = 0; i < n; i++) {
-		struct record r;
-
-		if (!found && readrecord(names[i], &r) == 0) {
-			struct entry *e = findentry(&r, path);
-
-			if (e && (dirs || e->type != 'd'))
-				found = xstrdup(names[i]);
-			freerecord(&r);
-		}
+		if (!found && haspath(names[i], path, len, dirs))
+			found = xstrdup(names[i]);
 		free(names[i]);
 	}
 	free(names);

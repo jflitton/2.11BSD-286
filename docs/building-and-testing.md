@@ -1,7 +1,7 @@
 # Building and testing
 
-For anyone changing the system: how to set up, build it, and test a
-change.
+For anyone changing the system: how to set up, build the system, and
+test a change.
 
 ## Setup
 
@@ -11,7 +11,7 @@ change.
 - A case-sensitive file system for the repository: some file names in
   the tree differ only in case.
 - 86Box 6.0 or later, for the tests. A build of 86Box with the
-  automation socket runs them much faster
+  automation socket runs the tests much faster
   ([the emulator](../tests/README.md#the-emulator)).
 - Optional: the cross compiler, Open Watcom v2 with NASM
   ([the compiler](toolchain.md#open-watcom-the-cross-compiler)):
@@ -25,7 +25,7 @@ change.
 - Optional: manuals, upstream's tape and other reference material:
   `tools/fetch-reference.py` fetches what is missing, and `--list` shows
   what there is. `reference/MANIFEST` says what each item is for. To add
-  one, add a line with `-` as its checksum and run
+  an item, add a line with `-` as its checksum and run
   `tools/fetch-reference.py --pin`.
 
 ## Where things are
@@ -34,7 +34,7 @@ change.
 |---|---|
 | `usr/src/` | the 2.11BSD source tree, at its real path |
 | `usr/src/sys/i286/` | the 286 kernel: start-up, traps, system calls, segments, context switching, the 287, the clock, the console ([processes](processes.md)) |
-| `usr/src/sys/i286at/` | drivers for AT devices: IDE, MFM, RLL and SCSI disks, SCSI tapes, diskettes, serial and parallel ports, the keyboard ([disks](disks.md), [the console](console.md)) |
+| `usr/src/sys/i286at/` | drivers for AT devices: IDE, MFM, RLL and SCSI disks, SCSI tapes, diskettes, serial and parallel ports, the keyboard, the PS/2 mouse ([disks](disks.md), [the console](console.md)) |
 | `usr/src/sys/i286if/` | network card drivers ([the network](network.md)) |
 | `usr/src/sys/i286stand/` | the programs that load the kernel ([booting](boot.md)) |
 | `usr/src/sys/conf/PC`, `usr/src/sys/PC/` | the kernel's configuration, and what `config` makes of it ([below](#configuring-the-kernel)) |
@@ -62,7 +62,7 @@ python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
 ```
 
 The last command makes `disk.img`, a bootable 40 MB IDE disk with a
-24 MB root and 2 MB of swap. A build from nothing takes about 7
+28 MB root and 2 MB of swap. A build from nothing takes about 7
 minutes; the next one remakes only what changed.
 
 `make -C usr/src root` runs the system's own Makefiles, as `make build`
@@ -82,15 +82,15 @@ alone builds with `make -C usr/src/lib/libc/i286`, in `obj/nlib`.
 | `TOOLS=cross` | build with the cross compiler, in `obj/PC`, `obj/stand` and `obj/build` |
 
 [Booting](boot.md) and [disks](disks.md) give more detail, and [the root
-file system](build-internals.md#the-root-file-system) describes what is in it.
+file system](build-internals.md#the-root-file-system) describes what is in
+the root file system.
 
 ### Configuring the kernel
 
-The kernel is configured as in 2.11BSD
-(`usr/doc/2.10/setup.2.10/4.t`). `usr/src/sys/conf/PC` describes the
-machine, one name and value per line, and the script `config` turns it
-into `usr/src/sys/PC`, where the kernel is built. To make a kernel of
-your own:
+The kernel is configured as in 2.11BSD (`usr/doc/2.10/setup.2.10/4.t`).
+`usr/src/sys/conf/PC` describes the machine, one name and value per
+line, and the script `config` turns that file into `usr/src/sys/PC`,
+where the kernel is built. To make a kernel of your own:
 
 ```sh
 cd usr/src/sys/conf
@@ -99,7 +99,7 @@ sh config MINE                      # ./config MINE on the system
 make -C ../MINE                     # obj/nMINE/unix, here
 ```
 
-The file sets:
+The configuration file sets:
 
 - the clock rate (`LINEHZ`) and the time zone (`TIMEZONE`);
 - `MAXUSERS`, which sets the size of the process, file and inode tables;
@@ -107,22 +107,22 @@ The file sets:
 - the slots
   ([processes](processes.md#slots-the-user-structure-and-kernel-stack));
 - `UCB_METER`, and `QUOTA`, which is off, and `INET` for the network;
-- a count of each device: `NWD` disks on the AT disk controller, `NSD`
-  SCSI disks, `NST` SCSI tapes, `NFL` diskette drives, `NRD` RAM disks,
-  `NCOM` serial ports, `NLP` parallel ports, `NEP` 3C509s, `NEC` 3C503s,
-  `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
+- `FPSIM`, the 287 emulator;
+- a count of each device: `NWD` disks on the AT disk controller or an
+  XT-IDE card, `NSD` SCSI disks, `NST` SCSI tapes, `NFL` diskette
+  drives, `NRD` RAM disks, `NCOM` serial ports, `NLP` parallel ports,
+  `NPSM` the PS/2 mouse port, `NNPX` the 287, `NEP` 3C509s, `NEC`
+  3C503s, `NNE` NE1000s and NE2000s, `NSL` SLIP interfaces, `NPTY`
   pseudo-terminals.
 
 A driver whose count is 0 is left out of the kernel, and its entries in the
 device switch tables are `nodev` (`sys/i286/conf.c`), as in 2.11BSD.
 
-A driver whose count is 0 is left out of the kernel, as in 2.11BSD.
-
 ## Testing
 
 The tests boot the system, or a test program, in 86Box, and check what
-it does. [tests/README.md](../tests/README.md) says what each suite
-checks.
+the system or the program does. [tests/README.md](../tests/README.md)
+says what each suite checks.
 
 ### Running suites
 
@@ -137,15 +137,16 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
 - Each run prints one line as it ends: PASS or FAIL, how long it took,
   its log, and the system's serial output.
 - `-j N` builds the system once, then runs up to N suites at once. Each
-  machine keeps one host processor busy. Run `tests/self/changed.sh` by
-  itself: it starts three machines of its own.
+  emulator keeps one host processor busy. Run `tests/self/changed.sh` by
+  itself: it starts three emulators of its own.
 - `ONLY` names checks of `tests/programs` or `tests/network`, separated
   by spaces or commas. Only those run, without the steps at a terminal.
   `tests/network` always runs its `setup` check too, which brings the
   network up.
-- `run.sh` refuses to start while another run or a build is going,
-  because they share `obj/root/root.fs`, and warns if the sources
-  changed during a run.
+- `run.sh` refuses to start while another run or a build is going in the
+  same checkout, because every run and build there shares
+  `obj/root/root.fs`, and warns if the sources changed during a run.
+  Another checkout, such as a git worktree, has its own `obj`.
 
 ### Which test a change wants
 
@@ -160,6 +161,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | `login`, the shells, `telnetd`, `vi`, `top` | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
 | a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
+| the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
@@ -177,23 +179,24 @@ The times are from single runs with an 86Box that has the automation socket.
 | the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
 | `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
 
-The build on this machine makes the same files that the system makes from
-the same Makefiles, identical to the byte, except for the few files that
-`tests/self/differs` names, which contain the time they were made. Only the
-system itself can show what its tools cannot do within their 64K segments,
-and what its `sh` and `make` do differently; `tests/self/changed.sh` is for
-that.
+The host build makes the same files that the system makes from the same
+Makefiles, identical to the byte, except for the few files that
+`tests/self/differs` names, which contain the time they were made. Only
+the system itself can show what its tools cannot do within their 64K
+segments, and what its `sh` and `make` do differently;
+`tests/self/changed.sh` is for that.
 
-One program can be tried on a disk of its own. Compile it with the cross
-compiler as its Makefile would, put it in its place in the cross build's
-root (`make -C usr/src root TOOLS=cross` writes `obj/build/root.proto`), and
-boot. A disk made this way is clean, so `/etc/rc` does not check it.
+One program can be tried on a disk of its own. Compile the program with
+the cross compiler as its Makefile would, put the program in its place in
+the cross build's root (`make -C usr/src root TOOLS=cross` writes
+`obj/build/root.proto`), and boot. A disk made this way is marked clean,
+so `/etc/rc` does not check its file system.
 
 ```sh
 . tools/env.sh
 tools/cc -O -Dunix=1 -DBSD2_11=1 -D__BSD2_11__=1 -o prog usr/src/ucb/prog.c
 sed "s|^\(f /usr/ucb/prog [^ ]*\) .*|\1 $PWD/prog|" obj/build/root.proto > root.proto
-python3 tools/mkfs.py -s 24000 root.proto root.fs
+python3 tools/mkfs.py -s 28000 root.proto root.fs
 python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
     -m obj/nstand/mbr.bin sys.img a=root.fs b=swap:4000
 tests/harness/runtest.py --hd sys.img,977,5,17,xtide \
@@ -209,13 +212,14 @@ disk emulator, such as a ZuluSCSI:
 python3 tools/card.py /Volumes/CARD/HD0_2.11BSD.hda
 ```
 
-It backs up the card's image to `obj/card`, builds the system, and
-makes a 128 MB image: the root, swap, and the sources on `/usr/src`. It
-carries over the machine's own files from the old image: `/etc/rc.conf`,
-the accounts, and files the machine changed or added, such as those
-under `/home`. Where the new build changed the same file, its copy goes
-beside the machine's as `FILE.new`. Then it writes the card, compares
-the copy, and ejects the card. `obj/card/report.txt` lists what was
+`card.py` backs up the card's image to `obj/card`, builds the system,
+and makes a 128 MB image: the root, swap, and the sources on `/usr/src`.
+The script carries over the machine's own files from the old image:
+`/etc/rc.conf`, the accounts, and files the machine changed or added,
+such as those under `/home`. Where the new build changed the same file,
+the new build's copy goes beside the machine's as `FILE.new`. Then the
+script writes the card, checks the card's copy against the new image,
+and ejects the card. `obj/card/report.txt` lists what was
 carried over. `--no-write` only makes `obj/card/new.hda`, and
 `--from IMAGE` takes the machine's files from another image, such as a
 backup. The comment in the script gives the rules in full.

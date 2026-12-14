@@ -14,7 +14,8 @@ byte to align what follows) and a pointer, which monop sets itself and
 initdeck writes as 0: 8 bytes; then the offset in the file of each card of
 the first deck and then of the second, a long each; then each card, its
 two characters, its number as an int, and its text with a NUL after it.
-Numbers are little-endian.  This reads the text as initdeck reads it,
+Numbers are little-endian.  initdeck.py reads the text as initdeck
+reads it,
 one character at a time, so that the file is the same.
 """
 import struct

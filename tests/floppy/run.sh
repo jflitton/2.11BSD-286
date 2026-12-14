@@ -1,26 +1,39 @@
 #!/bin/sh
-# Test that the system can make diskettes, as 2.11BSD makes an RX02
-# (rx(4), rxformat(8)), including ones it can start from.  Boot it from
-# a hard disk, with a never-formatted 1.44 MB diskette in the second
-# drive, a 3.5 inch one.  Then have it, with its own programs:
+# Test that the system can make diskettes, including boot diskettes, as
+# 2.11BSD makes an RX02 (rx(4), rxformat(8)).  The test boots the
+# machine three times.
 #
-#	format it (flformat);
-#	make a file system (newfs, which learns the diskette's type
-#	    from the driver's label), copy /boot and /unix to it, and
-#	    check it (fsck);
-#	give it the boot block (dd).
+# The first boot is from the emulated hard disk, disk.img, with a
+# never-formatted 1.44 MB diskette in the second diskette drive, a 3.5
+# inch drive.  The system makes that diskette a boot diskette with its
+# own programs:
+#
+#	format the diskette (flformat);
+#	make a file system on it (newfs, which learns the diskette's
+#	    type from the driver's label), copy /boot and /unix to the
+#	    file system, and check it (fsck);
+#	write the boot block to the diskette (dd).
 #
 # The diskette's file system must check clean (tools/fsck.py).  The
-# diskette must begin with the boot block, hold /boot and /unix as the
-# system's root has them, and have no sector left as it was.  Then the
-# machine is started from it, with a hard disk on which the BIOS finds
-# nothing to start.  The system must come up with its root on that hard
-# disk, and there make a 1.2 MB diskette in a 5.25 inch drive the same
-# way.  Started from that one, it formats a 720K double density
-# diskette in a 3.5 inch drive.  The driver must find that this is not
-# a 1.44 MB diskette.  The system writes the kernel and the boot
-# programs to it with tar and reads them back unchanged.  Then it makes
-# a file system on it and puts a file there.
+# diskette must begin with the boot block, and its /boot and /unix must
+# be identical to the root's.  Every sector must have been formatted:
+# none may still hold the 0xA5 bytes the test filled it with.
+#
+# The second boot is from the 1.44 MB diskette.  The BIOS finds nothing
+# to start on the hard disk.  At /boot's prompt the test types
+# wd(0,3)unix: the root is partition d of the hard disk, which holds a
+# second copy of the root.  The system must come up with that root, and
+# with its swap area on partition b.  The system then makes a 1.2 MB
+# boot diskette in a 5.25 inch drive, in the same way as the first boot
+# made the 1.44 MB one.
+#
+# The third boot is from the 1.2 MB diskette, with /boot's default
+# root, wd(0,0), which is partition a.  The system formats a 720K double
+# density diskette in a 3.5 inch drive.  The diskette driver must find
+# that this diskette is not a 1.44 MB one.  The system writes the kernel
+# and the boot programs to the 720K diskette with tar and reads them
+# back unchanged.  Then it makes a file system on the 720K diskette and
+# puts a file there.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
@@ -43,12 +56,14 @@ cp "$top/obj/root/root.fs" root.fs
 rm -rf fs
 mkdir fs
 
-# make.sh makes a diskette to start from, in the second drive.  Its
-# first argument is the size in kilobytes that newfs must find.  When
-# the system was itself started from a diskette, the second argument
-# names that drive, and make.sh compares that diskette's kernel with its
-# own.  more.sh is for the 720K diskette.  flformat asks before it
-# formats when it is run from a terminal.
+# make.sh makes a boot diskette in the second diskette drive, fl1.  Its
+# first argument is the diskette's size in kilobytes, which newfs must
+# report.  Its second argument is given only when the system was started
+# from a diskette: the device of that diskette, fl0.  make.sh then
+# checks that the kernel on that diskette is identical to /unix.
+# more.sh does the third boot's work on the 720K diskette.  flformat's
+# input is /dev/null because flformat asks before it formats when its
+# input is a terminal.
 cat > fs/make.sh <<'EOF'
 PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin
 export PATH
@@ -97,12 +112,17 @@ EOF
 } > want.proto
 python3 -I "$top/tools/mkfs.py" want.proto want.fs >/dev/null
 
-# The disk the system is on, with no partition table, and the
-# diskettes.  Every byte of each diskette is 0xA5, which is neither
-# what formatting writes nor anything a file system contains.
-shape=977,5,17
+# The emulated hard disk, disk.img, with no partition table, and the
+# three diskettes: high.img (1.44 MB), five.img (1.2 MB) and double.img
+# (720K).  Partition a of the hard disk is the root for the first and
+# third boots.  Partition d is a second copy of the root, for the second
+# boot.  The hard disk is 81 MB, to hold both copies.  Every byte of
+# each diskette is 0xA5, which is neither what formatting writes nor
+# anything a file system contains.
+shape=977,10,17
 geometry=$(python3 -I "$top/tools/mkdisk.py" -g $shape \
-    -b "$stand/hdboot.bin" disk.img a=root.fs b=swap:8000 e=want.fs | tail -1)
+    -b "$stand/hdboot.bin" disk.img a=root.fs b=swap:8000 d=root.fs \
+    e=want.fs | tail -1)
 blank() {
     python3 -I -c 'import sys
 open(sys.argv[1], "wb").write(b"\xa5" * int(sys.argv[2]))' "$1" "$2"
@@ -111,6 +131,8 @@ blank high.img 1474560
 blank five.img 1228800
 blank double.img 737280
 
+# The first boot: from disk.img, with high.img in the second diskette
+# drive.
 TIMEOUT=${TIMEOUT:-3600} python3 -I "$top/tests/harness/runtest.py" \
     --hd disk.img,$geometry,xtide --fdb high.img --until halting \
     --type "login: " "root" \
@@ -119,19 +141,23 @@ TIMEOUT=${TIMEOUT:-3600} python3 -I "$top/tests/harness/runtest.py" \
     --boot $name
 
 if ! grep -q "^floppy: made 0" "$out/serial.txt"; then
-    echo "$name: the system did not make the diskette of 1.44 MB" >&2
+    echo "$name: the first boot did not make the 1.44 MB diskette" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" -l root.fs | grep '^/boot \|^/unix ' |
     awk '{ print $1, $5, $6 }' > boot.want
-# Count the diskette's sectors that are as they were before the system
-# had it, and those that are as formatting leaves them.
+# sectors IMAGE prints two counts: the sectors of IMAGE that still hold
+# only 0xA5, as the test filled them, and the sectors that hold only
+# 0xF6, which formatting writes.
 sectors() {
     python3 -I -c 'import sys
 d = open(sys.argv[1], "rb").read()
 s = [d[i:i + 512] for i in range(0, len(d), 512)]
 print(s.count(b"\xa5" * 512), s.count(b"\xf6" * 512))' "$1"
 }
+# check NAME checks the boot diskette NAME.img: its file system checks
+# clean, it begins with the boot block, its /boot and /unix are
+# identical to the root's, and every sector was formatted.
 check() {
     python3 -I "$top/tools/fsck.py" $1.img
     if ! dd if=$1.img bs=512 count=1 2>/dev/null |
@@ -142,36 +168,54 @@ check() {
     python3 -I "$top/tools/fsck.py" -l $1.img | grep '^/boot \|^/unix ' |
         awk '{ print $1, $5, $6 }' > $1.got
     if ! cmp -s boot.want $1.got; then
-        echo "$name: $1.img has not /boot and /unix as the root has them" >&2
+        echo "$name: $1.img's /boot and /unix differ from the root's" >&2
         exit 1
     fi
     set -- $1 $(sectors $1.img)
     if [ "$2" != 0 ] || [ "$3" -lt 1000 ]; then
-        echo "$name: $1.img was not formatted: $2 sectors are as they" \
-            "were, and $3 as formatting leaves them" >&2
+        echo "$name: $1.img was not formatted: $2 sectors still hold" \
+            "0xA5, and $3 hold formatting's 0xF6" >&2
         exit 1
     fi
 }
 check high
 
-# Start from that diskette, with the hard disk's first sector cleared so
-# the BIOS has nothing to start there.  Then start from the diskette
-# made on that run.
+# The second boot: from the 1.44 MB diskette, with the hard disk's
+# first sector cleared so the BIOS has nothing to start there.  Typing
+# wd(0,3)unix checks two fixes.  The diskette has no label, so /boot must
+# read the kernel file from the diskette's file system and pass
+# partition d only to the kernel; it used to refuse any partition but a.
+# The kernel must swap on partition b; it used to take the root's
+# partition with its low bit set, which for d is d itself, and panic
+# (swtyp).
 dd if=/dev/zero of=disk.img bs=512 count=1 conv=notrunc 2>/dev/null
 TIMEOUT=${TIMEOUT:-3600} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/disk.img",$geometry,xtide --fda "$out/high.img" \
     --fdb "$out/five.img" --until halting \
+    --type "Boot from" "wd(0,3)unix" \
     --type "login: " "root" \
     --type "# " 'mount /dev/wd0e /mnt; sh /mnt/make.sh 1200 fl0 > /tmp/out 2>&1; echo "floppy: fi""ve $?"' \
     --type "floppy: five" 'sed "s/^#/:/" /tmp/out; umount /mnt; echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-2
 if ! grep -q "^floppy: five 0" "$top/obj/tests/$name-2/serial.txt"; then
-    echo "$name: the system did not start from the diskette of 1.44 MB," \
-        "or did not make the one of 1.2 MB" >&2
+    echo "$name: the second boot, from the 1.44 MB diskette, did not come" \
+        "up, or did not make the 1.2 MB diskette" >&2
+    exit 1
+fi
+# The second boot ran make.sh, which wrote /tmp/newfs on its root.
+# Nothing else mounts partition d, so /tmp/newfs there shows that the
+# second boot's root was partition d.
+python3 -I "$top/tools/fsck.py" -p d disk.img
+if ! python3 -I "$top/tools/fsck.py" -p d -l disk.img |
+    grep -q '^/tmp/newfs f '; then
+    echo "$name: the second boot, from the 1.44 MB diskette, did not have" \
+        "its root on partition d" >&2
     exit 1
 fi
 check five
 
+# The third boot: from the 1.2 MB diskette the second boot made, with
+# /boot's default root, wd(0,0).
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/disk.img",$geometry,xtide --fda "$out/five.img" \
     --fdb "$out/double.img",1474560 --until halting \
@@ -180,23 +224,25 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "floppy: more" 'sed "s/^#/:/" /tmp/out; umount /mnt; echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-3
 if ! grep -q "^floppy: more 0" "$top/obj/tests/$name-3/serial.txt"; then
-    echo "$name: the system did not start from the diskette of 1.2 MB," \
-        "or did not make the one of 720K" >&2
+    echo "$name: the third boot, from the 1.2 MB diskette, did not come" \
+        "up, or more.sh failed on the 720K diskette" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" double.img
 if ! python3 -I "$top/tools/fsck.py" -l double.img | grep -q '^/services f '; then
-    echo "$name: the diskette of 720K has not the file put on it" >&2
+    echo "$name: the 720K diskette's file system lacks /services, the" \
+        "file the third boot put there" >&2
     exit 1
 fi
 set -- $(sectors double.img)
 if [ "$1" != 0 ]; then
-    echo "$name: double.img was not formatted: $1 sectors are as they were" >&2
+    echo "$name: double.img was not formatted: $1 sectors still hold" \
+        "0xA5" >&2
     exit 1
 fi
 
 python3 -I "$top/tools/fsck.py" high.img
 python3 -I "$top/tools/fsck.py" five.img
-echo "$name: the system formatted and made diskettes of 1.44 MB and 1.2 MB" \
-    "and started from each, and formatted one of 720K for tar and for a" \
-    "file system"
+echo "$name: the system formatted 1.44 MB and 1.2 MB boot diskettes and" \
+    "started from each, and formatted a 720K diskette and used it with" \
+    "tar and as a file system"

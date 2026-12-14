@@ -13,14 +13,14 @@
  * A pointer passed across means nothing on the other side, unless the
  * other side only hands it back.  For example, the kernel holds socket
  * pointers and the network holds process pointers.  The network reaches
- * the kernel's data through SS, with KSPACE pointers (machparam.h).
- * That is how it sees u, and the structures a system call keeps on its
- * stack.  The kernel never looks at the network's data.  On the PDP-11
- * both sides could read the kernel's stack.  Here, calls that take a
- * pointer to something on the kernel's stack go to the k* entry points
- * in i286/net_sys.c, which copy it to or from an mbuf.  Calls whose
- * pointer arguments are the network's own local variables, which are
- * also on the kernel's stack, cast them here to the kernel's near
+ * the kernel's data through SS, with KSPACE pointers (machparam.h).  That
+ * is how the network sees u, and the structures a system call keeps on
+ * its stack.  The kernel never looks at the network's data.  On the
+ * PDP-11 both sides could read the kernel's stack.  Here, calls that take
+ * a pointer to something on the kernel's stack go to the k* entry points
+ * in i286/net_sys.c, which copy the object to or from an mbuf.  Calls
+ * whose pointer arguments are the network's own local variables, which
+ * are also on the kernel's stack, cast them here to the kernel's near
  * pointers.
  *
  * Taken from the PDP-11's version (pdp/net_mac.h), where both sides
@@ -64,10 +64,11 @@ int	suser(), ufalloc();
 #define	ufavail()	SKcall(ufavail, 0)
 
 /*
- * Kernel variables that the network reads.  These hold their addresses
- * in the kernel's data segment, which the network reaches through SS
- * (mch_net.s).  The network must never name a kernel variable directly,
- * because the address would be taken in the network's own segment.
+ * Kernel variables that the network reads.  Each of these holds a
+ * variable's address in the kernel's data segment, which the network
+ * reaches through SS (mch_net.s).  The network must never name a kernel
+ * variable directly, because the address would be taken in the network's
+ * own segment.
  */
 struct	timeval;
 extern struct timeval KSPACE *ktime;
@@ -287,7 +288,8 @@ int timeout();
 
 /*
  * A network interface's interrupt handler, marked the same way.  intr
- * (machdep.c) calls it with KScall, passing its argument.
+ * (machdep.c) calls the handler with KScall, passing the handler's
+ * argument.
  */
 int setirq(int irq, int level, int (*handler)(), int arg);
 #define	SETIRQ(irq, level, fun, arg) \
@@ -302,10 +304,14 @@ int setirq(int irq, int level, int (*handler)(), int arg);
 	    (u_int)(limit))
 
 /*
- * The I/O ports the network's drivers have taken (net_sys.c).
+ * The I/O ports that drivers have found cards at (machdep.c).
  */
 int	portbusy(int port, int n);
 void	portclaim(int port, int n);
+#define	PORTBUSY(port, n) \
+	SKcall(portbusy, sizeof(int) + sizeof(int), port, n)
+#define	PORTCLAIM(port, n) \
+	SKcall(portclaim, sizeof(int) + sizeof(int), port, n)
 
 int unpbind(char __far *path, int len, struct inode **ipp,
 	    struct socket *unpsock);

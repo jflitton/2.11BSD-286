@@ -1,20 +1,22 @@
 #!/bin/sh
-# Test disk quotas.  The kernel as shipped has none (sys/conf/PC), so the
-# test builds one that has, from the same sources and options with
-# QUOTA, and boots that.  The system boots with /home on a file system of
-# its own, which /etc/fstab marks rq.  So /etc/rc has quotacheck make its
-# quota file and quotaon turn its quotas on.  A user, quser, has its home
-# directory there.  As root, quota.sh gives quser limits with edquota
-# (ed.sh is the editor).  Then user.sh, run as quser, fills them: past
-# the soft limits, where the kernel warns, up to the hard limits, where
-# it refuses.  quser then logs in three times.  At each login, login has
-# the kernel print a warning.  At the third the kernel says that the soft
-# limits have become hard, as user.sh finds.  Removing files gives their
-# space back.  Root turns the quotas off, gives quser a file, has
-# quotacheck count it, turns the quotas on again and restarts the
-# system.  After the restart the limits and the counts are still
-# there.  What quota, repquota and the kernel print must match
-# `expected`.
+# Test disk quotas.  The kernel as shipped has no quota support
+# (sys/conf/PC), so the test builds a kernel from the same sources and
+# options plus QUOTA, and boots that kernel.  /home is a file system of
+# its own, which /etc/fstab marks rq, so at boot /etc/rc has quotacheck
+# make /home's quota file and quotaon turn on its quotas.  A user,
+# quser, has its home directory in /home.
+#
+# As root, quota.sh gives quser limits with edquota (ed.sh is the
+# editor).  Then user.sh, run as quser, uses up quser's space: past the
+# soft limits, where the kernel warns, up to the hard limits, where the
+# kernel refuses more.  quser then logs in three times.  At each login,
+# login has the kernel print a warning.  At the third login the kernel
+# says that the soft limits have become hard, and user.sh finds them
+# enforced.  Removing files gives their space back.  Root turns the
+# quotas off, gives quser a file, has quotacheck count the file, turns
+# the quotas on again and restarts the system.  After the restart, the
+# limits and the counts are unchanged.  What quota, repquota and the
+# kernel print must match `expected`.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -95,14 +97,14 @@ TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " 'sh /root/quota.sh after; echo "@ex""it 00"' \
     --boot quota$case
 
-# The system's output from the first check to the reboot, and after
-# it, without root's last-login times or how long dd took.
+# The system's output from the first check up to the reboot, and after
+# the reboot, with root's last-login times and dd's timings removed.
 serial=$top/obj/tests/quota$case/serial.txt
 tr -d '\r' < "$serial" |
     sed -n -e '/^== quota$/,/^== rebooting$/p' -e '/^== after$/,/^== end$/p' |
     sed -e '/^Last login:/d' -e 's/ in [0-9.]* secs .*//' -e '/^$/d' > got
 if ! diff "$here/expected" got; then
-    echo "quota: what the system said is not as $here/expected has it" >&2
+    echo "quota: the system's output differs from $here/expected" >&2
     exit 1
 fi
 echo "quota: limits set, warned of, enforced, counted again and kept"

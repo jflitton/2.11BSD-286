@@ -2,28 +2,28 @@
  * 3Com EtherLink III, the 3C509 and 3C509B (docs/network.md).  From
  * Linux's 3c509.c and NetBSD's elink3.c.
  *
- * The card has no jumpers.  After a reset it answers only at its ID
- * port, which may be any port from 0x100 to 0x1f0 that ends in 0; the
- * driver uses 0x110, as NetBSD's does.  A sequence of 255 bytes written
- * there wakes every 3C509 in the machine.  The driver then reads each
- * card's EEPROM through the port, a bit at a time.  The cards contend
- * bit by bit while their station addresses are read, and only the one
- * with the lowest stays.  It is tagged, so that it keeps out of the next
- * round, and told to answer at the I/O port its EEPROM names.  The
- * EEPROM also names the card's interrupt request line and connector.
+ * The card has no jumpers.  After a reset it answers only at its ID port,
+ * which may be any port from 0x100 to 0x1f0 that ends in 0; the driver
+ * uses 0x110, as NetBSD's does.  A sequence of 255 bytes written there
+ * wakes every 3C509 in the machine.  The driver then reads each card's
+ * EEPROM through the port, a bit at a time.  The cards contend bit by bit
+ * while their station addresses are read, and only the card with the
+ * lowest address stays in.  That card is tagged, so that it keeps out of
+ * the next round, and is told to answer at the I/O port its EEPROM names.
+ * The EEPROM also names the card's interrupt request line and connector.
  * A 3C509B made for Plug and Play joins in too, after the driver sends
  * the Plug and Play logic back to waiting for its key, as Linux's does.
  *
- * The card's 16 ports are a window onto one of eight register sets,
- * with a command register common to all.  The driver keeps window 1,
- * where the card's two FIFOs are.  Frames are written to the transmit
- * FIFO and read from the receive FIFO, 16 bits at a time; the card
- * splits each access in two in an 8-bit slot.  The 3C509 has 2K in each
- * FIFO, the 3C509B 8K split between them.  The driver writes frames
- * while the transmit FIFO has room, and asks for an interrupt when it
- * has room again.  The card starts sending a frame once all of it is in
- * the FIFO, so a slow host cannot leave the card short in mid-frame.
- * The card pads a short frame itself.
+ * The card's 16 ports are a window onto one of eight register sets, with
+ * a command register common to all.  The driver keeps window 1, where the
+ * card's two FIFOs are.  Frames are written to the transmit FIFO and read
+ * from the receive FIFO, 16 bits at a time; the card splits each access
+ * in two in an 8-bit slot.  The 3C509 has 2K in each FIFO, the 3C509B 8K
+ * split between them.  The driver writes frames while the transmit FIFO
+ * has room, and asks for an interrupt when the FIFO has room again.  The
+ * card starts sending a frame once all of it is in the FIFO, so a slow
+ * host cannot leave the card short in mid-frame.  The card pads a short
+ * frame itself.
  */
 
 #include "ep.h"
@@ -232,7 +232,7 @@ epattach()
 			    ether_sprintf(sc->es_addr));
 			continue;
 		}
-		if (portbusy(port, EP_NPORT)) {
+		if (PORTBUSY(port, EP_NPORT)) {
 			printf("ep at 0x%x: port taken\n", port);
 			continue;
 		}
@@ -263,7 +263,7 @@ epattach()
 		ifp->if_ioctl = epioctl;
 		ifp->if_watchdog = epwatch;
 		if_attach(ifp);
-		portclaim(port, EP_NPORT);
+		PORTCLAIM(port, EP_NPORT);
 		unit++;
 	}
 	return (unit);
@@ -359,7 +359,7 @@ ep_put(struct ep_softc *sc, struct mbuf *m, int len)
 
 /*
  * Write waiting frames while the FIFO has room for them.  Otherwise ask
- * the card to interrupt when it has.  Called at splimp.
+ * the card to interrupt when the FIFO has room.  Called at splimp.
  */
 static void
 ep_start(register struct ep_softc *sc)

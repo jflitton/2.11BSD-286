@@ -1,9 +1,12 @@
 /*
  * SCSI disks on the Adaptec host adapter (aha.c).
  *
- * The driver scans the bus when a disk is first opened.  Each disk it
- * finds becomes the next drive, in order of SCSI id.  A disk here is a
- * direct-access device with 512-byte sectors at unit 0 of its target.
+ * The driver scans the bus once: at start-up, before the network's
+ * drivers look for their cards (devattach), or at the first open of any
+ * disk if that comes sooner, as the open of the root's disk does.  Each
+ * disk the driver finds becomes the next drive, in order of SCSI id.  A
+ * disk, to this driver, is a direct-access device with 512-byte sectors
+ * at unit 0 of its target.
  *
  * A minor device number has the drive in bits 3 and up and the
  * partition in the low three bits.
@@ -61,8 +64,8 @@ static int sdtries;		/* tries so far of the command that is out */
 
 /*
  * The transfers of the command that is out, in order, and their count.
- * They are off the queue while the command is out.  disksort puts a
- * read after the first write it finds.  If it put a read among a
+ * These transfers are off the queue while the command is out.  disksort
+ * puts a read after the first write it finds.  If it put a read among a
  * command's transfers, the read would be returned with them when the
  * command ended, without ever having been read.
  */
@@ -86,8 +89,8 @@ get4(p)
 }
 
 /*
- * Probe a target.  If it is a disk that can be used, make it the next
- * drive.  Called at splbio.
+ * Probe a target.  If the target is a disk that can be used, make it the
+ * next drive.  Called at splbio.
  */
 static
 sdprobe(target)
@@ -171,11 +174,11 @@ sdprobe(target)
 #endif
 }
 
-sdopen(dev, flag, mode)
-	dev_t dev;
-	int flag, mode;
+/*
+ * Find the disks, once.
+ */
+sdattach()
 {
-	register int unit = dkunit(dev);
 	register int s, t;
 
 	while (sdlooked == 1)
@@ -191,6 +194,15 @@ sdopen(dev, flag, mode)
 		sdlooked = 2;
 		wakeup((caddr_t)&sdlooked);
 	}
+}
+
+sdopen(dev, flag, mode)
+	dev_t dev;
+	int flag, mode;
+{
+	register int unit = dkunit(dev);
+
+	sdattach();
 	if (unit >= nsd)
 		return (ENXIO);
 	return (pcdkopen(&sd[unit].sd_dk, dev, mode, sdstrategy, "sd",
@@ -330,8 +342,8 @@ sdintr(how)
 		}
 		/*
 		 * A command for several transfers failed, so one of them
-		 * has the error.  They all go back to the head of the
-		 * queue and each is sent by itself.  Each then succeeds
+		 * has the error.  The transfers all go back to the head of
+		 * the queue and each is sent by itself.  Each then succeeds
 		 * or gets the error.
 		 */
 		if (sdn > 1) {

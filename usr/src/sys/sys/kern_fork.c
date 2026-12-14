@@ -133,10 +133,10 @@ newproc(isvfork)
 	 * memory of their own: they are not a copy of this process's, as
 	 * they are in 2.11BSD.  If there is none, the structure is made
 	 * in a buffer (unew), and the process is put on the swap device,
-	 * the structure from there (swapout).  Meanwhile p_addr is the
-	 * buffer's data, for anything that reads the structure.  Another
-	 * process may take the last place in the process table while this
-	 * one waits for the buffer.
+	 * the structure written from the buffer (swapout).  Meanwhile
+	 * p_addr is the buffer's data, for anything that reads the
+	 * structure.  Another process may take the last place in the
+	 * process table while this process waits for the buffer.
 	 */
 	bp = NULL;
 	if ((forkswap && u.u_procp != &proc[0]) ||

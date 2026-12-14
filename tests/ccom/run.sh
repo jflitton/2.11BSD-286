@@ -1,48 +1,51 @@
 #!/bin/sh
 # Test the system's own C compiler (usr/src/lib/ccom, and for the 286
-# usr/src/lib/ccom/i286).  Compile the tests here with it, as built for
-# this machine (tools/ncc), and run the generated code in an emulator
-# (tests/harness/runtest.py).
+# usr/src/lib/ccom/i286).  The test has two parts.
 #
-# Each t_NAME.c has a function t_NAME that works out values.  It passes
-# each value, with the value it ought to be, to check or lcheck in
-# support.c.  A check is identified by the line it is on.  support.c and
-# the printing code are compiled as the harness compiles any program
-# (TOOLS_PROGRAMS, tests/harness/runtest.py): by the system's own
-# compiler too, unless that is cross.  When the system's compiler builds
-# support.c, far.s supplies the two far functions that it cannot make in
-# the small model.  The tests run in real mode, with nothing under them,
-# as one program, so a name that is not static must belong to one test
-# only.  They are run twice: as the compiler's two passes leave them,
-# and after the object code improver (tools/ncc -O).  t_nd.c is compiled
-# with -nd=ND, so that its DS is not SS, as in the kernel's network
-# code.  It is entered through nd.s, which sets its DS.
+# Part 1 compiles the tests on the host, with the compiler as built for
+# the host (tools/ncc), and runs the generated code in an emulator
+# (tests/harness/runtest.py).  Each t_NAME.c has a function t_NAME that
+# computes values.  t_NAME passes each value, with the value it should
+# have, to check or lcheck in support.c.  A check is identified by its
+# line number.  support.c and the printing code are compiled the way
+# the harness compiles any program (TOOLS_PROGRAMS,
+# tests/harness/runtest.py): by the system's own compiler too, unless
+# TOOLS_PROGRAMS is cross.  When the system's compiler builds support.c,
+# far.s supplies the two far functions that the compiler cannot make in
+# the small model.  The tests run in real mode, with no operating
+# system, as one program, so a name that is not static must belong to
+# only one test.  Each test runs twice: as the compiler's two passes
+# leave it, and after the object code improver (tools/ncc -O).  t_nd.c
+# is compiled with -nd=ND, so that its DS is not SS, as in the kernel's
+# network code; t_nd.c is entered through nd.s, which sets its DS.
 #
 # ssnear.c is not run.  It is compiled with -nd=ND to check the warning
 # the compiler gives for a pointer into SS made near, on the lines
 # marked for it.
 #
-# Then prog.c, a program that uses the C library and the system, is
-# compiled with the compiler for the small, medium and large models.  It
-# is assembled by the system's assembler and linked by its linker
-# (tools/cc -ccom) with the library those tools built (obj/nlib).  The
-# kernel is booted from a RAM disk on which /etc/init is init.c.  init
-# runs the three programs, and the tests above as one large-model
-# program.  There support.c is compiled with the tests by the same
-# compiler, and prints with the C library's printf, since there is no
-# harness under them.  init also runs the compiler there, as the
-# compiler compiled itself: the two passes on prog.c as the preprocessor
-# left it, and the object code improver on the assembly for prog.c.
-# What each writes on the system must match what it wrote here.
+# Part 2 runs on the system.  prog.c, a program that uses the C library
+# and the system, is compiled for the small, medium and large models,
+# then assembled by the system's assembler and linked by its linker
+# (tools/cc -ccom) with the C library those tools built (obj/nlib).  The
+# kernel boots from a RAM disk whose /etc/init is init.c.  init runs
+# the three prog.c programs, and the part 1 tests as one large-model
+# program.  In that program, support.c is compiled with the tests by
+# the same compiler, and prints with the C library's printf, because no
+# harness runs under it.  init also runs the compiler on the system, as
+# the compiler compiled itself: the two passes on prog.c as the
+# preprocessor left it, and the object code improver on the assembly
+# for prog.c.  Each of those outputs on the system must match the same
+# step's output on the host.
 #
-# usage: run.sh [NAME ...]	those tests alone; without, all of them
-#				and then init.c
+# usage: run.sh [NAME ...]	only the tests named; with no NAME, all
+#				the tests and then init.c
 #
 # With REF=1 the tests, and support.c with them, are compiled by the
-# cross compiler instead.  This shows whether a test is itself right.
+# cross compiler instead.  A pass with REF=1 shows that a test's
+# expected values are right, whatever the system's compiler does.
 # init.c is booted with the kernel that TOOLS and TOOLS_KERNEL choose
-# (tests/harness/system.sh), in obj/tests/ccom-init-n, or -nk, if that
-# kernel is built by the system's own tools.
+# (tests/harness/system.sh), in obj/tests/ccom-init plus the case
+# suffix, such as obj/tests/ccom-init-n.
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
@@ -132,9 +135,9 @@ cd "$out/boot"
     "$here/support.c" "$out/src/tests.c" $(for t; do echo "$here/t_$t.c"; done)
 c2=$top/usr/src/lib/c2/i286
 "$top/tools/cc" -ccom -o c2 "$c2/c20.c" "$c2/c21.c"
-# The compiler's two passes, compiled by the compiler itself.  The first
-# pass is built from upstream's sources alone, with its own outcode and
-# error.
+# The compiler's two passes, c0 and c1, compiled by the compiler itself,
+# for init to run on the system.  c0 is built from upstream's sources
+# alone, with c0's own outcode and error functions.
 c0=$top/usr/src/lib/ccom
 "$top/tools/cc" -ccom -Di286 -I"$c0" -o c0 "$c0/c00.c" "$c0/c01.c" \
     "$c0/c02.c" "$c0/c03.c" "$c0/c04.c" "$c0/c05.c" "$c0/ansi.c"

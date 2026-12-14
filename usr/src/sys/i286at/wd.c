@@ -1,11 +1,11 @@
 /*
  * Hard disks on the PC/AT's disk controller: ST-506 drives, MFM or RLL,
  * on the AT's own WD1003 controller or a WD1006, and IDE drives, which
- * answer at the same ports and take the same commands.  That controller
- * is at 0x1F0 with IRQ 14, and has two drives.  An IDE drive reports
- * its geometry (the IDENTIFY command).  An ST-506 drive cannot, and its
- * geometry is the one the BIOS has for the drive type set in its setup
- * (wdbios).
+ * answer at the same ports and take the same commands.  The AT's
+ * controller is at 0x1F0 with IRQ 14, and has two drives.  An IDE drive
+ * reports its geometry (the IDENTIFY command).  An ST-506 drive cannot,
+ * and its geometry is the one the BIOS has for the drive type set in its
+ * setup (wdbios).
  *
  * Also IDE drives and CompactFlash cards on an XT-IDE or XT-CF card.
  * These are 8-bit cards, made for the PC/XT and often put in an AT for
@@ -14,13 +14,17 @@
  * does nothing else, so the drive takes the same commands.  The cards
  * differ in where the registers are (wdports) and in how a drive's 16
  * data lines cross the 8-bit bus (wdin, wdsend).  A card has no
- * interrupt line that can be counted on, so the driver polls it
+ * interrupt line that can be counted on, so the driver polls the drive
  * (wdpoll).  The layouts and the way to tell them apart are as in the
  * XTIDE Universal BIOS (IdeIO.asm, IdeTransfer.asm, IdeAutodetect.asm).
  *
  * The drives are numbered in the order the BIOS numbers them: those on
- * the AT's controller, then those on the card.  All are looked for when
- * the first is opened.
+ * the AT's controller, then those on the card.  The driver looks for all
+ * the drives once: at start-up, before the network's drivers look for
+ * their cards (devattach), or at the first open of any drive if that
+ * comes sooner, as the open of the root's drive does.  The driver claims
+ * the ports it finds a controller at (portclaim), and the card's search
+ * passes over those already claimed.
  *
  * A minor device number has the drive in bits 3 and up and the
  * partition in the low three bits.
@@ -44,8 +48,8 @@
 #define	WD_PORT		0x1F0
 
 /*
- * A controller's ports.  Each is the port of controller wc: a function
- * that uses these has the controller in wc.
+ * A controller's ports.  Each macro gives a port of controller wc: a
+ * function that uses these macros has the controller in a variable wc.
  */
 #define	WD_DATA		(wc->wc_reg[0])	/* 16 bits wide on the AT's */
 #define	WD_ERROR	(wc->wc_reg[1])	/* read */
@@ -117,7 +121,7 @@
  * before a transfer is left to wait for the drive in wdwatch.  A drive
  * on a card is given a tenth of that to answer before the driver looks
  * again at the clock's next tick (wdpoll).  A CompactFlash card answers
- * a read within it.
+ * a read within that tenth.
  */
 #define	WDPATIENCE	400000L
 #define	WDBRIEF		2000L
@@ -166,7 +170,9 @@ static	char *wdtname[] = {
  * the card at the first port in the list, and nothing is looked for.
  * (patchable)
  */
-int	wdxtport[] = { 0x300, 0x320, 0x340, 0x240, 0 };
+int	wdxtport[] = { 0x300, 0x310, 0x320, 0x330, 0x340, 0x350, 0x360, 0x370,
+	0x380, 0x390, 0x3A0, 0x3E0, 0x200, 0x210, 0x220, 0x230, 0x240, 0x250,
+	0x260, 0x270, 0x280, 0x290, 0x2A0, 0x2B0, 0x2C0, 0x2D0, 0x2E0, 0 };
 int	wdxttype = 0;
 
 /*
@@ -391,12 +397,12 @@ wdsimple(wc, drive, cmd, count, head)
 
 /*
  * Reset the controller and its drives, and give each drive that is
- * present its geometry and sectors per interrupt again.  An ST-506
- * drive also recalibrates, since the controller no longer knows which
- * cylinder its heads are on, as Linux's hd.c does after a reset.  A
- * CompactFlash card is back in its 16-bit mode, and an XT-CF card needs
- * it in the other.  The drives' interrupt requests are kept off.
- * Returns -1 if a drive does not become ready.
+ * present its geometry and sectors per interrupt again.  An ST-506 drive
+ * also recalibrates, since the controller no longer knows which cylinder
+ * its heads are on, as Linux's hd.c does after a reset.  The reset puts a
+ * CompactFlash card back in its 16-bit mode, so on an XT-CF card the
+ * drive is put in its 8-bit mode again.  The drives' interrupt requests
+ * are kept off.  Returns -1 if a drive does not become ready.
  */
 static int
 wdreset(wc)
@@ -412,7 +418,7 @@ wdreset(wc)
 	/*
 	 * The controller is busy until its reset is over, and takes no
 	 * other register until then, as Linux's hd.c and NetBSD's wdc.c
-	 * wait for.  It is busy within 400 ns.
+	 * wait for.  The controller is busy within 400 ns of the reset.
 	 */
 	for (i = 0; i < 10; i++)
 		(void) inb(WD_CTL);
@@ -532,8 +538,8 @@ wdmodel(bp)
 }
 
 /*
- * Is a drive of controller wc there, and what is it?  Returns 1 if it
- * is, with wp filled in.  bp is a buffer to use.
+ * Is a drive of controller wc there, and what is it?  Returns 1 if the
+ * drive is there, with wp filled in.  bp is a buffer to use.
  */
 static int
 wdprobe(wc, drive, wp, bp)
@@ -555,7 +561,7 @@ wdprobe(wc, drive, wp, bp)
 	s = splbio();		/* for wdin */
 	/*
 	 * The drive's interrupt requests are kept from the interrupt
-	 * controller while the driver polls it for answers.
+	 * controller while the driver polls the drive for answers.
 	 */
 	outb(WD_CTL, WDCTL_NOINTR);
 	outb(WD_SDH, WDSD_CHS | drive << 4);
@@ -569,10 +575,10 @@ wdprobe(wc, drive, wp, bp)
 		 * and so reads every other byte of the answer unless the
 		 * drive is in its 8-bit mode.  A Lo-tech 8-bit IDE
 		 * adapter connects all 16, and sends the drive data only
-		 * when the second byte of a word is written, so it
-		 * cannot use that mode.  So the answer is read 16 bits
-		 * at a time, and the card is an XT-CF if no drive's name
-		 * comes of that.
+		 * when the second byte of a word is written, so the
+		 * Lo-tech adapter cannot use 8-bit mode.  So the answer is
+		 * read 16 bits at a time, and the card is an XT-CF if that
+		 * read gives no drive name that can be printed.
 		 */
 		outb(WD_FEATURE, WDF_16BIT);
 		(void) wdsimple(wc, drive, WDC_FEATURE, 0, 0);
@@ -672,7 +678,8 @@ wdxtfind(base)
 		return (-1);
 	/*
 	 * An XT-CF card ignores address line 0, so the next port is the
-	 * same register.  Its copy is 14 ports on.
+	 * same register.  The XT-CF's second copy of the status is 14
+	 * ports on.
 	 */
 	if ((inb(base + 15) & ~WDS_INDEX) == s &&
 	    (inb(base + 28) & ~WDS_INDEX) == s)
@@ -735,16 +742,20 @@ wdfind()
 	for (drive = 0; drive < 2; drive++)
 		if (wdprobe(wc, drive, &wd[wdcount], bp))
 			wdfound();
-	if (wdcount)
+	if (wdcount) {
 		setirq(WD_IRQ, IPL_BIO, wdintr, 0);
+		portclaim(WD_PORT, 8);
+		portclaim(WD_PORT + 0x206, 1);
+	}
 	wc = &wdc[1];
 	pp = wdxtport;
 	if ((type = wdxttype) == 0)
 		for (type = -1; *pp; pp++)
-			if ((type = wdxtfind(*pp)) >= 0)
+			if (!portbusy(*pp, 16) && (type = wdxtfind(*pp)) >= 0)
 				break;
 	if (type > 0) {
 		wdports(wc, type, *pp);
+		portclaim(*pp, type >= WDT_XTCF ? 32 : 16);
 		first = wdcount;
 		for (drive = 0; drive < 2 && wdcount < NWD; drive++)
 			if (wdprobe(wc, drive, &wd[wdcount], bp)) {
@@ -760,12 +771,11 @@ wdfind()
 	brelse(bp);
 }
 
-wdopen(dev, flag, mode)
-	dev_t dev;
-	int flag, mode;
+/*
+ * Find the drives, once.
+ */
+wdattach()
 {
-	register int unit = dkunit(dev);
-	register struct wd *wp;
 	static char found;	/* 1 while wdfind runs, 2 once it has */
 
 	while (found == 1)
@@ -776,6 +786,16 @@ wdopen(dev, flag, mode)
 		found = 2;
 		wakeup((caddr_t)&found);
 	}
+}
+
+wdopen(dev, flag, mode)
+	dev_t dev;
+	int flag, mode;
+{
+	register int unit = dkunit(dev);
+	register struct wd *wp;
+
+	wdattach();
 	if (unit >= wdcount)
 		return (ENXIO);
 	wp = &wd[unit];
@@ -924,10 +944,11 @@ wddone(wc, bp)
 }
 
 /*
- * Start the transfer at the head of a controller's queue, or restart
- * it after an error.  When it has been tried WDTRIES times with nothing
- * moved, report the error and go on to the next transfer.  If the drive
- * is busy, leave the transfer for wdwatch to start.  Called at splbio.
+ * Start the transfer at the head of a controller's queue, or restart the
+ * transfer after an error.  When the transfer has been tried WDTRIES
+ * times with nothing moved, report the error and go on to the next
+ * transfer.  If the drive is busy, leave the transfer for wdwatch to
+ * start.  Called at splbio.
  */
 static
 wdstart(wc)
@@ -963,8 +984,9 @@ wdstart(wc)
 			xp->x_out = 0;
 			if (xp->x_recal) {
 				/*
-				 * Polled, with the drive's interrupt off,
-				 * since nothing waits for it.
+				 * The recalibration is polled, with the
+				 * drive's interrupt off, since nothing
+				 * waits for that interrupt.
 				 */
 				xp->x_recal = 0;
 				outb(WD_CTL, WDCTL_NOINTR);
@@ -993,21 +1015,21 @@ wdstart(wc)
 
 /*
  * Has the drive done what an interrupt would say: finished, failed, or
- * got to where data can move?  st is its status.  A write's sectors
- * that are out are done when the drive is no longer busy.
+ * got to where data can move?  st is the drive's status.  The sectors a
+ * write has sent are done when the drive is no longer busy.
  */
 #define	WDANSWERED(xp, st) \
 	(((st) & WDS_BUSY) == 0 && \
 	    (((st) & (WDS_DRQ | WDS_ERR | WDS_WRFAULT)) || (xp)->x_now))
 
 /*
- * A card's drive raises no interrupt, so the driver looks at its status
- * instead, here.  As long as the drive answers within patience reads of
- * its status, the answer is dealt with as an interrupt is, and the next
- * is waited for.  A CompactFlash card mostly does answer.  When a drive
- * does not, or was busy when its command was due, wdtick looks again at
- * the clock's next tick.  Called at splbio, after anything that may
- * have started a transfer.
+ * A card's drive raises no interrupt, so the driver reads the drive's
+ * status instead, in this function.  As long as the drive answers within
+ * patience reads of its status, the answer is dealt with as an interrupt
+ * is, and the driver waits for the next answer.  A CompactFlash card
+ * mostly does answer in time.  When a drive does not, or was busy when
+ * its command was due, wdtick looks again at the clock's next tick.
+ * Called at splbio, after anything that may have started a transfer.
  */
 static
 wdpoll(wc, patience)
@@ -1144,12 +1166,12 @@ wddump(dev, blkno, addr, count)
 
 /*
  * The system is stopping, and has written out its buffers (machdep.c,
- * boot).  A drive with a write cache is told to write it to the disk,
- * so that none of it is lost when the power goes off, as NetBSD's wd.c
- * does at shutdown.  When the machine halts, an ST-506 drive's heads go
- * to the landing zone in the BIOS's table, where turning the power off
- * cannot harm the data, as DOS's PARK programs did.  IDE drives park
- * their heads themselves.  Called with interrupts off.
+ * boot).  A drive with a write cache is told to write the cache to the
+ * disk, so that none of the cache is lost when the power goes off, as
+ * NetBSD's wd.c does at shutdown.  When the machine halts, an ST-506
+ * drive's heads go to the landing zone in the BIOS's table, where turning
+ * the power off cannot harm the data, as DOS's PARK programs did.  IDE
+ * drives park their heads themselves.  Called with interrupts off.
  */
 wdshutdown(howto)
 	int howto;
@@ -1181,7 +1203,8 @@ wdshutdown(howto)
 		}
 		/*
 		 * The seek command ends before the heads have stopped
-		 * moving: they have when the drive says it has seeked.
+		 * moving: the heads have stopped when the drive reports
+		 * that the seek is complete.
 		 */
 		if ((howto & RB_HALT) && wp->wd_type && wp->wd_park) {
 			outb(WD_CYLLO, wp->wd_park);

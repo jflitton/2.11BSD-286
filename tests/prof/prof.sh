@@ -1,16 +1,19 @@
 # The commands tests/prof (tests/prof/run.sh) runs on the system.  They
-# compile t.c with cc -p, run it, which writes mon.out, and run prof on
-# the result.  They link the same objects without -p, which must write
-# no mon.out.  They try cc -p with the medium model, which cc refuses.
-# Last they try f77 -p.  From prof's table only the call counts of some
-# functions are printed, since those are the same on every run, and
-# whether fib, which takes most of the program's time, had any time.
-# The times themselves are not printed.  Each function whose calls prof
-# counted is a line of five fields in its table.  prof's other output
-# is skipped, such as "No time accumulated" for f, which ends at once,
-# when no clock tick fell in it.  The system's sh has no functions.
-# After "== end", prof's table for t is printed to be read, not
-# compared.
+# compile t.c with cc -p, run the program t, which writes mon.out, and
+# run prof on the result.  They link the same objects without -p, and
+# that program must write no mon.out.  They try cc -p with the medium
+# model, which cc refuses.  Last they try f77 -p.
+#
+# From prof's table, the script prints only the call counts of some
+# functions, because those are the same on every run, and whether fib,
+# which takes most of the program's time, had any time.  The times
+# themselves are not printed.  In prof's table, each function whose
+# calls prof counted is a line of five fields.  prof's other output is
+# skipped, such as "No time accumulated" for f, a program that ends at
+# once, when no clock tick fell in it.  The awk lines that pick the
+# counts are written out each time, because the system's sh has no
+# functions.  After "== end", prof's table for t is printed to be read,
+# not compared.
 cd /root
 echo "== cc -p"
 cc -p -O -o t t.c > t.log 2>&1 || cat t.log

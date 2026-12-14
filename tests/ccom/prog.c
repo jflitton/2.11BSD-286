@@ -128,7 +128,8 @@ format()
 /*
  * alloca, which the library has for this compiler.  The space is on
  * the stack, below everything the function has there, including the
- * registers it saved.  Its caller must still get those registers back.
+ * registers it saved.  The function's caller must still get those
+ * registers back.
  */
 static
 onstack(n)

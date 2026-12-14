@@ -1,12 +1,12 @@
 #!/bin/sh
-# pkg, built for the host, against repositories that tools/pkg-build.py
-# and tools/pkg-repo.py make and a server on the host gives out
-# (tests/pkg/host.py).  Then the system's own packages, made by
-# tools/pkg-base.py from the root the build made and from the sources,
-# installed and upgraded by that pkg (tests/pkg/base.py).  Needs no
-# emulator, but builds the system, as TOOLS says
-# (tests/harness/system.sh).  The 286's own assembly, fe.s and b2s.s, is
-# not built here: the host build uses their C.
+# Test pkg, built for the host, against repositories that
+# tools/pkg-build.py and tools/pkg-repo.py make and a server on the host
+# serves (tests/pkg/host.py).  Then the same pkg installs and upgrades
+# the system's own packages, which tools/pkg-base.py makes from the
+# build's root and from the sources (tests/pkg/base.py).  The test needs
+# no emulator, but builds the system, as TOOLS says
+# (tests/harness/system.sh).  pkg's 286 assembly, fe.s and b2s.s, is
+# not built for the host: the host build uses the C versions.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
 out=$top/obj/tests/pkg

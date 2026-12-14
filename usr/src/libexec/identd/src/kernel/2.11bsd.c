@@ -50,8 +50,8 @@
  * that the symbol table gives _tcb, shifted into place.  A user
  * structure is in one of the kernel's slots, in the kernel's data
  * segment, while its process is the one in that slot (slotproc says
- * which).  Otherwise it is at p_addr: in memory, or on the swap device
- * when the process is swapped out, as on the PDP-11.
+ * which).  Otherwise the user structure is at p_addr: in memory, or on
+ * the swap device when the process is swapped out, as on the PDP-11.
  */
 	struct nlist nl[] =
 		{

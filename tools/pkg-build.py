@@ -225,9 +225,9 @@ def write(lines, desc, members, outdir):
 
 def with_crcs(archive, crcs):
     """The archive with each file's CRC-32 in its header's last 12 bytes,
-    which ustar leaves unused: 11 octal digits and a NUL.  pkg 0.9 records
-    it instead of computing it; tar and earlier pkg ignore it.  crcs is
-    (header offset, CRC) for each file."""
+    which ustar leaves unused: 11 octal digits and a NUL.  pkg 0.9
+    records that CRC instead of computing it; tar and earlier pkg ignore
+    those 12 bytes.  crcs is (header offset, CRC) for each file."""
     buf = bytearray(archive)
     for off, crc in crcs:
         h = buf[off:off + 512]

@@ -1,14 +1,14 @@
 /*
  * Code shared by the drivers for a PC's hard disks.
  *
- * Several systems can share a PC's hard disk.  The partition table at
- * the end of the disk's first sector gives up to four of them a run of
- * sectors each, called a PC partition here.  A type number in each
- * entry says which system it belongs to.  A driver treats this system's
- * PC partition as the whole disk.  The disklabel is in its second
- * sector, and the label's partitions count from its start.  If the disk
- * has no table, or no entry for this system, the whole disk is this
- * system's.
+ * Several systems can share a PC's hard disk.  The partition table at the
+ * end of the disk's first sector gives up to four of them a run of
+ * sectors each, called a PC partition here.  A type number in each entry
+ * says which system the PC partition belongs to.  A driver treats this
+ * system's PC partition as the whole disk.  The disklabel is in that PC
+ * partition's second sector, and the label's partitions count from the PC
+ * partition's start.  If the disk has no table, or no entry for this
+ * system, the whole disk is this system's.
  */
 #include "wd.h"
 #include "sd.h"
@@ -25,8 +25,8 @@
 #include "pcdisk.h"
 
 /*
- * Read the partition table.  dev is a partition that the driver has,
- * for now, made the whole disk, and strat is its strategy routine.
+ * Read the partition table.  dev is a partition that the driver has, for
+ * now, made the whole disk, and strat is the driver's strategy routine.
  * Returns the first sector of this system's PC partition and stores its
  * size in *sizep.  Returns 0 if the disk has no table, has no entry for
  * this system, or cannot be read.
@@ -72,7 +72,7 @@ pcpart(dev, strat, sizep)
 
 /*
  * Make a label for a drive that has none, or for use until its own is
- * read.  It has one partition, of size sectors.  The speed, the
+ * read.  The label has one partition, of size sectors.  The speed, the
  * interleave, and the boot block and super block sizes are the ones
  * tools/mkdisk.py writes in a label.  disklabel complains if they are
  * missing.
@@ -108,8 +108,8 @@ dfltlabel(dk, lp, gp, size)
 
 /*
  * Does each of a label's partitions fit within this system's PC
- * partition, of size sectors?  A partition that ran past its end would
- * overlap another system's.
+ * partition, of size sectors?  A partition that ran past the PC
+ * partition's end would overlap another system's.
  */
 static
 pcfits(lp, size)
@@ -133,8 +133,8 @@ pcfits(lp, size)
  * name are the driver's strategy routine and name.  dk->dk_label points
  * to where the label is kept.  *startp is where the driver keeps the
  * first sector of this system's PC partition, which its strategy
- * routine adds to every sector number.  It is 0 while the drive's first
- * sector is read, and is set after that.  May sleep.
+ * routine adds to every sector number.  *startp is 0 while the drive's
+ * first sector is read, and is set after that.  May sleep.
  */
 static
 pcdklabel(dk, dev, strat, name, gp, startp)
@@ -171,8 +171,8 @@ pcdklabel(dk, dev, strat, name, gp, startp)
 	} else if (lp->d_secperunit != size) {
 		/*
 		 * The label may have been made for a smaller drive.  The
-		 * kernel's copy gives the size of this one, as partition
-		 * reads it from disklabel.
+		 * kernel's copy gives the size of this drive, which
+		 * partition(8) reads from disklabel's output.
 		 */
 		lp->d_secperunit = size;
 		lp->d_checksum = 0;

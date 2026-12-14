@@ -54,8 +54,8 @@ fputs(const char *s, FILE *fp)
 
 	/*
 	 * 80286: a string that fits in a fully buffered stream's buffer
-	 * goes straight into it, as __sfvwrite would put it there.  ls
-	 * writes each name this way.
+	 * goes straight into the buffer, where __sfvwrite would have put
+	 * the string.  ls writes each name this way.
 	 */
 	if ((fp->_flags & (__SLBF|__SNBF)) == 0 && fp->_w > 0 &&
 	    n <= (size_t)fp->_w && n < (size_t)fp->_bf._size) {

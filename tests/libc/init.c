@@ -3,12 +3,13 @@
  * (tests/libc/run.sh).  It calls into each part of the library, checks
  * what comes back, and reports on the console.
  *
- * It is built for the small model, for the medium model, whose code is
- * in several segments, and for the large model, whose data is in
- * several segments too and whose pointers are all far.  The small one
- * is /etc/init.  It runs its checks, then runs the medium one as
- * /bin/libc-m and the large one as /bin/libc-l.  The exit status of
- * each is its count of failures, which the small one adds to its own.
+ * The test is built for the small model, for the medium model, whose
+ * code is in several segments, and for the large model, whose data is
+ * in several segments too and whose pointers are all far.  The
+ * small-model build is /etc/init.  It runs its checks, then runs the
+ * medium-model build as /bin/libc-m and the large-model build as
+ * /bin/libc-l.  The exit status of each of those two is its count of
+ * failures, which the small-model build adds to its own.
  * The line "@exit NN" at the end is for tests/harness/runtest.py.
  */
 #include <sys/param.h>
@@ -236,7 +237,8 @@ strings()
 	    "strtok");
 	p = strdup("copy");
 	check(p && strcmp(p, "copy") == 0, "strdup");
-	/* the ends of those in assembly (usr/src/lib/libc/i286/gen) */
+	/* the edge cases of the string routines written in assembly
+	   (usr/src/lib/libc/i286/gen) */
 	check(strcmp("", "") == 0 && strcmp("ab", "abc") < 0 &&
 	    strcmp("abc", "ab") > 0 && strcmp("\200", "a") < 0 &&
 	    strncmp("ab", "ab", 5) == 0 && strncmp("abc", "abd", 3) < 0 &&
@@ -540,10 +542,11 @@ memory()
 }
 
 /*
- * A block made larger where the free block before it and its own space
- * hold it moves down, over part of where it was.  This runs first, when
- * the only other block is stdout's buffer, so that nothing else free can
- * take it.  The large model's realloc grows a block where it is.
+ * realloc of a block to a size that fits in the free block before it
+ * plus the block's own space: the block moves down, over part of where
+ * it was.  This check runs first, when the only other block is stdout's
+ * buffer, so that no other free block can take the new size.  The large
+ * model's realloc grows a block in place instead.
  */
 downward()
 {
@@ -819,7 +822,7 @@ other(path, model)
 
 	fflush(stdout);
 	if ((pid = fork()) == 0) {
-		/* with no environment, as this one started */
+		/* with no environment, as this program started */
 		execle(path, path + 5, (char *)0, (char **)0);
 		_exit(255);
 	}

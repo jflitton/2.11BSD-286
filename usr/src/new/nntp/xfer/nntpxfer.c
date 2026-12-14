@@ -295,7 +295,8 @@ char *argv[];
 
 	/*
 	 * now that we know which articles we want, retrieve them
-	 * 80286: from the first; this started at 1 and left it out.
+	 * 80286: from the first article; this loop started at 1 and
+	 * left the first out.
 	 */
 	for (i=0; i < newart; i++)
 		(void) artfetch(artlist[i]);

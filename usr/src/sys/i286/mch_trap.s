@@ -95,13 +95,12 @@ alltraps:
         call    far _trap
 return: pop     ax
 ; Return to where the frame at the top of the stack says.  The start-up
-; code comes here to run the first process.
-; If the frame is a process's, the three labelled instructions can
-; fault: on a selector that is no longer valid, or on a return address
-; outside its segment.  trap() knows them by their addresses.  The first
-; can fault for the kernel's own frame too.  The kernel leaves whatever
-; selector it last used in ES, and that may have been stale when the
-; interrupt came.
+; code comes here to run the first process.  If the frame is a process's,
+; the three labelled instructions can fault: on a selector that is no
+; longer valid, or on a return address outside its segment.  trap() knows
+; them by their addresses.  The first of the three can fault for the
+; kernel's own frame too.  The kernel leaves whatever selector it last
+; used in ES, and that may have been stale when the interrupt came.
 trapret:
         pop     bx
         pop     cx
@@ -125,7 +124,7 @@ _tr_iret:
 ; with interrupts off, and turns them on in between.
 ;
 ; On the way back to a process, if a switch to another process was
-; requested (runrun), ast() handles that first.  It runs on the
+; requested (runrun), ast() handles that first.  ast() runs on the
 ; process's own kernel stack again, with interrupts on.
 allintr:
         SAVE
@@ -207,9 +206,9 @@ lower:  xchg    ax, [ss:_cpl]
         jnz     _splpend
         retf
 
-; splpend(): the level has been set and something was deferred.  Run
-; what the level allows.  C has the routines above in line (machparam.h)
-; and those call this, just as the routines above jump here.  So it
+; splpend(): the level has been set and something was deferred.  Run what
+; the level allows.  C has the routines above in line (machparam.h) and
+; those call this, just as the routines above jump here.  So splpend
 ; changes no register but BX and ES.  It cannot restore ES: the caller's
 ; ES may hold a process's selector, and what runs here may free that
 ; segment.
