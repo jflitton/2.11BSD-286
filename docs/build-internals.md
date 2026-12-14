@@ -229,7 +229,10 @@ and this port's own `rc`, `rc.conf`, `netstart`, `ttys`, `fstab` and
 single-user shell, are upstream's (`usr/src/etc/root`), except for the
 erase character: `.profile` and `.login` make it ^H, but only on the
 console's screens ([the console](console.md)). Root's `.exrc` is this
-port's own, and `etc/root`'s Makefile installs it too. `/etc` also has
+port's own, and `etc/root`'s Makefile installs it too. So is
+`/etc/csh.cshrc`, which every tcsh reads first: it binds Home, End and
+Delete for tcsh's line editor, as an xterm and the console's screens
+send them. `/etc` also has
 the files the Makefiles make: `syserrlst`, the terminal capabilities,
 and `passwd` with the password database. As upstream has them, the
 capabilities are in `/usr/share/misc/termcap`, and `/etc/termcap` is a

@@ -1263,17 +1263,14 @@ e_dwrdprev()
 CCRETVAL
 e_delnext()
 {
-    if (Cursor == LastChar) {	/* if I'm at the end */
-	if (Cursor == InputBuf && !VImode) {	
-	    /* if I'm also at the beginning */
-	    so_write(STReof, 4);/* then do a EOF */
-	    flush();
-	    return (CC_EOF);
-	}
-	else {
-	    return (CC_ERROR);
-	}
-    }
+    /*
+     * 80286: on an empty line delete-char beeps, as at the end of any
+     * line, and does not end the shell, as later tcsh has it.  The
+     * Delete key, which /etc/csh.cshrc binds to delete-char, cannot
+     * log the user out.  ^D's functions still end the shell.
+     */
+    if (Cursor == LastChar)	/* if I'm at the end */
+	return (CC_ERROR);
     else {
 	c_delafter(Argument);	/* delete after dot */
 	if (Cursor > LastChar)

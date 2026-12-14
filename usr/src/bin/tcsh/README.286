@@ -17,3 +17,8 @@ hold nothing by that name, and hashnew, before the fork, marks where a
 command the table has nowhere is. iscommand, which tells what a command
 is, makes the same second pass and marks what it finds. sh.exec.c and
 sh.sem.c have 80286: notes.
+
+The Delete key, which /etc/csh.cshrc binds to delete-char, would have
+ended the shell on an empty line, as ^D does. delete-char now beeps
+there, as it does at the end of any line, which is what later tcsh
+does. ed.chared.c has an 80286: note.
