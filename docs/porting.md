@@ -19,6 +19,10 @@ learn 2.11BSD. The port changes them only for what it needs:
   of `ex`'s buffers in `ex_tune.h`, which already differ between the
   PDP-11 and the VAX.
 
+One change goes further, on purpose: `csh` and `tcsh` find a program
+put in a directory of the path after they started, without `rehash`
+([csh's notes](../usr/src/bin/csh/README.286)).
+
 This system sets up its own configuration and data: the termcap, `/etc`
 and root's files.
 

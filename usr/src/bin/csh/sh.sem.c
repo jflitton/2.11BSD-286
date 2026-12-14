@@ -117,6 +117,8 @@ execute(t, wanttty, pipein, pipeout)
 		 * Check if we have a builtin function and remember which one.
 		 */
 		bifunc = t->t_dtyp == TCOM ? isbfunc(t) : (struct biltins *) 0;
+		if (t->t_dtyp == TCOM && bifunc == 0)
+			hashnew(t->t_dcom[0]);	/* 80286: sh.exec.c */
 
 		/*
 		 * We fork only if we are timed, or are not the end of

@@ -104,7 +104,8 @@ doexec(t)
     register struct varent *v;
     register bool slash;
     register int hshval = 0, hshval1, i;
-    Char   *blk[2];
+    Char   *blk[2], **pv0;
+    int     pass;
 
     /*
      * Glob the command name. We will search $path even if this does something,
@@ -204,6 +205,13 @@ doexec(t)
 #endif
     if (havhash)
 	hshval = hashname(*av);
+    /*
+     * 80286: if the directories the hash table names hold nothing by that
+     * name, a second pass tries the others, as if there were no table: a
+     * program may have been put in one since it was made.
+     */
+    pv0 = pv;
+    pass = 0;
     i = 0;
 #ifdef VFORK
     hits++;
@@ -217,9 +225,11 @@ doexec(t)
 	 */
 	if (!slash && pv[0][0] == '/' && havhash) {
 	    hshval1 = hash(hshval, i);
-	    if (!bit(xhash, hshval1))
+	    if (!bit(xhash, hshval1) != pass)
 		goto cont;
 	}
+	else if (pass)
+	    goto cont;
 	if (pv[0][0] == 0 || eq(pv[0], STRdot))	/* don't make ./xxx */
 	    texec(*av, av);
 	else {
@@ -239,6 +249,11 @@ doexec(t)
 cont:
 	pv++;
 	i++;
+	if (*pv == 0 && !pass && havhash && !slash) {
+	    pass = 1;
+	    pv = pv0;
+	    i = 0;
+	}
     } while (*pv);
 #ifdef VFORK
     hits--;
@@ -465,6 +480,48 @@ dounhash()
     havhash = 0;
 }
 
+/*
+ * 80286: before the fork, a command the hash table has in no directory of
+ * the path is looked for in each, and the table told where it is, as
+ * rehash would, so that a program put there since the table was made is
+ * found from then on.  A name still to be globbed is left to doexec().
+ */
+void
+hashnew(cp)
+    register Char *cp;
+{
+    struct stat stb;
+    struct varent *v = adrof(STRpath);
+    register Char **pv;
+    register int i;
+    int     hshval;
+    Char    name[MAXNAMLEN + 1], path[MAXPATHLEN + 1];
+
+    if (!havhash || v == 0)
+	return;
+    for (i = 0; cp[i]; i++) {
+	if (i == MAXNAMLEN || (cp[i] & TRIM) == '/' ||
+	    (cp[i] & QUOTE) == 0 && any("*?[{~`", cp[i]))
+	    return;
+	name[i] = cp[i] & TRIM;
+    }
+    if (i == 0)
+	return;
+    name[i] = 0;
+    hshval = hashname(name);
+    for (pv = v->vec, i = 0; *pv; pv++, i++)
+	if (pv[0][0] == '/' && bit(xhash, hash(hshval, i)))
+	    return;
+    for (pv = v->vec, i = 0; *pv; pv++, i++)
+	if (pv[0][0] == '/' && Strlen(*pv) + 1 + Strlen(name) <= MAXPATHLEN) {
+	    copyn(path, *pv, MAXPATHLEN);
+	    catn(path, STRslash, MAXPATHLEN);
+	    catn(path, name, MAXPATHLEN);
+	    if (stat(short2str(path), &stb) == 0)
+		bis(xhash, hash(hshval, i));
+	}
+}
+
 #ifdef VFORK
 void
 hashstat()
@@ -499,6 +556,8 @@ iscommand(name)
     register struct varent *v;
     register bool slash = any(short2str(name), '/');
     register int hshval = 0, hshval1, i;
+    Char  **pv0;
+    int     pass;
 
     v = adrof(STRpath);
     if (v == 0 || v->vec[0] == 0 || slash)
@@ -508,13 +567,21 @@ iscommand(name)
     sav = Strspl(STRslash, name);	/* / command name for postpending */
     if (havhash)
 	hshval = hashname(name);
+    /*
+     * 80286: a second pass, as in doexec(); what it finds goes in the
+     * hash table.
+     */
+    pv0 = pv;
+    pass = 0;
     i = 0;
     do {
 	if (!slash && pv[0][0] == '/' && havhash) {
 	    hshval1 = hash(hshval, i);
-	    if (!bit(xhash, hshval1))
+	    if (!bit(xhash, hshval1) != pass)
 		goto cont;
 	}
+	else if (pass)
+	    goto cont;
 	if (pv[0][0] == 0 || eq(pv[0], STRdot)) {	/* don't make ./xxx */
 	    if (executable(NULL, name, 0)) {
 		xfree((ptr_t) sav);
@@ -523,6 +590,8 @@ iscommand(name)
 	}
 	else {
 	    if (executable(*pv, sav, 0)) {
+		if (pass)
+		    bis(xhash, hash(hshval, i));
 		xfree((ptr_t) sav);
 		return i + 1;
 	    }
@@ -530,6 +599,11 @@ iscommand(name)
 cont:
 	pv++;
 	i++;
+	if (*pv == 0 && !pass && havhash && !slash) {
+	    pass = 1;
+	    pv = pv0;
+	    i = 0;
+	}
     } while (*pv);
     xfree((ptr_t) sav);
     return 0;
