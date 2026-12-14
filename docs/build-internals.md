@@ -228,7 +228,10 @@ and this port's own `rc`, `rc.conf`, `netstart`, `ttys`, `fstab` and
 `.profile`, `.cshrc` and `.login`, and the short `/.profile` for the
 single-user shell, are upstream's (`usr/src/etc/root`), except for the
 erase character: `.profile` and `.login` make it ^H, but only on the
-console's screens ([the console](console.md)). Root's `.exrc` is this
+console's screens ([the console](console.md)), and the hints
+`.profile` shows root on a new system until each step is done: that
+root has no password, and that there are no user accounts yet. Root's
+`.exrc` is this
 port's own, and `etc/root`'s Makefile installs it too. So is
 `/etc/csh.cshrc`, which every tcsh reads first: it binds Home, End and
 Delete for tcsh's line editor, as an xterm and the console's screens

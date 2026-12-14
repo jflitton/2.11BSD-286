@@ -137,11 +137,14 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 2. Installed from the image on a real machine: run `netsetup`, answer
    its questions about the machine's name and addresses, then
    `reboot`.
-3. Install updates with `pkg upgrade` ([pkg](pkg.md)).
-4. Installed over the network, the system has none of its optional
+3. Add an account for yourself with `adduser`, which asks for its
+   name and password. Its shell is tcsh, which has command history,
+   completion and arrow keys.
+4. Install updates with `pkg upgrade` ([pkg](pkg.md)).
+5. Installed over the network, the system has none of its optional
    parts, such as `games`, `news` and the editor `ve`. `pkg search`
    lists the optional parts, and `pkg install games` adds one.
-5. Before powering off, run `halt` and wait for `halting`.
+6. Before powering off, run `halt` and wait for `halting`.
 
 ## Testing the memory
 

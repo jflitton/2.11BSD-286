@@ -5,6 +5,8 @@
 # test does the following.
 #
 # As root on the first serial port, the test:
+# - logs in, and root's .profile shows the hints for a new system:
+#   root has no password, and there are no user accounts;
 # - uses sh, csh, vi, tcsh and some programs.  csh and tcsh must run,
 #   without rehash, a program put in a directory of their path after
 #   they hashed the path, and a program moved from one such directory to
@@ -306,7 +308,8 @@ $services$services$services${CTRLD}" \
     --boot system$case
 
 serial=$out/serial.txt
-for want in "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
+for want in "root has no password: run passwd" \
+    "No user accounts yet: run adduser" "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "/dev/acctlog /dev/console /dev/consolectl /dev/errlog /dev/fl0 /dev/fl1 " "master.passwd" \
     "in-csh" "n=3 b v42" "f:/etc/motd" "f:/etc/group" "hist one two" \
     "said xy" "isdir" "st=4" "^fresh-ok" "^moved-ok" \
@@ -388,7 +391,9 @@ fi
 
 # What the host's telnet session must have shown:
 # - the login, with TERM set to xterm, which telnetd made of
-#   xterm-ghostty, and DEL as the erase character;
+#   xterm-ghostty, and DEL as the erase character.  root's .profile
+#   still says root has no password, but no longer that there are no
+#   user accounts, because the test has added one;
 # - the file the host sent, received intact;
 # - the first 20K of /etc/termcap, with the terminal's newlines, and its
 #   tabs expanded if the terminal was set to expand them;
@@ -411,10 +416,13 @@ import re, sys
 text = open(sys.argv[1], encoding="latin-1").read().replace("\r\n", "\n")
 termcap = open(sys.argv[2], encoding="latin-1").read()[:20480]
 bad = [w for w in ("erase DEL, kill ^U, intr ^C", "over-ne0 xterm\n",
+                   "root has no password: run passwd to set one.\n",
                    "same-in", "dd-done", "\nerase-ok\n", "\033[80;1H",
                    "\ntwo\nhree\nvi-done", "\nterm-keys\n",
                    "\nvt220-keys\n", "\nin-tcsh-1\n", "\nsh-again\n",
                    "COMMAND", "Mem  :", "\ntop-done") if w not in text]
+if "No user accounts yet" in text:
+    bad.append("root's hints without the adduser one")
 if "Screen too large" in text:
     bad.append("vi's window")
 if "Cannot allocate" in text or "too large" in text:

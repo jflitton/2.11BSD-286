@@ -11,3 +11,14 @@ HOME=/root
 export HOME
 export TERM
 umask 22
+# 80286: hints for a new system, each shown until it is done.  Users
+# that adduser makes have uids from 100 up; nobody's is 32767.
+awk -F: '
+$1 == "root" && $2 == "" { print "root has no password: run passwd to set one." }
+$3 >= 100 && $3 < 32767 { users++ }
+END {
+	if (users == 0) {
+		print "No user accounts yet: run adduser to add one for yourself."
+		print "adduser gives new users tcsh, a shell with history, completion and arrow keys."
+	}
+}' /etc/master.passwd
