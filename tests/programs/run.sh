@@ -10,17 +10,17 @@
 # test runs the programs that need a terminal: tty and mesg, more, man,
 # script, lock, tset and clear, six games (battlestar, hack,
 # backgammon, rogue, robots and hangman), window, ve, less, jove, tip,
-# qterm and tk.  Last it stops the system with shutdown.  The file
-# mtools left on the diskette is then read from the diskette image
-# here, the way MS-DOS would read it.
+# qterm and tk.  Last it stops the system with shutdown.  Then the test
+# reads the file that mtools wrote, from the diskette image on the host,
+# the way MS-DOS would read it.
 # The kernel, /boot, the C library, the programs and the root file
 # system are built as for a real machine, as in tests/system.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).  If ROOTFS is set, that root file system
-# is booted instead of the one made here.  Give the kernel that is
-# /unix in it as KERNEL.  Without KERNEL, the kernel the switches
-# choose is used.
+# is booted instead of the one made here.  Set KERNEL to the kernel file
+# that is /unix in that root file system.  Without KERNEL, the test
+# uses the kernel that the TOOLS variables choose.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
@@ -40,24 +40,25 @@ else
     kernel=${KERNEL:-$kernel}
 fi
 
-# The file system of checks.  Each check's shell lines go in /t, the
-# output they must write in /x, and the files they read in /d.
-# check.sh runs them all.  For each check it says whether the output
-# was right, and prints what the check wrote if not.
+# checks.fs, the file system that holds the checks.  Each check's shell
+# lines go in /t, the output they must write in /x, and the files they
+# read in /d.  check.sh runs every check.  For each check it says
+# whether the output was right, and if not, prints what the check
+# wrote.
 cd "$out"
 cp "$ROOTFS" root.fs
 rm -rf checks
 python3 -I "$top/tests/harness/checks.py" "$top/tests/programs/checks" checks
-# The kernel as tools/strip.py strips it.  The system's strip must
-# produce the same file from /unix, which keeps its symbols for ps and
-# the like.
+# unix.stripped, the kernel as tools/strip.py strips it.  The system's
+# strip must make an identical file from /unix.  /unix itself keeps its
+# symbols, for ps and similar programs.
 python3 -I "$top/tools/strip.py" "$kernel" checks/d/unix.stripped
 # The sources of three manual pages.  The system's nroff must format
 # them the same as the build's nroff did (tools/build/nroff.py).
 cp "$top/usr/src/man/man1/ls.1" "$top/usr/src/bin/mkdir/mkdir.1" \
     "$top/usr/src/man/man1/csh.1" checks/d
-# spell's stop list.  The system's spellin must make the same list from
-# it as the build did.
+# spell's stop list.  The system's spellin must make the same hashed
+# list from it as the build did.
 cp "$top/usr/src/usr.bin/spell/stop" checks/d
 # The time zone source tables.  The system's zic must make the same
 # files from them as the build did.
@@ -89,32 +90,37 @@ spare=$(python3 -I "$top/tools/mkdisk.py" -p -g 100,4,17 spare.img a=fs:2000 \
 # A blank 1.44 MB diskette.  mformat makes it an MS-DOS diskette.
 python3 -I -c 'open("dos.img", "wb").write(bytes(1474560))'
 
-# Each step waits for text that only the system writes, as in
-# tests/system.  A typed line is echoed, so text that a step waits for
-# is split with quotes where it is typed.  The shell that script starts
-# is ended with end of file (Ctrl-D): a shell at a terminal does not
-# obey exit.
-# window draws the space after a prompt as a cursor movement, so steps
-# typed in window wait for window's own message instead.  window runs
-# on a terminal of 132 columns by 50 lines.  It did not have the memory
-# for that until it was built with the large model.  The q, the y and
-# the newline can reach window together or separately.  window asks
-# "Really quit [yn]?" on the screen only if the y has not arrived yet,
-# so the next step waits for the shell's prompt after window exits.
-# ve runs on the same terminal.  It is given a line to add at the end
-# of a file, and it reports what it read and wrote.
-# less's prompt shows how far into the file it is.  less finds a line
-# and shows its help.  The help is another less, which the shell finds
-# in /usr/local.  The Return after the q that ends the help answers the
-# first less's "End of help".
-# jove would take a Return as a new line of text.  So jove is given its
-# text, then the write command and the file name, which a Return ends.
-# The Return after the command that quits jove goes to the shell.
-# tip opens the second serial port, which has nothing on it, and tip's
-# escape (~.) ends the session.  qterm asks the terminal what type it
-# is.  This terminal does not answer, so qterm takes the type from
-# TERM.  tk pages output for a Tektronix 4014.  At the end it waits for
-# a Return from the terminal.
+# Rules for the terminal steps:
+#
+# - Each step waits for text that only the system writes, as in
+#   tests/system.  The system echoes each typed line, so any text that
+#   a later step waits for is split with quotes where it is typed.
+# - The shell that script starts is ended with end of file (Ctrl-D),
+#   because a shell at a terminal does not obey exit.
+# - window draws the space after a prompt as a cursor movement, so the
+#   steps typed inside window wait for window's own messages instead of
+#   the prompt.  window runs on a terminal of 132 columns by 50 lines;
+#   it had too little memory for that size until it was built with the
+#   large model.  To quit window, the test types q, y and a newline,
+#   which can reach window together or separately.  window shows
+#   "Really quit [yn]?" only if the y has not arrived yet, so the next
+#   step waits for the shell's prompt after window exits.
+# - ve runs on the same 132 by 50 terminal.  The test has ve add a line
+#   at the end of a file, and ve reports what it read and wrote.
+# - less's prompt shows how far into the file less is.  The test has
+#   less search for a line and show its help.  The help is a second
+#   less, which the shell finds in /usr/local.  The Return typed after
+#   the q that ends the help answers the first less's "End of help".
+# - jove would take a Return as a new line of text.  So the test types
+#   jove's text, then the write command and the file name, ended by a
+#   Return.  The Return after the command that quits jove goes to the
+#   shell.
+# - tip opens the second serial port, which has nothing attached, and
+#   tip's escape (~.) ends the session.
+# - qterm asks the terminal what type it is.  This terminal does not
+#   answer, so qterm takes the type from TERM.
+# - tk pages output for a Tektronix 4014.  At the end tk waits for a
+#   Return from the terminal.
 CTRLD=$(printf '\004')
 CTRLC=$(printf '\003')
 CTRLP=$(printf '\020')

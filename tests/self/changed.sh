@@ -5,26 +5,26 @@
 #
 # The change is what differs from REF (main if REF is not given):
 # commits since REF, uncommitted changes, and files git does not
-# track.  First the system is built here, with no emulated machine: the
-# kernel and /boot (HOST, tests/self/host.sh), and the rest with its
-# Makefiles (tests/make), which reports what each one compiles.  Then
-# machines boot to build only what the changed files are part of
-# (tests/self/select.py says what, and why).  No machine boots if the
-# changed files are part of nothing they build.  With -n the script
-# says what it would do, and does not do it.
+# track.  First the system is built on the host, with no emulated
+# machine: the kernel and /boot by tests/self/host.sh (HOST set), and
+# everything else by its Makefiles (tests/make), which reports what each
+# Makefile compiles.  Then machines boot to build only what the changed
+# files are part of (tests/self/select.py says what, and why).  No
+# machine boots if the changed files are part of nothing the machines
+# build.  With -n the script says what it would do, and does not do it.
 #
-# At most three machines run at once, each keeping one of this host's
-# processors busy (tests/self/split.sh).  The first builds the compiler
+# At most three machines run at once, each keeping one of the host's
+# processors busy (tests/self/split.sh).  Machine 1 builds the compiler
 # (tests/ccom/self.sh), then /boot and the kernel (tests/self/run.sh).
-# The others build the directories that make what changed
-# (tests/self/progs.sh).  The directories are dealt out the one with
-# the most files first, each to the machine with the fewest files so
-# far.  Each machine builds its share in the order select.py gives.  A
-# machine builds with the compiler and libraries already in its root.
-# These are the same files another machine builds, if that machine
-# passes.  Each machine boots the root tests/make made, and nothing is
-# built here while they run.  Each machine's output is in
-# obj/tests/changed/N.log.
+# The other machines build the directories whose output changed
+# (tests/self/progs.sh).  The directories are dealt out largest first,
+# each to the machine with the fewest files so far.  Each machine builds
+# its share in the order select.py gives.  Each machine builds with the
+# compiler and libraries already in its root.  If machine 1 passes, the
+# compiler it built is identical to that one, so the other machines'
+# results hold.  Each machine boots the root that tests/make made, and
+# nothing is built on the host while the machines run.  Each machine's
+# output is in obj/tests/changed/N.log.
 #
 # The machines emulate the faster processor (CPU=486,
 # tests/harness/runtest.py) unless CPU chooses the 286.  They build the

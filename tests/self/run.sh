@@ -1,20 +1,23 @@
 #!/bin/sh
-# Test that the system can build itself.  The test boots it from a hard
-# disk with its sources on a file system of their own, /usr/src.  Using
-# its own make, compiler, assembler and linker, the system builds there
-# /boot and the boot blocks, from sys/i286stand's Makefile.  It also
-# builds the kernel, from the Makefile that its own config writes in
-# sys/PC from sys/conf/PC, with the other files config writes there.
-# Each object, the kernel, /boot and each file config writes must match
-# to the byte what the same sources produce on the build host, with the
-# system's own tools compiled for that host (obj/nstand, obj/nPC).  The
-# disk holds those on another file system for comparison.
+# Test that the system can build itself.  The machine boots from a hard
+# disk, self.img, that holds the sources on a file system of their own,
+# /usr/src.  Using its own make, compiler, assembler and linker, the
+# system builds /boot and the boot blocks there, from sys/i286stand's
+# Makefile.  It also builds the kernel, from the Makefile that its own
+# config writes in sys/PC from sys/conf/PC, together with the other
+# files config writes.
 #
-# The kernel is then built once more, so that it says it was built on
-# the system, and installed with /boot (make; make install).  The
-# machine restarts from the same disk.  It must come up on the new
-# kernel, with the kernel it was built on kept as /unix.old, and on
-# the programs it built: init, getty, login, the shell.
+# Each object file, the kernel, /boot and each file config writes must
+# match, byte for byte, what the same sources produce on the build host
+# with the system's own tools compiled for the host (obj/nstand,
+# obj/nPC).  Partition e of self.img holds the host's copies for the
+# comparison.
+#
+# The system then builds the kernel once more, so that its version line
+# says it was made on the system, and installs that kernel and /boot
+# (make; make install).  The machine restarts from self.img.  It must
+# come up on the new kernel, with the previous kernel kept as
+# /unix.old, and root must log in.
 #
 # PARTS says what to build: "stand", "kernel" or both (the default).
 # The libraries, the programs, the data files and the manual are not
@@ -23,24 +26,26 @@
 # upstream builds its kernel separately from them.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT work as in
-# tests/system (tests/harness/system.sh).  They choose which tools
-# built the system that does the building.  Whatever they choose, its
-# output is compared with the output of the system's own tools.  With
-# ROOTFS set, that root file system is booted instead of the one made
-# here.
+# tests/system (tests/harness/system.sh).  They choose which tools built
+# the system that then does the building.  Whichever tools built it,
+# what that system builds is compared with the output of the system's
+# own tools compiled for the host.  With ROOTFS set, that root file
+# system is booted instead of the one made here.
 #
 # With HOST set, no machine boots.  The same Makefiles run on the build
-# host, in seconds, under this host's make, with the system's compiler,
+# host, in seconds, under the host's make, with the system's compiler,
 # assembler and linker compiled for the host (tests/self/host.sh).  The
-# output is compared the same way.  That shows the Makefiles name the
-# right files, flags and order.  Only the machine can show that the
-# tools do the same on the 286 as here, and the same goes for config's
-# output: config is not run here.  For the libraries, the programs,
-# share and the manual, the host test is tests/make/run.sh.
+# output is compared the same way.  A host run shows that the Makefiles
+# name the right files, flags and order.  Only a run on the emulated
+# machine shows that the tools behave the same on the 286 as on the
+# host.  The same goes for config's output, because a host run does not
+# run config.  For the libraries, the programs, share and the manual,
+# the host test is tests/make/run.sh.
 #
-# With SHARE set, the directory in obj/tests has SHARE added to its
-# name.  tests/self/split.sh boots two or three machines at once, each
-# with its own share.
+# With SHARE set, the test's directory in obj/tests has SHARE added to
+# its name.  tests/self/split.sh boots two or three machines at once,
+# each building its own share of the work, and SHARE keeps their
+# directories apart.
 #
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
@@ -61,7 +66,7 @@ if [ -z "$ROOTFS" ]; then
 else
     buildbase
 fi
-# Build here what the system must build, to compare with.
+# Build on the host what the system must build, for the comparison.
 mk -C "$src/sys/PC" TOOLS=native
 mk -C "$src/sys/i286stand" TOOLS=native
 npc=$top/obj/nPC
@@ -86,13 +91,14 @@ has() {
     return 1
 }
 
-# Two file systems.  One is /usr/src: the sources and their Makefiles
-# (tools/srcmk.py), where the system leaves what it builds.  The other
-# has each file as it is built here, in the directory the system builds
-# it in.  It also has check.sh, which compares one directory's files,
-# and self.sh, the script the system runs.  The kernel records the date
-# it was built, so the system is told to use the date of the kernel
-# built here.
+# Two file systems.  src.fs is /usr/src: the sources and their Makefiles
+# (tools/srcmk.py), where the system leaves what it builds.  want.fs has
+# each file as the host built it, in the directory where the system
+# builds that file.  want.fs also has check.sh, which compares one
+# directory's files, and self.sh, the script the system runs.  The
+# kernel records the date it was built, so self.sh gives the system's
+# build the date of the kernel built on the host, and the two kernels
+# can match.
 cd "$out"
 cp "$ROOTFS" root.fs
 rm -rf fs
@@ -122,8 +128,9 @@ if has stand; then
     want sys/i286stand "$nstand"/*.bin "$nstand"/*.o "$nstand/boot" \
         "$nstand/memtest"
 fi
-# What config writes in sys/PC and sys/h.  The kernel's Makefile has
-# had config write them again here (obj/nPC/config).
+# The files config writes in sys/PC and sys/h.  The host build of the
+# kernel ran the host-compiled config to write them too
+# (obj/nPC/config).
 if has kernel; then
     want sys/PC $(make -s -C "$src/sys/PC" table | sed -n 's/^OBJS //p' |
         tr ' ' '\n' | sed "s|^|$npc/|") "$npc/unix" "$npc"/config/PC/*
@@ -201,12 +208,13 @@ TIMEOUT=${TIMEOUT:-90000} python3 -I "$top/tests/harness/runtest.py" \
 serial=$out/serial.txt
 if grep -q "^DIFFERS " "$serial"; then
     grep "^DIFFERS " "$serial" >&2
-    echo "$name: the system did not make those as they are made here" >&2
+    echo "$name: the files listed above, as the system built them," \
+        "differ from the host's" >&2
     exit 1
 fi
 got=$(tr -d '\r' < "$serial" | awk '/^same / { n += $3 } END { print n + 0 }')
 if [ "$got" != "$n" ]; then
-    echo "$name: $got of $n files made as they are made here" >&2
+    echo "$name: only $got of $n files the system built match the host's" >&2
     exit 1
 fi
 if ! grep -q "halting" "$serial"; then
@@ -216,8 +224,8 @@ fi
 python3 -I "$top/tools/fsck.py" self.img
 python3 -I "$top/tools/fsck.py" -p d self.img
 if [ -z "$install" ]; then
-    echo "$name: the system made $n files of itself ($PARTS), each" \
-        "what is made of it here"
+    echo "$name: the system built $n of its own files ($PARTS), each" \
+        "identical to the host's"
     exit 0
 fi
 if ! grep -q "^self: installed" "$serial"; then
@@ -225,7 +233,7 @@ if ! grep -q "^self: installed" "$serial"; then
     exit 1
 fi
 
-# Boot again, on the kernel and /boot the system built.
+# The second boot: on the kernel and /boot the system built.
 TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/self.img",$geometry,xtide --until halting \
     --type "login: " "root" \
@@ -237,5 +245,6 @@ if ! grep -q "^2.11 BSD UNIX for the 286 (made here)" \
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" self.img
-echo "$name: the system made $n files of itself ($PARTS), each what is" \
-    "made of it here, installed its kernel and /boot and started on them"
+echo "$name: the system built $n of its own files ($PARTS), each" \
+    "identical to the host's, installed its kernel and /boot, and" \
+    "started on them"

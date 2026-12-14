@@ -1,20 +1,22 @@
 # tests/self with HOST set.  run.sh reads this file once it has written
-# the sources to build (fs/src) and what each file must turn out to be
-# (want.proto).  The Makefiles run here, in $out/root/usr/src, under
-# this host's make, with these in place of the system's commands:
+# the sources to build (fs/src) and what each built file must match
+# (want.proto).  The Makefiles run on the build host, in
+# $out/root/usr/src, under the host's make, with these in place of the
+# system's commands:
 #
 #	cc	tools/cc -ccom, which links as the system's cc does; with
 #		-c, the compiler alone, one file at a time (tools/ncc)
-#	as, ld	the system's, compiled for this host
-#	yacc, lex   the system's, compiled for this host
+#	as, ld	the system's, compiled for the host
+#	yacc, lex   the system's, compiled for the host
 root=$out/root
 rm -rf "$root"
 python3 -I "$top/tests/self/hostroot.py" "$top" "$out/fs/src" "$root"
 mkdir "$root/bin"
 cat > "$root/bin/cc" <<END
 #!/bin/sh
-# A source is named as the tree has it, for what the compiler says of
-# its name (__FILE__) to be what it is where the system is built.
+# Pass each source file by its path in the tree, so that the name the
+# compiler records for it (__FILE__) is the same as when the system
+# builds it.
 n=\$#
 c=
 for a; do
@@ -63,13 +65,14 @@ if has kernel; then
     hmake sys/PC
 fi
 
-# Compare here each file that run.sh has the machine compare.
+# Compare, on the host, each file that run.sh has the emulated machine
+# compare.
 : > "$out/same"
 : > "$out/differs"
 : > "$out/unmade"
-# config writes a GNUmakefile for the host that builds the system.  It
-# is left out of the tree here, because this host's make would read it
-# (hostroot.py).
+# config writes a GNUmakefile, for building the system on a host.
+# hostroot.py leaves it out of the tree here, because the host's make
+# would read the GNUmakefile instead of the Makefile.
 sed -n 's/^f //p' want.proto | while read path mode from; do
     case $path in
     /check.sh|/self.sh|/install.sh) continue ;;
@@ -88,15 +91,16 @@ n=$(wc -l < "$out/same" | tr -d ' ')
 took=$(($(date +%s) - start))
 if [ -s "$out/unmade" ]; then
     sed 's/^/NOT MADE /' "$out/unmade" >&2
-    echo "$name: those were not made here ($out/make.log)" >&2
+    echo "$name: the host run did not make the files listed above" \
+        "($out/make.log)" >&2
     exit 1
 fi
 if [ -s "$out/differs" ]; then
     sed 's/^/DIFFERS /' "$out/differs" >&2
-    echo "$name: those are not made as they are by the Makefiles of" \
-        "usr/src" >&2
+    echo "$name: the files listed above differ from what usr/src's" \
+        "Makefiles make" >&2
     exit 1
 fi
-echo "$name: this machine's make made $n files of the system ($PARTS)" \
-    "from the system's Makefiles in $took s, each what the Makefiles" \
-    "of usr/src make"
+echo "$name: the host's make built $n of the system's files ($PARTS)" \
+    "from the system's Makefiles in $took s, each identical to what" \
+    "usr/src's Makefiles make"

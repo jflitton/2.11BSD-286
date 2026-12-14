@@ -23,21 +23,24 @@
 #                        (usr/src/sys/i286stand, obj/nstand or
 #                        obj/stand)
 #
-# These are the Makefiles' TOOLS, and each make here is passed it.  The
-# last two are exported for the programs and the diskette boot sector
-# that tests/harness/runtest.py builds.  Without TOOLS, the setting is
+# TOOLS is the Makefiles' own TOOLS variable, and each make run here is
+# passed the setting for its part.  TOOLS_PROGRAMS and TOOLS_BOOT are
+# exported, for the programs and the diskette boot sector that
+# tests/harness/runtest.py builds.  Without TOOLS, the setting is
 # DEFAULT, below: native, as in the Makefiles.  Whatever the setting,
-# the libraries on the disk (for cc there) and the compiler are built by
-# the system's own tools, as make build builds them (lib, usr.lib).
-# These variables say where the parts are:
+# the libraries installed on the disk (for the system's own cc) and the
+# compiler are built by the system's own tools, as make build builds
+# them (lib, usr.lib).
+#
+# After this file is sourced, these variables say where the parts are:
 #
 #   kernel   the kernel that is /unix
 #   bin      the programs, each with its symbols, under their installed
 #            names
 #   made     usr/src as the build's Makefiles left it, including what
 #            they built there and did not install (ntp's ntest)
-#   ccflag   the flag tools/cc needs to build a program the way those
-#            were built
+#   ccflag   the flag tools/cc needs to build a program the way the
+#            programs in bin were built
 #   stand    the boot programs, the boot sectors and /boot
 #   case     the suffix of a suite's directory in obj/tests, so that one
 #            case does not overwrite another: nothing for the cross
@@ -45,14 +48,15 @@
 #            k, p and b for their kernel, programs and boot programs when
 #            they are not used for all three
 #
-# buildsys builds these, then the root file system from them,
+# buildsys builds these parts, then the root file system from them,
 # obj/root/root.fs, and fails if it cannot.  Run one case at a time:
-# the root is the same file in every case.
+# every case writes its root to that same file.
 #
-# BUILT, set by tests/run.sh -j, says the system is built already with
-# TOOLS set to it, so buildbase and buildsys do nothing when the three
-# settings are that.  Suites then run side by side, and none rewrites
-# obj/root/root.fs while another copies it.
+# BUILT, set by tests/run.sh -j, names the TOOLS setting the system is
+# already built with.  When TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT
+# all equal BUILT, buildbase and buildsys do nothing.  Suites can then
+# run side by side, and none rewrites obj/root/root.fs while another
+# suite copies it.
 
 DEFAULT=native
 
@@ -135,8 +139,8 @@ buildbase() {
     fi
 }
 
-# Build those, then the programs and the root file system from them,
-# with upstream's Makefiles (usr/src/GNUmakefile).
+# Build what buildbase builds, then the programs and the root file
+# system from them, with upstream's Makefiles (usr/src/GNUmakefile).
 buildsys() {
     ! built || return 0
     buildbase
