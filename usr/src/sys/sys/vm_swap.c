@@ -146,16 +146,17 @@ swapin(p)
  *
  * 80286: the user structure and kernel stack go out last, as in
  * 2.11BSD, and p_addr becomes their place on the swap device.  Their
- * memory is freed whatever freecore says: a new process's are its own,
- * not its parent's.  uout brings the copy at p_addr up to date first.
+ * memory is freed whatever freecore says: a new process's user
+ * structure and kernel stack are its own, not its parent's.  uout brings
+ * the copy at p_addr up to date first.
  * A new process that there was no memory for has its user structure in
  * a buffer, and unewout writes it from there (newproc).
  * A process that swaps itself out is still running in its slot.  It is
  * copied out of the slot and back as usual while the write goes on.
  * After the write nothing more is copied out of the slot (ufree), and
- * the process runs on there until it calls swtch.  It comes back at
- * u_ssave, which the caller saved before calling here, so what it does
- * to the slot after the write does not matter.
+ * the process runs on there until it calls swtch.  The process comes
+ * back at u_ssave, which the caller saved before calling here, so what
+ * the process does to the slot after the write does not matter.
  *
  * SLOCK is set from the start to the end.  So a process's user
  * structure is in memory while either SLOAD or SLOCK is set, and on the

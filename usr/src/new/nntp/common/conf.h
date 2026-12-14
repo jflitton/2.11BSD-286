@@ -151,8 +151,8 @@
  */
 
 /*
- * 80286: the domain added to a host name that has none.  It is the
- * same as in rn's config.sh.
+ * 80286: the domain added to a host name that has none.  The domain is
+ * the same as in rn's config.sh.
  */
 #define	DOMAIN	"uucp"
 
@@ -170,8 +170,8 @@
  */
 
 /*
- * 80286: news, the user B news is usually installed as.  Another
- * site's user was here.  Without a user news, nntpd will not post.
+ * 80286: news, the user B news is usually installed as.  Upstream had
+ * another site's user here.  Without a user news, nntpd will not post.
  */
 #define	POSTER		"news"
 

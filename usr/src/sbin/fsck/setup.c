@@ -109,7 +109,7 @@ setup(dev)
 	/*
 	 * 80286: maps too big for msize go in segments of their own, so
 	 * that a big file system is checked in memory.  The scratch file
-	 * is used only if the system has no memory for them.
+	 * is used only if the system has no memory for the segments.
 	 */
 	mapfree();
 	if((off_t)msize < totsz &&

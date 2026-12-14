@@ -152,8 +152,8 @@ sched()
 		 * 80286: if nothing in memory can be swapped out, the
 		 * process will not fit until memory held by others is given
 		 * back: their pipes, which keep their memory while they are
-		 * swapped out.  Bring in another that fits, to run and give
-		 * its memory back, rather than wait for ever.
+		 * swapped out.  Bring in another process that fits, to run
+		 * and give its memory back, rather than wait for ever.
 		 */
 		if (maxsize == MINFINITY && inage == -1) {
 			(void)_spl0();
@@ -169,7 +169,7 @@ sched()
 
 /*
  * 80286: swap in a runnable process other than skip, the first that
- * fits.  Returns 1 if one was.
+ * fits.  Returns 1 if a process was swapped in.
  */
 swapany(skip)
 	struct proc *skip;

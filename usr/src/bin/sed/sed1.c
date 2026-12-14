@@ -583,7 +583,7 @@ union reptr	*ipc;
 				putc('\n', stdout);
 			}
 			if(aptr > abuf)	arout();
-			/* 80286: as at the end of the input (sed0.c) */
+			/* 80286: as sed0.c does at the end of the input */
 			if (ferror(stdout) || fclose(stdout) == EOF) {
 				fprintf(stderr, "sed: can't write the output\n");
 				exit(2);

@@ -101,8 +101,9 @@ rn: $(obj)
 getactive: getactive.o clientlib.o
 	$(CC) $(LDFLAGS) getactive.o clientlib.o -o getactive
 
-# 80286: build rn's own clientlib.o here, in rn's model.  The one in
-# $(NNTPSRC)/common is built for inews, in the small model.
+# 80286: build rn's own clientlib.o here, in rn's model.  The
+# clientlib.o in $(NNTPSRC)/common is built for inews, in the small
+# model.
 clientlib.o: $(NNTPSRC)/common/clientlib.c
 	$(CC) -c $(CFLAGS) $(NNTPSRC)/common/clientlib.c
 

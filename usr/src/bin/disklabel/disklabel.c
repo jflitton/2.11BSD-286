@@ -564,8 +564,9 @@ display(f, lp)
 	fprintf(f, "tracks/cylinder: %d\n", lp->d_ntracks);
 	fprintf(f, "sectors/cylinder: %d\n", lp->d_secpercyl);
 	fprintf(f, "cylinders: %d\n", lp->d_ncylinders);
-	/* 80286: as 4.4BSD's does.  The kernel's copy gives the size of
-	   the disk, which may be more than whole cylinders hold. */
+	/* 80286: sectors/unit, as 4.4BSD's disklabel prints it.  The
+	   kernel's copy of the label gives the size of the disk, which may
+	   be more than whole cylinders hold. */
 	fprintf(f, "sectors/unit: %ld\n", lp->d_secperunit);
 	fprintf(f, "rpm: %d\n", lp->d_rpm);
 	fprintf(f, "interleave: %d\n", lp->d_interleave);

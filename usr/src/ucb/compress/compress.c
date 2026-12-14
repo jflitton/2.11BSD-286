@@ -1343,8 +1343,8 @@ bigtab()
  * code.  The key is c << 16 + ent, not c << maxbits + ent, as a long
  * shift of 16 is a move and one of maxbits a loop; the codes do not
  * change.  The first probe, less than 2**16, is brought within hsize,
- * which for a file of less than 47000 bytes it may pass: the table
- * beyond hsize is not cleared.
+ * which the probe may pass for a file of less than 47000 bytes: the
+ * table beyond hsize is not cleared.
  */
 fcompress(ent, hshift)
 	code_int ent;

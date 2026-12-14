@@ -29,8 +29,8 @@ static  int		mthresh;		/* MTHRESHold in chars */
  * 80286: records of a whole number of words are exchanged and moved a
  * word at a time, which takes half as many moves as bytes.  A word may
  * be at an odd address: the 286 allows that.  EXCH exchanges the
- * records at a and b, leaving a and b at their ends.  It uses c, ii and
- * w, which each function that uses it declares.
+ * records at a and b, leaving a and b at their ends.  EXCH uses c, ii
+ * and w, which each function that uses EXCH declares.
  */
 static  int		qwords;			/* records are whole words */
 

@@ -73,7 +73,7 @@ int	nfile = NFILE;
  * there is a callout for every process, and 16 for the drivers and the
  * network, as in 4.3BSD.  With 2.11BSD's 16 + MAXUSERS, 22 here, a few
  * more than a dozen commands sleeping at once ran the system out of
- * them, and it stopped with "timeout table overflow".
+ * callouts, and the system stopped with "timeout table overflow".
  */
 #define NCALL (16 + NPROC)
 int	ncallout = NCALL;

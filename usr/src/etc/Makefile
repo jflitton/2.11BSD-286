@@ -9,8 +9,8 @@
 # *NOT* exist.
 
 # 80286: distribution makes a complete new root, laid out as the
-# running system has it.  usr/src/GNUmakefile runs it on the build
-# machine, with its own DESTDIR.  It first makes the root's
+# running system has it.  usr/src/GNUmakefile runs distribution on the
+# build host, with its own DESTDIR.  distribution first makes the root's
 # directories, listed one per line in dirs with each one's mode, owner
 # and group.  4.4BSD's distribution also makes the directories first,
 # so that the Makefiles of /usr/src have somewhere to install to.
@@ -19,7 +19,7 @@
 # table, is not installed, because the 286 has no autoconfig.  Nor is
 # rc.local: the 286's rc does its work.  /usr/adm, /var/run and
 # /var/db get mode 755, not 655, so that the owner can search them.
-# It also makes cron's log, and builds the aliases database with
+# distribution also makes cron's log, and builds the aliases database with
 # newaliases.  Without that database every sendmail waits for someone
 # to build it.
 

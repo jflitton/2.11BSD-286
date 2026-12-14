@@ -5,8 +5,8 @@ LIBES=
 LINT=	lint -ps
 XSTR=   /usr/ucb/xstr
 # 80286: make uses the large model, so its data can grow past one
-# 64K segment.  It needs a big stack because it keeps the lines it
-# reads and the commands it runs there (see defs).
+# 64K segment.  make needs a big stack because it keeps the lines it
+# reads and the commands it runs on the stack (see defs).
 MODEL=	-ml
 CFLAGS=	-O ${MODEL} -I. -I../ar
 LDFLAGS= -i ${MODEL} -stack 30000
