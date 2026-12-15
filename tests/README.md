@@ -328,7 +328,9 @@ say. `tests/memtest` builds the boot programs and memtest as
   `make`. It has the system's `yacc` and `lex` turn `awk`'s grammar and
   scanner into C, which must be the same C that the build's own `yacc` and
   `lex` made. It pings the loopback interface and logs in over it with
-  `telnet` as the new user. That user runs `ps`, `w` and `netstat`, gives
+  `telnet` as the new user. That user pages through a file in `vi` with
+  Page Down and Page Up, which only the `.exrc` that `adduser` gave the
+  user maps. That user runs `ps`, `w` and `netstat`, gives
   `cron` and `at` each a job that must run as that user, and changes the
   full name and the password. The test then sets up the Ethernet interface,
   an emulated NE2000 on the emulator's own network, and pings the gateway.

@@ -24,12 +24,16 @@ the account cannot be used until passwd has given it one. adduser is
 written in C rather than as a shell script, because the Bourne shell has
 no arithmetic for finding a free uid, and would run expr for each sum.
 
-/usr/skel has a new user's .profile, .cshrc and .login, which adduser
-copies. Upstream's adduser(8) names the directory, but upstream's tree
-has nothing in it, so these files are this port's own. adduser's
+/usr/skel has a new user's .profile, .cshrc, .login and .exrc, which
+adduser copies. Upstream's adduser(8) names the directory, but upstream's
+tree has nothing in it, so these files are this port's own. adduser's
 Makefile installs them with adduser (usr/src/local/adduser). They are
 root's files without root's prompt and paths, and with the same erase
-character on the console's screens. Under tcsh, .cshrc sets the prompt
-to the user, the machine and the directory, as in guest@pc286:~% .
+character on the console's screens. .exrc has root's maps for vi, so
+that End, Page Up, Page Down, Delete and Insert work for every user.
+Without them vi takes a key's escape sequence as commands: Page Up
+ends in ~, which changes the case of a letter. Under tcsh, .cshrc sets
+the prompt to the user, the machine and the directory, as in
+guest@pc286:~% .
 Root's .cshrc and .login do the same with # at the end. The C shell
 knows nothing of these % escapes, so it keeps the prompts it had.

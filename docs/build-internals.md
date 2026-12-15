@@ -232,7 +232,9 @@ console's screens ([the console](console.md)), and the hints
 `.profile` shows root on a new system until each step is done: that
 root has no password, and that there are no user accounts yet. Root's
 `.exrc` is this
-port's own, and `etc/root`'s Makefile installs it too. So is
+port's own, and `etc/root`'s Makefile installs it too. A new user gets
+the same maps: `adduser`'s Makefile installs them in `/usr/skel`, and
+`adduser` copies that directory's files to each new home. So is
 `/etc/csh.cshrc`, which every tcsh reads first: it binds Home, End and
 Delete for tcsh's line editor, as an xterm and the console's screens
 send them. `/etc` also has

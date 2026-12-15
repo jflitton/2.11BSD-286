@@ -36,10 +36,13 @@
 # and uses vi.
 #
 # Over the loopback interface, the test pings, and logs in with telnet
-# as the new user, in csh.  The new user looks at its processes, the
-# users and the connections with ps, w and netstat, gives cron a table
-# and at a job, changes its full name with chfn and its password with
-# passwd, and logs in again with the new password.
+# as the new user, in csh.  The new user pages through a file in vi
+# with Page Down and Page Up.  Only the .exrc that adduser gave the user
+# maps those keys: without it, vi changes the case of a letter and the
+# cursor stays on the first line.  The new user looks at its processes,
+# the users and the connections with ps, w and netstat, gives cron a
+# table and at a job, changes its full name with chfn and its password
+# with passwd, and logs in again with the new password.
 #
 # On the Ethernet, the test sets up the interface with /etc/rc.conf and
 # /etc/netstart, pings the network's gateway, shows the gateway's
@@ -142,12 +145,14 @@ KHOME=${ESC}OH
 KEND=${ESC}OF
 KDELETE=${ESC}[3~
 # Home and End as an xterm sends them in its normal mode, which tcsh
-# leaves the xterm in, and as the console's screens send them.  Page Up.
+# leaves the xterm in, and as the console's screens send them.  Page Up
+# and Page Down.
 XHOME=${ESC}[H
 XEND=${ESC}[F
 VHOME=${ESC}[1~
 VEND=${ESC}[4~
 KPGUP=${ESC}[5~
+KPGDN=${ESC}[6~
 # $services is /etc/services with its final newline kept, which a plain
 # $(cat) would drop.  Over telnet the host types it three times into
 # cat, and the system compares what arrived with three copies of its
@@ -274,6 +279,9 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "login: " 'guest' \
     --type "Password:" 'Gu3st-pw' \
     --type "% " 'echo "tel""net-in"; who; echo "as-gu""est"; ls -l /etc/passwd; cat /etc/master.passwd' \
+    --type "% " "awk 'BEGIN { for (i = 1; i <= 99; i++) print \"line\" i }' </dev/null >pg; vi pg" \
+    --type '"pg" 99 lines' "${KPGDN}${KPGDN}${KPGUP}:.w pgat${CR}:q!" \
+    --type "% " 'echo "pg""-at-`cat pgat`"' \
     --type "% " 'sleep 20 & ps axu | grep "[s]leep 20"; w -s | grep "^gu""est"; echo "est-`netstat -n | grep -c ESTAB`"; kill %1' \
     --type "% " 'crontab -l; echo "* * * * * date >/tmp/gcron" >ct; crontab ct; crontab -l | grep gcron; echo "echo ran >/tmp/gat" | at 2359; atq' \
     --type "% " "setenv EDITOR ed; chfn${CR}!sleep 2${CR}/^Full Name/s/Guest User/Gus Guest/${CR}w${CR}q" \
@@ -335,6 +343,7 @@ for want in "root has no password: run passwd" \
     "db-same" "Added guest, uid 100, in /home/guest." \
     "Also in: wheel staff" "^wheel:\*:0:root,guest" "^staff:\*:10:guest" \
     "rw-r--r-- *1 guest *guest .* .cshrc" \
+    "rw-r--r-- *1 guest *guest .* .exrc" "pg-at-line[1-9][0-9]" \
     "guest:\*:100:31:Gus Guest,,,:/home/guest:/bin/tcsh" \
     "newfs: /sbin/mkfs -m 2 -n [0-9]* -i 4096 -s 2000 /dev//*rwd0d" "m/n = 2 " \
     "\*\* Phase 5 - Check Free List" "\*\* File system is clean; not checking" \
