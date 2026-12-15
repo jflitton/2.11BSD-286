@@ -1,12 +1,14 @@
 #!/bin/sh
 #
-# partition disk
+# partition disk [ srcsize ]
 #
 # Give a disk a label for the system: the root file system in partition
 # a, swap in b, and, if asked for, a partition d for the sources.  It
 # asks the sizes of swap and d, shows the partitions, and writes the
 # label only when told to.  The root gets the rest of the disk.  What
-# was on the disk is lost.  docs/install.md has the steps around it.
+# was on the disk is lost.  srcsize is the size of d to offer, in MB:
+# 0 if not given, or if the root would be left less than 40 MB.
+# docs/install.md has the steps around it.
 #
 PATH=/bin:/sbin:/usr/bin
 export PATH
@@ -14,7 +16,7 @@ case "$1" in
 wd[0-9]|sd[0-9])
 	disk=$1 ;;
 *)
-	echo "usage: partition disk, such as wd0 or sd0" >&2
+	echo "usage: partition disk [srcsize], such as partition wd0" >&2
 	exit 1 ;;
 esac
 l=/tmp/part$$
@@ -37,10 +39,17 @@ read swap
 case "$swap" in
 "")	swap=16 ;;
 esac
-echo -n "Size of /usr/src in MB (0 for none) [0]: "
+defsrc=${2-0}
+# A swap size that is not a number is refused below.
+left=`expr $size - \( "$swap" + "$defsrc" \) \* 2048 2> /dev/null`
+if expr "$left" \< 81920 > /dev/null
+then
+	defsrc=0
+fi
+echo -n "Size of /usr/src in MB (0 for none) [$defsrc]: "
 read src
 case "$src" in
-"")	src=0 ;;
+"")	src=$defsrc ;;
 esac
 if expr "$swap" : '[0-9][0-9]*$' > /dev/null && expr "$src" : '[0-9][0-9]*$' > /dev/null
 then
