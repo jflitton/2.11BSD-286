@@ -11,9 +11,9 @@ CFLAGS=	 -O ${DEFS}
 CC=	cc
 
 SRCS=	getopt.c getsubopt.c strtol.c strtoul.c imaxabs.c imaxdiv.c lconv.c \
-	localeconv.c setlocale.c strtomax.c
+	localeconv.c setlocale.c strtomax.c strtod.c
 OBJS=	getopt.o getsubopt.o strtol.o strtoul.o imaxabs.o imaxdiv.o lconv.o \
-	localeconv.o setlocale.o strtomax.o
+	localeconv.o setlocale.o strtomax.o strtod.o
 
 # 80286: each file is compiled once per memory model.  The small model's
 # object stays here, the medium's goes in m/ and the large's in l/.  A

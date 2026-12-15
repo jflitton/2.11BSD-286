@@ -145,6 +145,10 @@ Left out:
 `nlist` is in the library, and reads this system's format ([programs
 that read the kernel](#programs-that-read-the-kernel)).
 
+`strtod`, which `stdlib.h` declares and upstream's library lacked, is
+the port's own (`stdlib/strtod.c`). It finds where the number ends and
+has `atof` convert it.
+
 `fseek` has 4.4BSD's optimisation back; upstream took the optimisation
 out because it was of no use on the PDP-11. A seek within the data a
 stream has already read moves within the stream's buffer, and a seek

@@ -165,7 +165,7 @@ STDIO=	clrerr exit fclose fdopen findfp fflush fopen fprintf fpurge fread \
 	vfprintf vfscanf vprintf vscanf vsnprintf vsprintf wbuf flags \
 	refill wsetup pfcom acvt puts fputs fgetc fgets gets fgetln
 STDLIB=	getopt getsubopt strtol strtoul imaxabs imaxdiv lconv localeconv \
-	setlocale strtomax
+	setlocale strtomax strtod
 STRING=	strcspn strpbrk strerror strsep strspn strstr strtok
 COMPAT41= ftime gtty nice pause rand stty times utime
 COMPAT43= creat gethostid sethostid sigcompat setregid setreuid setrgid \
