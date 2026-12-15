@@ -37,7 +37,7 @@ _bootinfo:
 _basemem:
         resw    1               ; K of memory below 640K
 _extmem:
-        resw    1               ; K of memory above 1M
+        resw    1               ; K of memory from 1M to 16M
 _crtcport:
         resw    1               ; the display's CRT controller: 3B4h for
                                 ;   monochrome, 3D4h for colour
@@ -76,7 +76,10 @@ rdheads:
         int     0x15
         jnc     .ext
         xor     ax, ax
-.ext:   mov     [_extmem], ax
+.ext:   cmp     ax, 15 * 1024   ; a 286 reaches 16M
+        jbe     .ext2
+        mov     ax, 15 * 1024
+.ext2:  mov     [_extmem], ax
 
 ; The BIOS's table for each drive on the AT disk controller: 16 bytes, at
 ; the address in INT 41h's vector for drive 0 and in INT 46h's for drive

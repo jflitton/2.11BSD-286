@@ -132,12 +132,17 @@ _biosmem:
         int     0x12
         ret
 
-; biosext(): K of memory above 1M.
+; biosext(): K of memory above 1M, up to 16M.  A 286 reaches no further.
+; The BIOS of a later machine can report up to 64M, more than an int
+; holds.
 _biosext:
         mov     ah, 0x88
         int     0x15
-        jnc     .out
+        jnc     .cap
         xor     ax, ax
+.cap:   cmp     ax, 15 * 1024
+        jbe     .out
+        mov     ax, 15 * 1024
 .out:   ret
 
 ; extmove(buffer, low, high): have the BIOS copy the 1024 bytes at
