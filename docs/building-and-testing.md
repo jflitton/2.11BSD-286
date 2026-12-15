@@ -162,6 +162,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
 | the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
+| the memory the kernel or `/boot` finds, or how `/boot` loads the miniroot | `tests/kernel` | |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |

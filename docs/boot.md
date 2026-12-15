@@ -240,7 +240,9 @@ image above 1M, enabled address line 20 and moved the interrupt
 controllers' vectors clear of the processor's exceptions. Then
 `mch_start.s` enters protected mode and calls `main`, which creates the
 first process and becomes the swapper. `mch_start.s`'s comments go
-through each step.
+through each step. The kernel uses the memory below 16 MB, which is all
+a 286 addresses. A later machine with more memory has the rest left
+unused.
 
 The global descriptor table's slots are in
 [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own segments

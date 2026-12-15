@@ -81,9 +81,10 @@ own --tape, up to four.  86Box only.
 --fda and --fdb put the diskette IMAGE in drive A or B, and whatever is
 written to it changes the image.  The drive is 3.5 inch for an image of
 1474560 bytes and 5.25 inch for one of 1228800, or as SIZE says (one of
-those two sizes).  The machine's CMOS memory is set to match.  With --fda
-there is no EXECUTABLE: the machine boots from that diskette, if it can.
-86Box only.
+those two sizes).  The PS/2's CMOS memory is set to match.  The other
+machines' CMOS memory has drive A a 1.44 MB diskette and no drive B, so
+they take only --fda, with a 1.44 MB diskette.  With --fda there is no
+EXECUTABLE: the machine boots from that diskette, if it can.  86Box only.
 
 With --until the run does not end at the "@exit" line, but when the
 program has written TEXT after it.  A system has to bring its disks up to
@@ -723,13 +724,14 @@ def free_port():
 #   fast  the same machine with a 25 MHz 286: for any test except those
 #         that time the system;
 #   at    a 25 MHz AT clone with 16 MB, the machine a release ships
-#         (tools/release.py).
+#         (tools/release.py);
+#   486dx an AMI 486 board with 64 MB, more memory than a 286 addresses.
 # Each machine's CMOS memory is the file named for it in 86Box
 # (machine = NAME), NAME.nvr.  MEM in the environment, in K, sets how
 # much memory the machine has, in place of the configuration file's
 # mem_size: 1024 for the least the system runs in.
 CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
-        "at": "86box-at.cfg"}
+        "at": "86box-at.cfg", "486dx": "86box-486dx.cfg"}
 
 # VIDEO in the environment puts IBM's EGA in place of the machine's own
 # VGA: "ega" with IBM's colour monitor (5154), "ega-mono" with its
@@ -1000,11 +1002,12 @@ def start_86box(box, img, out, com1, args=(), env=None):
         shutil.copy(os.path.join(HARNESS, nvr), os.path.join(vm, "nvr"))
     mem = os.environ.get("MEM")
     nofpu = os.environ.get("FPU") == "none"
-    if FD[0] or FD[1] or mem or nofpu:
-        if nvr != "ibmps2_m30_286.nvr":
-            sys.exit("--fda, --fdb, MEM and FPU: only the PS/2's CMOS "
-                     "memory can be set for them")
-        cmos_setup(os.path.join(vm, "nvr", nvr), mem, nofpu)
+    if nvr == "ibmps2_m30_286.nvr":
+        if FD[0] or FD[1] or mem or nofpu:
+            cmos_setup(os.path.join(vm, "nvr", nvr), mem, nofpu)
+    elif FD[1] or mem or nofpu or FD[0] and FD[0][2] != 4:
+        sys.exit("--fdb, MEM, FPU and a 1.2 MB --fda: only the PS/2's "
+                 "CMOS memory can be set for them")
     if HD and HD[4].startswith("mfm:"):
         if nvr != "gw286ct.nvr":
             sys.exit("mfm: only on the AT clone (CPU=at)")

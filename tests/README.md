@@ -281,7 +281,11 @@ say. `tests/memtest` builds the boot programs and memtest as
   break, `fork`, `execve`, `vfork`, `wait`, pipes, signals, faults and a
   287 error. It runs twelve processes at once in five slots, and 24 processes that together need more
   memory than the kernel has available, so that some are swapped out and
-  back in. The test then boots thirteen more times with the root file
+  back in. The second boot runs the same test on a 486 with 64 MB
+  (`CPU=486dx`), from a diskette that holds `/boot`, the kernel, and the
+  root as `miniroot`, as the install diskette does. `/boot` must load the
+  miniroot, and the kernel must use only the memory below 16 MB, which
+  the test's processes then fill. The test then boots thirteen more times with the root file
   system and the swap area on a hard disk: IDE, MFM, IDE on each of four
   8-bit cards, and SCSI ([disks](../docs/disks.md)). On these boots the test
   also reads and writes a partition directly and keeps files of 300K, and
@@ -734,8 +738,18 @@ With `CPU=at`, the machine is the one a release ships: a GW-286CT GEAR,
 an AT clone with the C&T SCAT chipset, at 25 MHz with a 287 and 16 MB
 (`tests/harness/86box-at.cfg`, [releases](../docs/release.md)). Each machine's
 CMOS memory is the file in `tests/harness` named for it, here
-`gw286ct.nvr`. `--fda` and `--fdb` work only on the PS/2, whose CMOS
-memory `runtest.py` knows how to change for them.
+`gw286ct.nvr`.
+
+With `CPU=486dx`, the machine is an AMI 486 board with the C&T CS4031
+chipset and AMI's BIOS of 11/11/92, with a 486DX2 at 66 MHz and 64 MB
+(`tests/harness/86box-486dx.cfg`, `cs4031.nvr`). It has more memory than
+a 286 addresses: its BIOS reports 64512K above 1M. `tests/kernel` boots
+the system there.
+
+`runtest.py` changes the PS/2's CMOS memory to match the diskettes
+given with `--fda` and `--fdb`. The other machines' CMOS memory has a
+1.44 MB drive A and no drive B, so they take only `--fda`, with a 1.44
+MB diskette.
 
 With `MEM` in the environment, in K, the PS/2 has that much memory in
 place of 4 MB, and its CMOS memory says so, or the BIOS stops at error

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Test the kernel.  Build the kernel (usr/src/sys/PC), build a root file
 # system whose /etc/init is a test program (tests/kernel/init.c), and
-# boot that kernel with that root in the emulator, first from a RAM disk
-# and then from each kind of hard disk below.
+# boot that kernel with that root in the emulator: first from a RAM disk,
+# then from a RAM disk that /boot loads on a machine with 64 MB, and then
+# from each kind of hard disk below.
 #
 # The kernel, the test programs, /boot and the boot blocks are built by
 # the system's own compiler, assembler and linker, or with TOOLS=cross
@@ -207,6 +208,30 @@ diskboot() {
     fi
 }
 
+# Case mem64: a 486 with 64 MB (CPU=486dx), more memory than a 286
+# reaches.  Its BIOS reports 64512K above 1M, which is negative as a
+# 16-bit int.  The machine boots from a diskette that holds /boot, the
+# kernel, and root.fs as /miniroot, as the install diskette does.  /boot
+# must load the miniroot, and the kernel must use only the memory below
+# 16M: 640K, and 15M above 1M.  rdswap=29000 gives the swap area in
+# memory all but about 400K of the memory above 1M.  So the test's
+# processes get the memory just below 16M, and must swap.  Memory past
+# 16M would be no use to them: a descriptor holds 24 bits of address,
+# so a segment there would be the memory near 0, where the kernel is.
+cp "$kernel" unix.mem64
+python3 -I "$top/tools/kpatch.py" unix.mem64 rdswap=29000
+{
+    echo "f /boot 644 boot"
+    echo "f /unix 644 unix.mem64"
+    echo "f /miniroot 644 root.fs"
+} > mem64.proto
+python3 -I "$top/tools/mkfs.py" -s 1440 mem64.proto mem64.img > /dev/null
+dd if="$stand/flboot.bin" of=mem64.img conv=notrunc 2> /dev/null
+CPU=486dx python3 -I "$top/tests/harness/runtest.py" --fda mem64.img \
+    --until halting --boot $t-mem64
+grep -q ", miniroot 200K" "$top/obj/tests/$t-mem64/serial.txt"
+grep -q "^phys mem  = 16384000" "$top/obj/tests/$t-mem64/serial.txt"
+
 # Case wd: an IDE drive the size of a PC/AT's, with a PC partition
 # table, which the machine boots from.  The BIOS runs the drive's first
 # sector (mbr.s), which runs the system's boot block, which loads /boot.
@@ -370,10 +395,10 @@ case $cards in
     diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
     grep -q "^wd: 8-bit IDE adapter at 0x300" \
         "$top/obj/tests/$t-lotech/serial.txt"
-    boots=thirteen ;;
+    boots=fifteen ;;
 *)
     echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
-    boots=ten ;;
+    boots=twelve ;;
 esac
 
 # Case sd: a SCSI disk on an Adaptec adapter in its default setup, with
