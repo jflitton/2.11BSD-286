@@ -48,8 +48,8 @@ echo ""
 echo -n "Install the sources (30 MB)? [n] "
 read src || exit 1
 case "$src" in
-y|yes)	sets="base src" ;;
-*)	sets=base ;;
+y|yes)	sets="base src"; srcsize=64 ;;
+*)	sets=base; srcsize=0 ;;
 esac
 while :
 do
@@ -89,7 +89,8 @@ do
 	esac
 	echo "install: no disk $disk; the disks are$disks"
 done
-partition $disk || exit 1
+# With the sources, offer them a partition with room to build in.
+partition $disk $srcsize || exit 1
 
 echo ""
 echo "Installing; this takes up to an hour."
