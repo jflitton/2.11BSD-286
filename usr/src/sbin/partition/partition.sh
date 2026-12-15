@@ -6,9 +6,12 @@
 # a, swap in b, and, if asked for, a partition d for the sources.  It
 # asks the sizes of swap and d, shows the partitions, and writes the
 # label only when told to.  The root gets the rest of the disk.  What
-# was on the disk is lost.  srcsize is the size of d to offer, in MB:
-# 0 if not given, or if the root would be left less than 40 MB.
-# docs/install.md has the steps around it.
+# was on the disk is lost.  A srcsize other than 0 says that the
+# sources will be installed.  d is then offered at srcsize MB, or at 40
+# if that leaves the root less than 40 MB.  The sources must have 40
+# MB: about 35, and room to work.  So d must be 40 MB or more, or, with
+# no d, the root 80 MB or more.  docs/install.md has the steps around
+# it.
 #
 PATH=/bin:/sbin:/usr/bin
 export PATH
@@ -39,12 +42,23 @@ read swap
 case "$swap" in
 "")	swap=16 ;;
 esac
-defsrc=${2-0}
-# A swap size that is not a number is refused below.
-left=`expr $size - \( "$swap" + "$defsrc" \) \* 2048 2> /dev/null`
-if expr "$left" \< 81920 > /dev/null
+want=${2-0}
+# The size of d to offer.  A swap size that is not a number is refused
+# below.
+defsrc=0
+if test "$want" != 0
 then
-	defsrc=0
+	for d in $want 40
+	do
+		left=`expr $size - \( "$swap" + $d \) \* 2048 2> /dev/null`
+		if expr "$left" \< 81920 > /dev/null 2>&1
+		then
+			:
+		else
+			defsrc=$d
+			break
+		fi
+	done
 fi
 echo -n "Size of /usr/src in MB (0 for none) [$defsrc]: "
 read src
@@ -74,6 +88,20 @@ then
 	echo "partition: that leaves the root less than 40 MB" >&2
 	rm -f $l
 	exit 1
+fi
+if test "$want" != 0
+then
+	if test $src = 0 && expr $as \< 163840 > /dev/null
+	then
+		echo "partition: with the sources, the root needs 80 MB" >&2
+		rm -f $l
+		exit 1
+	elif test $src != 0 && expr $src \< 40 > /dev/null
+	then
+		echo "partition: the sources need a /usr/src of 40 MB" >&2
+		rm -f $l
+		exit 1
+	fi
 fi
 
 echo ""

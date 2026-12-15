@@ -45,7 +45,7 @@ fi
 route add default $gateway 1 > /dev/null || exit 1
 
 echo ""
-echo -n "Install the sources (30 MB)? [n] "
+echo -n "Install the sources (35 MB)? [n] "
 read src || exit 1
 case "$src" in
 y|yes)	sets="base src"; srcsize=64 ;;
