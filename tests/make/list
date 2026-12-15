@@ -3256,6 +3256,7 @@
 /usr/share/zoneinfo/WET f 644 0.0
 /usr/skel d 755 0.0
 /usr/skel/.cshrc f 644 0.0
+/usr/skel/.exrc f 644 0.0
 /usr/skel/.login f 644 0.0
 /usr/skel/.profile f 644 0.0
 /usr/spool d 755 0.0
