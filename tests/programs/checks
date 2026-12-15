@@ -1649,11 +1649,14 @@ cp /usr/man/whatis w
 sh /usr/adm/weekly
 cmp w /usr/man/whatis && echo same
 ls /usr/adm | grep '[.][0-9]'
+ls -l /usr/adm/authlog /usr/adm/authlog.0.Z | awk '{ print $1 }'
 find zdump.0
 --
 Subject: weekly run output
 
 Rotating messages:
+
+Rotating authlog:
 
 Rotating cron:
 
@@ -1663,12 +1666,15 @@ Rebuilding find database:
 same
 acct.0.Z
 acct.1.Z
+authlog.0.Z
 cron.0.Z
 daemonlog.0
 daemonlog.1
 debuglog.0
 debuglog.1
 messages.0.Z
+-rw-------
+-rw-------
 /usr/man/cat8/zdump.0
 == monthly
 sh /usr/adm/monthly | awk '{ print $1 }'

@@ -29,8 +29,8 @@ root's files.
 Behaviour that users now expect, and that upstream's programs lack, goes
 in separate programs of the port's own, beside upstream's rather than in
 their place: `adduser`, `bench` (a benchmark), `ve` (an editor in the
-style of `vim`), `gzip`, `wget` and `pkg` ([pkg](pkg.md)). These
-programs are kept where 2.11BSD keeps a site's own programs:
+style of `vim`), `gzip`, `wget`, `sudo` and `pkg` ([pkg](pkg.md)).
+These programs are kept where 2.11BSD keeps a site's own programs:
 
 - Each has a directory in `usr/src/local`, which
   `usr/src/local/Makefile` lists in `PORT`, apart from upstream's
@@ -144,6 +144,10 @@ Left out:
 
 `nlist` is in the library, and reads this system's format ([programs
 that read the kernel](#programs-that-read-the-kernel)).
+
+`strtod`, which `stdlib.h` declares and upstream's library lacked, is
+the port's own (`stdlib/strtod.c`). It finds where the number ends and
+has `atof` convert it.
 
 `fseek` has 4.4BSD's optimisation back; upstream took the optimisation
 out because it was of no use on the PDP-11. A seek within the data a
@@ -430,8 +434,8 @@ large-model program built by the system's compiler that takes 200K from
 `malloc`. `tests/ccom` also runs its checks of the code the compiler
 generates as a second large-model program on the system. By default the
 system's own compiler builds every program in the root, so it also
-builds the large-model programs: `window`, `make`, `gzip`, `wget`, `pkg`
-and `c2l`.
+builds the large-model programs: `window`, `make`, `gzip`, `wget`, `pkg`,
+`sudo`, `visudo` and `c2l`.
 
 ## Programs that read the kernel
 
@@ -645,6 +649,7 @@ These may surprise a user, and are as upstream has them:
 | [`local/gzip`](../usr/src/local/gzip/README.286) | `gzip`, `gunzip` |
 | [`local/less`](../usr/src/local/less/README.286) | `less` |
 | [`local/mtools`](../usr/src/local/mtools/README.286) | `mtools` |
+| [`local/sudo`](../usr/src/local/sudo/README.286) | `sudo`, `visudo` |
 | [`local/ve`](../usr/src/local/ve/README.286) | `ve` |
 | [`local/wget`](../usr/src/local/wget/README.286) | `wget` |
 | [`man`](../usr/src/man/README.286) | the manual, `man`, `whatis` |

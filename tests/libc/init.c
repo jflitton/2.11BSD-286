@@ -45,7 +45,7 @@
 #endif
 #endif
 
-double	modf(), ldexp(), frexp(), atof();
+double	modf(), ldexp(), frexp(), atof(), strtod();
 char	*sbrk(), *brk();
 char	*ctime();
 
@@ -354,6 +354,14 @@ conversions()
 	    "strtol and strtoul");
 	check(atof("3.25") == 3.25 && atof("-1e3") == -1000.0 && atof(".5") == 0.5,
 	    "atof");
+	/* strtod is atof that says where the number ends: after the
+	 * digits, not at an e with no digits after it, and at the start
+	 * when there is no number. */
+	check(strtod(" -2.5e2x", &end) == -250.0 && *end == 'x' &&
+	    strtod("7e", &end) == 7.0 && *end == 'e' &&
+	    strtod("+.25", &end) == 0.25 && *end == 0 &&
+	    strtod("x1", &end) == 0.0 && *end == 'x' &&
+	    strtod(". ", &end) == 0.0 && *end == '.', "strtod");
 	d = atof("1e-300") * 1e300;
 	check(d > 0.999 && d < 1.001, "atof of a double smaller than a float");
 	d = modf(-3.75, &ip);

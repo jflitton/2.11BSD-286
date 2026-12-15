@@ -137,7 +137,8 @@ tests/system/run.sh     # the system, booted from a hard disk to multi-user:
                         # password, makes a file system, reads the log
                         # and the accounting, logs in again over the
                         # loopback interface with telnet as that user,
-                        # who gives cron and at something to run, and
+                        # who gives cron and at something to run and
+                        # uses sudo, and
                         # from the host over an emulated NE2000, as an
                         # xterm in a big window; reboots with
                         # Ctrl-Alt-Del and comes up with its root clean
@@ -327,13 +328,16 @@ say. `tests/memtest` builds the boot programs and memtest as
   It does arithmetic with `expr`, `awk`, `bc` and `dc`, and uses `egrep` and
   `make`. It has the system's `yacc` and `lex` turn `awk`'s grammar and
   scanner into C, which must be the same C that the build's own `yacc` and
-  `lex` made. It pings the loopback interface and logs in over it with
-  `telnet` as the new user. That user pages through a file in `vi` with
-  Page Down and Page Up, which only the `.exrc` that `adduser` gave the
-  user maps. That user runs `ps`, `w` and `netstat`, gives
-  `cron` and `at` each a job that must run as that user, and changes the
-  full name and the password. The test then sets up the Ethernet interface,
-  an emulated NE2000 on the emulator's own network, and pings the gateway.
+  `lex` made, and has `visudo` check `/etc/sudoers`. It pings the loopback
+  interface and logs in over it with `telnet` as the new user. That user
+  pages through a file in `vi` with Page Down and Page Up, which only the
+  `.exrc` that `adduser` gave the user maps. That user runs `ps`, `w` and
+  `netstat`, gives `cron` and `at` each a job that must run as that user,
+  runs commands as root and as `daemon` with `sudo` and edits a file in
+  `/etc` with `sudoedit`, and changes the full name and the password.
+  Root then finds each use of `sudo` in `/usr/adm/authlog`. The test then
+  sets up the Ethernet interface, an emulated NE2000 on the emulator's own
+  network, and pings the gateway.
   The host logs in over that network with telnet, sends a file each way, and
   edits with `vi` in a window of 200 by 80. Then the test presses
   Ctrl-Alt-Del. The system must restart with its root clean, so that `fsck`
@@ -529,9 +533,10 @@ say. `tests/memtest` builds the boot programs and memtest as
 ## Not done, or not tested
 
 - The only large-model programs are `window`, `make`, `gzip`, `wget`,
-  `pkg` and `c2l`, the large-model build of `c2`. A program moved to the
-  large model needs checking first (`tools/lmlint.py`), and so does each library it
-  uses except the C library, which has been checked. A program that
+  `pkg`, `sudo`, `visudo` and `c2l`, the large-model build of `c2`. A
+  program moved to the large model needs checking first
+  (`tools/lmlint.py`), and so does each library it uses except the C
+  library, which has been checked. A program that
   reads kernel structures with pointers in them, as `top`, `ps` and `w`
   do, cannot be moved, because the kernel's pointers are two bytes.
 - `csh`'s file name completion, and `tcsh` as a login shell, have not

@@ -918,6 +918,11 @@ struct code	PriNames[] = {
 	NULL,		-1
 };
 
+/*
+ * 80286: news, uucp, authpriv and ftp were missing, though syslog.h
+ * has them and syslogd(8) says it knows every facility in syslog(3).
+ * sudo logs to authpriv.
+ */
 struct code	FacNames[] = {
 	"kern",		LOG_KERN,
 	"user",		LOG_USER,
@@ -927,7 +932,11 @@ struct code	FacNames[] = {
 	"mark",		LOG_MARK,
 	"syslog",	LOG_SYSLOG,
 	"lpr",		LOG_LPR,
+	"news",		LOG_NEWS,
+	"uucp",		LOG_UUCP,
 	"cron",		LOG_CRON,
+	"authpriv",	LOG_AUTHPRIV,
+	"ftp",		LOG_FTP,
 	"local0",	LOG_LOCAL0,
 	"local1",	LOG_LOCAL1,
 	"local2",	LOG_LOCAL2,

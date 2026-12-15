@@ -9,7 +9,7 @@ LDFLAGS= -i
 # for the PDP-11's overlays.  PORT lists this port's own programs, which
 # `make port' makes alone.
 UPSTREAM= afio cxref ddd less mtools welcome qterm zmodem
-PORT=	adduser bench gzip pkg ve wget
+PORT=	adduser bench gzip pkg sudo ve wget
 SUBDIR=	${UPSTREAM} ${PORT}
 
 # C programs that live in the current directory and do not need
@@ -28,8 +28,8 @@ ${SUBDIR}: FRC
 FRC:
 
 install: FRC
-	-mkdir -p ${MANDIR}/cat1 ${MANDIR}/cat8
-	-chmod 755 ${MANDIR} ${MANDIR}/cat1 ${MANDIR}/cat8
+	-mkdir -p ${MANDIR}/cat1 ${MANDIR}/cat5 ${MANDIR}/cat8
+	-chmod 755 ${MANDIR} ${MANDIR}/cat1 ${MANDIR}/cat5 ${MANDIR}/cat8
 	-for i in ${SUBDIR}; do \
 		(cd $$i; make install); done
 	-sh /usr/sbin/makewhatis ${MANDIR}

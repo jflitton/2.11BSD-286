@@ -1,7 +1,12 @@
 syslogd
 =======
 
-syslogd is upstream's, unchanged. Messages reach it from three places:
+syslogd is upstream's, with the facilities it was missing: news, uucp,
+authpriv and ftp. syslog.h had them, and syslogd(8) says syslogd knows
+every facility in syslog(3), but its own table of names left them out,
+and it ignored a line of syslog.conf that named one of them. sudo logs
+to authpriv. logger's table gets them too, and syslog, lpr and cron,
+which it also lacked. Messages reach it from three places:
 
 - programs send theirs to the Unix-domain datagram socket that it binds
   as /dev/log;
@@ -10,10 +15,11 @@ syslogd is upstream's, unchanged. Messages reach it from three places:
   printed since /dev/klog was last read, so the boot messages are the
   first lines of the log.
 
-/etc/syslog.conf is upstream's too, and says where each kind of message
-goes: to the files in /usr/adm (messages, cron, daemonlog, debuglog,
-lpd-errs) and /usr/spool/mqueue/syslog, to the console, and to users'
-terminals. syslogd writes only to files that exist, so the root file
+/etc/syslog.conf is upstream's, with authpriv's messages sent to
+/usr/adm/authlog, which only root can read, and kept out of messages.
+It says where each kind of message goes: to the files in /usr/adm
+(messages, authlog, cron, daemonlog, debuglog, lpd-errs) and
+/usr/spool/mqueue/syslog, to the console, and to users' terminals. syslogd writes only to files that exist, so the root file
 system has them, empty. logger sends a message from the shell.
 
 Here, as in upstream, a line the kernel prints with printf does not wake
