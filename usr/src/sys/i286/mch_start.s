@@ -147,25 +147,52 @@ rdheads:
         mov     sp, _uslot + UBYTES
 
 ; Address line 20.  While it is held low, as the BIOS leaves it, memory
-; above 1M cannot be reached.  A PS/2 switches it with bit 1 of port 92h.
-; An AT switches it with the keyboard controller's output port.
+; above 1M cannot be reached.  The ways to switch it on are tried in the
+; order Linux tries them (arch/x86/boot/a20.c): the BIOS, which a later
+; BIOS knows how to do; the keyboard controller's output port, which
+; every AT has; and bit 1 of port 92h, which a PS/2 and many later
+; chipsets have.  A keyboard controller can switch the line some time
+; after it has taken the command, so after each of the last two the
+; line is tested until it is on, for a few seconds at most.  If it
+; never comes on, the kernel stops, unless there is no memory above 1M
+; to reach.
+        mov     cx, 32
         call    a20
         jne     .a20on
+        pusha
+        push    ds
+        push    es
+        mov     ax, 0x2401      ; the BIOS: switch address line 20 on
+        int     0x15
+        cli                     ; (the BIOS may have let interrupts in)
+        pop     es
+        pop     ds
+        popa
+        mov     cx, 32
+        call    a20
+        jne     .a20on
+        call    kbwait
+        jne     .port92         ; no keyboard controller
+        mov     al, 0xD1        ; write output port
+        out     0x64, al
+        call    kbwait
+        mov     al, 0xDF        ; address line 20 on
+        out     0x60, al
+        call    kbwait
+        mov     al, 0xFF        ; a command that does nothing, which some
+        out     0x64, al        ;   controllers want after D1h (Linux)
+        call    kbwait
+        call    a20wait
+        jne     .a20on
+.port92:
         in      al, 0x92
         or      al, 2
         and     al, 0xFE        ; bit 0 would reset the processor
         out     0x92, al
-        call    a20
+        call    a20wait
         jne     .a20on
-        call    kbwait
-        mov     al, 0xD1        ; write output port
-        out     0x64, al
-        call    kbwait
-        mov     al, 0xDF
-        out     0x60, al
-        call    kbwait
-        call    a20
-        jne     .a20on
+        cmp     word [_extmem], 0
+        je      .a20on
         mov     si, noa20
 .say:   mov     al, [cs:si]
         inc     si
@@ -398,33 +425,59 @@ rdload: cmp     word [_bootinfo + BI_RDSIZE], 0
 .fail:  mov     word [_bootinfo + BI_RDSIZE], 0
 .done:  ret
 
-; Is address line 20 working?  Returns "not equal" if it is.  With the
-; line held low, FFFF:7E0E is the same memory as 0000:7DFE, the end of
-; the boot sector.  With the line working, that word is part of the RAM
-; disk, which rdload has filled by now.  So the old contents are put
-; back in either case.
+; Is address line 20 on?  Tests it up to CX times (0 is 65536), and
+; returns "not equal" as soon as it is on, "equal" if it never was.  With
+; the line held low, FFFF:7E0E is the same memory as 0000:7DFE, the end
+; of the boot sector.  A new count is written at 0000:7DFE each time, and
+; FFFF:7E0E is read: while the line is low, it reads back the count.
+; Nothing is written above 1M, where rdload has put any RAM disk.  The
+; old word at 0000:7DFE is put back.  This is Linux's test
+; (arch/x86/boot/a20.c).  The write to port 80h, which nothing uses,
+; makes each test take an I/O cycle, about a microsecond on any AT.
 a20:    push    ds
         push    es
+        push    bx
         xor     ax, ax
         mov     ds, ax
-        not     ax
+        dec     ax
         mov     es, ax
-        mov     ax, [0x7DFE]
-        push    ax
-        push    word [es:0x7E0E]
-        not     ax
-        mov     [es:0x7E0E], ax
-        cmp     ax, [0x7DFE]
-        pop     word [es:0x7E0E]        ; (the flags stay as they are)
-        pop     ax
+        mov     bx, [0x7DFE]
+        mov     ax, bx
+.test:  inc     ax
         mov     [0x7DFE], ax
+        out     0x80, al
+        cmp     ax, [es:0x7E0E]
+        loope   .test
+        mov     [0x7DFE], bx    ; (the flags stay as they are)
+        pop     bx
         pop     es
         pop     ds
         ret
 
-; Wait until the keyboard controller has taken the last byte sent.
-kbwait: xor     cx, cx
-.wait:  in      al, 0x64
-        test    al, 2
-        loopnz  .wait
+; The same, for up to 16 x 65536 tests: a few seconds on a slow AT.
+a20wait:
+        push    dx
+        mov     dx, 16
+.more:  xor     cx, cx
+        call    a20
+        jne     .out
+        dec     dx
+        jnz     .more           ; "equal" when it falls through
+.out:   pop     dx
         ret
+
+; Empty the keyboard controller: wait until it has taken the last byte
+; sent, and throw away any byte it has for the processor, as Linux does.
+; Returns "equal" when it is empty, "not equal" if it never empties, as
+; when there is no controller and the status reads FFh.
+kbwait: xor     cx, cx
+.wait:  out     0x80, al        ; an I/O cycle's delay
+        in      al, 0x64
+        test    al, 1
+        jz      .empty
+        in      al, 0x60        ; a byte for the processor
+        jmp     short .next
+.empty: test    al, 2
+        jz      .out            ; taken
+.next:  loop    .wait
+.out:   ret

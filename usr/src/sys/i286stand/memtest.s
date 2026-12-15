@@ -207,6 +207,48 @@ LOGTOP  equ     4               ; the screen's first row of the log
         pop     ds
         mov     [com], ax
         cli
+
+; Address line 20, as the kernel switches it (../i286/mch_start.s).
+; As there, the PICs are not masked yet when the BIOS is asked.
+        mov     cx, 32
+        call    a20
+        jne     .a20on
+        pusha
+        push    ds
+        push    es
+        mov     ax, 0x2401
+        int     0x15
+        cli
+        pop     es
+        pop     ds
+        popa
+        mov     cx, 32
+        call    a20
+        jne     .a20on
+        call    kbwait
+        jne     .port92
+        mov     al, 0xD1
+        out     0x64, al
+        call    kbwait
+        mov     al, 0xDF
+        out     0x60, al
+        call    kbwait
+        mov     al, 0xFF
+        out     0x64, al
+        call    kbwait
+        call    a20wait
+        jne     .a20on
+.port92:
+        in      al, 0x92
+        or      al, 2
+        and     al, 0xFE
+        out     0x92, al
+        call    a20wait
+        jne     .a20on
+        mov     word [extmem], 0
+        mov     byte [noa20], 1
+.a20on:
+
 ; Mask every interrupt at the PICs too.  IF alone keeps them out, but
 ; an early 286's POPF can take one that is pending.
         mov     al, 0xFF
@@ -224,28 +266,6 @@ LOGTOP  equ     4               ; the screen's first row of the log
         in      al, 0x71
         and     al, 4
         mov     [rtcbin], al
-
-; Address line 20, as the kernel switches it (../i286/mch_start.s).
-        call    a20
-        jne     .a20on
-        in      al, 0x92
-        or      al, 2
-        and     al, 0xFE
-        out     0x92, al
-        call    a20
-        jne     .a20on
-        call    kbwait
-        mov     al, 0xD1
-        out     0x64, al
-        call    kbwait
-        mov     al, 0xDF
-        out     0x60, al
-        call    kbwait
-        call    a20
-        jne     .a20on
-        mov     word [extmem], 0
-        mov     byte [noa20], 1
-.a20on:
 
 ; Parity errors and channel checks: clear the errors that are latched, and
 ; let new ones be latched.  They may interrupt (port 70h bit 7 clear) only
@@ -364,32 +384,54 @@ pmode:  mov     ax, DGROUP
         out     0x70, al
         jmp     main
 
-; Is address line 20 on?  ZF clear if it is (../i286/mch_start.s).
+; Is address line 20 on?  Tests it up to CX times (0 is 65536); ZF clear
+; as soon as it is on, set if it never was (../i286/mch_start.s).
 a20:    push    ds
         push    es
+        push    bx
         xor     ax, ax
         mov     ds, ax
-        not     ax
+        dec     ax
         mov     es, ax
-        mov     ax, [0x7DFE]
-        push    ax
-        push    word [es:0x7E0E]
-        not     ax
-        mov     [es:0x7E0E], ax
-        cmp     ax, [0x7DFE]
-        pop     word [es:0x7E0E]        ; (the flags stay as they are)
-        pop     ax
+        mov     bx, [0x7DFE]
+        mov     ax, bx
+.test:  inc     ax
         mov     [0x7DFE], ax
+        out     0x80, al
+        cmp     ax, [es:0x7E0E]
+        loope   .test
+        mov     [0x7DFE], bx    ; (the flags stay as they are)
+        pop     bx
         pop     es
         pop     ds
         ret
 
-; Wait until the keyboard controller has taken the last byte sent.
-kbwait: xor     cx, cx
-.wait:  in      al, 0x64
-        test    al, 2
-        loopnz  .wait
+; The same, for up to 16 x 65536 tests: a few seconds on a slow AT.
+a20wait:
+        push    dx
+        mov     dx, 16
+.more:  xor     cx, cx
+        call    a20
+        jne     .out
+        dec     dx
+        jnz     .more
+.out:   pop     dx
         ret
+
+; Empty the keyboard controller: wait until it has taken the last byte
+; sent, and throw away any byte it has for the processor.  ZF set when it
+; is empty, clear if it never empties (../i286/mch_start.s).
+kbwait: xor     cx, cx
+.wait:  out     0x80, al
+        in      al, 0x64
+        test    al, 1
+        jz      .empty
+        in      al, 0x60
+        jmp     short .next
+.empty: test    al, 2
+        jz      .out
+.next:  loop    .wait
+.out:   ret
 
 ; Give descriptor BX (its offset in gdt) the base DL:AX.
 setbase:
