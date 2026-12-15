@@ -173,6 +173,17 @@ def pkg_version(version):
     return version[1:] if re.match(r"v[0-9]", version) else version
 
 
+def made_version(name):
+    """The version of the package NAME in OUT/packages.  A package keeps
+    the server's version when its files are the same as the server's,
+    so it has the release's version only if it changed since then."""
+    for f in os.listdir(os.path.join(OUT, "packages")):
+        m = re.match(r"%s-([0-9][^-]*)\.pkg$" % re.escape(name), f)
+        if m:
+            return m.group(1)
+    card.fail("there is no %s package in obj/release/packages" % name)
+
+
 def packages(version, src):
     """Make the system's packages for VERSION into OUT/packages, from
     the build's root and the sources' proto SRC, and their records into
@@ -253,7 +264,7 @@ def make_image(image, version):
     card.run(card.PY + [card.tool("fsck.py"), "-p", "d", image])
 
 
-def boot(version, image):
+def boot(image):
     """Boot a copy of IMAGE, log in on the serial port and over telnet,
     look at the network and the disks, fetch pkg's list from its server,
     look up a file in find's database, and halt."""
@@ -297,7 +308,7 @@ def boot(version, image):
                             r"packages? processed\.",
                             r"^pkg-\S+ +Installs software from packages\r?$",
                             r"^base-runtime-%s +" % re.escape(
-                                pkg_version(version)),
+                                made_version("base-runtime")),
                             r"^pkg-check 0\r?$",
                             r"^pkg-\S+ +=\r?$",
                             r"^/etc/resolv\.conf\r?$", "halting")),
@@ -532,7 +543,7 @@ def main():
             return
         image = os.path.join(OUT, DISK)
         make_image(image, version)
-        boot(version, image)
+        boot(image)
         disks = diskettes(image)
         z = package(version, image, disks)
     finally:
