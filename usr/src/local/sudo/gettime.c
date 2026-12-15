@@ -38,7 +38,8 @@ gettime(tv)
 #if defined(HAVE_GETTIMEOFDAY) && (defined(HAVE_ST_MTIM) || defined(HAVE_ST_MTIMESPEC))
     rval = gettimeofday(tv, NULL);
 #else
-    rval = (int)time(&tv->tv_sec);
+    /* 80286: time() is a long; as an int it would be its low 16 bits. */
+    rval = time(&tv->tv_sec) == (time_t)-1 ? -1 : 0;
     tv->tv_usec = 0;
 #endif
     return rval;

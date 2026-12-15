@@ -22,9 +22,9 @@ a natural fit.
 
 Upstream's programs are kept as 2.11BSD has them, changed only to fix
 bugs and to suit the compiler. New programs, such as `pkg` (a package
-manager), `ve` (a vim-like editor), `gzip` and `wget`, go in `/usr/local`, the
-directory for programs added beyond the base system. A handful of
-programs that only make sense on a PDP-11 are left out.
+manager), `ve` (a vim-like editor), `gzip`, `wget` and `sudo`, go in
+`/usr/local`, the directory for programs added beyond the base system.
+A handful of programs that only make sense on a PDP-11 are left out.
 
 ## What you need
 

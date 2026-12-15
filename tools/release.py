@@ -40,7 +40,7 @@ The steps:
    as root on the serial port and over telnet, look up names, fetch the
    package list from pkg's server and check that it has the image's pkg,
    check the files of every package installed (pkg check), look up a
-   file in find's database, and halt.
+   file in find's database, check /etc/sudoers with visudo, and halt.
    The machine is the test harness's with CPU=at (tests/harness/
    86box-at.cfg, written by runtest.py's machine_config): a GW-286CT
    GEAR, an AT clone at 25 MHz with a 287 and 16 MB, with an Adaptec
@@ -267,7 +267,8 @@ def make_image(image, version):
 def boot(image):
     """Boot a copy of IMAGE, log in on the serial port and over telnet,
     look at the network and the disks, fetch pkg's list from its server,
-    look up a file in find's database, and halt."""
+    look up a file in find's database, check /etc/sudoers with visudo,
+    and halt."""
     card.say("booting the image on the release's machine")
     copy = os.path.join(WORK, "boot.hda")
     shutil.copyfile(image, copy)
@@ -292,7 +293,8 @@ def boot(image):
         "--type", "# ", 'pkg update || pkg update; pkg info; pkg version',
         "--type", "# ", 'pkg check -a; echo "pkg-""check $?"',
         "--type", "# ", 'hostname; ifconfig ne0; netstat -rn; df; '
-                        'find resolv.conf; echo "@ex""it 00"; sync; halt',
+                        'find resolv.conf; visudo -c; '
+                        'echo "@ex""it 00"; sync; halt',
         "--boot", "release"], env=env, cwd=TOP)
     out = os.path.join(TOP, "obj", "tests", "release")
     for name, wants in (
@@ -311,7 +313,8 @@ def boot(image):
                                 made_version("base-runtime")),
                             r"^pkg-check 0\r?$",
                             r"^pkg-\S+ +=\r?$",
-                            r"^/etc/resolv\.conf\r?$", "halting")),
+                            r"^/etc/resolv\.conf\r?$",
+                            r"^/etc/sudoers: parsed OK\r?$", "halting")),
             ("telnet.txt", ("^over-telnet %s" % NAME,))):
         text = open(os.path.join(out, name), errors="replace").read()
         for want in wants:

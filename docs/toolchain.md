@@ -545,6 +545,12 @@ Features of the cross compiler that the tree's compiler does not have:
 - More than four `*`, `[]` and `()` in one type. The PDP-11 compiler
   allowed five; the far pointer took the room (`lib/ccom/c0.h`).
   Nothing in the tree uses five.
+- Signed bit fields. The tree's compiler ignores `signed`, and reads
+  every bit field as unsigned, so a field of 3 bits that was given -1
+  reads back as 7. `sudo` alone used them; its fields are now `signed
+  char`s.
+- A `switch` on a `long`: the tree's compiler switches only on an
+  `int`, and calls a `long` an "Illegal type of operand".
 
 The two compilers do not lay out every structure the same way, and
 either one can build the system. So a system built by one must be able

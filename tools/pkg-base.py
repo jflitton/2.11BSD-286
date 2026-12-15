@@ -134,6 +134,7 @@ PACKAGES = [
     ('bench', 'bench, the system\'s benchmarks'),
     ('welcome', 'welcome, a banner for logging in'),
     ('wget', 'wget, which fetches files over HTTP and FTP'),
+    ('sudo', 'sudo, which runs a command as root or as another user'),
 ]
 
 
@@ -253,6 +254,8 @@ RULES = [
                      'mwrite')),
     ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
     ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
+    ('sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
+     ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise
     ('base-clibs', ['lib', 'usr/lib']),
     ('base-utilities', ['usr/bin', 'usr/ucb', 'usr/sbin', 'usr/libexec',
@@ -278,6 +281,7 @@ MAN_AFTER = [
     ('rcs', files('usr/new/man', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
     ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
     ('mtools', ['usr/local/man/cat1/mtools.0']),
+    ('sudo', ['usr/local/man/cat5/sudoers.0']),
     ('base-man', ['usr/man']),
 ]
 
@@ -347,8 +351,8 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-rcs', ['new/rcs']),
     ('src-pkg', ['local/pkg']),
 ] + [('src-' + name, ['local/' + name]) for name in (
-    'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 've', 'welcome',
-    'wget', 'zmodem')] + [
+    'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 'sudo', 've',
+    'welcome', 'wget', 'zmodem')] + [
     ('src-kernel', ['sys']),
     ('src-clibs', ['lib/libc', 'usr.lib']),
     ('src-utilities', ['ucb', 'usr.bin', 'usr.sbin', 'libexec', 'new',

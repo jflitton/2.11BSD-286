@@ -258,18 +258,23 @@ getln(fd, buf, bufsiz, feedback)
 	if (nr != 1 || c == '\n' || c == '\r')
 	    break;
 	if (feedback) {
+	    /*
+	     * 80286: sudo 1.8.31's fix for CVE-2019-18634.  If a write
+	     * failed, the kill left cp where it was but reset left, and
+	     * the next characters ran past the end of buf.
+	     */
 	    if (c == term_kill) {
 		while (cp > buf) {
 		    if (write(fd, "\b \b", 3) == -1)
 			break;
 		    --cp;
 		}
+		cp = buf;
 		left = bufsiz;
 		continue;
 	    } else if (c == term_erase) {
 		if (cp > buf) {
-		    if (write(fd, "\b \b", 3) == -1)
-			break;
+		    ignore_result(write(fd, "\b \b", 3));
 		    --cp;
 		    left++;
 		}

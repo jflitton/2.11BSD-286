@@ -291,7 +291,11 @@ static void yy_fatal_error YY_PROTO(( yyconst char msg[] ));
 
 #define YY_NUM_RULES 59
 #define YY_END_OF_BUFFER 60
-static yyconst short int yy_accept[607] =
+/*
+ * 80286: the scanner's tables, 20K, are far, out of the data segment,
+ * which holds the program's other data and its stack.
+ */
+static yyconst short int __far yy_accept[607] =
     {   0,
         0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
         0,    0,   60,   47,   55,   54,   53,   46,   58,   32,
@@ -362,7 +366,7 @@ static yyconst short int yy_accept[607] =
        35,   35,   35,   35,   35,    0
     } ;
 
-static yyconst int yy_ec[256] =
+static yyconst int __far yy_ec[256] =
     {   0,
         1,    1,    1,    1,    1,    1,    1,    1,    2,    3,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
@@ -394,7 +398,7 @@ static yyconst int yy_ec[256] =
         1,    1,    1,    1,    1
     } ;
 
-static yyconst int yy_meta[67] =
+static yyconst int __far yy_meta[67] =
     {   0,
         1,    2,    3,    4,    5,    6,    1,    7,    7,    1,
         1,    8,    1,    9,   10,   11,   11,   11,   11,   11,
@@ -405,7 +409,7 @@ static yyconst int yy_meta[67] =
        15,   15,   15,   15,   15,   15
     } ;
 
-static yyconst short int yy_base[671] =
+static yyconst short int __far yy_base[671] =
     {   0,
         0,   65,   67,   72,   99,  114,  162,  227,  292,  340,
        86,  125, 2840, 2790, 2836, 3665, 2833, 3665,  387,   70,
@@ -482,7 +486,7 @@ static yyconst short int yy_base[671] =
      3583, 3589, 3597, 3604, 3610, 3618, 3624, 3632, 3648, 1295
     } ;
 
-static yyconst short int yy_def[671] =
+static yyconst short int __far yy_def[671] =
     {   0,
       606,    1,    1,    1,  607,  607,  608,  608,  609,  609,
       610,  610,  606,  611,  606,  606,  606,  606,  612,  613,
@@ -559,7 +563,7 @@ static yyconst short int yy_def[671] =
       606,  606,  606,  606,  606,  606,  606,  606,  606,  606
     } ;
 
-static yyconst short int yy_nxt[3732] =
+static yyconst short int __far yy_nxt[3732] =
     {   0,
        14,   15,   16,   17,   18,   19,   20,   21,   22,   14,
        23,   24,   14,   14,   25,   26,   27,   28,   26,   26,
@@ -974,7 +978,7 @@ static yyconst short int yy_nxt[3732] =
       606
     } ;
 
-static yyconst short int yy_chk[3732] =
+static yyconst short int __far yy_chk[3732] =
     {   0,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,

@@ -10,8 +10,9 @@ by hand. This adduser:
 - has upstream's chpass -a add the entry, so that the password file is
   locked and its database rebuilt, as vipw does;
 - adds the user to each of the other groups' lists of members in
-  /etc/group. su lets only the members of group 0, wheel, become root; a
-  user whose own group is wheel is not one of them. The new file is
+  /etc/group. su lets only the members of group 0, wheel, become root,
+  and /etc/sudoers lets them use sudo; adduser says so before it asks.
+  A user whose own group is wheel is not one of them. The new file is
   written as /etc/group.tmp and renamed. If that file is there already,
   another adduser may be changing /etc/group, so this one leaves it
   alone and says to add the user by hand;

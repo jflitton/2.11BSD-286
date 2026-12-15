@@ -100,7 +100,7 @@ static struct passwd *get_authpw __P((void));
 int
 check_user(validated, mode)
     int validated;
-    int mode;
+    long mode;
 {
     struct passwd *auth_pw;
     char *timestampdir = NULL;

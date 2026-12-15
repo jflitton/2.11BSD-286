@@ -21,7 +21,9 @@
 # /var/db get mode 755, not 655, so that the owner can search them.
 # distribution also makes cron's log, and builds the aliases database with
 # newaliases.  Without that database every sendmail waits for someone
-# to build it.
+# to build it.  sudoers is readable only by root and wheel, as sudo
+# requires, and authlog, where syslog puts authpriv's messages, only by
+# root.
 
 DESTDIR=/foobar
 OWN=root
@@ -60,6 +62,7 @@ distribution:
 	newaliases -oA${DESTDIR}/etc/aliases
 
 	install -c -m 440 -o uucp -g daemon ${PHONES} ${DESTDIR}/etc
+	install -c -m 440 -o root -g wheel sudoers ${DESTDIR}/etc
 
 	mkpasswd -p master.passwd
 	install -c -o root -g wheel -m 600 master.passwd ${DESTDIR}/etc
@@ -81,6 +84,8 @@ distribution:
 		${DESTDIR}/var/db
 	install -c -o ${OWN} -g ${GRP} -m 644 /dev/null \
 	    ${DESTDIR}/usr/adm/messages
+	install -c -o ${OWN} -g ${GRP} -m 600 /dev/null \
+	    ${DESTDIR}/usr/adm/authlog
 	install -c -o ${OWN} -g ${GRP} -m 644 /dev/null \
 	    ${DESTDIR}/usr/adm/daemonlog
 	install -c -o ${OWN} -g ${GRP} -m 644 /dev/null \

@@ -1,0 +1,80 @@
+sudo
+====
+
+sudo runs a command as root, or as another user, for a user whom
+/etc/sudoers allows, after the user gives their own password. It logs
+each command. visudo edits /etc/sudoers and checks it before putting
+it in place. sudoedit, a link to sudo, edits a file as root with the
+user's own editor.
+
+This is sudo 1.7.10p9, from 2015, the last of the 1.7 line, from
+www.sudo.ws. 1.8 split sudo into a front end and plugins that it loads
+at run time, which this system cannot do; FreeBSD's port is 1.9. The
+first sudo, written at SUNY Buffalo around 1980 and posted to
+net.sources in 1985, asked for no password and matched user names by
+their first letters.
+
+Left out are the other authentication methods (PAM, Kerberos, SecurID,
+BSD auth and the rest), LDAP, the I/O log and sudoreplay, the noexec
+library, SELinux, the audit systems of AIX, Solaris and Linux, the
+insult tables, the replacements for functions the C library has,
+getprogname.c, nanosleep.c, strsignal.c, ttysize.c and emul/utime.h,
+which nothing here uses, and configure and the other build scripts.
+LICENSE is kept.
+
+config.h, pathnames.h and sudo_usage.h are this port's own, for what
+configure would have found here, with the choices of FreeBSD's port:
+the current directory is never searched for a command (ignore_dot),
+the editor may be the user's own (env_editor), commands get a fixed
+PATH (secure_path, root's), and there are no insults. Messages go to
+syslog's authpriv facility, which /etc/syslog.conf sends to
+/usr/adm/authlog, readable only by root. Timestamps are in
+/var/run/sudo, one per terminal, for 5 minutes. sudo.8, visudo.8 and
+sudoers.5 are made from sudo's .man.in files with these paths and
+settings, and with fixman.sh's edits, as configure would make them.
+/etc/sudoers is usr/src/etc/sudoers: sudo's sample, cut to what this
+system has, with root and group wheel allowed everything.
+
+sudo and visudo are large-model programs, with a 12K stack, for
+glob's recursion. In the medium model, sudo's heap was what its data
+segment had left, under 20K. The password database's buffers and the
+scanner's buffer filled it, and a file in /etc/sudoers.d was one
+buffer too many. The tables of the sudoers scanner and parser, 24K,
+are far (toke.c, gram.c), so that the data segment holds only the
+other data and the stack.
+
+The changes marked 80286:
+
+- An int has 16 bits. The mode flags need 24, so sudo_mode and what
+  holds a mode are longs (sudo.h, sudo.c, parse_args.c, check.c), and
+  a switch on a mode casts it to an int, since the compiler switches
+  only on an int (sudo.c). time() is called with a long, not an int
+  (gettime.c). A netmask is built from 1L (match.c).
+- The compiler reads every bit field as unsigned, so the command tags
+  that can be -1, for not given, are signed chars (parse.h). As bit
+  fields they read back as 7, and every rule acted as NOPASSWD.
+- 2.11BSD's headers and library: wait's status is an int, for the W
+  macros in missing.h. getpgrp and setpgrp take 4.3BSD's arguments,
+  and tcgetpgrp and tcsetpgrp are the TIOCGPGRP and TIOCSPGRP ioctls
+  (compat.c, this port's own). There is no termio.h (exec.c), no
+  S_ISLNK (missing.h), and struct direct has d_ino (getcwd.c).
+  getgroups fails when sudo asks it for the number of groups with a
+  size of 0, so missing.h sends that to getgroups_count (compat.c).
+  stdlib.h's setenv takes a char * value (env.c). netdb.h cannot be
+  included twice (match.c).
+- tgetpass.c has sudo 1.8.31's fix for CVE-2019-18634: with pwfeedback
+  set, a password read from something that is not a terminal could
+  overflow its buffer.
+
+The other bugs found in sudo since 1.7.10p9 do not apply here, or are
+in what is left out. CVE-2019-14287, sudo -u#-1 running a command as
+root, needs a setuid that takes -1 as no change; here it makes the uid
+65535. CVE-2015-5602 remains: there is no O_NOFOLLOW, so a rule that
+lets a user sudoedit a path with a wildcard in it lets them edit what a
+link there points to. Without the noexec library, the NOEXEC tag and
+the noexec option do nothing. The manual pages still describe them,
+and the I/O log.
+
+tests/system has a user in group wheel use sudo, sudo -l, -u, -k, -n
+and sudoedit over telnet, and root check /usr/adm/authlog and visudo
+-c.

@@ -75,14 +75,15 @@ char *login_style;
  * Sets NewArgc and NewArgv which corresponds to the argc/argv we'll use
  * for the command to be run (if we are running one).
  */
-int
+long
 parse_args(argc, argv)
     int argc;
     char **argv;
 {
-    int mode = 0;		/* what mode is sudo to be run in? */
-    int flags = 0;		/* mode flags */
-    int valid_flags, ch;
+    long mode = 0;		/* what mode is sudo to be run in? */
+    long flags = 0;		/* mode flags */
+    long valid_flags;
+    int ch;
 
     /* First, check to see if we were invoked as "sudoedit". */
     if (strcmp(getprogname(), "sudoedit") == 0)

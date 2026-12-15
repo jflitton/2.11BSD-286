@@ -61,7 +61,10 @@
 #include <grp.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <netdb.h>
+/*
+ * 80286: netdb.h is included above.  2.11BSD's netdb.h has no guard,
+ * and a second include defines its structures twice.
+ */
 #ifdef HAVE_DIRENT_H
 # include <dirent.h>
 # define NAMLEN(dirent) strlen((dirent)->d_name)
@@ -708,8 +711,8 @@ addr_matches_if_netmask(n, m)
 		mask.ip4.s_addr = 0;
 	    else if (i == 32)
 		mask.ip4.s_addr = 0xffffffff;
-	    else
-		mask.ip4.s_addr = 0xffffffff - (1 << (32 - i)) + 1;
+	    else	/* 80286: 1L, as an int has only 16 bits */
+		mask.ip4.s_addr = 0xffffffff - (1L << (32 - i)) + 1;
 	    mask.ip4.s_addr = htonl(mask.ip4.s_addr);
 	}
 	addr.ip4.s_addr &= mask.ip4.s_addr;

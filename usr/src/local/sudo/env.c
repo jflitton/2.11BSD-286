@@ -326,7 +326,7 @@ getenv(var)
 int
 setenv(var, val, overwrite)
     const char *var;
-    const char *val;
+    char *val;		/* 80286: not const, as stdlib.h declares it */
     int overwrite;
 {
     char *estring, *ep;

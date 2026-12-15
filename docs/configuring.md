@@ -122,6 +122,29 @@ These start at boot when `/etc/rc.conf` sets them to `YES`:
 | `lpd` | the printer spooler ([printers](#printers)) |
 | `accounting` | a record of each command as it ends, for `lastcomm` and `sa` |
 
+## Running commands as root
+
+`sudo` runs a command as root. It asks for your own password, not
+root's. Members of group `wheel` may use it, as they may use `su`. If
+the system was installed over the network, install it with
+`pkg install sudo`.
+
+To let a user use `sudo`:
+
+- A new user: answer `wheel` when `adduser` asks for other groups.
+- A user who already exists: in `/etc/group`, add the user's name to
+  the end of the `wheel` line, after a comma, as in
+  `wheel:*:0:root,jim`.
+
+Then type `sudo` before a command, as in `sudo halt`. After you give
+your password, `sudo` does not ask again on that terminal for 5
+minutes. `sudo -k` makes it ask the next time.
+
+`/etc/sudoers` says who may run what, and as whom (`man sudoers`).
+Change it only with `visudo`, which edits a copy and checks it before
+putting it in place. `sudo` logs each command it runs, and each it
+refuses, in `/usr/adm/authlog`, which only root can read.
+
 ## Fetching from the web
 
 `wget` fetches files over HTTP and FTP. Install it with

@@ -138,12 +138,15 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
    its questions about the machine's name and addresses, then
    `reboot`.
 3. Add an account for yourself with `adduser`, which asks for its
-   name and password. Its shell is tcsh, which has command history,
-   completion and arrow keys.
+   name and password. Answer `wheel` when it asks for other groups:
+   then the account can run commands as root with `sudo` and `su`.
+   Its shell is tcsh, which has command history, completion and arrow
+   keys.
 4. Install updates with `pkg upgrade` ([pkg](pkg.md)).
 5. Installed over the network, the system has none of its optional
-   parts, such as `games`, `news` and the editor `ve`. `pkg search`
-   lists the optional parts, and `pkg install games` adds one.
+   parts, such as `games`, `news`, `sudo` and the editor `ve`.
+   `pkg search` lists the optional parts, and `pkg install sudo` adds
+   one.
 6. Before powering off, run `halt` and wait for `halting`. To restart
    without logging in, press Ctrl-Alt-Del.
 

@@ -38,13 +38,15 @@ struct sudo_command {
 /*
  * Tags associated with a command.
  * Possible valus: TRUE, FALSE, UNSPEC.
+ * 80286: chars, not bit fields.  The tree's compiler reads every bit
+ * field as unsigned, so UNSPEC (-1) would read back as 7.
  */
 struct cmndtag {
-    __signed int nopasswd: 3;
-    __signed int noexec: 3;
-    __signed int setenv: 3;
-    __signed int log_input: 3;
-    __signed int log_output: 3;
+    __signed char nopasswd;
+    __signed char noexec;
+    __signed char setenv;
+    __signed char log_input;
+    __signed char log_output;
 };
 
 /*

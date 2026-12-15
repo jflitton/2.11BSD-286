@@ -192,7 +192,8 @@ getcwd(pt, size)
 			for (;;) {
 				if (!(dp = readdir(dir)))
 					goto notfound;
-				if (dp->d_fileno == ino)
+				/* 80286: 2.11BSD's struct direct has d_ino. */
+				if (dp->d_ino == ino)
 					break;
 			}
 		} else

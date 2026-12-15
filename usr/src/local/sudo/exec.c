@@ -28,7 +28,7 @@
 #ifdef HAVE_TERMIOS_H
 # include <termios.h>
 #else
-# include <termio.h>
+/* 80286: 2.11BSD has no termio.h either.  See compat.c. */
 #endif /* HAVE_TERMIOS_H */
 #include <sys/ioctl.h>
 #ifdef HAVE_SYS_SELECT_H

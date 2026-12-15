@@ -1,6 +1,7 @@
 /bin 755 root wheel
 /dev 755 root wheel
 /etc 755 root wheel
+/etc/sudoers.d 755 root wheel
 /home 755 root wheel
 /lib 755 root wheel
 /lib/l 755 root wheel

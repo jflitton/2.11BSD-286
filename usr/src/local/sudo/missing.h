@@ -104,6 +104,9 @@
 #ifndef S_ISDIR
 # define S_ISDIR(m)		(((m) & _S_IFMT) == _S_IFDIR)
 #endif /* S_ISDIR */
+#ifndef S_ISLNK		/* 80286: 2.11BSD's sys/stat.h has no S_ISLNK */
+# define S_ISLNK(m)		(((m) & _S_IFMT) == _S_IFLNK)
+#endif /* S_ISLNK */
 
 /*
  * Some OS's may not have this.
@@ -402,5 +405,45 @@ char *strsignal		__P((int));
 #ifndef HAVE_SETSID
 pid_t setsid		__P((void));
 #endif
+
+#ifdef BSD2_11
+/*
+ * 80286: 2.11BSD has 4.3BSD's calls for process groups.  getpgrp takes
+ * a process id, and setpgrp sets any process's group.  tcgetpgrp and
+ * tcsetpgrp are in compat.c.
+ */
+# define getpgrp()		getpgrp(0)
+# define setpgid(_p, _g)	setpgrp((_p), (_g))
+int tcgetpgrp		__P((int));
+int tcsetpgrp		__P((int, pid_t));
+
+/*
+ * 80286: sudo asks getgroups for the number of groups with a size of
+ * 0, as POSIX allows.  2.11BSD's getgroups fails with EINVAL then, so
+ * a size of 0 goes to getgroups_count, in compat.c.
+ */
+int getgroups_count	__P((void));
+# define getgroups(_n, _g)	((_n) == 0 ? getgroups_count() : getgroups((_n), (_g)))
+
+/*
+ * 80286: 2.11BSD's sys/wait.h has 4.3BSD's macros, which take a union
+ * wait.  sudo keeps the status in an int.  These macros take the int.
+ * The low 7 bits are the signal that ended the process.  0177 in the
+ * low byte means the process stopped.  The high byte is the exit
+ * status, or the signal that stopped the process.
+ */
+# undef WIFSTOPPED
+# undef WIFSIGNALED
+# undef WIFEXITED
+# undef WEXITSTATUS
+# undef WTERMSIG
+# undef WSTOPSIG
+# define WIFSTOPPED(_s)		(((_s) & 0377) == 0177)
+# define WIFSIGNALED(_s)	(((_s) & 0377) != 0177 && ((_s) & 0177) != 0)
+# define WIFEXITED(_s)		(((_s) & 0177) == 0)
+# define WEXITSTATUS(_s)	(((_s) >> 8) & 0377)
+# define WTERMSIG(_s)		((_s) & 0177)
+# define WSTOPSIG(_s)		(((_s) >> 8) & 0377)
+#endif /* BSD2_11 */
 
 #endif /* _SUDO_MISSING_H */

@@ -132,7 +132,10 @@ struct command_status {
 #define MODE_LISTDEFS		0x00000200
 #define MODE_MASK		0x0000ffff
 
-/* Mode flags */
+/*
+ * Mode flags.  80286: they need more than 16 bits, so sudo_mode and
+ * the variables and arguments that hold a mode are longs.
+ */
 #define MODE_BACKGROUND		0x00010000
 #define MODE_SHELL		0x00020000
 #define MODE_LOGIN_SHELL	0x00040000
@@ -232,7 +235,7 @@ void aix_restoreauthdb __P((void));
 int get_boottime __P((struct timeval *));
 
 /* check.c */
-int check_user		__P((int, int));
+int check_user		__P((int, long));
 int user_is_exempt	__P((void));
 void remove_timestamp	__P((int));
 
@@ -301,7 +304,7 @@ int sudo_file_display_bound_defaults __P((struct sudo_nss *, struct passwd *, st
 int sudo_file_display_privs __P((struct sudo_nss *, struct passwd *, struct lbuf *));
 
 /* parse_args.c */
-int parse_args __P((int, char **));
+long parse_args __P((int, char **));
 
 /* get_pty.c */
 int get_pty __P((int *master, int *slave, char *name, size_t namesz, uid_t uid));
@@ -383,7 +386,7 @@ extern struct passwd *list_pw;
 
 extern int tgetpass_flags;
 extern int long_list;
-extern int sudo_mode;
+extern long sudo_mode;
 extern uid_t timestamp_uid;
 /* XXX - conflicts with the one in visudo */
 int run_command __P((const char *path, char *argv[], char *envp[], uid_t uid, int dowait));

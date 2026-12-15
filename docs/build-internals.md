@@ -74,14 +74,15 @@ What was changed in the Makefiles for the 286:
 - A program too large for the small model has its model, `-mm` or
   `-ml`, in its Makefile, where the PDP-11 used overlays (`ld -Z`). The
   medium-model programs are listed in [porting a
-  program](porting.md#building); `make`, `window`, `c2l`, `gzip`, `pkg`
-  and `wget` use the large model.
+  program](porting.md#building); `make`, `window`, `c2l`, `gzip`, `pkg`,
+  `wget`, `sudo` and `visudo` use the large model.
 - A program that needs a stack larger than the default 8K has
   `-stack N`: `make`, `ftp`, `ftpd`, `rshd`, `rexecd`, `tcpd` and the
   other programs in its directory, `Mail`, `sendmail`, `syslogd`, `px`,
   `refer`, `sortbib`, `afio`, `mtools`, `csh`, `tcsh`, `cp`, `tar`,
   `rcp`, `exrecover`, `inetd`, `named`, `lpd`, `uux`, `uuxqt`, `uucico`,
-  `nntpd`, `nntpxmit`, `jove`, `sysctl`, `rdist`, `window` and `wget`.
+  `nntpd`, `nntpxmit`, `jove`, `sysctl`, `rdist`, `window`, `wget`,
+  `sudo` and `visudo`.
   `spell` and `dprog` have a smaller stack, to leave room for their
   data.
 - `bin/as` and `bin/ld` build the 286 assembler and linker, whose
@@ -98,8 +99,8 @@ What was changed in the Makefiles for the 286:
 - A directory's list of programs leaves out the programs the port does
   not have: the PDP-11 debugger and the tape format programs.
   `usr/src/local`'s Makefile adds a list of the port's own programs,
-  `PORT`: `adduser`, `bench`, `gzip`, `pkg`, `ve` and `wget`. That
-  Makefile's list of upstream's programs, `UPSTREAM`, leaves out
+  `PORT`: `adduser`, `bench`, `gzip`, `pkg`, `sudo`, `ve` and `wget`.
+  That Makefile's list of upstream's programs, `UPSTREAM`, leaves out
   `mkovmake`, for the PDP-11's overlays. `man`'s lists have the pages
   for what the port has.
 - The Fortran libraries, `libF77`, `libI77` and `libU77`, are built for

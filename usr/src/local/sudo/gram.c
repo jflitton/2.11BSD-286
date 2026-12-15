@@ -174,8 +174,9 @@ typedef union {
 #define TYPE 286
 #define ROLE 287
 #define YYERRCODE 256
+/* 80286: the parser's tables are far, as the scanner's are (toke.c). */
 #if defined(__cplusplus) || defined(__STDC__)
-const short yylhs[] =
+const short __far yylhs[] =
 #else
 short yylhs[] =
 #endif
@@ -192,7 +193,7 @@ short yylhs[] =
    16,   14,   14,   15,   15,   15,
 };
 #if defined(__cplusplus) || defined(__STDC__)
-const short yylen[] =
+const short __far yylen[] =
 #else
 short yylen[] =
 #endif
@@ -209,7 +210,7 @@ short yylen[] =
     3,    1,    2,    1,    1,    1,
 };
 #if defined(__cplusplus) || defined(__STDC__)
-const short yydefred[] =
+const short __far yydefred[] =
 #else
 short yydefred[] =
 #endif
@@ -231,7 +232,7 @@ short yydefred[] =
    56,   57,   58,   59,   60,   61,   36,   91,
 };
 #if defined(__cplusplus) || defined(__STDC__)
-const short yydgoto[] =
+const short __far yydgoto[] =
 #else
 short yydgoto[] =
 #endif
@@ -242,7 +243,7 @@ short yydgoto[] =
    49,   52,   58,   55,
 };
 #if defined(__cplusplus) || defined(__STDC__)
-const short yysindex[] =
+const short __far yysindex[] =
 #else
 short yysindex[] =
 #endif
@@ -263,7 +264,7 @@ short yysindex[] =
     0,    0,   86,   38,    0,    0,    0,    0,    0,    0,
     0,    0,    0,    0,    0,    0,    0,    0,};
 #if defined(__cplusplus) || defined(__STDC__)
-const short yyrindex[] =
+const short __far yyrindex[] =
 #else
 short yyrindex[] =
 #endif
@@ -284,7 +285,7 @@ short yyrindex[] =
     0,    0,    0,   52,    0,    0,    0,    0,    0,    0,
     0,    0,    0,    0,    0,    0,    0,    0,};
 #if defined(__cplusplus) || defined(__STDC__)
-const short yygindex[] =
+const short __far yygindex[] =
 #else
 short yygindex[] =
 #endif
@@ -296,7 +297,7 @@ short yygindex[] =
 };
 #define YYTABLESIZE 873
 #if defined(__cplusplus) || defined(__STDC__)
-const short yytable[] =
+const short __far yytable[] =
 #else
 short yytable[] =
 #endif
@@ -391,7 +392,7 @@ short yytable[] =
     0,    0,   11,
 };
 #if defined(__cplusplus) || defined(__STDC__)
-const short yycheck[] =
+const short __far yycheck[] =
 #else
 short yycheck[] =
 #endif

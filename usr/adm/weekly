@@ -3,7 +3,8 @@
 # it prints (/etc/crontab).  Upstream's, without uucp's clean.weekly,
 # whose report is made by an awk script, /etc/uucp/sys_awk, that
 # upstream's tree has not; and it moves a log's older copies along only
-# if they are there.
+# if they are there.  It rotates authlog too, where syslog.conf sends
+# authpriv's messages, sudo's among them.  Only root may read it.
 #
 PATH=/usr/sbin:/usr/ucb:/bin:/usr/bin
 echo "Subject: weekly run output"
@@ -19,6 +20,18 @@ mv -f messages   messages.0
 compress -f messages.0
 cp /dev/null  messages
 chmod 644 messages
+
+echo ""
+echo "Rotating authlog:"
+cd /usr/adm
+for i in 2 1 0
+do
+	test -f authlog.$i.Z && mv -f authlog.$i.Z authlog.`expr $i + 1`.Z
+done
+mv -f authlog   authlog.0
+compress -f authlog.0
+cp /dev/null  authlog
+chmod 600 authlog
 
 echo ""
 echo "Rotating cron:"

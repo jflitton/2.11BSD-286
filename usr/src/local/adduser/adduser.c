@@ -11,11 +11,12 @@
  * entry, so that the password file is locked and its database rebuilt
  * as vipw and passwd do.  It adds the user to the other groups' lists
  * of members in /etc/group; su lets only the members of group 0, wheel,
- * become root.  It makes the home directory, with copies of the files
- * in /usr/skel, all owned by the new user.  Last it runs passwd to set
- * the password.  The entry is added with the password "*", which
- * nothing matches, so the account cannot be used until passwd gives it
- * a password.
+ * become root, and /etc/sudoers lets them use sudo.  adduser says so
+ * before it asks for the other groups.  It makes the home directory,
+ * with copies of the files in /usr/skel, all owned by the new user.
+ * Last it runs passwd to set the password.  The entry is added with the
+ * password "*", which nothing matches, so the account cannot be used
+ * until passwd gives it a password.
  */
 #include <sys/param.h>
 #include <sys/stat.h>
@@ -93,6 +94,8 @@ main(int argc, char **argv)
 		fprintf(stderr, "adduser: no group %s in /etc/group\n", group);
 	}
 	gid = gr->gr_gid;
+	printf("Members of group wheel can run commands as root "
+	    "with su or sudo.\n");
 	while ((nothers = groupnames(ask("Other groups", ""), others)) < 0)
 		;
 	for (;;) {

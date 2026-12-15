@@ -123,7 +123,7 @@
  * Prototypes
  */
 static void init_vars			__P((char **));
-static int set_cmnd			__P((int));
+static int set_cmnd			__P((long));
 static void initial_setup		__P((void));
 static void set_loginclass		__P((struct passwd *));
 static void set_runaspw			__P((const char *));
@@ -165,7 +165,7 @@ sigaction_t saved_sa_int, saved_sa_quit, saved_sa_tstp;
 char *runas_user;
 char *runas_group;
 static struct sudo_nss_list *snl;
-int sudo_mode;
+long sudo_mode;
 
 /* For getopt(3) */
 extern char *optarg;
@@ -245,7 +245,8 @@ main(argc, argv, envp)
     else if (ISSET(sudo_mode, MODE_EDIT))
 	user_cmnd = "sudoedit";
     else {
-	switch (sudo_mode & MODE_MASK) {
+	/* 80286: an int, since the compiler switches only on an int. */
+	switch ((int)(sudo_mode & MODE_MASK)) {
 	    case MODE_VERSION:
 		show_version();
 		break;
@@ -782,7 +783,7 @@ init_vars(envp)
  */
 static int
 set_cmnd(sudo_mode)
-    int sudo_mode;
+    long sudo_mode;
 {
     int rval;
     char *path = user_path;

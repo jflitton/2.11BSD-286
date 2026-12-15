@@ -18,8 +18,8 @@
 #   sets;
 # - makes the password database the way tools/mkpasswd.py made the one
 #   on the disk, and the two must be identical;
-# - adds a user with adduser, and makes, checks and mounts a file
-#   system;
+# - adds a user with adduser, in group wheel, and makes, checks and
+#   mounts a file system;
 # - looks at the processes, the kernel's tables, the system's counters
 #   and the disk's counters with ps, pstat, vmstat and iostat;
 # - finds in the log what the kernel printed as it started, a line from
@@ -30,7 +30,10 @@
 #   makes a file with make;
 # - has the system's yacc and lex process awk's grammar and scanner.
 #   The C they make must be identical to what the build's yacc and lex
-#   made.
+#   made;
+# - adds a file to /etc/sudoers.d that has sudo mail root each time it
+#   runs.  visudo -c must find /etc/sudoers and that file good, and
+#   /etc/motd not a sudoers file.
 #
 # On two of the console's screens, with the keyboard, the test logs in
 # and uses vi.
@@ -42,7 +45,15 @@
 # cursor stays on the first line.  The new user looks at its processes,
 # the users and the connections with ps, w and netstat, gives cron a
 # table and at a job, changes its full name with chfn and its password
-# with passwd, and logs in again with the new password.
+# with passwd, and logs in again with the new password.  Before chfn the
+# new user uses sudo.  sudo -l asks for the password, refuses a wrong
+# one, and lists what wheel may run.  sudo then runs whoami as root and
+# id as daemon without asking again.  After sudo -k, sudo -n must fail.
+# sudoedit, with cp as the editor, must make a file in /etc that root
+# owns.  Afterwards root finds each of these in /usr/adm/authlog, which
+# only root may read, none of them in /usr/adm/messages, and sudo's
+# mail to root.  A message logger sends to authpriv must go to authlog
+# too, and not to messages.
 #
 # On the Ethernet, the test sets up the interface with /etc/rc.conf and
 # /etc/netstart, pings the network's gateway, shows the gateway's
@@ -172,7 +183,8 @@ reread="% 0+"
 if [ "${MEM:-4096}" -le 1024 ]; then
     reread=sw
 fi
-TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
+# The run takes a little over 600 emulated seconds.
+TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --hd system.img,$geometry,xtide --until halting --resets 2 \
     --net ${NETCARD:-ne2k8} \
     --term xterm-ghostty:200x80 \
@@ -271,7 +283,8 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " 'echo a b a c a b | awk "{ for (i = 1; i <= NF; i++) c[\$i]++ } END { print \"cnt-\" c[\"a\"] c[\"b\"] c[\"c\"]; n = split(\"x:y:z\", f, \":\"); print \"spl-\" n f[3] }"' \
     --type "# " "cd /tmp; echo 'b: a' >Makefile; echo '${TAB}cp a b; echo made-\$@-from-\$?' >>Makefile; echo 1 >a; make; make; cd /" \
     --type "# " 'mount /dev/wd0f /mnt; cd /mnt; yacc -d awk.g.y; cmp y.tab.c awk.g.c && cmp y.tab.h awk.g.h && echo "yacc""-same"; lex awk.lx.l; cmp lex.yy.c awk.lx.c && echo "lex""-same"; cd /; umount /mnt' \
-    --type "# " 'ifconfig lo0' \
+    --type "# " 'echo "Defaults mail_always" >/etc/sudoers.d/mail; chmod 440 /etc/sudoers.d/mail; visudo -c; visudo -c -f /etc/motd; echo "visudo-$?"' \
+    --type "visudo-" 'ifconfig lo0' \
     --type "netmask" 'ping -c 2 127.0.0.1' \
     --type "packet loss" 'telnet 127.0.0.1' \
     --type "login: " 'guest' \
@@ -284,6 +297,12 @@ TIMEOUT=${TIMEOUT:-600} python3 -I "$top/tests/harness/runtest.py" \
     --type "% " 'echo "pg""-at-`cat pgat`"' \
     --type "% " 'sleep 20 & ps axu | grep "[s]leep 20"; w -s | grep "^gu""est"; echo "est-`netstat -n | grep -c ESTAB`"; kill %1' \
     --type "% " 'crontab -l; echo "* * * * * date >/tmp/gcron" >ct; crontab ct; crontab -l | grep gcron; echo "echo ran >/tmp/gat" | at 2359; atq' \
+    --type "% " 'sudo -l' \
+    --type "Password:" 'not-the-pw' \
+    --type "Password:" 'Gu3st-pw' \
+    --type "% " 'echo "who-`sudo whoami`"; echo "id-`sudo -u daemon id`"; sudo -k; sudo -n true; echo "n-$status"' \
+    --type "% " 'echo "edited" >/tmp/gse; setenv SUDO_EDITOR "cp /tmp/gse"; sudoedit /etc/gedit; unsetenv SUDO_EDITOR' \
+    --type "Password:" 'Gu3st-pw' \
     --type "% " "setenv EDITOR ed; chfn${CR}!sleep 2${CR}/^Full Name/s/Guest User/Gus Guest/${CR}w${CR}q" \
     --type "% " 'sleep 3; grep guest /etc/passwd; passwd' \
     --type "Old password:" 'Gu3st-pw' \
@@ -318,7 +337,9 @@ $services$services$services${CTRLD}" \
     --telnet "top-done" "${CTRLD}" \
     --type "flushed" 'cd /usr/spool/at; mv 2* 1999.001.0000.aa; /usr/libexec/atrun; cd /; while test ! -f /tmp/gcron; do sleep 5; done; echo "wai""ted"' \
     --type "waited" 'ls -l /tmp/gat /tmp/gcron; atq; echo cronlog-`grep -c "(guest) CMD (date" /usr/adm/cron`; echo tabs-`ls /var/cron/tabs`; echo "cr""on-done"' \
-    --type "cron-done" 'sleep 5; who; cat /tmp/k; echo "cad-n""ow" >/dev/console' \
+    --type "cron-done" 'logger -p authpriv.info -t test "pri""vate"; sleep 2; echo priv-`grep -c "test: private" /usr/adm/authlog`-`grep -c "test: private" /usr/adm/messages`; ls -l /etc/gedit /usr/adm/authlog; echo "ged-`cat /etc/gedit`"; echo "lo""gs"' \
+    --type "logs" 'sed -n "s/.*sudo: *guest : /alog /p" /usr/adm/authlog; echo "msgs-`grep -c sudo: /usr/adm/messages`"; echo "mail-`grep -c SECURITY /usr/spool/mail/root`"; echo "su""do-done"' \
+    --type "sudo-done" 'sleep 5; who; cat /tmp/k; echo "cad-n""ow" >/dev/console' \
     --key "*cad-now" '{Ctrl-Alt-Del}' \
     --key "login: " 'root' \
     --key "# " 'n=`grep -c "init: rebooting on SIGINT" /usr/adm/messages`; echo "sig""int-$n" >/dev/tty00; echo "@ex""it 00" >/dev/tty00; sync; reboot -h' \
@@ -366,6 +387,19 @@ for want in "root has no password: run passwd" \
     "no files in queue" "cronlog-[1-9]" "tabs-guest" "cron-done" \
     "/etc/master.passwd: Permission denied" "Changing password for guest" \
     "new-pw-ok" "Connection closed by foreign host" \
+    "^/etc/sudoers: parsed OK" "^/etc/sudoers.d/mail: parsed OK" \
+    "^parse error in /etc/motd" "^visudo-1" \
+    "usual lecture from the local System" "Sorry, try again" \
+    "User guest may run the following commands" "(ALL : ALL) ALL" \
+    "^who-root" "^id-uid=1(daemon) gid=1(daemon)" \
+    "a password is required" "^n-1" \
+    "^-rw-r--r--  1 root .*/etc/gedit" "^-rw-------  1 root .*/usr/adm/authlog" \
+    "^ged-edited" "^alog TTY=ttyp0 ; PWD=/home/guest ; USER=root ; COMMAND=list" \
+    "^alog TTY=ttyp0 ; PWD=/home/guest ; USER=root ; COMMAND=/usr/bin/whoami" \
+    "^alog TTY=ttyp0 ; PWD=/home/guest ; USER=daemon ; COMMAND=/usr/bin/id" \
+    "^alog a password is required ; TTY=ttyp0 ; PWD=/home/guest ; USER=root ; COMMAND=/bin/true" \
+    "^alog TTY=ttyp0 ; PWD=/home/guest ; USER=root ; COMMAND=sudoedit /etc/gedit" \
+    "^msgs-0" "^mail-[1-9]" "^priv-1-0" \
     "$found" \
     "inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255" \
     "3 packets transmitted, 3 packets received" "File exists" \

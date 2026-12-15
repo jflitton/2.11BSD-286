@@ -197,6 +197,7 @@ The parts a system can do without are packages of their own:
 | `bench` | bench, the system's benchmarks |
 | `welcome` | welcome, a banner for logging in |
 | `wget` | wget, which fetches files over HTTP and FTP |
+| `sudo` | sudo, which runs a command as root or as another user |
 
 The sources are a package for each of these, named `src-` and the name
 without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s
