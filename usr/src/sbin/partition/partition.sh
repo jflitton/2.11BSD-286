@@ -1,12 +1,17 @@
 #!/bin/sh
 #
-# partition disk
+# partition disk [ srcsize ]
 #
 # Give a disk a label for the system: the root file system in partition
 # a, swap in b, and, if asked for, a partition d for the sources.  It
 # asks the sizes of swap and d, shows the partitions, and writes the
 # label only when told to.  The root gets the rest of the disk.  What
-# was on the disk is lost.  docs/install.md has the steps around it.
+# was on the disk is lost.  A srcsize other than 0 says that the
+# sources will be installed.  d is then offered at srcsize MB, or at 40
+# if that leaves the root less than 40 MB.  The sources must have 40
+# MB: about 35, and room to work.  So d must be 40 MB or more, or, with
+# no d, the root 80 MB or more.  docs/install.md has the steps around
+# it.
 #
 PATH=/bin:/sbin:/usr/bin
 export PATH
@@ -14,7 +19,7 @@ case "$1" in
 wd[0-9]|sd[0-9])
 	disk=$1 ;;
 *)
-	echo "usage: partition disk, such as wd0 or sd0" >&2
+	echo "usage: partition disk [srcsize], such as partition wd0" >&2
 	exit 1 ;;
 esac
 l=/tmp/part$$
@@ -37,10 +42,28 @@ read swap
 case "$swap" in
 "")	swap=16 ;;
 esac
-echo -n "Size of /usr/src in MB (0 for none) [0]: "
+want=${2-0}
+# The size of d to offer.  A swap size that is not a number is refused
+# below.
+defsrc=0
+if test "$want" != 0
+then
+	for d in $want 40
+	do
+		left=`expr $size - \( "$swap" + $d \) \* 2048 2> /dev/null`
+		if expr "$left" \< 81920 > /dev/null 2>&1
+		then
+			:
+		else
+			defsrc=$d
+			break
+		fi
+	done
+fi
+echo -n "Size of /usr/src in MB (0 for none) [$defsrc]: "
 read src
 case "$src" in
-"")	src=0 ;;
+"")	src=$defsrc ;;
 esac
 if expr "$swap" : '[0-9][0-9]*$' > /dev/null && expr "$src" : '[0-9][0-9]*$' > /dev/null
 then
@@ -65,6 +88,20 @@ then
 	echo "partition: that leaves the root less than 40 MB" >&2
 	rm -f $l
 	exit 1
+fi
+if test "$want" != 0
+then
+	if test $src = 0 && expr $as \< 163840 > /dev/null
+	then
+		echo "partition: with the sources, the root needs 80 MB" >&2
+		rm -f $l
+		exit 1
+	elif test $src != 0 && expr $src \< 40 > /dev/null
+	then
+		echo "partition: the sources need a /usr/src of 40 MB" >&2
+		rm -f $l
+		exit 1
+	fi
 fi
 
 echo ""

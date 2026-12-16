@@ -122,7 +122,10 @@ PC partition table, see [PC partitions](disks.md#pc-partitions).
      is enough.
    - Size of /usr/src: 0 puts the sources on the root. A partition of
      their own, 64 MB or more, keeps a big build from filling the
-     root.
+     root. The sources take about 35 MB. If you told `install` to
+     install them, the default is 64, or 40 on a small disk, and
+     `partition` refuses a /usr/src under 40 MB, or a root under 80 MB
+     with no /usr/src.
 3. Check the partitions `partition` shows, and type `y`. `partition`
    prints `wd0: labeled`.
 
