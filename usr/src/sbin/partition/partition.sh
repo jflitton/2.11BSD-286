@@ -4,14 +4,16 @@
 #
 # Give a disk a label for the system: the root file system in partition
 # a, swap in b, and, if asked for, a partition d for the sources.  It
-# asks the sizes of swap and d, shows the partitions, and writes the
-# label only when told to.  The root gets the rest of the disk.  What
-# was on the disk is lost.  A srcsize other than 0 says that the
+# asks the sizes of swap and d, asks again if they do not fit, shows the
+# partitions, and writes the label only when told to.  The root gets the
+# rest of the disk, and must have 18 MB: the system takes about 14.
+# What was on the disk is lost.  A srcsize other than 0 says that the
 # sources will be installed.  d is then offered at srcsize MB, or at 40
-# if that leaves the root less than 40 MB.  The sources must have 40
+# if that leaves the root less than 18 MB.  The sources must have 40
 # MB: about 35, and room to work.  So d must be 40 MB or more, or, with
-# no d, the root 80 MB or more.  docs/install.md has the steps around
-# it.
+# no d, the root 80 MB or more.  A disk under 59 MB has no room for
+# them: partition says so and exits with 2.  docs/install.md has the
+# steps around it.
 #
 PATH=/bin:/sbin:/usr/bin
 export PATH
@@ -22,6 +24,7 @@ wd[0-9]|sd[0-9])
 	echo "usage: partition disk [srcsize], such as partition wd0" >&2
 	exit 1 ;;
 esac
+want=${2-0}
 l=/tmp/part$$
 disklabel $disk > $l || exit 1
 
@@ -37,72 +40,103 @@ else
 fi
 echo "$disk: $size sectors, `expr $size / 2048` MB"
 
-echo -n "Swap size in MB (1-32) [16]: "
-read swap
-case "$swap" in
-"")	swap=16 ;;
-esac
-want=${2-0}
-# The size of d to offer.  A swap size that is not a number is refused
-# below.
-defsrc=0
+# Sizes in sectors.  expr does arithmetic on numbers of 0 or more
+# only: none of these may go below 0.  The root's least, and the least
+# disk: that root, 1 MB of swap, and a d of 40 MB if the sources are
+# wanted.  Then the most swap, in MB, that leaves them that.
+minroot=36864
 if test "$want" != 0
 then
-	for d in $want 40
-	do
-		left=`expr $size - \( "$swap" + $d \) \* 2048 2> /dev/null`
-		if expr "$left" \< 81920 > /dev/null 2>&1
-		then
-			:
-		else
-			defsrc=$d
-			break
-		fi
-	done
-fi
-echo -n "Size of /usr/src in MB (0 for none) [$defsrc]: "
-read src
-case "$src" in
-"")	src=$defsrc ;;
-esac
-if expr "$swap" : '[0-9][0-9]*$' > /dev/null && expr "$src" : '[0-9][0-9]*$' > /dev/null
-then
-	:
+	need=120832
 else
-	echo "partition: sizes are whole numbers of MB" >&2
-	rm -f $l
-	exit 1
+	need=38912
 fi
-# The kernel uses no more than 65535 sectors of swap (init_main.c).
-if expr $swap \< 1 > /dev/null || expr $swap \> 32 > /dev/null
+if expr $size \< $need > /dev/null
 then
-	echo "partition: swap is 1 to 32 MB" >&2
-	rm -f $l
-	exit 1
-fi
-bs=`expr $swap \* 2048`
-ds=`expr $src \* 2048`
-as=`expr $size - $bs - $ds`
-if expr $as \< 81920 > /dev/null
-then
-	echo "partition: that leaves the root less than 40 MB" >&2
-	rm -f $l
-	exit 1
-fi
-if test "$want" != 0
-then
-	if test $src = 0 && expr $as \< 163840 > /dev/null
+	if test "$want" != 0
 	then
-		echo "partition: with the sources, the root needs 80 MB" >&2
+		echo "partition: $disk is too small for the sources, which need a disk of 59 MB" >&2
 		rm -f $l
-		exit 1
-	elif test $src != 0 && expr $src \< 40 > /dev/null
-	then
-		echo "partition: the sources need a /usr/src of 40 MB" >&2
-		rm -f $l
-		exit 1
+		exit 2
 	fi
+	echo "partition: $disk is too small: the system needs 19 MB" >&2
+	rm -f $l
+	exit 1
 fi
+maxswap=`expr \( $size - $need \) / 2048 + 1`
+defswap=16
+if expr $maxswap \< 16 > /dev/null
+then
+	defswap=$maxswap
+fi
+
+while :
+do
+	echo -n "Swap size in MB (1-32) [$defswap]: "
+	read swap || { rm -f $l; exit 1; }
+	case "$swap" in
+	"")	swap=$defswap ;;
+	esac
+	if expr "$swap" : '[0-9][0-9]*$' > /dev/null
+	then
+		:
+	else
+		echo "partition: sizes are whole numbers of MB" >&2
+		continue
+	fi
+	# The kernel uses no more than 65535 sectors of swap (init_main.c).
+	if expr $swap \< 1 > /dev/null || expr $swap \> 32 > /dev/null
+	then
+		echo "partition: swap is 1 to 32 MB" >&2
+		continue
+	fi
+	# The size of d to offer.
+	defsrc=0
+	if test "$want" != 0
+	then
+		for d in $want 40
+		do
+			if expr $size \>= `expr \( $swap + $d \) \* 2048 + $minroot` > /dev/null
+			then
+				defsrc=$d
+				break
+			fi
+		done
+	fi
+	echo -n "Size of /usr/src in MB (0 for none) [$defsrc]: "
+	read src || { rm -f $l; exit 1; }
+	case "$src" in
+	"")	src=$defsrc ;;
+	esac
+	if expr "$src" : '[0-9][0-9]*$' > /dev/null
+	then
+		:
+	else
+		echo "partition: sizes are whole numbers of MB" >&2
+		continue
+	fi
+	bs=`expr $swap \* 2048`
+	ds=`expr $src \* 2048`
+	if expr $size \< `expr $bs + $ds + $minroot` > /dev/null
+	then
+		echo "partition: that leaves the root less than 18 MB" >&2
+		continue
+	fi
+	as=`expr $size - $bs - $ds`
+	if test "$want" != 0
+	then
+		if test $src = 0 && expr $as \< 163840 > /dev/null
+		then
+			echo "partition: with the sources, the root needs 80 MB" >&2
+			continue
+		elif test $src != 0 && expr $src \< 40 > /dev/null
+		then
+			echo "partition: the sources need a /usr/src of 40 MB" >&2
+			continue
+		fi
+	fi
+	break
+done
 
 echo ""
 echo "  a  root        `expr $as / 2048` MB"
