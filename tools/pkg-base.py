@@ -109,6 +109,7 @@ PACKAGES = [
     ('base-man', 'The manual, and man'),
     ('base-utilities', 'sort, find, more, tip, top, window and the rest of the commands'),
     ('base-gzip', 'gzip and gunzip, with which pkg unpacks packages'),
+    ('base-sudo', 'sudo, which runs a command as root or as another user'),
     ('games', 'The games'),
     ('fortune', 'fortune, and its sayings'),
     ('learn', 'learn, and its lessons on the shell, the editors, eqn and C'),
@@ -134,7 +135,6 @@ PACKAGES = [
     ('bench', 'bench, the system\'s benchmarks'),
     ('welcome', 'welcome, a banner for logging in'),
     ('wget', 'wget, which fetches files over HTTP and FTP'),
-    ('sudo', 'sudo, which runs a command as root or as another user'),
 ]
 
 
@@ -254,7 +254,7 @@ RULES = [
                      'mwrite')),
     ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
     ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
-    ('sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
+    ('base-sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
      ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise
     ('base-clibs', ['lib', 'usr/lib']),
@@ -281,7 +281,7 @@ MAN_AFTER = [
     ('rcs', files('usr/new/man', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
     ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
     ('mtools', ['usr/local/man/cat1/mtools.0']),
-    ('sudo', ['usr/local/man/cat5/sudoers.0']),
+    ('base-sudo', ['usr/local/man/cat5/sudoers.0']),
     ('base-man', ['usr/man']),
 ]
 
