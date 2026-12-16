@@ -130,6 +130,18 @@ the two drives of an 8-bit XT-IDE or XT-CF card
   wd0: sectors named by cylinder and head, moved 16 at a time
   ```
 
+- Before the driver gives a drive any command, it reads the drive's
+  status, as NetBSD's `wdc.c` does. Nothing is there if the status is
+  0xFF, or is the byte just written to the drive and head register,
+  which an empty bus can give back. A drive that is not ready is given
+  no command, as in Linux 2.0's `ide.c`. A drive is busy from the
+  identify command until its answer is ready. A drive that is never
+  seen busy, and neither answers nor reports an error, did not take the
+  command, and the driver gives up on it after 2,000 reads of its
+  status, a few hundredths of a second. An old drive
+  alone on its cable can give its own status for a second drive that is
+  not there, and that second drive is such a drive.
+
 - An ST-506 drive cannot answer the identify command. An ST-506 drive's
   geometry is the BIOS's, for the drive type set in the BIOS's setup,
   which the BIOS keeps in the CMOS memory. The BIOS's table for each
