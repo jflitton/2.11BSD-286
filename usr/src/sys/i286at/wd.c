@@ -143,6 +143,9 @@ int	wdtimeout = 30;
  *		the drive cannot find.
  *	8	every drive is sent FLUSH CACHE when the system stops,
  *		as if it had a write cache.
+ *	16	the second drive is never given IDENTIFY, as when an old
+ *		drive alone on its cable gives its own status for a
+ *		second drive that is not there.
  * (patchable)
  */
 int	wdtest = 0;
@@ -488,22 +491,38 @@ wdbios(wp)
 
 /*
  * Ask the selected drive what it is, and read its answer into bp.
- * Returns 1 if it answered, 0 if nothing is there, -1 if the drive does
- * not have the command, and -2 if the controller stays busy.
+ * Returns 1 if it answered, -1 if the drive did not do the command, and
+ * -2 if the controller stays busy.  A drive is busy from the command
+ * until its answer is ready.  A drive that is never seen busy, and
+ * neither answers nor reports an error, did not take the command, and
+ * is given up on after WDBRIEF reads of its status: so is a second
+ * drive that is not there, when the first gives its own status for it.
+ * Linux 2.0's ide.c also waits for the answer only while the drive is
+ * busy.
  */
 static int
-wdidentify(wc, bp)
+wdidentify(wc, drive, bp)
 	register struct wdc *wc;
+	int drive;
 	struct buf *bp;
 {
 	register int s;
+	register long n;
+	int busy = 0;
 
-	outb(WD_COMMAND, WDC_IDENTIFY);
-	if (inb(WD_STATUS) == 0)
-		return (0);		/* nothing drives the bus */
-	s = wdwait(wc, WDS_DRQ | WDS_ERR, WDPATIENCE);
-	if (s < 0)
-		return (-2);
+	if ((wdtest & 16) == 0 || drive == 0)
+		outb(WD_COMMAND, WDC_IDENTIFY);
+	for (n = 0; ; n++) {
+		s = inb(WD_STATUS);
+		if (s & WDS_BUSY)
+			busy = 1;
+		else if (s & (WDS_DRQ | WDS_ERR))
+			break;
+		else if (!busy && n >= WDBRIEF)
+			return (-1);
+		if (n >= WDPATIENCE)
+			return (-2);
+	}
 	if (s & WDS_ERR)
 		return (-1);
 	wdin(wc, bfpaddr(bp), 1);
@@ -565,9 +584,21 @@ wdprobe(wc, drive, wp, bp)
 	 */
 	outb(WD_CTL, WDCTL_NOINTR);
 	outb(WD_SDH, WDSD_CHS | drive << 4);
-	if (inb(WD_SDH) != (WDSD_CHS | drive << 4) ||
-	    wdwait(wc, 0, WDPATIENCE) < 0)
-		goto out;		/* no controller, or a dead one */
+	if (inb(WD_SDH) != (WDSD_CHS | drive << 4))
+		goto out;		/* no controller */
+	/*
+	 * Nothing is there if the status is 0xFF, which pull-ups give, or
+	 * the byte just written, which an empty bus can give back, as
+	 * NetBSD's wdc.c checks.  A drive is given commands only if it is
+	 * ready once it is not busy, as in Linux 2.0's ide.c and NetBSD's
+	 * wdc.c.  All before any command, so that the probe passes
+	 * quickly over a drive that is not there.
+	 */
+	i = inb(WD_STATUS);
+	if (i == 0xFF || i == (WDSD_CHS | drive << 4))
+		goto out;
+	if ((i = wdwait(wc, 0, WDPATIENCE)) < 0 || (i & WDS_READY) == 0)
+		goto out;		/* no drive, or a dead one */
 	if (asked) {
 		/*
 		 * Two cards have their registers at these ports.  An
@@ -583,7 +614,7 @@ wdprobe(wc, drive, wp, bp)
 		outb(WD_FEATURE, WDF_16BIT);
 		(void) wdsimple(wc, drive, WDC_FEATURE, 0, 0);
 		wc->wc_type = WDT_XTCF16;
-		if (wdidentify(wc, bp) <= 0 || !wdmodel(bp))
+		if (wdidentify(wc, drive, bp) < 0 || !wdmodel(bp))
 			wc->wc_type = WDT_XTCF;
 	}
 	if (wc->wc_type == WDT_XTCF) {
@@ -595,13 +626,12 @@ wdprobe(wc, drive, wp, bp)
 			wc->wc_type = WDT_XTCF16;
 		}
 	}
-	i = wdidentify(wc, bp);
-	if (i == 0)
-		goto out;
+	i = wdidentify(wc, drive, bp);
 	if (i < 0) {
 		/*
 		 * No IDENTIFY.  Only the AT's controller has such
-		 * drives.  A controller left busy is reset first.
+		 * drives, and only if the BIOS gives the drive a type.  A
+		 * controller left busy is reset first.
 		 */
 		if (wc->wc_type != WDT_AT || (i == -2 && wdreset(wc) < 0))
 			goto out;
