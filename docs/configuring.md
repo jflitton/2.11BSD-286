@@ -125,9 +125,7 @@ These start at boot when `/etc/rc.conf` sets them to `YES`:
 ## Running commands as root
 
 `sudo` runs a command as root. It asks for your own password, not
-root's. Members of group `wheel` may use it, as they may use `su`. If
-the system was installed over the network, install it with
-`pkg install sudo`.
+root's. Members of group `wheel` may use it, as they may use `su`.
 
 To let a user use `sudo`:
 
