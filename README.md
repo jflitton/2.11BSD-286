@@ -92,8 +92,8 @@ console](docs/console.md), [the package manager](docs/pkg-internals.md),
 
 ## Contributing
 
-Pull requests are welcome. New programs go in `usr/src/local`; their
-packages are built and published once merged.
+Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+rules.
 
 ## License
 
