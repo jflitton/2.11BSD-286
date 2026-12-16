@@ -89,8 +89,17 @@ do
 	esac
 	echo "install: no disk $disk; the disks are$disks"
 done
-# With the sources, offer them a partition with room to build in.
-partition $disk $srcsize || exit 1
+# With the sources, offer them a partition with room to build in.  On a
+# disk with no room for them, partition exits with 2: install the
+# system without them.
+partition $disk $srcsize
+case $? in
+0)	;;
+2)	echo "install: installing without the sources"
+	sets=base
+	partition $disk 0 || exit 1 ;;
+*)	exit 1 ;;
+esac
 
 echo ""
 echo "Installing; this takes up to an hour."

@@ -150,26 +150,47 @@ port=$(cat port)
 # The second boot: from mini.img, installing onto new.img.  As in
 # tests/install, the test types one command at the console keyboard to
 # start a second shell on the serial port, and types the rest of the
-# commands at the second shell.  The test accepts the layout install
-# offers: a root on all of new.img except 16 MB of swap at the end.
-# new.img is 504 MB (1024 cylinders, 16 heads, 63 sectors), so the root
-# is far larger than 64 MB.  Before install, the test runs partition as
-# install does when the sources are wanted.  partition must offer a
-# /usr/src of 64 MB, and refuse the 32 MB typed, as the sources need 40.
-sectors=1032192
-shape=1024,16,63
-rm -f new.img
+# commands at the second shell.  new.img is a 40 MB drive (820
+# cylinders, 6 heads, 17 sectors), as many a 286 has.  The test accepts
+# the layout install offers, but with 4 MB of swap, so that the root
+# holds every package.  A second, blank disk, big.img (504 MB: 1024
+# cylinders, 16 heads, 63 sectors), is wd1.  Before install, the test runs
+# partition three times, and writes no label:
+#
+#	on wd0 as install does when the sources are wanted.  partition must
+#	    say that a 40 MB disk has no room for them, and exit with 2;
+#	on wd0 for the system alone.  Swap of 32 MB leaves the root less
+#	    than 18 MB, which partition must refuse, and ask again.  Swap
+#	    of 1 MB must then give a root of 39 MB;
+#	on wd1 with the sources.  partition must offer a /usr/src of 64
+#	    MB, refuse the 32 MB typed, as the sources need 40, and ask
+#	    again.
+sectors=83640
+shape=820,6,17
+rm -f new.img big.img
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
+dd if=/dev/zero of=big.img bs=512 count=0 seek=1032192 2>/dev/null
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
-    --hd "$out/new.img",$shape,xtide --fda "$out/mini.img" \
+    --hd "$out/new.img",$shape,xtide --hd2 "$out/big.img",1024,16,63 \
+    --fda "$out/mini.img" \
     --until halting --net ne2k8:300:3 --mark "..." \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "echo server http://10.0.2.2:$port/repo/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" "echo repo fill http://10.0.2.2:$port/fill/ $pub >> /etc/pkg.conf; echo \"netinstall: fi\"\"ll \$?\"" \
     --type "netinstall: fill" 'partition wd0 64; echo "netinstall: sm""all $?"' \
+    --type "netinstall: small" 'partition wd0; echo "netinstall: ro""ot $?"' \
+    --type "[16]: " "32" \
+    --type "none) [0]: " "" \
+    --type "[16]: " "1" \
+    --type "none) [0]: " "" \
+    --type "LOST. [n] " "n" \
+    --type "netinstall: root" 'partition wd1 64; echo "netinstall: sr""c $?"' \
     --type "[16]: " "" \
     --type "none) [64]: " "32" \
-    --type "netinstall: small" 'date; install; echo "netinstall: in""stall $?"; date' \
+    --type "[16]: " "" \
+    --type "none) [64]: " "" \
+    --type "LOST. [n] " "n" \
+    --type "netinstall: src" 'date; install; echo "netinstall: in""stall $?"; date' \
     --type "Hostname [pc286]: " "" \
     --type "IP address: " "10.0.2.15" \
     --type "[255.255.255.0]: " "" \
@@ -178,7 +199,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "35 MB)? [n] " "" \
     --type "[none] " "com2" \
     --type "[wd0] " "" \
-    --type "[16]: " "" \
+    --type "[16]: " "4" \
     --type "none) [0]: " "" \
     --type "LOST. [n] " "y" \
     --key "New password:" "Root286x" \
@@ -190,18 +211,25 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "conf 0" "fill 0" "small 1" "install 0" "gunzip 0" "search 0" \
-    "rest 0" "check 0"; do
+for step in "conf 0" "fill 0" "small 2" "root 1" "src 1" "install 0" \
+    "gunzip 0" "search 0" "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that should print" \
             "\"netinstall: $step\" did not" >&2
         exit 1
     fi
 done
-if ! grep -q '^partition: the sources need a /usr/src of 40 MB' "$serial"; then
-    echo "$name: partition did not refuse a /usr/src of 32 MB" >&2
-    exit 1
-fi
+# Each check: what partition must print, then what it shows.
+for want in \
+    "^partition: wd0 is too small for the sources|refused the sources on 40 MB" \
+    "^partition: that leaves the root less than 18 MB|refused 32 MB of swap on 40 MB" \
+    "^  a  root        39 MB|gave a root of 39 MB for 1 MB of swap on 40 MB" \
+    "^partition: the sources need a /usr/src of 40 MB|refused a /usr/src of 32 MB"; do
+    if ! grep -q "${want%%|*}" "$serial"; then
+        echo "$name: partition never ${want#*|}" >&2
+        exit 1
+    fi
+done
 if ! grep -q '^fill599-1 ' "$serial"; then
     echo "$name: pkg did not find fill599, the last package in fill's" \
         "index, which is longer than 64K" >&2
