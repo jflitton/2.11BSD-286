@@ -148,8 +148,8 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
    keys.
 4. Install updates with `pkg upgrade` ([pkg](pkg.md)).
 5. Installed over the network, the system has none of its optional
-   parts, such as `games`, `news`, `sudo` and the editor `ve`.
-   `pkg search` lists the optional parts, and `pkg install sudo` adds
+   parts, such as `games`, `news`, `wget` and the editor `ve`.
+   `pkg search` lists the optional parts, and `pkg install ve` adds
    one.
 6. Before powering off, run `halt` and wait for `halting`. To restart
    without logging in, press Ctrl-Alt-Del.
