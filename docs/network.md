@@ -277,7 +277,9 @@ using 3 if it finds none. The driver prints what it found:
 
 A card at 0x320 uses ports up to 0x33f, which overlap the AHA-1542's
 0x330 and 0x334. An NE card at 0x320 and an AHA-1542 cannot be in one
-machine, and the SCSI driver's probe goes wrong on such an NE card.
+machine. Without an AHA-1542, the SCSI driver's probe reads the NE
+card's ports at 0x330 and 0x334, sees no adapter there, and leaves them
+alone.
 
 The driver has run on five kinds of 86Box NE1000 and NE2000, which
 between them are 8 and 16 bits wide and have 8K or 16K of memory. The

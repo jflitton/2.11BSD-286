@@ -296,7 +296,11 @@ say. `tests/memtest` builds the boot programs and memtest as
   boot block, which loads `/boot`, which loads `/unix`
   ([booting](../docs/boot.md)). Three others, loaded from a diskette, need
   cards that 86Box lacks, and are skipped unless the cards were added to
-  86Box ([the emulator](#the-emulator)).
+  86Box ([the emulator](#the-emulator)). The last boot stops once the
+  network starts. On that boot the Adaptec's probe first tries two
+  parallel-port addresses, which do not read 0xFF as an empty port
+  does, and the probe must pass over both within 2 s by the emulator's
+  clock.
 - `tests/memtest` starts memtest as a user would, by typing its name at
   `/boot`: from a diskette on the PS/2, with a `miniroot` beside it that
   `/boot` must not load, and from a SCSI disk on the AT with 16 MB

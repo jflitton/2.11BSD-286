@@ -4,7 +4,9 @@
  * on it, and st.c the tapes.
  *
  * The driver handles one adapter.  It tries the six base addresses the
- * adapter can use and takes the first one that answers.  It reads the
+ * adapter can use and takes the first one where an adapter answers.
+ * At each address it reads the adapter's status before it writes
+ * anything, so it passes quickly over another card's ports.  It reads the
  * IRQ and DMA channel from the adapter.  The adapter is an AT bus
  * master: it moves data to and from memory itself.  So it is given
  * physical addresses, and no data is copied.  For the same reason the
@@ -28,10 +30,20 @@
 #include "errno.h"
 #include "ahareg.h"
 
-static int ahaports[] = { 0x330, 0x334, 0x230, 0x234, 0x130, 0x134 };
-#define	NPORTS	(sizeof (ahaports) / sizeof (ahaports[0]))
+/*
+ * The base addresses to look for the adapter at, in order, up to the
+ * first 0.  (patchable)
+ */
+int	ahaports[] = { 0x330, 0x334, 0x230, 0x234, 0x130, 0x134, 0 };
 
-#define	SPIN	300000L		/* polls of a port: about a second */
+/*
+ * Bits that are always 0 in the status and in the interrupt flags
+ * (AHA_STAT, AHA_INTR).
+ */
+#define	ST_UNUSED	0x02
+#define	IF_UNUSED	0x70
+
+#define	SPIN	300000L		/* polls of a port: about 2 s on a 25 MHz 286 */
 
 /*
  * Seconds a command may be out before the adapter and the SCSI bus are
@@ -314,6 +326,25 @@ ahasetup(how)
 }
 
 /*
+ * Could an idle adapter be at port b?  Only the status and the
+ * interrupt flags are read, as in NetBSD's aha_find, so another card at
+ * the port is left alone.  An adapter that is not busy has none of
+ * these status bits set, and none of the unused interrupt flags.  An
+ * empty port reads 0xFF on most machines, but other values on some.
+ * ahasetup would write a reset to such a port and then wait for an
+ * adapter there, for 17 s on a 25 MHz 286.
+ */
+static int
+ahalooks(b)
+	register int b;
+{
+	register int s = inb(b + AHA_STAT);
+
+	return (s != 0 && (s & (ST_STST | ST_CDF | ST_UNUSED)) == 0 &&
+	    (inb(b + AHA_INTR) & IF_UNUSED) == 0);
+}
+
+/*
  * Convert the speed byte b that the adapter reports into tenths of a
  * megabyte a second, for reading memory (wr 0) or writing it (wr 1).
  * The byte is either one of AC_SPEED's five codes, or, with its top bit
@@ -424,12 +455,13 @@ ahaattach()
 	if (aha.a_state != A_UNKNOWN)
 		return (aha.a_state != A_PRESENT);
 	aha.a_state = A_ABSENT;
-	for (i = 0; i < NPORTS; i++) {
+	for (i = 0; ahaports[i]; i++) {
 		aha.a_base = ahaports[i];
-		if (!portbusy(aha.a_base, 4) && (e = ahasetup(0)) >= 0)
+		if (!portbusy(aha.a_base, 4) && ahalooks(aha.a_base) &&
+		    (e = ahasetup(0)) >= 0)
 			break;
 	}
-	if (i == NPORTS || e != 0)
+	if (ahaports[i] == 0 || e != 0)
 		return (1);
 	portclaim(aha.a_base, 4);
 	/* Each 1540 is the matching 1542 without a diskette controller. */

@@ -395,10 +395,10 @@ case $cards in
     diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
     grep -q "^wd: 8-bit IDE adapter at 0x300" \
         "$top/obj/tests/$t-lotech/serial.txt"
-    boots=fifteen ;;
+    boots=sixteen ;;
 *)
     echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
-    boots=twelve ;;
+    boots=thirteen ;;
 esac
 
 # Case sd: a SCSI disk on an Adaptec adapter in its default setup, with
@@ -431,5 +431,21 @@ grep -q "aha: lost interrupt" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "aha: timeout after 5 s" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/$t-sdlost/serial.txt"
 grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
+
+# Case ahaport: the Adaptec's probe meets ports where something other
+# than an adapter answers, as on a machine whose empty ports do not read
+# 0xFF.  ahaports makes the probe look first at the parallel port's data
+# latch, 0x3BC, which lp0 left at 0, and then at the parallel port's
+# status, 0x3BD.  The probe must read each port and pass on, without
+# writing a reset there and waiting for an adapter: that wait took 17 s
+# a port on a 25 MHz 286.  The boot ends once the network has started,
+# after the probe.  By the emulator's clock (--mark), the kernel must
+# get from its first line to "attaching lo0" in under 2 s.
+cp unix unix.ahaport
+python3 -I "$top/tools/kpatch.py" unix.ahaport ahaports=0x3BC ahaports+2=0x3BD
+python3 -I "$top/tests/harness/runtest.py" --end "no Ethernet card found" \
+    --mark 0 --boot $t-ahaport unix.ahaport root.fs
+awk '$3 == "2.11" && !s { s = $1 } $3 == "attaching" { e = $1 }
+    END { exit !(s && e && e - s < 2000) }' "$top/obj/tests/$t-ahaport/marks.txt"
 
 echo "kernel: all $boots boots passed"

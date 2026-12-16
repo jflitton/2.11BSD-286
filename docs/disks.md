@@ -264,6 +264,13 @@ The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
 driver finds the adapter, which needs no settings in the kernel, and why
 no data is copied.
 
+- The driver looks for the adapter at 0x330, 0x334, 0x230, 0x234, 0x130
+  and 0x134, in that order (`ahaports`). At each address the driver
+  first reads the adapter's status and interrupt flags. Only if they
+  could be an idle adapter's does the driver reset the adapter there and
+  wait for it, which takes up to 17 s on a 25 MHz 286 when no adapter
+  answers. So the driver passes at once over another card's ports, and
+  over empty ports on a machine where they do not read 0xFF.
 - A C, CF or CP whose BIOS is set for disks over 1 GB locks its
   mailboxes against drivers that do not know about that setting. The
   driver unlocks the mailboxes.
