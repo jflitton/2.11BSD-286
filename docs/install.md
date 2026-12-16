@@ -125,7 +125,12 @@ PC partition table, see [PC partitions](disks.md#pc-partitions).
      root. The sources take about 35 MB. If you told `install` to
      install them, the default is 64, or 40 on a small disk, and
      `partition` refuses a /usr/src under 40 MB, or a root under 80 MB
-     with no /usr/src.
+     with no /usr/src. A disk under 59 MB has no room for the
+     sources: `install` then installs the system without them.
+
+   The root gets the rest of the disk, and needs 18 MB: on a small
+   disk the default swap is smaller, to leave it that. If your
+   sizes leave the root less, `partition` asks again.
 3. Check the partitions `partition` shows, and type `y`. `partition`
    prints `wd0: labeled`.
 
