@@ -29,7 +29,7 @@ programs that only make sense on a PDP-11 are left out.
 
 ## What you need
 
-- An AT-compatible 286
+- An AT-compatible 286 (386 or 486 should work fine as well)
 - An EGA or VGA display and keyboard, a terminal on a serial port, or both.
 - 1 MB of memory; 2 MB or more for several users at once.
 - A 20MB or larger hard disk: IDE, also on an XT-IDE or XT-CF card;
