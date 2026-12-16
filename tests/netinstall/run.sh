@@ -153,7 +153,9 @@ port=$(cat port)
 # commands at the second shell.  The test accepts the layout install
 # offers: a root on all of new.img except 16 MB of swap at the end.
 # new.img is 504 MB (1024 cylinders, 16 heads, 63 sectors), so the root
-# is far larger than 64 MB.
+# is far larger than 64 MB.  Before install, the test runs partition as
+# install does when the sources are wanted.  partition must offer a
+# /usr/src of 64 MB, and refuse the 32 MB typed, as the sources need 40.
 sectors=1032192
 shape=1024,16,63
 rm -f new.img
@@ -164,13 +166,16 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "echo server http://10.0.2.2:$port/repo/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" "echo repo fill http://10.0.2.2:$port/fill/ $pub >> /etc/pkg.conf; echo \"netinstall: fi\"\"ll \$?\"" \
-    --type "netinstall: fill" 'date; install; echo "netinstall: in""stall $?"; date' \
+    --type "netinstall: fill" 'partition wd0 64; echo "netinstall: sm""all $?"' \
+    --type "[16]: " "" \
+    --type "none) [64]: " "32" \
+    --type "netinstall: small" 'date; install; echo "netinstall: in""stall $?"; date' \
     --type "Hostname [pc286]: " "" \
     --type "IP address: " "10.0.2.15" \
     --type "[255.255.255.0]: " "" \
     --type "Default router [10.0.2.1]: " "10.0.2.2" \
     --type "[10.0.2.2]: " "" \
-    --type "30 MB)? [n] " "" \
+    --type "35 MB)? [n] " "" \
     --type "[none] " "com2" \
     --type "[wd0] " "" \
     --type "[16]: " "" \
@@ -185,14 +190,18 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "conf 0" "fill 0" "install 0" "gunzip 0" "search 0" "rest 0" \
-    "check 0"; do
+for step in "conf 0" "fill 0" "small 1" "install 0" "gunzip 0" "search 0" \
+    "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that should print" \
             "\"netinstall: $step\" did not" >&2
         exit 1
     fi
 done
+if ! grep -q '^partition: the sources need a /usr/src of 40 MB' "$serial"; then
+    echo "$name: partition did not refuse a /usr/src of 32 MB" >&2
+    exit 1
+fi
 if ! grep -q '^fill599-1 ' "$serial"; then
     echo "$name: pkg did not find fill599, the last package in fill's" \
         "index, which is longer than 64K" >&2
