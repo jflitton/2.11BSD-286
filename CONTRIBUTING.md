@@ -28,10 +28,12 @@ code, not the person.
 
 - [Building and testing](docs/building-and-testing.md) has the setup,
   the build and the test suites.
-- Run the smallest test that covers the change: the table
+- Before you send a change, run the test suites that cover it, with the
+  system's own build and with the cross build
+  (`sh tests/run.sh -t both SUITE...`). The table
   [which test a change wants](docs/building-and-testing.md#which-test-a-change-wants)
-  names it. A change to the kernel or the boot programs runs its test
-  with the system's own tools and with the cross tools.
+  names the suites for each part of the system, and
+  [tests/README.md](tests/README.md) says what each suite checks.
 - A result on a real machine is welcome. Name the machine and its cards.
 
 ## Writing
