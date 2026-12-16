@@ -2,20 +2,26 @@
 """Add packages to a pkg server whose files are in S3: fetch the server's list, add these
 packages, sign the new list and upload it.
 
-  pkg-publish.py [-n] KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/ PACKAGE...
+  pkg-publish.py [-n] KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/ [PACKAGE...]
 
 Reads the server's index and index.sig and checks the list is signed by KEYFILE's key
 (a key file, or a .env with PKG_KEY, as pkg-repo.py takes; or by its PKG_OLD_KEY, while
 keys are being changed, when the new list is signed with both). The signed list vouches
 for the packages already there, so they are not fetched: the new list is the old one's
-lines with a line for each new PACKAGE, signed again. obj/pkg/site/ gets the new packages
-under All/, and the new index and index.sig. pkg-upload.sh puts up the new packages, reads
-each back, then the list. So the new list names everything the old one did, and nothing is
-taken off the server. Publishing takes seconds, whatever the server holds.
+lines with a line for each new PACKAGE, signed again. A new PACKAGE's line replaces the
+line of the package's older version: a list names only the newest version of each
+package (pkg-repo.py), so the list doesn't grow with each new version. obj/pkg/site/ gets
+the new packages under All/, and the new index and index.sig. pkg-upload.sh puts up the
+new packages, reads each back, then the list. Nothing is taken off the server: an older
+version stays there, unlisted, for a pkg that read an older list. Publishing takes
+seconds, whatever the server holds.
 
 A package already on the server is fine if it's the same file, and refused if it isn't: a
-new build needs a new version. If every PACKAGE is up already, nothing is uploaded. With
--n, pkg-publish.py stops before uploading and leaves obj/pkg/site/ to look at.
+new build needs a new version. A package older than the version the list has is refused:
+no pkg would install it. If every PACKAGE is up already, and the list has no older
+versions to drop, nothing is uploaded. With no PACKAGE, pkg-publish.py only drops the
+older versions' lines, if the list has any. With -n, pkg-publish.py stops before
+uploading and leaves obj/pkg/site/ to look at.
 
 A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
@@ -90,7 +96,7 @@ def main():
     dry = args[:1] == ['-n']
     if dry:
         args = args[1:]
-    if len(args) < 4:
+    if len(args) < 3:
         sys.exit(__doc__.strip().split('\n\n')[1])
     keyfile, dest, url, packages = args[0], args[1], args[2], args[3:]
     if not dest.startswith('s3://'):
@@ -109,6 +115,10 @@ def main():
     os.makedirs(os.path.join(SITE, 'All'))
     print('%s: %d package(s), signed' % (url, len(have)))
 
+    listed = {}   # each name's newest version in the list
+    for e in have:
+        if e[0] not in listed or pkg_repo.debcmp(e[1], listed[e[0]]) > 0:
+            listed[e[0]] = e[1]
     new, lines = [], []
     for p in packages:
         try:
@@ -127,13 +137,20 @@ def main():
                     'needs a new version' % (meta['name'], meta['version'], same[0][4]))
             print('%s %s is on the server already' % (meta['name'], meta['version']))
             continue
+        if meta['name'] in listed and pkg_repo.debcmp(meta['version'],
+                                                      listed[meta['name']]) < 0:
+            die('%s %s is older than the server\'s %s: no pkg would install it' %
+                (meta['name'], meta['version'], listed[meta['name']]))
         if path in [n[0] for n in new]:
             die('%s is given twice' % path)
+        if meta['name'] in [n[2] for n in new]:
+            die('%s is given twice: the list names one version of it' % meta['name'])
         with open(os.path.join(SITE, path), 'wb') as f:
             f.write(data)
-        new.append((path, '%s %s' % (meta['name'], meta['version'])))
+        new.append((path, '%s %s' % (meta['name'], meta['version']), meta['name']))
         lines.append(pkg_repo.entry(os.path.join(SITE, path), path))
-    if not new:
+    dropped = len(have) + len(lines) - len(pkg_repo.newest([e[5] for e in have] + lines))
+    if not new and not dropped:
         print('pkg-publish: nothing new')
         return
 
@@ -142,16 +159,23 @@ def main():
         die('the new list would be dated %d, before the old one\'s %d: pkg would refuse it '
             '(is this machine\'s clock right?)' % (date, old_date))
     lines = sorted([e[5] for e in have] + lines, key=lambda l: l.split('\t')[5])
-    pkg_repo.write(SITE, lines, keyfile, date)
-    names = ', '.join(n[1] for n in new)
+    pkg_repo.write(SITE, lines, keyfile, date)   # (which drops the older versions)
+    what = []
+    if new:
+        what.append('add %s' % ', '.join(n[1] for n in new))
+    if dropped:
+        what.append('drop %d older version(s) from the list' % dropped)
+    what = ' and '.join(what)
     if dry:
-        print('pkg-publish: would add %s; %s is ready, not uploaded (-n)' % (names, SITE))
+        print('pkg-publish: would %s; %s is ready, not uploaded (-n)' % (what, SITE))
         return
-    r = subprocess.run(['sh', os.path.join(TOOLS, 'pkg-upload.sh'), SITE, dest, url] +
-                       [n[0] for n in new])
+    # (with no new package, only the list goes up: it names only packages the old signed
+    # list named, which are on the server)
+    r = subprocess.run(['sh', os.path.join(TOOLS, 'pkg-upload.sh')] +
+                       ([] if new else ['-l']) + [SITE, dest, url] + [n[0] for n in new])
     if r.returncode:
         sys.exit(r.returncode)
-    print('pkg-publish: added %s' % names)
+    print('pkg-publish: done: %s' % what)
 
 
 if __name__ == '__main__':

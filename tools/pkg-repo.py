@@ -5,9 +5,13 @@
                                           the secret, the public key is printed
   pkg-repo.py pubkey KEYFILE              print KEYFILE's public key
   pkg-repo.py index [-d DATE] DIR [KEYFILE]
-                                          write DIR/index, listing every *.pkg
-                                          under DIR, and DIR/index.sig signing
-                                          it with KEYFILE
+                                          write DIR/index, listing the newest
+                                          version of each *.pkg under DIR, and
+                                          DIR/index.sig signing it with KEYFILE
+
+A list names only the newest version of each package, as pkg uses only
+that one, so the list grows with the number of packages and not with each
+new version.  Older packages may stay on the server, unlisted.
 
 KEYFILE may also be a .env file holding the key as PKG_KEY=ed25519-secret ...
 (this repository's .env is ignored by git).  While keys are being changed,
@@ -19,7 +23,7 @@ than the one it has.  Then copy DIR to the server as it is.  The public key
 is what pkg must trust: built in for the default server
 (usr/src/local/pkg/defaults.h), or a key line in /etc/pkg.conf.
 """
-import gzip, hashlib, os, sys, tarfile, time
+import gzip, hashlib, os, re, sys, tarfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ed25519  # noqa: E402
@@ -86,11 +90,48 @@ def entry(full, rel):
                       hashlib.blake2s(data).hexdigest(), rel, m['comment']))
 
 
+def debcmp(a, b):
+    """Compares versions as pkg does (Debian's order: util.c's vercmp)"""
+    def order(c):
+        if c == '~':
+            return -1
+        if c.isdigit() or c == '':
+            return 0
+        if c.isalpha():
+            return ord(c)
+        return ord(c) + 256
+
+    while a or b:
+        na, nb = re.match(r'\D*', a).group(), re.match(r'\D*', b).group()
+        for i in range(max(len(na), len(nb))):
+            ca, cb = order(na[i:i + 1]), order(nb[i:i + 1])
+            if ca != cb:
+                return -1 if ca < cb else 1
+        a, b = a[len(na):], b[len(nb):]
+        da, db = re.match(r'\d*', a).group(), re.match(r'\d*', b).group()
+        if int(da or 0) != int(db or 0):
+            return -1 if int(da or 0) < int(db or 0) else 1
+        a, b = a[len(da):], b[len(db):]
+    return 0
+
+
+def newest(entries):
+    """ENTRIES, list lines, with one line for each package: its newest version's, where
+    the first of them was."""
+    best = {}
+    for i, line in enumerate(entries):
+        name, version = line.split('\t')[:2]
+        if name not in best or debcmp(version, best[name][0]) > 0:
+            best[name] = (version, i)
+    keep = {i for version, i in best.values()}
+    return [l for i, l in enumerate(entries) if i in keep]
+
+
 def write(top, entries, keyfile, date):
-    """Write TOP/index, listing ENTRIES, and TOP/index.sig, signing it with
-    KEYFILE's keys (or none)."""
+    """Write TOP/index, listing the newest of ENTRIES (newest), and TOP/index.sig,
+    signing it with KEYFILE's keys (or none)."""
     seeds = read_keys(keyfile) if keyfile else []
-    lines = ['pkg-index %d' % FORMAT, 'date %d' % date] + list(entries)
+    lines = ['pkg-index %d' % FORMAT, 'date %d' % date] + newest(list(entries))
     text = ('\n'.join(lines) + '\n').encode('ascii')
     with open(os.path.join(top, 'index'), 'wb') as f:
         f.write(text)
