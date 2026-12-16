@@ -150,7 +150,8 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
 
 ### Which test a change wants
 
-Run the smallest test that covers the change; run all of them for a release.
+The table names the suites that cover each part of the system. A release
+runs all of them.
 The times are from single runs with an 86Box that has the automation socket.
 
 | Change | Test | Time |
