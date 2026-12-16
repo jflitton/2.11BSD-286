@@ -3,47 +3,46 @@
 Because the 286 deserves to join the BSD party!
 
 2.11BSD UNIX, ported to the 286 PC. It runs in protected mode: it uses
-all of the machine's memory, up to the 286's 16 MB, and programs can't
+all of the machine's memory, up to 16 MB, and programs can't
 overwrite each other or the system.
 
+Features:
 - Several users at once: four screens on one monitor (Alt-F1 to
   Alt-F4), terminals on the serial ports, and `telnet` over Ethernet.
 - Over 450 programs, among them `vi`, mail, the manual, and C, Fortran
   and Pascal compilers.
-- It compiles itself: the whole system, kernel included, builds on a
+- Self-hosting (compiles itself): the whole system, kernel included, builds on a
   286.
-- It runs in 86Box and on real hardware.
+- Runs in 86Box and on real hardware.
 
 2.11BSD (1991) was Berkeley's last UNIX for the PDP-11, a 16-bit
 minicomputer, and is still maintained; this port starts from its patch
-level 500, from 2026. The PDP-11 has the same limits as the 286: a
-program sees 64K at a time, and there is no paging. That makes 2.11BSD
-a natural fit.
+level 500, from 2026. The PDP-11 has some similarities to the 286: both
+are 16-bit and see 64K of RAM at a time, as there is no paging. That 
+makes 2.11BSD a natural fit.
 
-Upstream's programs are kept as 2.11BSD has them, changed only to fix
-bugs and to suit the compiler. New programs, such as `pkg` (a package
-manager), `ve` (a vim-like editor), `gzip`, `wget` and `sudo`, go in
-`/usr/local`, the directory for programs added beyond the base system.
-A handful of programs that only make sense on a PDP-11 are left out.
+Upstream's programs are kept as-is, changed only to fix bugs and to
+suit the compiler. New programs, such as `pkg` (a package manager),
+`ve` (a vim-like editor), `gzip`, `wget` and `sudo`, go in `/usr/local`,
+the directory for programs added beyond the base system. A handful of
+programs that only make sense on a PDP-11 are left out.
 
 ## What you need
 
-- An AT-compatible 286. A 287 math coprocessor is optional: without
-  one, the kernel emulates it.
+- An AT-compatible 286
 - An EGA or VGA display and keyboard, a terminal on a serial port, or both.
 - 1 MB of memory; 2 MB or more for several users at once.
-- A hard disk of 20 MB or more: IDE, also on an XT-IDE or XT-CF card;
+- A 20MB or larger hard disk: IDE, also on an XT-IDE or XT-CF card;
   MFM or RLL; or SCSI on an Adaptec AHA-1540/1542.
 - Optional: a network card (an NE1000/NE2000 or compatible, a 3Com
   3C503 or a 3Com 3C509), a SCSI tape drive, a PS/2 or serial mouse
-  (copy and paste on the screens).
+  (copy and paste on the screens), and 287 match coprocessor.
 
 ## Getting it
 
-Download a [release](../../releases): an 86Box machine with the system
-installed, a disk image for a SCSI disk, and diskettes that install
-over the network or test the memory. [Installing](docs/install.md) has
-the steps.
+Download a [release](../../releases): Releases include an 86Box machine
+configuration, a disk image for a SCSI disk, and a diskette that installs
+over the network. See [Installing](docs/install.md) for more information.
 
 ## Building it
 
