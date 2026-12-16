@@ -167,6 +167,7 @@ manual page with its program. The system is the `base-` packages:
 | `base-man` | The manual, and man |
 | `base-utilities` | sort, find, more, tip, top, window and the rest of the commands |
 | `base-gzip` | gzip and gunzip, with which pkg unpacks packages |
+| `base-sudo` | sudo, which runs a command as root or as another user |
 
 The parts a system can do without are packages of their own:
 
@@ -197,7 +198,6 @@ The parts a system can do without are packages of their own:
 | `bench` | bench, the system's benchmarks |
 | `welcome` | welcome, a banner for logging in |
 | `wget` | wget, which fetches files over HTTP and FTP |
-| `sudo` | sudo, which runs a command as root or as another user |
 
 The sources are a package for each of these, named `src-` and the name
 without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s
