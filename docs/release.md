@@ -213,6 +213,12 @@ stops before uploading, leaving the new packages and list in
 `obj/pkg/site`. A package already on the server is skipped if it is the
 same file, and refused if not: a new build needs a new version.
 
+The list names only the newest version of each package: a new
+package's line replaces its older version's line. The older package
+stays on the server, unlisted. A package older than the one the list
+names is refused. Given no packages, `pkg-publish.py` only drops the
+lines of older versions, if the list has any.
+
 `pkg-upload.sh` checks that each new package is not in the bucket,
 uploads it, reads it back through the server, then uploads `index.sig`
 and `index`. `pkg-upload.sh` needs the AWS CLI, signed in. Given no

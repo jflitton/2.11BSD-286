@@ -77,6 +77,7 @@ def load(name, file):
 pkg_build = load('pkg_build', 'pkg-build.py')
 pkg_self = load('pkg_self', 'pkg-self.py')
 pkg_publish = load('pkg_publish', 'pkg-publish.py')
+debcmp = pkg_publish.pkg_repo.debcmp
 
 # The packages, by what they are.  The base- ones are the system: pkg
 # upgrades them together and won't delete one without -f.  The others are
@@ -546,31 +547,6 @@ def newest(previous, name):
     found.sort(key=functools.cmp_to_key(lambda a, b: debcmp(a[len(name) + 1:-4],
                                                   b[len(name) + 1:-4])))
     return os.path.join(previous, found[-1])
-
-
-def debcmp(a, b):
-    """Compares versions as pkg does (Debian's order: util.c's vercmp)"""
-    def order(c):
-        if c == '~':
-            return -1
-        if c.isdigit() or c == '':
-            return 0
-        if c.isalpha():
-            return ord(c)
-        return ord(c) + 256
-
-    while a or b:
-        na, nb = re.match(r'\D*', a).group(), re.match(r'\D*', b).group()
-        for i in range(max(len(na), len(nb))):
-            ca, cb = order(na[i:i + 1]), order(nb[i:i + 1])
-            if ca != cb:
-                return -1 if ca < cb else 1
-        a, b = a[len(na):], b[len(nb):]
-        da, db = re.match(r'\d*', a).group(), re.match(r'\d*', b).group()
-        if int(da or 0) != int(db or 0):
-            return -1 if int(da or 0) < int(db or 0) else 1
-        a, b = a[len(da):], b[len(db):]
-    return 0
 
 
 def sha(path):

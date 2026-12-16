@@ -85,7 +85,10 @@ hello	1.0	304	36	f96429ac...	All/hello-1.0.pkg	Prints a greeting
 
 After the first two lines, each line is a package: its name, version,
 size, `flatsize`, BLAKE2s-256 hash, path in the repository and comment,
-separated by tabs. The date is when the list was made, in seconds since
+separated by tabs. The list names only the newest version of each
+package, because `pkg` uses only that one, so the list grows with the
+number of packages, not with each new version. Older versions stay in
+the repository, unlisted. The date is when the list was made, in seconds since
 1970. The first line says the list's format: 2, which `pkg` 0.8 reads,
 as it does 1. `pkg` 0.7 refuses a list of format 2 ("for a newer pkg;
 upgrade pkg") rather than fetch a package it cannot install: 0.7
