@@ -2,17 +2,18 @@
 
 Because the 286 deserves to join the BSD party!
 
-2.11BSD UNIX, ported to the 286 PC. It runs in protected mode: it uses
-all of the machine's memory, up to 16 MB, and programs can't
-overwrite each other or the system.
-
 Features:
 - Several users at once: four screens on one monitor (Alt-F1 to
   Alt-F4), terminals on the serial ports, and `telnet` over Ethernet.
+- Runs in protected mode so programs can't overwrite each other or the kernel
+- Can use up to 16MB of RAM (the maximum for a 286)
 - Over 450 programs, among them `vi`, mail, the manual, and C, Fortran
   and Pascal compilers.
 - Self-hosting (compiles itself): the whole system, kernel included, builds on a
   286.
+- Room for bigger programs: through the 286's protected-mode segments, a
+  program's code and data can span many 64K segments, up to 2MB per process.
+  That's how `gzip`, `wget` and `sudo` fit.
 - Runs in 86Box and on real hardware.
 
 2.11BSD (1991) was Berkeley's last UNIX for the PDP-11, a 16-bit
