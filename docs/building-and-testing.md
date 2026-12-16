@@ -150,7 +150,8 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
 
 ### Which test a change wants
 
-Run the smallest test that covers the change; run all of them for a release.
+The table names the suites that cover each part of the system. A release
+runs all of them.
 The times are from single runs with an 86Box that has the automation socket.
 
 | Change | Test | Time |
@@ -227,9 +228,5 @@ backup. The comment in the script gives the rules in full.
 
 ## Sending a change
 
-Open a pull request against `main`. The `upstream` branch is 2.11BSD
-exactly as distributed, one commit per patch level, and nothing of ours
-goes on it, so `git diff upstream main -- usr sys` is the port
-([the upstream branch](upstream.md)). Upstream's programs stay as
-2.11BSD has them, changed only to fix bugs and to suit the compiler;
-new behaviour goes in a new program in `usr/src/local`.
+Open a pull request against `main`. [CONTRIBUTING.md](../CONTRIBUTING.md)
+has the rules.
