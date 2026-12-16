@@ -256,7 +256,7 @@ get
 put
 ascii
 append
-.cshrc .login .profile .rhosts fd ft3 ft5 .
+.cshrc .exrc .login .profile .rhosts fd ft3 ft5 .
 == ftp-refuse
 ftp -n localhost <<END
 user root x
