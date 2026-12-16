@@ -84,8 +84,8 @@ fi
 # read back: every byte of /pattern encodes its own position.
 # pattern.py checks that /pattern lies across offset 7DFEh of root.fs.
 # When the kernel starts, after the RAM disk is loaded at 1M, it tests
-# address line 20 by writing the word at 1M + 7DFEh, which is a word of
-# /pattern.  The kernel must restore that word afterwards.
+# address line 20 by reading the word at 1M + 7DFEh, which is a word of
+# /pattern.  The kernel must leave that word as it was.
 cp "$here/proto" proto
 echo "The kernel's test file system." > motd
 python3 -I "$here/pattern.py" pattern 40960
