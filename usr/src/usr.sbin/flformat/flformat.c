@@ -9,7 +9,7 @@ char copyright[] =
 "@(#) Copyright (c) 1980 Regents of the University of California.\n\
  All rights reserved.\n";
 
-static char sccsid[] = "@(#)flformat.c	1.1 (2.11BSD) 2026/11/25";
+static char sccsid[] = "@(#)flformat.c	1.2 (2.11BSD) 2026/12/16";
 #endif
 
 #include <stdio.h>
@@ -38,7 +38,8 @@ main(argc, argv)
 		switch (c) {
 		case 'f':
 			kb = atoi(optarg);
-			if (kb != 720 && kb != 1200 && kb != 1440)
+			if (kb != 360 && kb != 720 && kb != 1200 &&
+			    kb != 1440)
 				usage();
 			break;
 		default:
@@ -70,6 +71,6 @@ main(argc, argv)
 
 usage()
 {
-	fprintf(stderr, "usage: flformat [-f 720|1200|1440] /dev/rfl?\n");
+	fprintf(stderr, "usage: flformat [-f 360|720|1200|1440] /dev/rfl?\n");
 	exit(1);
 }

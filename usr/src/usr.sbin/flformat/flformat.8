@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)flformat.8	1.2 (2.11BSD) 2026/12/13
+.\"	@(#)flformat.8	1.3 (2.11BSD) 2026/12/16
 .\"
-.TH FLFORMAT 8 "December 13, 2026"
+.TH FLFORMAT 8 "December 16, 2026"
 .UC 2
 .SH NAME
 flformat \- format diskettes (2.11BSD)
@@ -27,14 +27,16 @@ for drive 1.  The ``raw'' device must be used.
 .PP
 The diskette is formatted as the largest the drive takes:
 1.44 megabytes (18 sectors on a track) in a 3.5-inch high density
-drive, 720 kilobytes (9) in a double density one, and
-1.2 megabytes (15) in a 5.25-inch one.
+drive, 720 kilobytes (9) in a double density one,
+1.2 megabytes (15) in a 5.25-inch high density one, and
+360 kilobytes (9 sectors on a track, 40 cylinders) in a double
+density one.
 With
 .B \-f
 it is formatted as the
 .I size
 given in kilobytes: 720, a double density diskette in a 3.5-inch
-drive (9 sectors on a track), 1440 or 1200.
+high density drive (9 sectors on a track), 1440, 1200 or 360.
 .PP
 Before formatting a diskette
 .I flformat

@@ -430,8 +430,10 @@ Where the RX02 driver had a device for each density, this driver finds
 the format of the diskette in the drive:
 
 - The driver reads the drive types from the clock chip's CMOS memory,
-  where the machine's setup program stored them. 360K diskettes are not
-  supported.
+  where the machine's setup program stored them. A 5.25 inch double
+  density drive takes 360K diskettes, with 40 cylinders. A 360K
+  diskette in a 1.2 MB drive is not supported: the drive would have to
+  step its head two tracks for each cylinder.
 - At the first transfer after the drive was last closed, the driver
   reads the header of whichever sector passes under the head (the 765's
   READ ID), at the data rate of each format the drive takes, largest
@@ -458,7 +460,7 @@ On a real machine the system has formatted 1.44 MB and 720K diskettes,
 made file systems on them and copied files to them. It has also booted
 from the 1.44 MB diskette with the `/boot` and kernel that were copied
 to it. `tools/fsck.py` then found nothing wrong with the diskettes. A
-1.2 MB diskette has been made in the emulator only.
+1.2 MB diskette and a 360K diskette have been made in the emulator only.
 
 ## Crash dumps
 
@@ -670,7 +672,9 @@ MB diskette, with a hard disk that the BIOS finds nothing to boot on,
 and from there makes a 1.2 MB boot diskette the same way in a 5.25 inch
 drive. Booted from the 1.2 MB diskette, the system formats a 720K
 diskette, writes the kernel and the boot programs to it with `tar`,
-reads them back unchanged, and makes a file system on it.
+reads them back unchanged, and makes a file system on it. Booted from
+the 1.44 MB diskette again, with a 360K drive as the second drive, the
+system formats a 360K diskette and makes a file system on it.
 
 `tests/install/run.sh` has the system make the install diskette, and
 dump its root to a second disk as it would to a tape. A machine with

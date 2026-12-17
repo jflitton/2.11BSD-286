@@ -80,8 +80,9 @@ own --tape, up to four.  86Box only.
 
 --fda and --fdb put the diskette IMAGE in drive A or B, and whatever is
 written to it changes the image.  The drive is 3.5 inch for an image of
-1474560 bytes and 5.25 inch for one of 1228800, or as SIZE says (one of
-those two sizes).  The PS/2's CMOS memory is set to match.  The other
+1474560 bytes, 5.25 inch for one of 1228800, and a 5.25 inch 360K drive
+for one of 368640, or as SIZE says (one of those three sizes).  The
+PS/2's CMOS memory is set to match.  The other
 machines' CMOS memory has drive A a 1.44 MB diskette and no drive B, so
 they take only --fda, with a 1.44 MB diskette.  With --fda there is no
 EXECUTABLE: the machine boots from that diskette, if it can.  86Box only.
@@ -793,7 +794,8 @@ TAPES = []              # --tape: (image, drive, id, write protected)
 TAPETYPES = {"viper": 1, "python": 3}   # 86Box's numbers for them
 FD = [None, None]       # --fda, --fdb: (image, 86Box's name for the drive,
                         #   the BIOS's number for it)
-FDTYPES = {1474560: ("35_2hd", 4), 1228800: ("525_2hd", 2)}
+FDTYPES = {1474560: ("35_2hd", 4), 1228800: ("525_2hd", 2),
+           368640: ("525_2dd", 1)}
 
 
 def cmos_setup(nvr, mem, nofpu):
@@ -1554,7 +1556,7 @@ def main():
             size = int(drive or os.path.getsize(image))
             if emu != "86box" or size not in FDTYPES:
                 sys.exit("%s: needs 86Box, and an image or a drive of "
-                         "1474560 or 1228800 bytes" % opt)
+                         "1474560, 1228800 or 368640 bytes" % opt)
             FD[i] = (image,) + FDTYPES[size]
             del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--until":

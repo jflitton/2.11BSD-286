@@ -3,8 +3,10 @@
  * with IRQ 6 and DMA channel 2, and its two drives.  As with the RX02
  * in rx(4), a diskette has no partitions: the minor device number is
  * the drive.  The machine's setup program records each drive's type in
- * the clock chip's CMOS memory.  A 3.5 inch drive takes 1.44 MB and
- * 720K diskettes, and a 5.25 inch drive takes 1.2 MB ones.
+ * the clock chip's CMOS memory.  A 3.5 inch high density drive takes
+ * 1.44 MB and 720K diskettes, and a double density one 720K ones.  A
+ * 5.25 inch high density drive takes 1.2 MB diskettes, and a double
+ * density one 360K ones, which have 40 cylinders.
  *
  * The driver finds the type of the diskette in a drive the first time the
  * drive is used after it was last closed.  For each type the drive takes,
@@ -29,7 +31,6 @@
 #include "flreg.h"
 
 #define	FL_IRQ		6
-#define	FL_CYLS		80
 #define	FL_HEADS	2
 
 /* The controller's ports. */
@@ -64,6 +65,7 @@
 #define	RTC_ADDR	0x70
 #define	RTC_DATA	0x71
 #define	RTC_DRIVES	0x10	/* drive 0 in the high four bits */
+#define	RTCD_360	1	/* 5.25 inch, double density */
 #define	RTCD_1200	2	/* 5.25 inch, high density */
 #define	RTCD_720	3	/* 3.5 inch, double density */
 #define	RTCD_1440	4	/* 3.5 inch, high density */
@@ -87,25 +89,27 @@
 				   motor is stopped */
 
 struct fltype {
-	int	ft_size;	/* sectors on the diskette */
-	char	ft_sects;	/*   and on a track */
+	int	ft_size;	/* sectors on the diskette, */
+	char	ft_cyls;	/*   its cylinders, */
+	char	ft_sects;	/*   and the sectors on a track */
 	char	ft_rate;	/* for FL_RATE */
 	char	ft_gap;		/* gap between sectors: to read and write, */
 	char	ft_fgap;	/*   and to format a track */
 	char	*ft_name;
 	char	*ft_type;	/* its name in disktab */
 } fltypes[] = {
-	{ 1440, 9, 2, 0x2A, 0x50, "720K", "fl720" },
-	{ 2400, 15, 0, 0x1B, 0x54, "1.2 MB", "fl1200" },
-	{ 2880, 18, 0, 0x1B, 0x6C, "1.44 MB", "fl1440" },
+	{ 1440, 80, 9, 2, 0x2A, 0x50, "720K", "fl720" },
+	{ 2400, 80, 15, 0, 0x1B, 0x54, "1.2 MB", "fl1200" },
+	{ 2880, 80, 18, 0, 0x1B, 0x6C, "1.44 MB", "fl1440" },
+	{ 720, 40, 9, 2, 0x2A, 0x50, "360K", "fl360" },
 };
 
 /*
  * The diskette types each type of drive takes, as indexes into
- * fltypes[], largest first.  The rows are for RTCD_1200, RTCD_720 and
- * RTCD_1440.  -1 means no type.
+ * fltypes[], largest first.  The rows are for RTCD_360, RTCD_1200,
+ * RTCD_720 and RTCD_1440.  -1 means no type.
  */
-static int flkinds[3][2] = { { 1, -1 }, { 0, -1 }, { 2, 0 } };
+static int flkinds[4][2] = { { 3, -1 }, { 1, -1 }, { 0, -1 }, { 2, 0 } };
 
 #define	flunit(dev)	minor(dev)
 
@@ -246,7 +250,7 @@ static struct fltype *
 fltry(unit, i)
 	int unit, i;
 {
-	register int d = fldrive[unit] - RTCD_1200;
+	register int d = fldrive[unit] - RTCD_360;
 
 	if (d < 0 || i > 1 || flkinds[d][i] < 0)
 		return (NULL);
@@ -273,6 +277,7 @@ flopen(dev, flag, mode)
 {
 	static char looked;
 	register int unit = flunit(dev), i, t;
+	struct fltype *tp;
 
 	if (!looked) {
 		looked = 1;
@@ -286,10 +291,8 @@ flopen(dev, flag, mode)
 			if (fldrive[i] > RTCD_1440)	/* 2.88 MB */
 				fldrive[i] = RTCD_1440;
 			flcyl[i] = -1;
-			if (fldrive[i] >= RTCD_1200)
-				printf("fl%d: %s\n", i,
-				    fltypes[fldrive[i] == RTCD_720 ? 0 :
-				    fldrive[i] == RTCD_1200 ? 1 : 2].ft_name);
+			if ((tp = fltry(i, 0)) != NULL)
+				printf("fl%d: %s\n", i, tp->ft_name);
 		}
 		flbpa = fartophys(flbuf);
 		flbp = flbuf;
@@ -605,7 +608,7 @@ fllabel(dev, lp)
 	lp->d_secsize = 512;
 	lp->d_nsectors = tp->ft_sects;
 	lp->d_ntracks = FL_HEADS;
-	lp->d_ncylinders = FL_CYLS;
+	lp->d_ncylinders = tp->ft_cyls;
 	lp->d_secpercyl = tp->ft_sects * FL_HEADS;
 	lp->d_secperunit = tp->ft_size;
 	lp->d_rpm = 300;
@@ -657,7 +660,8 @@ flioctl(dev, cmd, data, flag)
 	bp->b_flags = B_BUSY;
 	flftype = tp;
 	splx(s);
-	for (track = 0; track < FL_CYLS * FL_HEADS && error == 0; track++) {
+	for (track = 0; track < tp->ft_cyls * FL_HEADS && error == 0;
+	    track++) {
 		bp->b_flags &= ~(B_DONE | B_ERROR);
 		bp->b_dev = dev;
 		bp->b_blkno = track * tp->ft_sects;

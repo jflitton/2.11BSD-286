@@ -1,7 +1,7 @@
 #!/bin/sh
 # Test that the system can make diskettes, including boot diskettes, as
-# 2.11BSD makes an RX02 (rx(4), rxformat(8)).  The test boots the
-# machine three times.
+# 2.11BSD makes an RX02 (rx(4), rxformat(8)), and an MS-DOS diskette
+# with mtools.  The test boots the machine five times.
 #
 # The first boot is from the emulated hard disk, disk.img, with a
 # never-formatted 1.44 MB diskette in the second diskette drive, a 3.5
@@ -35,6 +35,23 @@
 # back unchanged.  Then it makes a file system on the 720K diskette and
 # puts a file there.
 #
+# The fourth boot is from the 1.44 MB diskette again, with /boot's
+# default root, and with a 5.25 inch 360K drive as the second drive,
+# which the CMOS memory gives type 1.  The PS/2's BIOS takes only 3.5
+# inch drives: it stops with error 162 until F1 is pressed.  The driver
+# reads the drive's type from the CMOS memory itself, and must report the
+# drive as 360K; it used to refuse to open it.  The system formats a 360K
+# diskette, which has 40 cylinders, makes a file system on it and puts a
+# file there.  The file system must check clean, and every sector must
+# have been formatted.
+#
+# The fifth boot is the fourth again, with a second 360K diskette.  The
+# system formats it, and mtools makes it an MS-DOS diskette (mformat,
+# with no geometry given, so it must take the driver's) and copies a
+# file to it (mcopy), then reads the file back (mread).  Read on the
+# host as MS-DOS would, the diskette's boot sector must describe a 360K
+# diskette, and its root directory must hold the file.
+#
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
 # tests/system (tests/harness/system.sh).
 #
@@ -61,7 +78,9 @@ mkdir fs
 # report.  Its second argument is given only when the system was started
 # from a diskette: the device of that diskette, fl0.  make.sh then
 # checks that the kernel on that diskette is identical to /unix.
-# more.sh does the third boot's work on the 720K diskette.  flformat's
+# more.sh does the third boot's work on the 720K diskette, small.sh the
+# fourth boot's on the 360K diskette, and dos.sh the fifth boot's on
+# the MS-DOS diskette.  flformat's
 # input is /dev/null because flformat asks before it formats when its
 # input is a terminal.
 cat > fs/make.sh <<'EOF'
@@ -106,15 +125,46 @@ cp /etc/services /tmp/f || exit 1
 umount /tmp/f || exit 1
 fsck -y /dev/rfl1
 EOF
+cat > fs/small.sh <<'EOF'
+PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin
+export PATH
+mkdir /tmp/f
+flformat -f 360 /dev/rfl1 < /dev/null || exit 1
+newfs /dev/rfl1 > /tmp/newfs || exit 1
+cat /tmp/newfs
+grep " -s 360 /dev/rfl1" /tmp/newfs > /dev/null || exit 1
+mount /dev/fl1 /tmp/f || exit 1
+cp /etc/services /tmp/f || exit 1
+umount /tmp/f || exit 1
+fsck -y /dev/rfl1
+EOF
+cat > fs/dos.sh <<'EOF'
+PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin:/usr/local
+export PATH
+flformat -f 360 /dev/rfl1 < /dev/null || exit 1
+mformat b: || exit 1
+mcopy /mnt/words.txt b:words.txt || exit 1
+mdir b:
+mread b:words.txt /tmp/words || exit 1
+cmp /mnt/words.txt /tmp/words || exit 1
+EOF
+# words.txt is several clusters long, so that the file's cluster chain
+# in the FAT is checked too.
+python3 -I -c 'import sys
+open(sys.argv[1], "w").write("".join("line %d of words.txt\n" % i
+    for i in range(300)))' fs/words.txt
 {
     echo "f /make.sh 644 fs/make.sh"
     echo "f /more.sh 644 fs/more.sh"
+    echo "f /small.sh 644 fs/small.sh"
+    echo "f /dos.sh 644 fs/dos.sh"
+    echo "f /words.txt 644 fs/words.txt"
 } > want.proto
 python3 -I "$top/tools/mkfs.py" want.proto want.fs >/dev/null
 
 # The emulated hard disk, disk.img, with no partition table, and the
-# three diskettes: high.img (1.44 MB), five.img (1.2 MB) and double.img
-# (720K).  Partition a of the hard disk is the root for the first and
+# five diskettes: high.img (1.44 MB), five.img (1.2 MB), double.img
+# (720K), and small.img and dos.img (360K).  Partition a of the hard disk is the root for the first and
 # third boots.  Partition d is a second copy of the root, for the second
 # boot.  The hard disk is 81 MB, to hold both copies.  Every byte of
 # each diskette is 0xA5, which is neither what formatting writes nor
@@ -130,6 +180,8 @@ open(sys.argv[1], "wb").write(b"\xa5" * int(sys.argv[2]))' "$1" "$2"
 blank high.img 1474560
 blank five.img 1228800
 blank double.img 737280
+blank small.img 368640
+blank dos.img 368640
 
 # The first boot: from disk.img, with high.img in the second diskette
 # drive.
@@ -241,8 +293,85 @@ if [ "$1" != 0 ]; then
     exit 1
 fi
 
+# The fourth boot: from the 1.44 MB diskette, with /boot's default
+# root, and the 360K diskette in a 360K drive.
+TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
+    --hd "$out/disk.img",$geometry,xtide --fda "$out/high.img" \
+    --fdb "$out/small.img" --until halting \
+    --key "*162" "{F1}" \
+    --type "login: " "root" \
+    --type "# " 'mount /dev/wd0e /mnt; sh /mnt/small.sh > /tmp/out 2>&1; echo "floppy: sma""ll $?"' \
+    --type "floppy: small" 'sed "s/^#/:/" /tmp/out; umount /mnt; echo "@ex""it 00"; shutdown -h now going down' \
+    --boot $name-4
+if ! grep -q "^floppy: small 0" "$top/obj/tests/$name-4/serial.txt"; then
+    echo "$name: the fourth boot, from the 1.44 MB diskette, did not come" \
+        "up, or small.sh failed on the 360K diskette" >&2
+    exit 1
+fi
+if ! grep -q "^fl1: 360K" "$top/obj/tests/$name-4/serial.txt"; then
+    echo "$name: the driver did not report the second drive as 360K" >&2
+    exit 1
+fi
+python3 -I "$top/tools/fsck.py" small.img
+if ! python3 -I "$top/tools/fsck.py" -l small.img | grep -q '^/services f '; then
+    echo "$name: the 360K diskette's file system lacks /services, the" \
+        "file the fourth boot put there" >&2
+    exit 1
+fi
+set -- $(sectors small.img)
+if [ "$1" != 0 ]; then
+    echo "$name: small.img was not formatted: $1 sectors still hold" \
+        "0xA5" >&2
+    exit 1
+fi
+
+# The fifth boot: as the fourth, with dos.img in the 360K drive.
+TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
+    --hd "$out/disk.img",$geometry,xtide --fda "$out/high.img" \
+    --fdb "$out/dos.img" --until halting \
+    --key "*162" "{F1}" \
+    --type "login: " "root" \
+    --type "# " 'mount /dev/wd0e /mnt; sh /mnt/dos.sh > /tmp/out 2>&1; echo "floppy: d""os $?"' \
+    --type "floppy: dos" 'sed "s/^#/:/" /tmp/out; umount /mnt; echo "@ex""it 00"; shutdown -h now going down' \
+    --boot $name-5
+if ! grep -q "^floppy: dos 0" "$top/obj/tests/$name-5/serial.txt"; then
+    echo "$name: the fifth boot, from the 1.44 MB diskette, did not come" \
+        "up, or dos.sh failed on the 360K MS-DOS diskette" >&2
+    exit 1
+fi
+# Read the MS-DOS diskette using the layout in its boot sector, which
+# must be MS-DOS's for a 360K diskette: 2 sectors a cluster, 112 root
+# directory entries, 720 sectors, media byte 0xFD, a FAT of 2 sectors, 9
+# sectors a track and 2 heads.  The root directory must have WORDS.TXT,
+# and the file's cluster chain in the first FAT must hold words.txt.
+python3 -I - dos.img fs/words.txt <<'EOF2'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+bpb = struct.unpack_from("<HBHBHHBHHH", d, 11)
+if bpb != (512, 2, 1, 2, 112, 720, 0xFD, 2, 9, 2):
+    sys.exit("floppy: dos.img's boot sector is not a 360K diskette's: %s"
+             % (bpb,))
+bps, spc, rsv, nfat, nroot, tot, media, spf = bpb[:8]
+root = (rsv + nfat * spf) * bps
+data = root + nroot * 32
+fat = d[rsv * bps:(rsv + spf) * bps]
+for i in range(nroot):
+    e = d[root + 32 * i:root + 32 * i + 32]
+    if e[:11] == b"WORDS   TXT":
+        c, size = struct.unpack_from("<HI", e, 26)
+        got = b""
+        while 2 <= c < 0xff8:
+            got += d[data + (c - 2) * spc * bps:data + (c - 1) * spc * bps]
+            v = struct.unpack_from("<H", fat, c * 3 // 2)[0]
+            c = v >> 4 if c & 1 else v & 0xfff
+        if got[:size] == open(sys.argv[2], "rb").read():
+            sys.exit(0)
+sys.exit("floppy: dos.img has not WORDS.TXT as mtools wrote it")
+EOF2
+
 python3 -I "$top/tools/fsck.py" high.img
 python3 -I "$top/tools/fsck.py" five.img
 echo "$name: the system formatted 1.44 MB and 1.2 MB boot diskettes and" \
-    "started from each, and formatted a 720K diskette and used it with" \
-    "tar and as a file system"
+    "started from each, formatted a 720K diskette and used it with tar" \
+    "and as a file system, formatted a 360K diskette and used it as a" \
+    "file system, and made a 360K MS-DOS diskette with mtools"
