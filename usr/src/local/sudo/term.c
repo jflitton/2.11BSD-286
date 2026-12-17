@@ -109,7 +109,15 @@ term_restore(fd, flush)
     int flush;
 {
     if (changed) {
-	int flags = TCSASOFT;
+	/*
+	 * 80286: a long.  Without termios, flags is an ioctl request,
+	 * TIOCSETP or TIOCSETN, which is a long.  In a 16-bit int it lost
+	 * its high word, which tells the kernel to copy the sgttyb in, and
+	 * the kernel set the terminal from whatever its stack held.  After
+	 * a password prompt the terminal was left without echo, or in
+	 * whatever other modes that data gave it.
+	 */
+	long flags = TCSASOFT;
 	flags |= flush ? TCSAFLUSH : TCSADRAIN;
 	if (tcsetattr(fd, flags, &oterm) != 0)
 	    return 0;

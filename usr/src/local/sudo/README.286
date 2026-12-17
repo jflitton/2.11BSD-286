@@ -62,6 +62,11 @@ The changes marked 80286:
   size of 0, so missing.h sends that to getgroups_count (compat.c).
   stdlib.h's setenv takes a char * value (env.c). netdb.h cannot be
   included twice (match.c).
+- Without termios, term.c's ioctl requests are sgtty's, which are
+  longs. term_restore kept TIOCSETP in an int, which lost the high
+  word that tells the kernel to copy the settings in, so after asking
+  for a password sudo left the terminal without echo, or worse, for
+  the command it ran. It is a long now.
 - tgetpass.c has sudo 1.8.31's fix for CVE-2019-18634: with pwfeedback
   set, a password read from something that is not a terminal could
   overflow its buffer.
@@ -76,5 +81,5 @@ the noexec option do nothing. The manual pages still describe them,
 and the I/O log.
 
 tests/system has a user in group wheel use sudo, sudo -l, -u, -k, -n
-and sudoedit over telnet, and root check /usr/adm/authlog and visudo
--c.
+and sudoedit over telnet, answer a command's question after sudo asks
+for the password, and root check /usr/adm/authlog and visudo -c.
