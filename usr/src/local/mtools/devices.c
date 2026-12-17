@@ -6,13 +6,20 @@
 #include "msdos.h"
 
 /*
- * The 286's two diskette drives, both 3.5 inch, 1.44 MB.  The driver
- * detects each diskette's format, and mtools reads the geometry from
- * the diskette's boot sector.
+ * 80286: the 286's two diskette drives, with a line for each format
+ * the diskette driver takes (fl(4)): 1.44 MB, 1.2 MB, 720K and 360K.
+ * The driver finds each diskette's format.  mtools reads the geometry
+ * from the diskette's boot sector and takes the line that matches it.
  */
 struct device devices[] = {
 	{'A', "/dev/rfl0", 0L, 12, 0, (int (*) ()) 0, 80, 2, 18},
+	{'A', "/dev/rfl0", 0L, 12, 0, (int (*) ()) 0, 80, 2, 15},
+	{'A', "/dev/rfl0", 0L, 12, 0, (int (*) ()) 0, 80, 2, 9},
+	{'A', "/dev/rfl0", 0L, 12, 0, (int (*) ()) 0, 40, 2, 9},
 	{'B', "/dev/rfl1", 0L, 12, 0, (int (*) ()) 0, 80, 2, 18},
+	{'B', "/dev/rfl1", 0L, 12, 0, (int (*) ()) 0, 80, 2, 15},
+	{'B', "/dev/rfl1", 0L, 12, 0, (int (*) ()) 0, 80, 2, 9},
+	{'B', "/dev/rfl1", 0L, 12, 0, (int (*) ()) 0, 40, 2, 9},
 	{'\0', (char *) NULL, 0L, 0, 0, (int (*) ()) 0, 0, 0, 0}
 };
 

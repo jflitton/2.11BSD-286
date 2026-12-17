@@ -10,6 +10,9 @@
 
 #include <stdio.h>
 #include <ctype.h>
+#include <sys/param.h>
+#include <sys/ioctl.h>
+#include <sys/disklabel.h>
 #include "msdos.h"
 #include "patchlevel.h"
 
@@ -32,6 +35,7 @@ char *argv[];
 	char *strncpy(), *memset(), *memcpy();
 	unsigned char media, label[12], buf[MSECTOR_SIZE];
 	struct device *dev;
+	struct disklabel dl;
 	struct directory *dir, *mk_entry();
 	void exit(), perror();
 
@@ -85,6 +89,20 @@ char *argv[];
 	if (dev->tracks == 0) {
 		fprintf(stderr, "Non-removable media is not supported\n");
 		exit(1);
+	}
+	/*
+	 * 80286: with no -t, -h or -s, the diskette is given the format
+	 * the diskette driver finds it to be, as newfs does: the format
+	 * flformat gave it, whatever the drive.
+	 */
+	if (!tracks && !heads && !sectors && !dev->gioctl &&
+	    (fd = open(expand(dev->name), 0)) >= 0) {
+		if (ioctl(fd, DIOCGDINFO, (char *) &dl) == 0) {
+			tracks = dl.d_ncylinders;
+			heads = dl.d_ntracks;
+			sectors = dl.d_nsectors;
+		}
+		close(fd);
 	}
 					/* find the right one */
 	if (!dev->gioctl) {
