@@ -1,0 +1,122 @@
+.\" Public Domain.
+.\"
+.\"	@(#)dhclient.8	1.0 (2.11BSD) 2026/12/16
+.\"
+.TH DHCLIENT 8 "December 16, 2026"
+.UC 2
+.SH NAME
+dhclient \- get this machine's network address from a DHCP server
+.SH SYNOPSIS
+.B dhclient
+[
+.B \-1
+] [
+.B \-h
+.I hostname
+]
+.I interface
+.SH DESCRIPTION
+.I Dhclient
+asks the network's DHCP server for an address for the Ethernet
+interface
+.IR interface ,
+such as
+.IR ne0 .
+The DHCP server is most often the network's router.
+The server gives a lease: an address, and how long the machine may
+use it.
+With the lease,
+.I dhclient
+.IP \(bu 3
+gives the interface the address and the network mask;
+.IP \(bu 3
+makes the router the server names the default route;
+.IP \(bu 3
+writes the name servers, and the domain, to
+.IR /etc/resolv.conf ;
+.IP \(bu 3
+puts the address on the line of
+.I /etc/hosts
+that has this machine's name.
+.PP
+If the machine has a name (hostname(1)),
+.I dhclient
+tells the server the name, up to its first dot.
+Many routers then list the machine by that name, and answer for it as
+a name server.
+.PP
+.I Dhclient
+waits up to 30 seconds for a lease.
+Then it carries on in the background, and its exit status is 0 if the
+interface has its address.
+In the background it renews the lease before the lease runs out: at
+half the lease's time, unless the server names another.
+If the server refuses, or the lease runs out, the address is no longer
+this machine's.
+.I Dhclient
+takes it off the interface and asks for a lease again.
+With no lease after the 30 seconds it keeps asking, a minute apart at
+most, so a machine that starts before its router still gets its
+address.
+.PP
+.I /etc/netstart
+runs
+.I dhclient
+when
+.I /etc/rc.conf
+has
+.BR address=dhcp ,
+which netsetup writes.
+.PP
+The options are:
+.TP
+.B \-1
+Ask for the 30 seconds only.
+With no lease by then, exit with status 1 and leave nothing running.
+.TP
+.BI \-h " hostname"
+The machine's name, where hostname(1) has not set one.
+.PP
+The install diskette uses both.
+.SH FILES
+.ta \w'/etc/resolv.conf\ \ 'u
+/etc/resolv.conf	the name servers
+.br
+/etc/hosts	this machine's name and address
+.br
+/etc/rc.conf	address=dhcp
+.SH DIAGNOSTICS
+.I Dhclient
+writes the interface's name and its address when it has a lease.
+What it says in the background goes to the console.
+.TP
+.I "no DHCP server answered"
+Nothing gave a lease in 30 seconds.
+The cable, the card's settings, or the router's DHCP server is at
+fault.
+.TP
+.I "already running"
+A
+.I dhclient
+has the interface.
+The exit status is 0 if the interface has an address.
+.TP
+.I "lease lost"
+The server refused to renew the lease, or did not answer before the
+lease ran out.
+.TP
+.I "not an Ethernet interface"
+The kernel has no such interface, or it is not an Ethernet card.
+A kernel older than
+.I dhclient
+gives the same answer for every interface: start the system again
+after an upgrade.
+.SH "SEE ALSO"
+ifconfig(8), route(8), resolver(5), hosts(5)
+.SH BUGS
+One interface only.
+.I Dhclient
+does not check that the address is free before it uses it; the kernel
+says ``dup IP'' on the console if another machine answers for it.
+A lease is not kept across a restart: the machine asks again, and most
+servers give the same address.

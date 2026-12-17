@@ -77,9 +77,11 @@ tests/install/run.sh    # the system making the install diskette; a
                         # starts from its hard disk
 tests/netinstall/run.sh # the same install diskette, and the machine
                         # installing the system's packages over the
-                        # network from a server on the host: its root
-                        # must match the build's, and it must start
-                        # from its hard disk
+                        # network from a server on the host, with its
+                        # address by DHCP (ADDRESS=typed: with the
+                        # addresses typed): its root must match the
+                        # build's, and it must start from its hard
+                        # disk and get its address by DHCP again
 tests/disk/run.sh       # the system setting up a second hard disk, the
                         # way upstream's docs do: a label, a dump of the
                         # root restored, the boot block, and the
@@ -375,7 +377,9 @@ say. `tests/memtest` builds the boot programs and memtest as
   and `tk`. Last, it stops the system with `shutdown`.
 - `tests/network` boots the system with the Ethernet card, the 8-bit
   NE2000 unless `NETCARD` names another, as in `tests/system`, and runs
-  checks of the same kind. `finger`, `rsh`, `rcp`, `tftp` and `ftp` are
+  checks of the same kind. `dhclient` gets the machine's address again
+  from the DHCP server of 86Box's network. `finger`, `rsh`, `rcp`,
+  `tftp` and `ftp` are
   tested against their daemons on the loopback interface, as a normal user
   and as the anonymous user. Other checks test `tcpd`'s rules and a
   connection it refuses; `nc`, `whois` and `traceroute`; and `rwhod`,

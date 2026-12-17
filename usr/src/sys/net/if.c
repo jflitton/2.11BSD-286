@@ -309,6 +309,11 @@ ifioctl(so, cmd, data)
 		ifp->if_metric = ifr->ifr_metric;
 		break;
 
+#if defined(INET) && NETHER > 0
+	case SIOCGIFHWADDR:		/* 80286: see if_ether.c */
+		return (arphwaddr(ifp, ifr));
+#endif
+
 	default:
 		if (so->so_proto == 0)
 			return (EOPNOTSUPP);

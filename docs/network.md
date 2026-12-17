@@ -241,6 +241,59 @@ and the name server in `/etc/resolv.conf`
 `install` uses the same interface. As shipped, `/etc/rc.conf` has no
 address, and only the loopback interface runs.
 
+### DHCP
+
+With `address=dhcp` in `/etc/rc.conf`, `/etc/netstart` runs `dhclient`
+(`usr/src/sbin/dhclient`), which is this port's own program: 2.11BSD
+has no DHCP. `dhclient` gets a lease from the network's DHCP server,
+sets the interface's address and netmask and the default route, and
+writes the name servers to `/etc/resolv.conf`. It sends the machine's
+name to the server, and puts the address on the name's line of
+`/etc/hosts`, where `netsetup` wrote 127.0.0.1. Then it stays in the
+background and renews the lease. It uses no stdio, so that its 10K fit
+on the install diskette.
+
+`dhclient` works through an ordinary UDP socket. Other systems' clients
+read and write whole Ethernet frames, through BPF, which 2.11BSD does
+not have. Four things make the socket enough:
+
+- While it has no lease, `dhclient` gives the interface the address
+  0.0.0.0 and the broadcast address 255.255.255.255. The kernel sends a
+  broadcast to the interface's own broadcast address
+  (`in_pcbconnect`), so the request goes out from 0.0.0.0 to
+  255.255.255.255, as DHCP requires. The route the kernel adds for
+  network 0 is the default route, which carries the request to the
+  interface.
+- `dhclient` asks the server to broadcast its answers. The kernel takes
+  a packet for 255.255.255.255 as its own, but would drop one sent to
+  an address the interface does not have yet.
+- The DHCP server knows a machine by its Ethernet address. The ioctl
+  `SIOCGIFHWADDR`, which is not upstream's, gives a program an Ethernet
+  interface's address (`arphwaddr`, `netinet/if_ether.c`).
+- To renew a lease that its own server no longer answers for, `dhclient`
+  must broadcast to 255.255.255.255 from an interface that has an
+  address. The kernel would send that to the router alone, by the
+  default route. `dhclient` adds a route to the host 255.255.255.255 by
+  way of the interface for as long as it takes to send.
+
+The kernel treats an interface at 0.0.0.0 as one with no address yet:
+
+- ARP ignores what it hears, and does not announce 0.0.0.0
+  (`in_arpinput`, `arpwhohas`). A machine that checks whether an
+  address is free sends ARP requests from 0.0.0.0 too. Upstream's code
+  would take each as a duplicate of the interface's address, say so on
+  the console, and answer.
+- `ipintr` forwards nothing that arrived on the interface. Without its
+  address the kernel cannot tell the network's broadcasts from packets
+  for another network, and `ipforwarding` is on.
+
+While `dhclient` holds a lease and has nothing to ask, it sets its
+socket's receive buffer to nothing. Servers broadcast answers to other
+machines too, port 68 gets them all, and what a socket keeps is the
+network's memory. Its long waits count seconds down with `alarm`, which
+a change of the system's clock does not disturb; `select` and `sleep`
+wait until a time of day.
+
 Each card's interrupt handler is in the network, so the kernel calls the
 handler through `KScall`. The driver gives `setirq` the handler marked
 with `SUPERFUN`, in the same way that `timeout` is given a function for

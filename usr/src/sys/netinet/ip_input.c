@@ -230,6 +230,16 @@ next:
 		goto ours;
 
 	/*
+	 * 80286: an interface that dhclient(8) is asking an address for
+	 * has 0.0.0.0 meanwhile, and cannot tell its own network's
+	 * broadcasts from packets to pass on.  It passes on nothing.
+	 */
+	for (ia = in_ifaddr; ia; ia = ia->ia_next)
+		if (ia->ia_ifp == ifp &&
+		    IA_SIN(ia)->sin_addr.s_addr == INADDR_ANY)
+			goto bad;
+
+	/*
 	 * Not for us; forward if possible and desirable.
 	 */
 	if (ipforwarding == 0) {

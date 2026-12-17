@@ -170,7 +170,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
 | `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
-| an Ethernet card's driver, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`); `tests/netinstall` for `netsetup` | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
+| an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 7 minutes when the build rebuilds every program |

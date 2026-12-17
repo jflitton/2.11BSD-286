@@ -92,8 +92,8 @@ PACKAGES = [
     ('base-csh', 'The C shells: csh and tcsh'),
     ('base-vi', 'The editor vi, with ex'),
     ('base-zoneinfo', 'The time zones, with zic and zdump'),
-    ('base-net', 'The network: ifconfig, route, ping, netstat, inetd, finger, talk, '
-     'nslookup'),
+    ('base-net', 'The network: ifconfig, route, dhclient, ping, netstat, inetd, finger, '
+     'talk, nslookup'),
     ('base-telnet', 'telnet, and its server'),
     ('base-rcmds', 'rlogin, rsh, rcp and rdist, and their servers'),
     ('base-ftp', 'ftp and tftp, and their servers'),
@@ -171,7 +171,8 @@ RULES = [
       'usr/spool/mqueue', 'usr/spool/secretmail',
       'var/log/sendmail.st']),
     ('base-net', ['bin/ping'] +
-     files('sbin', 'ifconfig', 'netsetup', 'route', 'routed', 'slattach', 'testnet') +
+     files('sbin', 'dhclient', 'ifconfig', 'netsetup', 'route', 'routed', 'slattach',
+           'testnet') +
      files('etc', 'hosts.allow', 'hosts.deny', 'inetd.conf*') +
      files('usr/bin', 'nslookup', 'nsquery', 'nstest') +
      files('usr/ucb', 'f', 'finger', 'netstat', 'ruptime', 'rwho', 'safe_finger', 'talk',
@@ -303,8 +304,8 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-mail', files('bin', 'mail.c', 'rmail.c') +
      files('ucb', 'biff.c', 'from.c', 'Mail', 'msgs', 'sendbug', 'vacation.c') +
      files('libexec', 'comsat', 'popper') + ['usr.sbin/sendmail', 'share/misc/Mail.*']),
-    ('src-net', ['bin/ping'] + files('sbin', 'ifconfig', 'netsetup', 'route', 'routed',
-                                     'slattach', 'testnet') +
+    ('src-net', ['bin/ping'] + files('sbin', 'dhclient', 'ifconfig', 'netsetup', 'route',
+                                     'routed', 'slattach', 'testnet') +
      files('ucb', 'finger', 'netstat', 'ruptime.c', 'rwho.c', 'talk', 'whois.c') +
      files('libexec', 'fingerd', 'identd', 'talkd', 'tcpd') +
      files('usr.sbin', 'arp', 'inetd', 'mkhosts', 'nc', 'named/tools', 'rwhod', 'timed',

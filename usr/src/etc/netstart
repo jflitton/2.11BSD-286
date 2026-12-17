@@ -10,7 +10,13 @@ fi
 
 ifconfig lo0 inet 127.0.0.1 up				>/dev/console 2>&1
 
-if [ -n "$address" ]
+# address=dhcp: the network's DHCP server, most often its router, gives
+# the address, the netmask, the router and the name servers.  dhclient
+# waits up to 30 seconds for them, then goes on asking by itself.
+if [ "$address" = dhcp ]
+then
+	dhclient $interface				>/dev/console 2>&1
+elif [ -n "$address" ]
 then
 	ifconfig $interface inet $address netmask $netmask up >/dev/console 2>&1
 	if [ -n "$gateway" ]

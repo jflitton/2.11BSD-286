@@ -10,6 +10,15 @@ sendmail's daemon too, which /etc/rc.conf leaves off, for its SMTP
 server: once the machine has its name, which sendmail takes as it
 starts.  And it starts lpd, which rc.conf leaves off too.
 
+The dhclient check gets the same address again by DHCP, from the DHCP
+server of 86Box's network, which gives 10.0.2.15, the router 10.0.2.2
+and the name server 10.0.2.3.  dhclient must give the interface the
+address, put the name server in /etc/resolv.conf, leave pc286's line of
+/etc/hosts and the default route as they are, since they are right
+already, and carry on in the background, where a second dhclient finds
+it.  The check then stops dhclient and removes /etc/resolv.conf, which
+the system did not have, for the checks after it.
+
 The news check uses a news server on the host (nntpd.py), which the
 system reaches at 10.0.2.2.  The check adds the name newshost for it to
 /etc/hosts and to rn's server file, then restores /etc/hosts, so that
@@ -61,6 +70,37 @@ hostname
 ifconfig $i | grep -c "inet 10.0.2.15"
 --
 pc286
+1
+== dhclient
+for i in ep0 ec0 ne0; do ifconfig $i >/dev/null 2>&1 && break; done
+dhclient $i > o 2>&1; echo $?
+sed "s/$i/card/" o
+ifconfig $i | grep -c "inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255"
+netstat -rn | grep -c "^default  *10.0.2.2 "
+cat /etc/resolv.conf
+grep -c "^10.0.2.15 pc286$" /etc/hosts
+dhclient $i > o 2>&1; echo $?
+sed "s/$i/card/" o
+ps ax | grep -c "[d]hclient $i"
+kill `ps ax | grep "[d]hclient $i" | awk '{print $1}'`
+sleep 1
+ps ax | grep -c "[d]hclient $i"
+rm /etc/resolv.conf
+dhclient lo0; echo $?
+ping -c 1 10.0.2.2 | grep -c "1 packets received"
+--
+0
+dhclient: card 10.0.2.15
+1
+1
+nameserver 10.0.2.3
+1
+0
+dhclient: card 10.0.2.15, already running
+1
+0
+dhclient: lo0: not an Ethernet interface
+1
 1
 == ntest
 cp /mnt/d/ntest .; chmod +x ntest

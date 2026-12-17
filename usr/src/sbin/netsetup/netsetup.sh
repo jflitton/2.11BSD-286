@@ -7,6 +7,9 @@
 # /etc/hosts and /etc/resolv.conf, with the Ethernet card the system
 # found.  /etc/netstart uses them when the
 # system starts.  root is the top of the system to set, / if not given.
+# It asks first whether the network's DHCP server, most often its
+# router, is to give the address.  If so it asks for no addresses and
+# writes address=dhcp, for which /etc/netstart runs dhclient.
 # With -f, it asks nothing and copies the settings of the system at
 # from: the install diskette's install uses it.
 #
@@ -61,10 +64,22 @@ then
 	nameserver=`sed -n 's/^nameserver[ 	]*//p' ${get}etc/resolv.conf | sed 1q`
 fi
 oldaddress=
+oldhostname=
 if test -f ${root}etc/rc.conf
 then
 	oldaddress=`sed -n 's/^address=//p' ${root}etc/rc.conf`
+	oldhostname=`sed -n 's/^hostname=//p' ${root}etc/rc.conf`
 fi
+# DHCP is the answer offered until an address has been typed.
+dhcp=n
+case "$address" in
+dhcp)	dhcp=y
+	address= ;;
+"")	if test -z "$from"
+	then
+		dhcp=y
+	fi ;;
+esac
 if test -z "$hostname"
 then
 	hostname=pc286
@@ -92,10 +107,18 @@ fi
 
 if test -z "$from"
 then
-	for q in hostname address netmask gateway nameserver
+	for q in hostname dhcp address netmask gateway nameserver
 	do
+		# The DHCP server gives the addresses.
+		if test $dhcp = y
+		then
+			case $q in
+			address|netmask|gateway|nameserver)	continue ;;
+			esac
+		fi
 		case $q in
 		hostname)	p="Hostname" ;;
+		dhcp)		p="Get the address by DHCP (y or n)" ;;
 		address)	p="IP address" ;;
 		netmask)	p="Netmask" ;;
 		gateway)	p="Default router"
@@ -136,6 +159,12 @@ then
 					break
 				fi
 				echo "netsetup: a hostname is letters, digits, - and ." ;;
+			dhcp)
+				case "$v" in
+				y|yes|Y)	v=y; break ;;
+				n|no|N)		v=n; break ;;
+				esac
+				echo "netsetup: answer y if your router gives out addresses, or n to type one" ;;
 			*)
 				if expr "$v" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' > /dev/null
 				then
@@ -151,6 +180,11 @@ then
 		done
 		eval $q=\$v
 	done
+fi
+
+if test $dhcp = y
+then
+	address=dhcp
 fi
 
 # rc.conf: each setting replaces its line, or its line commented out,
@@ -184,8 +218,17 @@ do
 done
 
 # hosts: one line for this machine, by its full name and its short one.
+# With DHCP the line has 127.0.0.1 until dhclient has the address and
+# puts it there.  The line the machine had goes: the one with its old
+# address, or with DHCP the one with its old name, which is all that
+# says whose it is.  localhost's own line always stays.
 f=${root}etc/hosts
 short=`expr "$hostname" : '\([^.]*\)'`
+hostaddr=$address
+if test $dhcp = y
+then
+	hostaddr=127.0.0.1
+fi
 if test -f $f
 then
 	sed -e "/^$address[ 	]/d" $f > $t || exit 1
@@ -193,37 +236,54 @@ then
 	then
 		sed -e "/^$oldaddress[ 	]/d" $t > $t.2 && mv $t.2 $t
 	fi
+	for n in $oldhostname $hostname
+	do
+		if test "$oldaddress" = dhcp || test $dhcp = y
+		then
+			sed -e '/[ 	]localhost/b' -e "/[ 	]$n[ 	]/d" \
+			    -e "/[ 	]$n\$/d" $t > $t.2 && mv $t.2 $t
+		fi
+	done
 else
 	cp /dev/null $t
 fi
 if test "$short" = "$hostname"
 then
-	echo "$address	$hostname" >> $t
+	echo "$hostaddr	$hostname" >> $t
 else
-	echo "$address	$hostname	$short" >> $t
+	echo "$hostaddr	$hostname	$short" >> $t
 fi
 cp $t $f || exit 1
 
 # resolv.conf: the DNS server, and the domain the name is in, if any.
-f=${root}etc/resolv.conf
-if test -f $f
+# With DHCP dhclient writes it, from what the DHCP server says.
+if test $dhcp = n
 then
-	sed -e '/^nameserver/d' -e '/^domain/d' $f > $t || exit 1
-else
-	cp /dev/null $t
+	f=${root}etc/resolv.conf
+	if test -f $f
+	then
+		sed -e '/^nameserver/d' -e '/^domain/d' $f > $t || exit 1
+	else
+		cp /dev/null $t
+	fi
+	domain=`expr "$hostname" : '[^.]*\.\(.*\)'`
+	if test -n "$domain"
+	then
+		echo "domain $domain" >> $t
+	fi
+	echo "nameserver $nameserver" >> $t
+	cp $t $f || exit 1
 fi
-domain=`expr "$hostname" : '[^.]*\.\(.*\)'`
-if test -n "$domain"
-then
-	echo "domain $domain" >> $t
-fi
-echo "nameserver $nameserver" >> $t
-cp $t $f || exit 1
 rm -f $t
 
 if test -z "$from" && test "$root" = /
 then
-	echo "Written to /etc/rc.conf, /etc/hosts and /etc/resolv.conf."
+	if test $dhcp = y
+	then
+		echo "Written to /etc/rc.conf and /etc/hosts."
+	else
+		echo "Written to /etc/rc.conf, /etc/hosts and /etc/resolv.conf."
+	fi
 	echo "They take effect when the system starts again: type \`reboot'."
 fi
 exit 0
