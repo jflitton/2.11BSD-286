@@ -3,8 +3,10 @@
 # install: install the system over the network onto one of this
 # machine's disks.  buildmini puts it on the install diskette as
 # /sbin/install.  It asks for the machine's name and network settings
-# (netsetup), whether to install the sources, which serial port a mouse
-# is on, if one is, and which disk and how to divide it (partition).
+# (netsetup), and gets the addresses from the network's DHCP server
+# (dhclient) unless they are typed.  It asks whether to install the
+# sources, which serial port a mouse is on, if one is, and which disk
+# and how to divide it (partition).
 # A PS/2 mouse needs no answer: /etc/rc starts moused for it.  Then,
 # asking nothing more, it swaps on the disk's swap partition (swapon),
 # makes the file systems, checks that the package server answers,
@@ -36,13 +38,34 @@ netsetup $net || exit 1
 interface=
 . $net/etc/rc.conf
 test -n "$interface" || exit 1
-cp $net/etc/resolv.conf /etc/resolv.conf || exit 1
-ifconfig $interface inet $address netmask $netmask up || exit 1
 if test -n "$oldgateway"
 then
 	route delete default $oldgateway > /dev/null 2>&1
 fi
-route add default $gateway 1 > /dev/null || exit 1
+if test "$address" = dhcp
+then
+	# The DHCP server gives the address, the router and the name
+	# server.  dhclient stays, to renew the lease while the system
+	# installs.  Run again, it says that it has the address already.
+	if dhclient -1 -h $hostname $interface
+	then
+		echo dhcp > $net/dhcp
+	else
+		echo "Check the cable.  Or run \`install' again and answer n to DHCP,"
+		echo "to type the addresses."
+		exit 1
+	fi
+elif test -f $net/dhcp
+then
+	# dhclient has the interface, and the miniroot has no kill.
+	echo "install: the address came by DHCP.  To type the addresses instead," >&2
+	echo "start the machine from the diskette again." >&2
+	exit 1
+else
+	cp $net/etc/resolv.conf /etc/resolv.conf || exit 1
+	ifconfig $interface inet $address netmask $netmask up || exit 1
+	route add default $gateway 1 > /dev/null || exit 1
+fi
 
 echo ""
 echo -n "Install the sources (35 MB)? [n] "

@@ -165,6 +165,14 @@ The system works with an NE1000, NE2000 or clone (`ne0`), a 3Com 3C503
 has and names the card's driver in `/etc/rc.conf`. A 3C503 needs its
 shared memory turned on with its jumpers.
 
+`netsetup` also asks whether the machine gets its address by DHCP, from
+the network's router. If so, `/etc/rc.conf` has `address=dhcp`, and
+`dhclient` asks the router for the address, the default route and the
+name servers each time the system starts. `ifconfig ne0` shows the
+address the machine got. To give the machine a fixed address instead,
+run `netsetup` again and answer `n`
+([dhclient(8)](../usr/src/sbin/dhclient/dhclient.8)).
+
 A kernel can leave out the drivers for cards the machine does not
 have, which saves 1K to 3K of memory each: set their counts, `NEP`,
 `NEC` and `NNE`, to 0 in `/usr/src/sys/conf/PC`, and build the kernel

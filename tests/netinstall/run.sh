@@ -23,7 +23,10 @@
 # where the host is 10.0.2.2.  In the miniroot's shell, the test puts
 # the server's address and the key in /etc/pkg.conf, and runs install
 # as docs/install.md says, answering its questions, including a serial
-# mouse on COM2.  install sets up the network, labels new.img, makes a
+# mouse on COM2.  The addresses come by DHCP, from SLiRP's DHCP server,
+# as install offers.  With ADDRESS=typed in the environment the test
+# answers n to DHCP instead and types the addresses, for install's
+# other way.  install sets up the network, labels new.img, makes a
 # file system on it, installs the system there with pkg -r, makes the
 # devices, writes the settings, writes the boot block, and asks for
 # root's password.  The test types the password at the keyboard,
@@ -46,7 +49,10 @@
 # The third boot is from new.img alone.  The system must come up named
 # pc286, the name given; root must log in with the password given; and
 # pkg check must find every package installed and every file as
-# installed.
+# installed.  With DHCP, the new system must have got its address as it
+# started (/etc/netstart runs dhclient), and dhclient must have put the
+# address on pc286's line of /etc/hosts and SLiRP's name server in
+# /etc/resolv.conf.
 #
 # obj/tests/netinstall-2/marks.txt has the time at which each of
 # install's steps, and each package, began.
@@ -168,6 +174,24 @@ port=$(cat port)
 sectors=83640
 shape=820,6,17
 rm -f new.img big.img
+# netsetup's questions, and what the new system's files must then say.
+if [ "${ADDRESS:-dhcp}" = typed ]; then
+    set -- --type "Hostname [pc286]: " "" \
+        --type "(y or n) [y]: " "n" \
+        --type "IP address: " "10.0.2.15" \
+        --type "[255.255.255.0]: " "" \
+        --type "Default router [10.0.2.1]: " "10.0.2.2" \
+        --type "[10.0.2.2]: " ""
+    settings='/etc/rc.conf:^address=10.0.2.15$
+/etc/rc.conf:^gateway=10.0.2.2$
+/etc/hosts:^10.0.2.15	pc286$
+/etc/resolv.conf:^nameserver 10.0.2.2$'
+else
+    set -- --type "Hostname [pc286]: " "" \
+        --type "(y or n) [y]: " ""
+    settings='/etc/rc.conf:^address=dhcp$
+/etc/hosts:^127.0.0.1	pc286$'
+fi
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
 dd if=/dev/zero of=big.img bs=512 count=0 seek=1032192 2>/dev/null
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
@@ -191,11 +215,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "none) [64]: " "" \
     --type "LOST. [n] " "n" \
     --type "netinstall: src" 'date; install; echo "netinstall: in""stall $?"; date' \
-    --type "Hostname [pc286]: " "" \
-    --type "IP address: " "10.0.2.15" \
-    --type "[255.255.255.0]: " "" \
-    --type "Default router [10.0.2.1]: " "10.0.2.2" \
-    --type "[10.0.2.2]: " "" \
+    "$@" \
     --type "35 MB)? [n] " "" \
     --type "[none] " "com2" \
     --type "[wd0] " "" \
@@ -271,16 +291,18 @@ fi
 pkgs='^/var/db/pkg/\|^/etc/pkg\.conf \|^/etc/rc\.conf \|^/etc/hosts \|^/etc/resolv\.conf '
 pkgs="$pkgs"'\|^/etc/master\.passwd \|^/etc/passwd '
 pkgs="$pkgs"'\|^/etc/passwd\.dir \|^/etc/passwd\.pag '
-for want in "/etc/rc.conf:^hostname=pc286\$" "/etc/rc.conf:^interface=ne0\$" \
-    "/etc/rc.conf:^address=10.0.2.15\$" "/etc/rc.conf:^netmask=255.255.255.0\$" \
-    "/etc/rc.conf:^gateway=10.0.2.2\$" "/etc/rc.conf:^mouse=tty01\$" \
-    "/etc/hosts:^10.0.2.15	pc286\$" "/etc/resolv.conf:^nameserver 10.0.2.2\$"; do
+echo "/etc/rc.conf:^hostname=pc286\$
+/etc/rc.conf:^interface=ne0\$
+/etc/rc.conf:^netmask=255.255.255.0\$
+/etc/rc.conf:^mouse=tty01\$
+$settings" > settings.want
+while read -r want; do
     if ! python3 -I "$top/tools/fsck.py" -x "${want%%:*}" new.img |
         grep -q "${want#*:}"; then
         echo "$name: ${want%%:*} has no line ${want#*:}" >&2
         exit 1
     fi
-done
+done < settings.want
 # new.img's /etc/rc.conf must match the build's in every line except
 # those install wrote: no line may be lost.  netsetup once rewrote
 # rc.conf through the miniroot's /tmp, which had no room for the whole
@@ -310,7 +332,8 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "login: " "root" \
     --type "Password:" "Root286x" \
     --type "# " 'pkg info | wc -l; pkg check -a; echo "netinstall: ch""eck $?"' \
-    --type "netinstall: check" 'echo "@ex""it 00"; shutdown -h now going down' \
+    --type "netinstall: check" 'ifconfig ne0 | sed "s/^/if: /"; sed "s/^/hosts: /" /etc/hosts; sed "s/^/resolv: /" /etc/resolv.conf; echo "netinstall: ne""t"' \
+    --type "netinstall: net" 'echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-3
 serial=$top/obj/tests/$name-3/serial.txt
 if ! grep -q "UNIX (pc286)" "$serial" ||
@@ -323,6 +346,17 @@ fi
 if ! tr -d '\r' < "$serial" | grep -q "^ *$npkg\$"; then
     echo "$name: pkg info does not list the $npkg packages installed" >&2
     exit 1
+fi
+if [ "${ADDRESS:-dhcp}" = dhcp ]; then
+    for want in "if: .*inet 10.0.2.15 netmask 0xffffff00 " \
+        "hosts: 10.0.2.15[[:space:]][[:space:]]*pc286" \
+        "resolv: nameserver 10.0.2.3"; do
+        if ! tr -d '\r' < "$serial" | grep -q "^$want"; then
+            echo "$name: the third boot did not get its address by DHCP" \
+                "as it started: no line \"$want\"" >&2
+            exit 1
+        fi
+    done
 fi
 python3 -I "$top/tools/fsck.py" new.img
 echo "$name: booted from the install diskette the system made, the" \

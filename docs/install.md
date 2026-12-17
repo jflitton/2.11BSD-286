@@ -37,8 +37,9 @@ MB), and Internet access. A
 3C503 must have its shared memory turned on with its jumpers. Takes up
 to an hour.
 
-Have three addresses ready: one for the machine you are installing, your
-router's, and your DNS server's (often the router's).
+Most routers give out addresses by DHCP, and then you need none. If
+yours does not, have three addresses ready: one for the machine you are
+installing, your router's, and your DNS server's (often the router's).
 
 1. Put the install diskette where the machine boots from:
    - a diskette: write `2.11BSD-286-VERSION-install-1.44.img` or
@@ -50,6 +51,10 @@ router's, and your DNS server's (often the router's).
      `bsd286.img`.
 2. Boot from the install diskette, and type `install` at the `#` prompt.
 3. Answer `install`'s questions. Enter takes the default in brackets.
+   - DHCP: press Enter for `y`, and the router gives the machine its
+     address. Answer `n` to type the three addresses instead. If no
+     DHCP server answers within 30 seconds, `install` stops: type
+     `install` again and answer `n`.
    - Serial mouse: `com1` or `com2` if a mouse is plugged into that
      port. A PS/2 mouse needs no answer; it works by itself.
    - The disk is `wd0` for IDE, MFM or RLL, or `sd0` for SCSI. An MFM
@@ -81,9 +86,7 @@ partition wd0                                # divide the disk
 swapon /dev/wd0b                             # swap on the disk
 newfs wd0a                                   # make the root file system
 mount /dev/wd0a /mnt                         # attach it at /mnt
-ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
-route add default 192.168.1.1 1              # the router, 1 hop away
-echo nameserver 192.168.1.1 > /etc/resolv.conf
+dhclient ne0                                 # the address, from the router
 pkg -r /mnt install base                     # download the system onto it
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all"  # make its device files
 netsetup /mnt                                # its name and addresses
@@ -95,6 +98,15 @@ reboot
 ```
 
 To add the sources, run `pkg -r /mnt install src` before `umount`.
+
+Without DHCP, type these three lines in place of `dhclient`, with your
+own addresses:
+
+```
+ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
+route add default 192.168.1.1 1              # the router, 1 hop away
+echo nameserver 192.168.1.1 > /etc/resolv.conf
+```
 
 From a dump on diskettes instead, made on a running system with
 `dump 0Bf 1440 /dev/rfl0 /dev/rwd0a`: after `newfs`, run
@@ -145,7 +157,8 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
    Until you do, root can log in over telnet without one.
 2. Installed from the image on a real machine: run `netsetup`, answer
    its questions about the machine's name and addresses, then
-   `reboot`.
+   `reboot`. Press Enter at its DHCP question if your router gives out
+   addresses, as most do.
 3. Add an account for yourself with `adduser`, which asks for its
    name and password. Answer `wheel` when it asks for other groups:
    then the account can run commands as root with `sudo` and `su`.
