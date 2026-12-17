@@ -507,6 +507,10 @@ fl1200|FL1200|5.25in high density diskette:\
 	:b0=/mdec/fluboot:\
 	:pa#2400:oa#0:ba#1024:fa#1024:ta=2.11BSD:
 
+fl360|FL360|5.25in double density diskette:\
+	:ty=floppy:ns#9:nt#2:nc#40:\
+	:pa#720:oa#0:ba#1024:fa#1024:ta=2.11BSD:
+
 fl1440|FL1440|3.5in high density diskette:\
 	:ty=floppy:ns#18:nt#2:nc#80:\
 	:b0=/mdec/fluboot:\
