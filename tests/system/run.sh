@@ -49,6 +49,11 @@
 # new user uses sudo.  sudo -l asks for the password, refuses a wrong
 # one, and lists what wheel may run.  sudo then runs whoami as root and
 # id as daemon without asking again.  After sudo -k, sudo -n must fail.
+# sudo then asks for the password again and runs sh, which reads a line
+# typed at the terminal.  The terminal must echo the line, and sh must
+# get it: sudo must leave the terminal as it was before it asked.  It
+# used to set the terminal from whatever the kernel's stack held, which
+# left it without echo, or worse.
 # sudoedit, with cp as the editor, must make a file in /etc that root
 # owns.  Afterwards root finds each of these in /usr/adm/authlog, which
 # only root may read, none of them in /usr/adm/messages, and sudo's
@@ -301,6 +306,9 @@ TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --type "Password:" 'not-the-pw' \
     --type "Password:" 'Gu3st-pw' \
     --type "% " 'echo "who-`sudo whoami`"; echo "id-`sudo -u daemon id`"; sudo -k; sudo -n true; echo "n-$status"' \
+    --type "% " "sudo sh -c 'echo rd-a\"\"sk; read a; echo rd-got-\$a'; sudo -k" \
+    --type "Password:" 'Gu3st-pw' \
+    --type "rd-ask" 'yes' \
     --type "% " 'echo "edited" >/tmp/gse; setenv SUDO_EDITOR "cp /tmp/gse"; sudoedit /etc/gedit; unsetenv SUDO_EDITOR' \
     --type "Password:" 'Gu3st-pw' \
     --type "% " "setenv EDITOR ed; chfn${CR}!sleep 2${CR}/^Full Name/s/Guest User/Gus Guest/${CR}w${CR}q" \
@@ -410,6 +418,12 @@ for want in "root has no password: run passwd" \
         exit 1
     fi
 done
+if ! tr -d '\r' < "$serial" | grep -a -A2 '^rd-ask$' | tr '\n' ' ' |
+    grep -q '^rd-ask yes rd-got-yes '; then
+    echo "system: the answer typed to sh under sudo was not echoed, or sh" \
+        "did not get it" >&2
+    exit 1
+fi
 if ! tr -d '\r' < "$serial" | grep -a -A2 '^zero$' | tr '\n' ' ' |
     grep -q '^zero one three $'; then
     echo "system: /tmp/k is not as vi on the console left it" >&2
