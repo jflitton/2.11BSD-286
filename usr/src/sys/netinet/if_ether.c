@@ -113,7 +113,12 @@ arpwhohas(ac, addr)
 	struct sockaddr sa;
 #endif
 
-	if ((m = m_get(M_DONTWAIT, MT_DATA)) == NULL) {
+	/*
+	 * 80286: an interface that dhclient(8) is asking an address for
+	 * has 0.0.0.0 meanwhile.  It does not announce that address.
+	 */
+	if (addr->s_addr == 0 ||
+	    (m = m_get(M_DONTWAIT, MT_DATA)) == NULL) {
 #ifdef i286
 		splx(s);
 #endif
@@ -285,6 +290,26 @@ out:
 }
 
 /*
+ * 80286: SIOCGIFHWADDR, not upstream's.  Give an Ethernet interface's
+ * own Ethernet address, as six bytes of an AF_UNSPEC address.
+ * dhclient(8) puts it in what it sends, and the DHCP server knows the
+ * machine by it.  Every interface here that can broadcast is an
+ * Ethernet.
+ */
+arphwaddr(ifp, ifr)
+	register struct ifnet *ifp;
+	register struct ifreq *ifr;
+{
+	if ((ifp->if_flags & IFF_BROADCAST) == 0)
+		return (EINVAL);
+	bzero((caddr_t)&ifr->ifr_addr, sizeof (ifr->ifr_addr));
+	ifr->ifr_addr.sa_family = AF_UNSPEC;
+	bcopy((caddr_t)((struct arpcom *)ifp)->ac_enaddr,
+	    (caddr_t)ifr->ifr_addr.sa_data, 6);
+	return (0);
+}
+
+/*
  * ARP for Internet protocols on 10 Mb/s Ethernet.
  * Algorithm is that given in RFC 826.
  * In addition, a sanity check is performed on the sender
@@ -316,6 +341,14 @@ in_arpinput(ac, m)
 	int proto, op, s;
 
 	myaddr = ac->ac_ipaddr;
+	/*
+	 * 80286: no address yet (dhclient(8) is asking for one).  A
+	 * machine that checks whether an address is free sends its ARP
+	 * requests from 0.0.0.0 too: that is not a duplicate of ours,
+	 * and nobody may be told that 0.0.0.0 is here.
+	 */
+	if (myaddr.s_addr == 0)
+		goto out;
 	ea = mtod(m, struct ether_arp *);
 	proto = ntohs(ea->arp_pro);
 	op = ntohs(ea->arp_op);
