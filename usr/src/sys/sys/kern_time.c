@@ -102,9 +102,12 @@ setthetime(tv)
 	s = splhigh();
 	time = *tv; lbolt = time.tv_usec / mshz;
 	splx(s);
-#ifdef	notyet
+#ifdef	i286
 	/*
 	 * if you have a time of day board, use it here
+	 *
+	 * 80286: the clock chip (clock.c), so that the time set is still
+	 * the time after the machine has been off.
 	 */
 	resettodr();
 #endif
@@ -119,6 +122,9 @@ adjtime()
 	struct timeval atv;
 	register int s;
 	long adjust;
+#ifdef	i286
+	extern int todrstale;		/* clock.c */
+#endif
 
 	if (!suser()) 
 		return;
@@ -126,6 +132,13 @@ adjtime()
 		sizeof (struct timeval));
 	if (u.u_error)
 		return;
+#ifdef	i286
+	/*
+	 * 80286: the time moves away from the clock chip's.  boot sets
+	 * the chip (machdep.c), as NetBSD's does.
+	 */
+	todrstale = 1;
+#endif
 	adjust = (atv.tv_sec * hz) + (atv.tv_usec / mshz);
 	/* if unstoreable values, just set the clock */
 	if (adjust > 0x7fff || adjust < 0x8000) {

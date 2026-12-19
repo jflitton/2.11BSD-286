@@ -328,7 +328,12 @@ main(argc, argv)
 			continue;
 		}
 
-		if (pkt->status & LEAPMASK == ALARM) {
+		/*
+		 * 80286: upstream had no parentheses here, and so tested
+		 * the lowest bit of the mode, which a server's answer
+		 * never has.
+		 */
+		if ((pkt->status & LEAPMASK) == ALARM) {
 			fprintf(stderr, "Can't set time from %s - unsynchronized\n",
 				argv[host]);
 			continue;

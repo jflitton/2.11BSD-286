@@ -159,7 +159,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | one program | its own disk, below | 1 minute |
 | the C library | `tests/libc`, with a check of what changed | 1 minute |
 | the C library, as linked into each program | `tests/programs`: the build links every program again, then its checks run | 8½ minutes, 5½ of them for the build |
-| `login`, `init`, Ctrl-Alt-Del, the shells, `telnetd`, `vi`, `top` | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
+| `login`, `init`, Ctrl-Alt-Del, the shells, `telnetd`, `vi`, `top`, or the kernel's reading and setting of the clock chip | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
 | a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
 | the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
@@ -170,6 +170,7 @@ The times are from single runs with an 86Box that has the automation socket.
 | `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
 | `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
+| `ntp`, or `/etc/rc` setting the clock with it | `ONLY=ntpset` of `tests/network` | ¾ minute, 8 when the build rebuilds every program |
 | an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |

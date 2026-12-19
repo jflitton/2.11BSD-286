@@ -55,6 +55,8 @@ installing, your router's, and your DNS server's (often the router's).
      address. Answer `n` to type the three addresses instead. If no
      DHCP server answers within 30 seconds, `install` stops: type
      `install` again and answer `n`.
+   - Clock: press Enter for `y`, and the system sets its clock from the
+     Internet each time it starts.
    - Serial mouse: `com1` or `com2` if a mouse is plugged into that
      port. A PS/2 mouse needs no answer; it works by itself.
    - The disk is `wd0` for IDE, MFM or RLL, or `sd0` for SCSI. An MFM
@@ -158,7 +160,8 @@ The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
 2. Installed from the image on a real machine: run `netsetup`, answer
    its questions about the machine's name and addresses, then
    `reboot`. Press Enter at its DHCP question if your router gives out
-   addresses, as most do.
+   addresses, as most do, and at its clock question to have the clock
+   set from the Internet each time the system starts.
 3. Add an account for yourself with `adduser`, which asks for its
    name and password. Answer `wheel` when it asks for other groups:
    then the account can run commands as root with `sudo` and `su`.

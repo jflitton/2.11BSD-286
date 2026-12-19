@@ -144,6 +144,8 @@ tests/system/run.sh     # the system, booted from a hard disk to multi-user:
                         # from the host over an emulated NE2000, as an
                         # xterm in a big window; reboots with
                         # Ctrl-Alt-Del and comes up with its root clean
+                        # and the date it was given; boots again with
+                        # the clock chip years behind the root
 tests/crash/run.sh      # crash dumps: the kernel made to panic, and
                         # reboot -d, on an IDE disk and a SCSI one, each
                         # dump saved by savecore and read with adb, ps
@@ -355,6 +357,10 @@ say. `tests/memtest` builds the boot programs and memtest as
   edits with `vi` in a window of 200 by 80. Then the test presses
   Ctrl-Alt-Del. The system must restart with its root clean, so that `fsck`
   does not check it, and `init`'s line about the reboot must be in the log.
+  Before the keys, the test sets the date to 2031, and the restarted system
+  must still have it: `date` set the clock chip. A second boot, in an 86Box
+  started again with the host's date, must find the chip years behind the
+  root and take the root's time.
   Root logs in on the screen and halts the machine, and `tools/fsck.py`
   checks the disk ([porting a
   program](../docs/porting.md), [the console](../docs/console.md), [the
@@ -384,7 +390,9 @@ say. `tests/memtest` builds the boot programs and memtest as
   and as the anonymous user. Other checks test `tcpd`'s rules and a
   connection it refuses; `nc`, `whois` and `traceroute`; and `rwhod`,
   `timed`, `ntpd` and `routed` on the Ethernet card, with the programs that
-  query them, and `hunt` looking for a game there. For news, `inews` posts
+  query them, and `hunt` looking for a game there. `ntp -s` must refuse,
+  and `ntp -sf` make, the hour's correction that an NTP server on the host
+  (`tests/network/ntpd.py`) asks for. For news, `inews` posts
   to a server on the host (`tests/network/nntpd.py`), and `newsetup` and
   `rn -c` find the articles there. `wget` fetches from a web server on the
   host (`tests/network/httpd.py`) and from `ftpd`, follows links, and

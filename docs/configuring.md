@@ -12,11 +12,25 @@ zic -l US/Pacific           # make it the system's zone
 date                        # check
 ```
 
-The system takes the PC's clock to be in universal time (UTC). If the
-clock keeps local time, as DOS sets it, set the clock to UTC in the BIOS
-setup. `date` sets the time only until the next boot.
-
 A user can choose another zone: `setenv TZ US/Eastern` in `.cshrc`.
+
+## Date and time
+
+```sh
+date 2612181530             # 18 December 2026, 15:30: year, month, day, hour, minute
+```
+
+`date` sets the PC's own clock too, so the machine keeps the time while
+it is off. The system keeps the PC's clock in universal time (UTC), so
+DOS on the same machine shows UTC.
+
+To have the clock set from the Internet each time the system starts, run
+`netsetup` and answer `y` to its last question. The time comes from
+`pool.ntp.org`; `ntpdatehosts` in `/etc/rc.conf` names other servers.
+
+When the PC's clock battery is flat, the system says `clock N days
+behind root` as it starts, and carries on from the time its disk was
+last written. Set the date, or let the Internet set it.
 
 ## Terminals
 
