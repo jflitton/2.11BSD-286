@@ -28,9 +28,9 @@ To have the clock set from the Internet each time the system starts, run
 `netsetup` and answer `y` to its last question. The time comes from
 `pool.ntp.org`; `ntpdatehosts` in `/etc/rc.conf` names other servers.
 
-When the PC's clock battery is flat, the system says `clock: N days
-behind root, using root's time` as it starts, and carries on from the
-time it last ran. Set the date, or let the Internet set it.
+When the PC's clock battery is flat, the system says `clock N days
+behind root` as it starts, and carries on from the time its disk was
+last written. Set the date, or let the Internet set it.
 
 ## Terminals
 

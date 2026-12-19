@@ -1294,7 +1294,7 @@ panicwait()
 
 	for (i = 0; i < 16; i++)
 		(void) kbdcheckc();	/* keys pressed before the panic */
-	printf("Automatic reboot in %d seconds - press a key on the console to abort\n",
+	printf("Rebooting in %d seconds - press a key to stop\n",
 	    PANICWAIT);
 	clkset();
 	for (n = (long)PANICWAIT * 2 * hz; n > 0; n -= clkreloaded())

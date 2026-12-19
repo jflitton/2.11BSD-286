@@ -260,13 +260,13 @@ main()
 	 * 80286: a clock chip two days or more behind the root file
 	 * system has lost the time, most often because its battery is
 	 * flat.  The file system's time is then the nearer of the two.
-	 * NetBSD and OpenBSD do the same (inittodr).
+	 * NetBSD and OpenBSD do the same (inittodr).  The message is
+	 * short because the kernel's data segment is nearly full: a
+	 * kernel with QUOTA has almost none of it left.
 	 */
-	if	(toytime == 0)
-		printf("clock: no date, using root's time\n");
-	else if	(fs->fs_time - toytime >= 2 * 86400L)
+	if	(toytime && fs->fs_time - toytime >= 2 * 86400L)
 		{
-		printf("clock: %D days behind root, using root's time\n",
+		printf("clock %D days behind root\n",
 			(fs->fs_time - toytime) / 86400L);
 		toytime = 0;
 		}

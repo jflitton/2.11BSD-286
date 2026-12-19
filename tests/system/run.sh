@@ -563,7 +563,7 @@ TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " 'dmesg | grep "^clock"; set `date -u`; echo "ye""ar-$6"; echo "@ex""it 00"; sync; reboot -h' \
     --boot system$case-clock
 serial=$top/obj/tests/system$case-clock/serial.txt
-for want in "^clock: [0-9]* days behind root, using root's time" "^year-2031"; do
+for want in "^clock [0-9]* days behind root" "^year-2031"; do
     if ! tr -d '\r' < "$serial" | grep -q "$want"; then
         echo "system: no \"$want\" from the second boot, with the clock chip behind the root" >&2
         exit 1
