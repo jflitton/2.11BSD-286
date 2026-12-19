@@ -487,7 +487,11 @@ fi
 #   top's data segment.
 python3 -I - "$out/telnet.txt" "$made/share/termcap/termcap" <<'EOF'
 import re, sys
-text = open(sys.argv[1], encoding="latin-1").read().replace("\r\n", "\n")
+# telnetd sends a carriage return that ends what it read from the
+# pseudo-terminal as CR NUL, as for one with no line feed after it, and
+# the line feed comes with what it reads next.  A terminal shows CR NUL
+# LF as it shows CR LF.
+text = open(sys.argv[1], encoding="latin-1").read().replace("\r\0\n", "\n").replace("\r\n", "\n")
 termcap = open(sys.argv[2], encoding="latin-1").read()[:20480]
 bad = [w for w in ("erase DEL, kill ^U, intr ^C", "over-ne0 xterm\n",
                    "root has no password: run passwd to set one.\n",
