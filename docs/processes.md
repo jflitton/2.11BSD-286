@@ -474,6 +474,40 @@ much data it moved. They also mark the drive busy while the transfer
 lasts, and the clock counts that busy time too (`dk_xfer`, `dk_wds`,
 `dk_busy`, `dk_time`).
 
+## The time of day
+
+The kernel takes the time once, as it starts, from the battery-backed
+clock chip (`toyclk`, `clock.c`), and counts ticks from then on. The
+chip keeps universal time, in BCD and by the 24-hour clock, as the BIOS
+leaves it. What sets the chip, and when, follows NetBSD
+(`kern_time.c`, `kern_todr.c`, `x86/isa/rtc.c`):
+
+- `settimeofday` sets the chip from the new time (`resettodr`,
+  `clock.c`). So `date`, `ntp -sf` and `timed` all set it. The chip is
+  told to leave its registers alone (the SET bit of register B) while
+  the seconds, minutes, hours, day of the week, day, month and
+  two-digit year are written.
+- `adjtime` moves the time without setting the chip. `boot` sets the
+  chip before a restart or a halt if `adjtime` has been called since
+  the chip was last set, unless the disks are not to be written
+  (`RB_NOSYNC`) or the kernel has panicked. Without `adjtime` the chip
+  is left alone: it counts by its own crystal, while the kernel loses
+  any tick it misses.
+- As the kernel starts, a chip with no valid date, or one two days or
+  more behind the root file system's last write, is not believed: the
+  kernel says so and takes the file system's time (`init_main.c`).
+  This is a machine whose clock battery is flat.
+
+The century is not written. It is not one of the chip's registers but
+a byte of the CMOS memory, at 0x32 on an AT and at 0x37 on a PS/2,
+where the other machine keeps something else; and `toyclk` does not
+read it: a year below 70 is in this century. NetBSD writes the century
+only when it finds it wrong. OpenBSD also sets the chip every 30
+minutes, which this kernel does not: that would replace the chip's
+count with the kernel's. FreeBSD and OpenBSD can keep the chip in local
+time; this kernel cannot, and DOS on the same machine shows universal
+time.
+
 ## Signals
 
 To deliver a signal, the kernel resumes the process in the trampoline

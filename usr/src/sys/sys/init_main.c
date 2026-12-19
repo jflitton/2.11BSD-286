@@ -254,7 +254,24 @@ main()
 	mount[0].m_inodp = (struct inode *)1;	/* XXX */
 	mount_updname(fs, "/", "root", 1, 4);
 	time.tv_sec = fs->fs_time;
-	if	(toytime = toyclk())
+	toytime = toyclk();
+#ifdef	i286
+	/*
+	 * 80286: a clock chip two days or more behind the root file
+	 * system has lost the time, most often because its battery is
+	 * flat.  The file system's time is then the nearer of the two.
+	 * NetBSD and OpenBSD do the same (inittodr).
+	 */
+	if	(toytime == 0)
+		printf("clock: no date, using root's time\n");
+	else if	(fs->fs_time - toytime >= 2 * 86400L)
+		{
+		printf("clock: %D days behind root, using root's time\n",
+			(fs->fs_time - toytime) / 86400L);
+		toytime = 0;
+		}
+#endif
+	if	(toytime)
 		time.tv_sec = toytime;
 	boottime = time;
 

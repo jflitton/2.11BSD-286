@@ -69,11 +69,19 @@
 # Then the test runs the new user's at job with atrun and waits for cron
 # to run the new user's table.
 #
-# Last, the test presses Ctrl-Alt-Del.  init logs the reboot, stops
-# every process and reboots, and the system restarts with its root
-# clean: fsck does not check it.  Root logs in on the screen, finds
-# init's line in the log, and halts the system.  A root that was not
-# clean would show on the screen as fsck checking it.
+# Last, the test stops cron, sets the date to 3 February 2031, and
+# presses Ctrl-Alt-Del.  init logs the reboot, stops every process and
+# reboots, and the system restarts with its root clean: fsck does not
+# check it.  Root logs in on the screen, finds init's line in the log,
+# and halts the system.  A root that was not clean would show on the
+# screen as fsck checking it.  The date must still be in February 2031
+# after the restart: only the clock chip could have kept it, and date
+# set the chip (resettodr, usr/src/sys/i286/clock.c).  cron is stopped
+# because it runs its tables for every minute of the years skipped.
+#
+# A second boot, in an 86Box started again, finds the clock chip at the
+# host's date, years behind the root's last write.  The kernel must say
+# so and take the root's time (usr/src/sys/sys/init_main.c).
 #
 # The kernel, /boot, the C library, the programs and the root file
 # system are all built as for a real machine (usr/src/sys/PC,
@@ -347,10 +355,10 @@ $services$services$services${CTRLD}" \
     --type "waited" 'ls -l /tmp/gat /tmp/gcron; atq; echo cronlog-`grep -c "(guest) CMD (date" /usr/adm/cron`; echo tabs-`ls /var/cron/tabs`; echo "cr""on-done"' \
     --type "cron-done" 'logger -p authpriv.info -t test "pri""vate"; sleep 2; echo priv-`grep -c "test: private" /usr/adm/authlog`-`grep -c "test: private" /usr/adm/messages`; ls -l /etc/gedit /usr/adm/authlog; echo "ged-`cat /etc/gedit`"; echo "lo""gs"' \
     --type "logs" 'sed -n "s/.*sudo: *guest : /alog /p" /usr/adm/authlog; echo "msgs-`grep -c sudo: /usr/adm/messages`"; echo "mail-`grep -c SECURITY /usr/spool/mail/root`"; echo "su""do-done"' \
-    --type "sudo-done" 'sleep 5; who; cat /tmp/k; echo "cad-n""ow" >/dev/console' \
+    --type "sudo-done" 'sleep 5; who; cat /tmp/k; kill `ps ax | grep "[c]ron *$" | sed "s/^ *//;s/ .*//"`; date -u 3102030405 >/dev/null; echo "cad-n""ow" >/dev/console' \
     --key "*cad-now" '{Ctrl-Alt-Del}' \
     --key "login: " 'root' \
-    --key "# " 'n=`grep -c "init: rebooting on SIGINT" /usr/adm/messages`; echo "sig""int-$n" >/dev/tty00; echo "@ex""it 00" >/dev/tty00; sync; reboot -h' \
+    --key "# " 'n=`grep -c "init: rebooting on SIGINT" /usr/adm/messages`; set `date -u`; echo "cm""os-$2-$3-$6" >/dev/tty00; echo "sig""int-$n" >/dev/tty00; echo "@ex""it 00" >/dev/tty00; sync; reboot -h' \
     --boot system$case
 
 serial=$out/serial.txt
@@ -412,7 +420,7 @@ for want in "root has no password: run passwd" \
     "inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255" \
     "3 packets transmitted, 3 packets received" "File exists" \
     "(10.0.2.2) at " "default  *10.0.2.2  *done" \
-    "root  *console" "root  *ttyv1" "root  *tty00" "sigint-1" "halting"; do
+    "root  *console" "root  *ttyv1" "root  *tty00" "cmos-Feb-3-2031" "sigint-1" "halting"; do
     if ! grep -q "$want" "$serial"; then
         echo "system: no \"$want\" in what the system wrote" >&2
         exit 1
@@ -546,4 +554,19 @@ python3 -I "$top/tools/fsck.py" -p d system.img
 python3 -I "$top/tools/fsck.py" -p d -x /termcap system.img |
     cmp -s - "$made/share/termcap/termcap"
 python3 -I "$top/tools/fsck.py" -p f system.img
-echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, ran programs put in the path after csh and tcsh started, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, rebooted with Ctrl-Alt-Del with the root left clean, and halted"
+
+# The second boot: 86Box sets the clock chip from the host as it starts,
+# and the root was last written in 2031.
+TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
+    --hd "$out/system.img",$geometry,xtide --until halting \
+    --type "login: " "root" \
+    --type "# " 'dmesg | grep "^clock"; set `date -u`; echo "ye""ar-$6"; echo "@ex""it 00"; sync; reboot -h' \
+    --boot system$case-clock
+serial=$top/obj/tests/system$case-clock/serial.txt
+for want in "^clock: [0-9]* days behind root, using root's time" "^year-2031"; do
+    if ! tr -d '\r' < "$serial" | grep -q "$want"; then
+        echo "system: no \"$want\" from the second boot, with the clock chip behind the root" >&2
+        exit 1
+    fi
+done
+echo "system: checked its root, logged in on a serial port, the screens and over telnet by the loopback interface and the Ethernet card, turned the display off and on again, could not change the clock's rate, used sh, csh, vi and tcsh, ran programs put in the path after csh and tcsh started, added a user with a password, made a file system, read the log and the accounting, used expr, awk, egrep, bc, dc and make, had yacc and lex make what the build's made, ran the user's jobs with cron and at, rebooted with Ctrl-Alt-Del with the root left clean and the date that was set, halted, and started again with the root's time for a clock chip years behind"

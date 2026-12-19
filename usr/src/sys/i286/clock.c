@@ -17,12 +17,23 @@
 #define	RTC_SEC		0
 #define	RTC_MIN		2
 #define	RTC_HOUR	4
+#define	RTC_WDAY	6		/* 1 is Sunday */
 #define	RTC_DAY		7
 #define	RTC_MONTH	8
 #define	RTC_YEAR	9
 #define	RTC_STATA	10
 #define	RTC_UIP		0x80		/* update in progress: wait */
-#define	RTC_CENTURY	0x37		/* on a PS/2; an AT keeps it at 0x32 */
+#define	RTC_STATB	11
+#define	RTC_SET		0x80		/* the chip leaves its registers alone */
+
+/*
+ * The time has been adjusted since the clock chip was last set
+ * (adjtime, kern_time.c).  boot then sets the chip (machdep.c).
+ */
+int	todrstale;
+
+static	char dmsize[12] =
+    { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 
 static int clkintr();
 
@@ -107,8 +118,6 @@ rtc(reg)
 time_t
 toyclk()
 {
-	static char dmsize[12] =
-	    { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 	register int i, year;
 	int month, day;
 	long t;
@@ -137,4 +146,67 @@ toyclk()
 	t = t * 60 + rtc(RTC_MIN);
 	t = t * 60 + rtc(RTC_SEC);
 	return (t);
+}
+
+static
+rtcput(reg, v)
+	int reg, v;
+{
+	outb(RTC_ADDR, reg);
+	outb(RTC_DATA, (v / 10) << 4 | v % 10);
+}
+
+/*
+ * Set the clock chip from the system's time, in Greenwich time as
+ * toyclk reads it.  settimeofday calls this, and boot does if adjtime
+ * has moved the time since.  The fields and their order are NetBSD's
+ * (rtc_set_ymdhms): the chip is told to leave its registers alone
+ * while the seconds, minutes, hours, day of the week, day, month and
+ * two-digit year are written.
+ *
+ * The century is not written.  It is not one of the chip's registers
+ * but a byte of the CMOS memory, at 0x32 on an AT and 0x37 on a PS/2,
+ * and the other of the two holds something else.  toyclk does not
+ * read it either.
+ */
+resettodr()
+{
+	register int year, month;
+	register u_int days;
+	int s, b, n;
+	long t, secs;
+
+	s = splhigh();
+	t = time.tv_sec;
+	splx(s);
+	days = t / 86400L;
+	secs = t % 86400L;
+	n = (days + 4) % 7;		/* 1 January 1970 was a Thursday */
+	for (year = 1970; days >= (year % 4 == 0 ? 366 : 365); year++)
+		days -= year % 4 == 0 ? 366 : 365;
+	for (month = 0; ; month++) {
+		b = dmsize[month];
+		if (month == 1 && year % 4 == 0)
+			b++;
+		if (days < b)
+			break;
+		days -= b;
+	}
+
+	s = splhigh();
+	outb(RTC_ADDR, RTC_STATB);
+	b = inb(RTC_DATA);
+	outb(RTC_ADDR, RTC_STATB);
+	outb(RTC_DATA, b | RTC_SET);
+	rtcput(RTC_SEC, (int)(secs % 60));
+	rtcput(RTC_MIN, (int)(secs / 60 % 60));
+	rtcput(RTC_HOUR, (int)(secs / 3600));
+	rtcput(RTC_WDAY, n + 1);
+	rtcput(RTC_DAY, days + 1);
+	rtcput(RTC_MONTH, month + 1);
+	rtcput(RTC_YEAR, year % 100);
+	outb(RTC_ADDR, RTC_STATB);
+	outb(RTC_DATA, b & ~RTC_SET);
+	todrstale = 0;
+	splx(s);
 }

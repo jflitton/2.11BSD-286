@@ -1200,6 +1200,7 @@ sigreturn()
 }
 
 int waittime = -1;
+extern int todrstale;		/* clock.c */
 
 boot(dev, howto)
 	register dev_t dev;
@@ -1245,6 +1246,14 @@ boot(dev, howto)
 		}
 		printf("done\n");
 	}
+	/*
+	 * Set the clock chip if adjtime has moved the time since the
+	 * chip was last set: ntpd and timed correct the time that way.
+	 * Otherwise the chip's own count is left as it is.  Not after
+	 * a panic.  NetBSD's rule (kern_reboot.c).
+	 */
+	if ((howto&RB_NOSYNC)==0 && todrstale && panicstr == 0)
+		resettodr();
 	(void) _splhigh();
 	/*
 	 * Have the disks write their caches, and at a halt park the
