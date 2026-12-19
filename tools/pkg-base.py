@@ -177,8 +177,8 @@ RULES = [
      files('usr/bin', 'nslookup', 'nsquery', 'nstest') +
      files('usr/ucb', 'f', 'finger', 'netstat', 'ruptime', 'rwho', 'safe_finger', 'talk',
            'tcpdchk', 'tcpdmatch', 'try-from', 'whois') +
-     files('usr/sbin', 'arp', 'idecrypt', 'identconn', 'inetd', 'itest', 'nc', 'rwhod',
-           'timed', 'timedc', 'traceroute', 'trpt', 'trsp') +
+     files('usr/sbin', 'arp', 'idecrypt', 'identconn', 'inetd', 'itest', 'nc', 'ntp',
+           'rwhod', 'timed', 'timedc', 'traceroute', 'trpt', 'trsp') +
      files('usr/libexec', 'fingerd', 'identd', 'ntalkd', 'tcpd') +
      ['usr/share/misc/nslookup.help', 'usr/spool/rwho']),
     ('base-rcmds', ['bin/rcp', 'usr/ucb/rdist', 'usr/ucb/rlogin', 'usr/ucb/rsh'] +
@@ -220,7 +220,7 @@ RULES = [
     ('plot', files('usr/bin', '*plot', 'graph', 'plottoa', 'spline', 't300', 't300s',
                    't4013', 't450', 'tek', 'tk')),
     ('named', ['usr/sbin/named']),
-    ('ntp', ['etc/ntp.conf', 'usr/sbin/ntp', 'usr/sbin/ntpd', 'usr/sbin/ntpdc']),
+    ('ntp', ['etc/ntp.conf', 'usr/sbin/ntpd', 'usr/sbin/ntpdc']),
     ('uucp', ['etc/uucp'] + files('usr/bin', 'ruusend', 'uucp', 'uulog', 'uuname',
                                   'uupoll', 'uuq', 'uusnap', 'uux') +
      files('usr/sbin', 'uucico', 'uuclean') + files('usr/libexec', 'uucpd', 'uuxqt') +

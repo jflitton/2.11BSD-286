@@ -16,6 +16,8 @@
 # - nc, whois and traceroute;
 # - the daemons that keep the network informed (rwhod, timed, ntpd and
 #   routed), with the programs that query them;
+# - ntp -s and ntp -sf, which set the clock from an NTP server on the
+#   host (ntpd.py);
 # - hunt, which looks for a game by broadcasting on the Ethernet;
 # - named, identd and rdist;
 # - news: inews posts to a news server on the host (nntpd.py), and
@@ -125,12 +127,15 @@ CTRLD=$(printf '\004')
 # that telnetd and who still see the host as 10.0.2.2.  The rn step at
 # the terminal adds the name back only while rn runs.
 # A web server for wget, at 10.0.2.2 port 8286 (httpd.py).
+# An NTP server for ntp, at 10.0.2.2 (ntpd.py).
 rm -f posted commands requests
 python3 -I "$top/tests/network/nntpd.py" "$out" &
 nntpd=$!
 python3 -I "$top/tests/network/httpd.py" "$out" &
 httpd=$!
-trap 'kill $nntpd $httpd 2>/dev/null' EXIT
+python3 -I "$top/tests/network/ntpd.py" &
+ntpd=$!
+trap 'kill $nntpd $httpd $ntpd 2>/dev/null' EXIT
 # The steps: log in and run the checks, then the steps that need a
 # terminal, then stop.  With ONLY set, only the checks it names run
 # (tests/harness/checks.py), and then the system stops.

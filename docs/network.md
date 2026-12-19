@@ -237,7 +237,9 @@ kernel says `no Ethernet card found`.
 to `/etc/rc.conf`, with the first interface of the three that the
 system found, the name in `/etc/hosts`
 and the name server in `/etc/resolv.conf`
-([installing](install.md#after-installing)). The install diskette's
+([installing](install.md#after-installing)). It also asks whether to
+set the clock from the Internet as the system starts
+([the clock](#the-clock)). The install diskette's
 `install` uses the same interface. As shipped, `/etc/rc.conf` has no
 address, and only the loopback interface runs.
 
@@ -509,6 +511,42 @@ What the machine needed:
   files as they are without being told to, only where `unix` is
   defined. `unix` is defined on this system, as on the PDP-11
   ([the compiler](toolchain.md#the-compiler-on-the-system)).
+
+### The clock
+
+With `ntpdate=YES` in `/etc/rc.conf`, `/etc/rc` runs `ntp -sf` once,
+after `/etc/netstart`, with the servers that `ntpdatehosts` names:
+`pool.ntp.org` as shipped. `ntp` asks each in turn and sets the clock
+from the first that answers. `settimeofday` sets the machine's clock
+chip with it ([the time of day](processes.md#the-time-of-day)). The
+switch is named after NetBSD's, whose `/etc/rc.d/ntpdate` does the
+same. The reasons for its details:
+
+- `ntp` is upstream's program of 1989 and sends version 1 of the
+  protocol. Today's servers still answer it: `pool.ntp.org`,
+  `time.apple.com`, `time.google.com`, `time.cloudflare.com` and
+  `time.nist.gov` all did in December 2026.
+- `-f` is needed. Without it `ntp -s` refuses a correction of more
+  than 1000 seconds, which is the correction a machine with a flat
+  clock battery needs, and one whose clock DOS left on local time.
+- `/etc/rc` gives `ntp` 30 seconds, then stops it. A server that does
+  not answer takes `ntp` 21 seconds to give up on, which it does with a
+  message. A name server that does not answer would keep it 125
+  seconds. A machine with no address is told at once.
+- The clock is set before `cron` starts. `cron` runs its tables for
+  every minute that a clock set forward skips.
+- `named`, if this machine runs it, starts later. A machine that is
+  its own name server needs addresses in `ntpdatehosts`.
+- `ntp` is in `base-net`, so that the switch works on every installed
+  system. `ntpd` and `ntpdc` are in the package `ntp`.
+- `ntp -s` took the time of a server that said its own clock was not
+  set: upstream's test of that lacked its parentheses, and tested
+  another bit. The parentheses are added.
+- `ntpd` is not used for this. It is a daemon that computes in
+  floating point, and upstream's note in `kern_time.c` says that its
+  small adjustments round to nothing on a clock of 50 or 60 ticks a
+  second, after which it sets the time outright.
+- The servers are not taken from the DHCP server's answer.
 
 Upstream behaviour that the test's author did not expect, left as it
 is:

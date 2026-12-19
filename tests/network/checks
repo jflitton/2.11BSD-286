@@ -19,6 +19,16 @@ already, and carry on in the background, where a second dhclient finds
 it.  The check then stops dhclient and removes /etc/resolv.conf, which
 the system did not have, for the checks after it.
 
+The ntpset check sets the clock from an NTP server on the host (ntpd.py),
+which says that the time is an hour later than the system's clock has
+it, and to a system an hour ahead says what its clock had.  ntp -s must
+refuse a correction that large, and ntp -sf make it: the server then
+finds the clock an hour ahead, and ntp -sf puts it back.  The offsets
+that ntp prints are less the time the packets took, and after the
+second ntp -sf the seconds the emulated machine ran ahead of the host
+meanwhile.  cron is stopped for the check: woken in the hour that is
+skipped, it would run a table's every minute of it.
+
 The news check uses a news server on the host (nntpd.py), which the
 system reaches at 10.0.2.2.  The check adds the name newshost for it to
 /etc/hosts and to rn's server file, then restores /etc/hosts, so that
@@ -450,6 +460,19 @@ kill `ps ax | grep "[n]tpd" | awk '{print $1}'`
 --
 -10.0.2.9 wildcard 0 64
 localhost
+== ntpset
+kill `ps ax | awk '$NF == "cron" { print $1 }'`
+ntp -s 10.0.2.2 > o 2> e; sed 's/.*offset:\([0-9]*\).*/\1/' o | awk '$1 > 3500 && $1 < 3700 { print "near" }'; cat e
+ntp -sf 10.0.2.2 2>&1 | sed 's/.*offset:\([0-9]*\).*/\1/' | awk '$1 > 3500 && $1 < 3700 { print "near" }'
+ntp -sf 10.0.2.2 2>&1 | sed 's/.*offset:-\([0-9]*\).*/\1/' | awk '$1 > 3500 && $1 < 3700 { print "near" }'
+ntp 10.0.2.2 2>&1 | sed 's/.*offset:\([0-9]*\).*/\1/' | awk '$1 > 3500 && $1 < 3700 { print "near" }'
+cron
+--
+near
+Offset too large - use -f option to force clock set.
+near
+near
+near
 == routed
 routed -q -t log &
 sleep 4; kill `ps ax | grep "[r]outed -q" | awk '{print $1}'`; sleep 1

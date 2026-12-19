@@ -10,6 +10,8 @@
 # It asks first whether the network's DHCP server, most often its
 # router, is to give the address.  If so it asks for no addresses and
 # writes address=dhcp, for which /etc/netstart runs dhclient.
+# Last it asks whether the system is to set the clock from the Internet
+# each time it starts, and writes ntpdate=YES or NO, for /etc/rc.
 # With -f, it asks nothing and copies the settings of the system at
 # from: the install diskette's install uses it.
 #
@@ -52,8 +54,10 @@ address=
 netmask=
 gateway=
 nameserver=
+ntpdate=
 if test -f ${get}etc/rc.conf
 then
+	ntpdate=`sed -n 's/^ntpdate=//p' ${get}etc/rc.conf`
 	hostname=`sed -n 's/^hostname=//p' ${get}etc/rc.conf`
 	address=`sed -n 's/^address=//p' ${get}etc/rc.conf`
 	netmask=`sed -n 's/^netmask=//p' ${get}etc/rc.conf`
@@ -78,6 +82,17 @@ dhcp)	dhcp=y
 "")	if test -z "$from"
 	then
 		dhcp=y
+	fi ;;
+esac
+# The clock is set from the Internet unless the answer has been no.
+# With -f, a system that has no answer is given none.
+case "$ntpdate" in
+YES)	ntpdate=y ;;
+NO)	ntpdate=n ;;
+*)	ntpdate=
+	if test -z "$from"
+	then
+		ntpdate=y
 	fi ;;
 esac
 if test -z "$hostname"
@@ -107,7 +122,7 @@ fi
 
 if test -z "$from"
 then
-	for q in hostname dhcp address netmask gateway nameserver
+	for q in hostname dhcp address netmask gateway nameserver ntpdate
 	do
 		# The DHCP server gives the addresses.
 		if test $dhcp = y
@@ -137,6 +152,7 @@ then
 				then
 					nameserver=$gateway
 				fi ;;
+		ntpdate)	p="Set the clock from the Internet at start-up (y or n)" ;;
 		esac
 		while :
 		do
@@ -165,6 +181,12 @@ then
 				n|no|N)		v=n; break ;;
 				esac
 				echo "netsetup: answer y if your router gives out addresses, or n to type one" ;;
+			ntpdate)
+				case "$v" in
+				y|yes|Y)	v=y; break ;;
+				n|no|N)		v=n; break ;;
+				esac
+				echo "netsetup: answer y to have the clock set each time the system starts, or n" ;;
 			*)
 				if expr "$v" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' > /dev/null
 				then
@@ -186,6 +208,10 @@ if test $dhcp = y
 then
 	address=dhcp
 fi
+case "$ntpdate" in
+y)	ntpdate=YES ;;
+n)	ntpdate=NO ;;
+esac
 
 # rc.conf: each setting replaces its line, or its line commented out,
 # or goes at the end.
@@ -194,7 +220,7 @@ if test ! -f $f
 then
 	cp /dev/null $f
 fi
-for k in hostname interface address netmask gateway
+for k in hostname interface address netmask gateway ntpdate
 do
 	eval v=\$$k
 	if test -z "$v"

@@ -181,15 +181,19 @@ if [ "${ADDRESS:-dhcp}" = typed ]; then
         --type "IP address: " "10.0.2.15" \
         --type "[255.255.255.0]: " "" \
         --type "Default router [10.0.2.1]: " "10.0.2.2" \
-        --type "[10.0.2.2]: " ""
+        --type "[10.0.2.2]: " "" \
+        --type "start-up (y or n) [y]: " "n"
     settings='/etc/rc.conf:^address=10.0.2.15$
+/etc/rc.conf:^ntpdate=NO$
 /etc/rc.conf:^gateway=10.0.2.2$
 /etc/hosts:^10.0.2.15	pc286$
 /etc/resolv.conf:^nameserver 10.0.2.2$'
 else
     set -- --type "Hostname [pc286]: " "" \
-        --type "(y or n) [y]: " ""
+        --type "(y or n) [y]: " "" \
+        --type "start-up (y or n) [y]: " "n"
     settings='/etc/rc.conf:^address=dhcp$
+/etc/rc.conf:^ntpdate=NO$
 /etc/hosts:^127.0.0.1	pc286$'
 fi
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
