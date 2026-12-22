@@ -1,10 +1,12 @@
 # How pkg works
 
-For anyone changing `pkg` or the tools that make its packages: the
-formats, what `pkg` keeps, and the system's packages. Using `pkg` is in
-[Installing software with pkg](pkg.md), and publishing packages in
-[Releases](release.md#the-package-server). `pkg`'s manual page is
-`pkg(8)`; its source is in `usr/src/local/pkg`.
+`pkg` is the system's package manager. This page describes its package
+and list formats, the records it keeps, and how the system itself is cut
+into packages. You need it if you are changing `pkg`, whose source is in
+`usr/src/local/pkg`, or the tools that make its packages. To use `pkg`,
+read [Installing software with pkg](pkg.md) or its manual page,
+`pkg(8)`. [Releases](release.md#the-package-server) explains how to
+publish packages.
 
 `pkg` began as the package manager of the A/UX port aux-3-forge (pkg
 0.6). The port to the 286 changed its cryptography for a 16-bit machine,
@@ -13,15 +15,16 @@ its commands and formats for FreeBSD's, and its server.
 ## Packages
 
 A package is a tar archive compressed by gzip, named `NAME-VERSION.pkg`.
-The package's first file is `+PKG`, which describes the package; the
-rest are the package's files, by their paths from `/`, without the
-leading `/`. Each file's tar header carries the file's CRC-32 in its
-last 12 bytes, which ustar leaves unused: 11 octal digits and a NUL.
-`pkg` 0.9 records that CRC instead of computing it. tar and earlier
-`pkg` ignore it.
+The package's first file is `+PKG`, which describes the package. The
+rest are the package's files, named by their paths from `/`, without the
+leading `/`. Each file's tar header carries the file's CRC-32, as 11
+octal digits and a NUL, in its last 12 bytes, which the ustar format
+leaves unused. `pkg` 0.9 and later record that CRC instead of computing
+it, and tar and earlier versions of `pkg` ignore it.
 
-`+PKG` is lines of a key, a space and a value. Lines starting with `#`
-are comments. `tools/pkg-build.py` writes the first six:
+Each line of `+PKG` is a key, a space and a value. Lines starting with
+`#` are comments. `tools/pkg-build.py` writes the first six keys in this
+table:
 
 | key | |
 |---|---|
@@ -38,11 +41,11 @@ are comments. `tools/pkg-build.py` writes the first six:
 | `config` | a file of the package that the system may change, its settings, as a path from `/`, as many as it has ([below](#settings-and-the-kernel)) |
 | `kernel` | a file of the package that is a kernel ([below](#settings-and-the-kernel)) |
 
-`pkg` keeps keys it does not know, and shows them nowhere. `pkg` adds
-each `shell` to `/etc/shells` when it installs the package, and takes
-the shell out when it removes the package. `pkg` refuses to remove a
-shell, or to upgrade to a version without the shell, while the shell is
-someone's login shell.
+`pkg` keeps the keys it does not know in its record of the package, and
+shows them nowhere. `pkg` adds each `shell` to `/etc/shells` when it
+installs the package, and takes the shell out when it removes the
+package. `pkg` refuses to remove a shell, or to upgrade to a version
+without the shell, while the shell is someone's login shell.
 
 A file must be a regular file, a directory, a symbolic link, or another
 name for a file before it in the package (a hard link). A path
@@ -51,11 +54,12 @@ with `+`. `pkg` will not install a file where there is one already,
 unless an older version of the same package put it there. `pkg` writes
 each file under a temporary name in the file's own directory, and
 renames the files into place only once the whole package has been read
-and checked: a package that fails leaves nothing behind. In a directory
-the install itself made there is nothing to replace, so a file, a
-symbolic link or a hard link goes straight to its place, and is removed
-with the directory if the package fails. A rename in a directory of
-hundreds of names costs the kernel three searches of the directory.
+and checked, so a package that fails leaves nothing behind. In a
+directory the install itself made there is nothing to replace, so a
+file, a symbolic link or a hard link goes straight to its place, and is
+removed with the directory if the package fails. That saves the rename,
+which in a directory of hundreds of names costs the kernel three
+searches of the directory.
 
 ### Making one
 
@@ -64,18 +68,23 @@ tools/pkg-build.py DIR OUTDIR
 ```
 
 `DIR` holds `+PKG`, with at least `name`, `version` and `comment`, and
-the files laid out as they are installed: `DIR/usr/local/hello` becomes
-`/usr/local/hello`. A `+DESC` file in `DIR` is the description. Files keep
-their modes and times, and are owned by root. A file with several names
-goes in once, with the other names as links to it. The output is the same
-each time for the same `DIR`. A name in a path may be 63 bytes at most,
-as on 2.11BSD, and a whole path 255.
+the files laid out as they are installed, so `DIR/usr/local/hello`
+becomes `/usr/local/hello`. A `+DESC` file in `DIR` is the description.
+Files keep their modes and times, and are owned by root. A file with
+several names goes in once, with the other names as links to it. A name
+in a path may be 63 bytes at most, as on 2.11BSD, and a whole path 255.
+
+The command writes `OUTDIR/NAME-VERSION.pkg`, and writes the same bytes
+each time for the same `DIR`. Copy the package to a 286 and install it
+with `pkg add`, or put it in a repository.
 
 ## The package list
 
-A repository is a directory of files: the packages, `index` listing the
-packages, and `index.sig` signing `index`.
-`tools/pkg-repo.py index DIR KEY` writes `index` and `index.sig`:
+A repository is a directory that holds packages, a list of them called
+`index`, and `index.sig`, which signs `index`.
+`tools/pkg-repo.py index DIR KEY` writes `index` and `index.sig` for the
+packages under `DIR`, and `DIR` can then be copied to the server as it
+is. This is an `index` with one package:
 
 ```
 pkg-index 2
@@ -83,27 +92,32 @@ date 1796490349
 hello	1.0	304	36	f96429ac...	All/hello-1.0.pkg	Prints a greeting
 ```
 
-After the first two lines, each line is a package: its name, version,
-size, `flatsize`, BLAKE2s-256 hash, path in the repository and comment,
-separated by tabs. The list names only the newest version of each
-package, because `pkg` uses only that one, so the list grows with the
-number of packages, not with each new version. Older versions stay in
-the repository, unlisted. The date is when the list was made, in seconds since
-1970. The first line says the list's format: 2, which `pkg` 0.8 reads,
-as it does 1. `pkg` 0.7 refuses a list of format 2 ("for a newer pkg;
-upgrade pkg") rather than fetch a package it cannot install: 0.7
-fails on any file of 64K or more. `pkg` refuses a list older than the
-one it has from the same address (`update -f` takes the older list), so
-no one can keep updates from a machine by sending it an old list.
+The first line gives the list's format, which is 2. `pkg` 0.8 and later
+read formats 1 and 2. `pkg` 0.7 refuses a list of format 2 ("for a newer
+pkg; upgrade pkg") rather than fetch a package it cannot install, because
+0.7 fails on any file of 64K or more. The second line is the date the
+list was made, in seconds since 1970. `pkg` refuses a list older than
+the one it has from the same address, so no one can keep updates from a
+machine by sending it an old list. `update -f` takes the older list
+anyway.
 
-`index.sig` has a line for each key that signs the list: `ed25519`, the
-public key and the signature, in hex, separated by tabs. What is signed
-is the BLAKE2s-256 hash of `index`. A list is taken if one line is a
-good signature by a key `pkg` trusts for that repository. `pkg update`
-saves `index` as it comes, as `lists/NAME.new`, and compares it with the
-list it has: a list that has not changed is not checked again. A
-changed list is hashed and its signature checked, then the changed list
-replaces the old one.
+After those two lines, each line describes one package. It has the
+package's name, version, size, `flatsize`, BLAKE2s-256 hash, path in the
+repository and comment, separated by tabs. The list names only the
+newest version of each package, because `pkg` uses only that one, so the
+list grows with the number of packages, not with each new version. Older
+versions stay in the repository, unlisted.
+
+`index.sig` has a line for each key that signs the list. The line has
+the word `ed25519`, the public key and the signature, in hex, separated
+by tabs. What is signed is the BLAKE2s-256 hash of `index`. `pkg` accepts
+a list if one of these lines is a good signature by a key `pkg` trusts
+for that repository.
+
+`pkg update` saves `index` as it comes, as `lists/NAME.new`, and compares
+it with the list it has. A list that has not changed is not checked
+again. A changed list is hashed and its signature checked, and then the
+changed list replaces the old one.
 
 On a 10 MHz 286, checking a signature takes 4.8 seconds, and BLAKE2s
 hashes 21 KB a second. Ed25519 on the 286 works in 16-bit limbs, with the
@@ -112,26 +126,26 @@ function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes.
 
 ## What pkg keeps
 
-In `/var/db/pkg`:
+`pkg` keeps these files in `/var/db/pkg`:
 
-- `installed/NAME`, a record of each installed package: its `+PKG`
-  lines, when it was installed, from where, and a line for each file
-  and directory it made. A file's line has its mode, owner, group, size
-  and CRC-32, which `check -s` compares.
-- `lists/NAME`, each repository's list, and `servers`, which says whose
-  lists those are, their key and their date.
-- `download`, where packages are fetched to, and removed once
+- `installed/NAME` is the record of an installed package. It has the
+  package's `+PKG` lines, when it was installed and from where, and a
+  line for each file and directory it made. A file's line has its mode,
+  owner, group, size and CRC-32, which `check -s` compares.
+- `lists/NAME` is a repository's list, and `servers` says which server
+  each list came from, its key and its date.
+- `download` is where packages are fetched to. They are removed once
   installed.
-- `lock`, while a `pkg` changes things.
+- `lock` exists while a `pkg` changes things.
 
 ## pkg itself
 
-`pkg` is a package too, made from the build by `tools/pkg-self.py`:
-`/usr/local/pkg` and its manual page. The build records `pkg` as
-installed from main in each root the build makes
-(`tools/build/build.sh`), so a system from a release or a card upgrades
-`pkg` with `pkg upgrade`. `pkg` upgrades itself before anything else,
-then runs the new `pkg` to do the rest.
+`pkg` is a package too, which holds `/usr/local/pkg` and its manual page.
+`tools/pkg-self.py` makes it from the build. In each root the build
+makes, the build records `pkg` as installed from main, the project's own
+repository (`tools/build/build.sh`), so a system from a release or a card
+upgrades `pkg` with `pkg upgrade`. `pkg` upgrades itself before anything
+else, then runs the new `pkg` to do the rest.
 
 ```sh
 tools/pkg-self.py package obj/nbuild/dest DIR   # DIR/pkg-VERSION.pkg
@@ -142,9 +156,10 @@ tools/pkg-self.py package obj/nbuild/dest DIR   # DIR/pkg-VERSION.pkg
 The system's own files are packages too, as FreeBSD's are with
 pkgbase. A fix to the system goes out as a new version of the packages
 it changes, and `pkg upgrade` installs those new versions.
-[`tools/pkg-base.py`](../tools/pkg-base.py) cuts a root's proto
-(`obj/nbuild/root.proto`) into packages by its rules, and puts each
-manual page with its program. The system is the `base-` packages:
+[`tools/pkg-base.py`](../tools/pkg-base.py) reads a root's proto, the
+list of the root's files (`obj/nbuild/root.proto`), divides the files
+into packages by its rules, and puts each manual page with its program.
+The `base-` packages are the system:
 
 | package | what it has |
 |---|---|
@@ -154,7 +169,7 @@ manual page with its program. The system is the `base-` packages:
 | `base-csh` | The C shells: csh and tcsh |
 | `base-vi` | The editor vi, with ex |
 | `base-zoneinfo` | The time zones, with zic and zdump |
-| `base-net` | The network: ifconfig, route, ping, netstat, inetd, finger, talk, nslookup |
+| `base-net` | The network: ifconfig, route, dhclient, ping, netstat, inetd, finger, talk, nslookup |
 | `base-telnet` | telnet, and its server |
 | `base-rcmds` | rlogin, rsh, rcp and rdist, and their servers |
 | `base-ftp` | ftp and tftp, and their servers |
@@ -202,14 +217,14 @@ The parts a system can do without are packages of their own:
 | `welcome` | welcome, a banner for logging in |
 | `wget` | wget, which fetches files over HTTP and FTP |
 
-The sources are a package for each of these, named `src-` and the name
-without `base-`: `src-runtime`, `src-games`. `src-pkg` has `pkg`'s
-sources.
+Each of these packages has another with its sources, named `src-` and
+the name without `base-`, such as `src-runtime` and `src-games`.
+`src-pkg` has `pkg`'s sources.
 
-`pkg install base` installs the system without the rest or its
-sources, and `pkg install src` the sources. `pkg` stays a package of
-its own, which installing the system brings too. Left out are the
-devices, which `MAKEDEV` makes, and `/var/db/pkg`.
+`pkg install base` installs the system, without the optional packages or
+the sources, and `pkg install src` installs the sources. `pkg` stays a
+package of its own, which installing the system brings too. No package
+has the devices, which `MAKEDEV` makes, or `/var/db/pkg`.
 
 A package's version changes only when its files do. The kernel's date
 is the day its sources last changed in git, the programs that stamp a
@@ -221,7 +236,8 @@ else.
 
 The `base-` packages are built together, and a program in one can need a
 change in another. So when `install` or `upgrade` installs or upgrades a
-`base-` package, `pkg` also ([`unit`](../usr/src/local/pkg/main.c)):
+`base-` package, `pkg` also does the following, in the function
+[`unit`](../usr/src/local/pkg/main.c):
 
 - upgrades every other `base-` package that is behind;
 - installs the `base-` packages new on that server;
@@ -230,8 +246,8 @@ change in another. So when `install` or `upgrade` installs or upgrades a
   installs no new ones.
 
 `delete` refuses a `base-` package without `-f`. A `base-` package
-deleted with `-f` comes back with the next upgrade of the system: `pkg`
-cannot tell the deleted package from a package new on the server.
+deleted with `-f` comes back with the next upgrade of the system, because
+`pkg` cannot tell the deleted package from a package new on the server.
 
 A file can move from one of the system's packages to another. The
 package that now has the file takes it over
@@ -240,97 +256,107 @@ package that now has the file takes it over
 record drops the file, and a config file that the system had changed
 stays as it is. A directory moves only when it is empty.
 
-A release's image has the packages of its version installed: its
-`/var/db/pkg/installed` has their records (`pkg-base.py records`). So
-does a card that `tools/card.py` makes, with the version of the release
-the build is or follows, as `git describe` names it: `0.5-12-gabc1234`,
-twelve commits after v0.5, comes after v0.5's fixes and before v0.6. The
-same diskette that restores a dump installs the system's packages over
-the network ([installing](install.md#over-the-network)).
+A release's image has the packages of its version installed, so its
+`/var/db/pkg/installed` has their records (`pkg-base.py records`). A card
+that `tools/card.py` makes has the records too. Their version is that of
+the release the build is or follows, as `git describe` names it. For
+example, `0.5-12-gabc1234` is twelve commits after v0.5, and comes after
+v0.5's fixes and before v0.6. The same diskette that restores a dump
+installs the system's packages over the network
+([installing](install.md#over-the-network)).
 
 ### Settings and the kernel
 
 A system's settings are its own, and an upgrade must not undo them.
-`+PKG` names those files in `config` lines: in `/etc` every file but a
-program, and `.profile`, `/root`, `/var`, `/usr/adm`, `/usr/spool`,
-`/usr/msgs`, `/usr/preserve`, the `whatis` files and the games'
-scores. For each such file, an upgrade:
+`+PKG` names those files in `config` lines. They are every file in
+`/etc` but a program, `.profile`, the files in `/root`, `/var`,
+`/usr/adm`, `/usr/spool`, `/usr/msgs` and `/usr/preserve`, the `whatis`
+files and the games' scores. For each such file, an upgrade:
 
 - replaces the file if it is as the last version installed it;
 - leaves the file if it is already the new version's, or if the new
   version has not changed it;
-- otherwise leaves the file, and writes the new version's beside it as
-  `FILE.pkgnew`, saying so: `/etc/rc.conf was changed here, so it is
-  kept: the package's new one is /etc/rc.conf.pkgnew`.
+- otherwise leaves the file, writes the new version's beside it as
+  `FILE.pkgnew`, and says so, as in `/etc/rc.conf was changed here, so it
+  is kept: the package's new one is /etc/rc.conf.pkgnew`.
 
 `delete` keeps a config file that was changed, and `check` passes over
 every config file.
 
-`base-kernel`'s `kernel /unix` line makes `pkg` keep the kernel it
-replaces as `/unix.old`, as the kernel's Makefile does, and say that
+`base-kernel` has the line `kernel /unix`. It makes `pkg` keep the kernel
+it replaces as `/unix.old`, as the kernel's Makefile does, and say that
 the new kernel runs once the system is started again.
 
 ## On the 286
 
-`pkg` is a large-model program ([memory model](memory-model.md)): what
-`pkg` holds of a package grows with the package, and the system's
+`pkg` is a large-model program ([memory model](memory-model.md)), because
+what `pkg` holds of a package grows with the package, and the system's
 packages have hundreds of files. Until a package's files are put in
-place, `pkg` keeps, for each file, the entry for the file's record and
-the number of its temporary file, about 80 bytes; the names are made
-again from the entry. `base-cc`, the largest with 846 files, takes
-`pkg`'s memory from 64K to 133K. A record is read and written a line at
-a time, so a record may be any size, and so may a package list, read a
-line at a time. `pkg` keeps each package's line from the lists, about
-130 bytes, and an entry of 42 bytes for that package; the entries are
-one array, which holds some 1,500 packages. `+PKG` may be 4K. `fe.s`
-and `b2s.s` take far pointers and return far. Packages are unpacked by
-`/usr/local/gunzip`, in a process of its own. `gunzip` is in
+place, `pkg` keeps about 80 bytes for each file, which are the entry for
+the file's record and the number of its temporary file. `pkg` makes the
+names again from the entry. `base-cc`, the largest package with 846
+files, takes `pkg`'s memory from 64K to 133K. Records and package lists
+are read a line at a time, and records are written a line at a time, so
+they may be any size. For each package in the lists, `pkg` keeps the
+package's line, about 130 bytes, and an entry of 42 bytes. The entries
+are one array, which holds some 1,500 packages. `+PKG` may be 4K at most.
+`fe.s` and `b2s.s` take far pointers and return far. Packages are
+unpacked by `/usr/local/gunzip`, in a process of its own. `gunzip` is in
 `base-gzip`, so every system has it.
 
 Most commands want only a record's first lines, which say what the
-package is and where it came from: `info`, `version`, and what
-`install`, `upgrade` and `delete` look up about what is installed. These
-commands stop reading a record at its first file's line (`readhead`).
-The files' lines are read for `check`, `info -l`, and the package an
-install replaces or takes a file from. `which`, and an install that
-finds a file in its way, look through the records for that file's line,
-comparing lines without making entries of them. A line is found by
-`memchr` and copied by `memcpy`, its numbers are read without `strtol`,
-and the `+PKG` lines `pkg` does not know are added to the end of what
-`pkg` keeps of them, not formatted again with all the lines before them.
-With the 48 packages of `tests/netinstall` installed, `pkg info` takes
-2.5 seconds on the emulated 286, `pkg version` 2.3 and `pkg which` 2.6;
-`pkg` 0.15 took 15.8, 16.3 and 17.5, most of it making an entry of every
-file's line.
+package is and where it came from. These are `info`, `version`, and what
+`install`, `upgrade` and `delete` look up about the installed packages.
+They stop reading a record at its first file's line (`readhead`). The
+files' lines are read for `check`, `info -l`, and the package an install
+replaces or takes a file from. `which`, and an install that finds a file
+in its way, look through the records for that file's line, comparing
+lines without making entries of them.
+
+Reading a record is written to be fast. `memchr` finds a line and
+`memcpy` copies it, and its numbers are read without `strtol`. A `+PKG`
+line `pkg` does not know is added to the end of those `pkg` keeps, not
+formatted again with all the lines before it. The table gives the
+seconds each command takes on the emulated 286 with the 48 packages of
+`tests/netinstall` installed. `pkg` 0.15 spent most of its time making an
+entry of every file's line.
+
+| command | `pkg` 0.16 | `pkg` 0.15 |
+|---|---|---|
+| `pkg info` | 2.5 | 15.8 |
+| `pkg version` | 2.3 | 16.3 |
+| `pkg which` | 2.6 | 17.5 |
 
 On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
-and 0.2 when it has not, and installing a small package a second. The
-system's 23 packages install over the network in 12 minutes on the
-emulated 286. Seven tenths of fetching a package is its hash, and most
-of unpacking one is gunzip. Once fetched, `base-cc` installs in 89
-seconds. With `pkg` 0.12 `base-cc` took 140: each of its 287 hard links
-was made under a temporary name and renamed, every string `pkg`
-formatted was formatted twice, and gunzip took its CRC a byte at a time.
+and 0.2 when it has not, and installing a small package takes a second.
+The system's 23 packages install over the network in 12 minutes on the
+emulated 286. Computing the hash is seven tenths of the time it takes to
+fetch a package, and gunzip is most of the time it takes to unpack one.
+Once fetched, `base-cc` installs in 89 seconds. With `pkg` 0.12 `base-cc`
+took 140 seconds, because each of its 287 hard links was made under a
+temporary name and renamed, every string `pkg` formatted was formatted
+twice, and gunzip took its CRC a byte at a time.
 
 ## Tests
 
-`tests/pkg` builds `pkg` for the host, and runs it against repositories
-made by the tools and served on the host: over 180 checks of every
-command, the formats, the signatures and old lists, servers that
-misbehave, files in the way, login shells, hard links, config files and
-kernels. Then the test makes the system's packages from the build's
-root and the sources, installs them all, checks that they give back the
-root and the sources, file for file, and upgrades them with a fix.
-`tests/programs` has `pkg` install, upgrade, check and remove packages
-on the 286, a file of 64K among them, and checks the record of `pkg`
-itself.
+`tests/pkg` builds `pkg` for the host, the machine that builds the
+system, and runs it against repositories made by the tools and served on
+the host. It makes over 180 checks of every command, the formats, the
+signatures and old lists, servers that misbehave, files in the way,
+login shells, hard links, config files and kernels. Then the test makes
+the system's packages from the build's root and the sources, installs
+them all, checks that they give back the root and the sources, file for
+file, and upgrades them with a fix. `tests/programs` has `pkg` install,
+upgrade, check and remove packages on the 286, a file of 64K among them,
+and checks the record of `pkg` itself.
 
-`tests/netinstall` has the system make the install diskette. A machine
-with that diskette, a blank disk and an NE2000 on 86Box's network is
-booted, and installs [over the network](install.md#over-the-network),
-from the system's packages made from the build's root and served from
-the host with a key of the test's own. The install also fetches a second
-repository's list, longer than 64K, and `pkg` must find that list's last
-package. The disk must have nothing wrong with it, and must hold what
-the build's root has, except for `pkg`'s records. Started from that disk
-alone, `pkg check -a` must find every file as it was installed.
+`tests/netinstall` has the system make the install diskette, then boots a
+machine with that diskette, a blank disk and an NE2000 on 86Box's
+network. The machine installs the system [over the
+network](install.md#over-the-network). The packages are made from the
+build's root, and the host serves them with a key of the test's own. The
+install also fetches a second repository's list, longer than 64K, and
+`pkg` must find that list's last package. The disk must have nothing
+wrong with it, and must hold what the build's root has, except for
+`pkg`'s records. The machine is then started from that disk alone, and
+`pkg check -a` must find every file as it was installed.

@@ -1,6 +1,7 @@
 # Installing
 
-How to get 2.11BSD running in 86Box or on a real 286.
+This page explains how to install 2.11BSD in 86Box, a PC emulator, or on
+a real 286. Pick the method that matches your machine:
 
 | Machine | Method |
 |---|---|
@@ -8,80 +9,93 @@ How to get 2.11BSD running in 86Box or on a real 286.
 | Adaptec AHA-1540/1542 with a SCSI disk, ZuluSCSI or BlueSCSI | [On a SCSI disk](#on-a-scsi-disk) |
 | NE1000/NE2000, 3C503 or 3C509 network card, any disk | [Over the network](#over-the-network) |
 
-Download the zip and install diskettes from
-[Releases](../../../releases).
+The files for all three are on the [Releases](../../../releases) page.
+86Box and a SCSI disk use the zip, and the network method uses one of the
+install diskette images. In the file names below, `VERSION` stands for
+the release's number.
 
 ## In 86Box
 
 1. Install 86Box 6.0 or later, with its ROM set.
 2. Unzip `2.11BSD-286-VERSION.zip` into your 86Box machines directory
    and add the machine, or run `86Box -P 2.11BSD-286-VERSION`.
-3. Start the machine and log in as `root`. For a second session from the
-   host: `telnet localhost 2323`.
+3. Start the machine and log in as `root`. To open a second session from
+   your own computer, run `telnet localhost 2323`.
 4. Continue with [After installing](#after-installing).
 
 ## On a SCSI disk
 
 Requires an Adaptec AHA-1540/1542.
 
-1. Write `HD0_2.11BSD-286.hda` to a SCSI disk (128 MB or larger,
-   ID 0), or copy it to a ZuluSCSI/BlueSCSI SD card.
+1. Unzip `2.11BSD-286-VERSION.zip`. Write the disk image in it,
+   `HD0_2.11BSD-286.hda`, to a SCSI disk of 128 MB or larger, set to
+   ID 0. For a ZuluSCSI or BlueSCSI, copy the image to its SD card.
 2. Boot and log in as `root`.
 3. Continue with [After installing](#after-installing).
 
 ## Over the network
 
-Requires an NE1000/NE2000 or clone, a 3Com 3C503 or a 3Com 3C509, 2 MB
-of RAM or more (tested with 2 MB and 4 MB; the system uses at most 16
-MB), and Internet access. A
-3C503 must have its shared memory turned on with its jumpers. Takes up
-to an hour.
+Requires:
 
-Most routers give out addresses by DHCP, and then you need none. If
-yours does not, have three addresses ready: one for the machine you are
-installing, your router's, and your DNS server's (often the router's).
+- an NE1000/NE2000 or clone, a 3Com 3C503 or a 3Com 3C509. On a 3C503,
+  turn on the shared memory with the card's jumpers.
+- at least 2 MB of RAM. The install has been tested with 2 MB and 4 MB,
+  and the system uses at most 16 MB.
+- Internet access.
+
+The install takes up to an hour.
+
+Most routers give out addresses by DHCP, so you don't need to know any.
+If yours doesn't, have three addresses ready: one for the machine you are
+installing, your router's, and your DNS server's (often the same as the
+router's).
 
 1. Put the install diskette where the machine boots from:
-   - a diskette: write `2.11BSD-286-VERSION-install-1.44.img` or
-     `-install-1.2.img` to it with a raw image writer, such as `dd` or
-     RawWrite;
-   - a Gotek: copy the image to the Gotek's USB stick;
-   - a PicoMEM: copy the image to the `FLOPPY` folder of the PicoMEM's
-     SD card, renamed to 13 characters or fewer before `.img`, such as
-     `bsd286.img`.
+   - For a real diskette, write `2.11BSD-286-VERSION-install-1.44.img`
+     or `2.11BSD-286-VERSION-install-1.2.img` to it with a raw image
+     writer, such as `dd` or RawWrite.
+   - For a Gotek, copy the image to the Gotek's USB stick.
+   - For a PicoMEM, copy the image to the `FLOPPY` folder of the
+     PicoMEM's SD card. Rename it so that it has 13 characters or fewer
+     before `.img`, such as `bsd286.img`.
 2. Boot from the install diskette, and type `install` at the `#` prompt.
-3. Answer `install`'s questions. Enter takes the default in brackets.
-   - DHCP: press Enter for `y`, and the router gives the machine its
-     address. Answer `n` to type the three addresses instead. If no
-     DHCP server answers within 30 seconds, `install` stops: type
-     `install` again and answer `n`.
-   - Clock: press Enter for `y`, and the system sets its clock from the
-     Internet each time it starts.
-   - Serial mouse: `com1` or `com2` if a mouse is plugged into that
-     port. A PS/2 mouse needs no answer; it works by itself.
-   - The disk is `wd0` for IDE, MFM or RLL, or `sd0` for SCSI. An MFM
-     or RLL disk needs its drive type set in the BIOS's setup. A disk
-     or CompactFlash card on an XT-IDE or XT-CF card is `wd0` too.
-   - [Partitioning a disk](#partitioning-a-disk) explains swap and the
-     sources partition.
+3. Answer `install`'s questions. Press Enter to take the default, which
+   is shown in brackets.
+   - If your router gives out addresses by DHCP, press Enter at the DHCP
+     question. Answer `n` to type the three addresses instead. If no DHCP
+     server answers within 30 seconds, `install` stops. Type `install`
+     again and answer `n`.
+   - Press Enter at the clock question to have the system set its clock
+     from the Internet each time it starts.
+   - If you have a serial mouse, type the port it is plugged into, `com1`
+     or `com2`. A PS/2 mouse works by itself, so you can press Enter.
+   - Type `wd0` to install on an IDE, MFM or RLL disk, or on a disk or
+     CompactFlash card on an XT-IDE or XT-CF card. Type `sd0` to install
+     on a SCSI disk. Before you install on an MFM or RLL disk, set its
+     drive type in the BIOS setup.
+   - [Partitioning a disk](#partitioning-a-disk) explains the questions
+     about swap and the sources partition.
    - Nothing is erased until you answer `y` to `Write label`.
 4. At the end, `install` asks for a password for root. Type the password
-   twice; it does not show on the screen.
+   twice. It does not show on the screen.
 5. When `install` prints `Installation complete`, remove the diskette
    and type `reboot`.
 6. Continue with [After installing](#after-installing).
 
 The system's own messages, such as `lo swap` and `no disk label`, can
 appear among the questions. They are harmless. If `install` stops with
-an error, type `install` again. `install` offers your earlier answers as
-the defaults.
+an error, type `install` again. It offers your earlier answers as the
+defaults.
 
 ### By hand
 
-The same install with 2.11BSD's own commands, typed at the diskette's
-`#` prompt. For a SCSI disk, type `sd0` wherever the commands say `wd0`,
-and change `wd0` to `sd0` in `/mnt/etc/fstab` before `umount`. For a
-3C509, type `ep0` where the commands say `ne0`; for a 3C503, `ec0`.
+You can also do the same install with 2.11BSD's own commands, typed at
+the diskette's `#` prompt. The commands below are for an NE1000/NE2000
+and an IDE, MFM or RLL disk. For other hardware, change them like this:
+
+- For a 3C509, type `ep0` instead of `ne0`. For a 3C503, type `ec0`.
+- For a SCSI disk, type `sd0` instead of `wd0`. Before `umount`, also
+  change `wd0` to `sd0` in `/mnt/etc/fstab`.
 
 ```
 partition wd0                                # divide the disk
@@ -101,8 +115,8 @@ reboot
 
 To add the sources, run `pkg -r /mnt install src` before `umount`.
 
-Without DHCP, type these three lines in place of `dhclient`, with your
-own addresses:
+If your network has no DHCP, type these three lines in place of
+`dhclient`, with your own addresses:
 
 ```
 ifconfig ne0 inet 192.168.1.50 netmask 255.255.255.0 up
@@ -110,76 +124,82 @@ route add default 192.168.1.1 1              # the router, 1 hop away
 echo nameserver 192.168.1.1 > /etc/resolv.conf
 ```
 
-From a dump on diskettes instead, made on a running system with
-`dump 0Bf 1440 /dev/rfl0 /dev/rwd0a`: after `newfs`, run
-`restor rf /dev/rfl0 /dev/rwd0a`, then the last three lines above
-(`fsck`, `disklabel` and `reboot`). Once the new system is up, run
-`netsetup`.
+You can also copy a running system to another machine on diskettes. On
+the running system, `dump 0Bf 1440 /dev/rfl0 /dev/rwd0a` writes the
+diskettes. On the new machine, type the commands above as far as `newfs`.
+Then run `restor rf /dev/rfl0 /dev/rwd0a`, followed by the last three
+commands (`fsck`, `disklabel` and `reboot`). Once the new system is up,
+run `netsetup`.
 
 ## Partitioning a disk
 
-The partitions are kept in the disk's label. Partitioning erases the
-disk. `install` runs `partition`; run `partition` yourself to label
-another disk. To share a disk with another operating system through the
-PC partition table, see [PC partitions](disks.md#pc-partitions).
+`partition` divides a disk into partitions and records them in the disk's
+label. This erases the disk. `install` runs `partition` for you, so you
+only need to run it yourself to set up another disk. To share a disk with
+another operating system through the PC partition table, see
+[PC partitions](disks.md#pc-partitions).
 
-1. Run `partition` with the disk's name: `wd0` for IDE, MFM or RLL,
-   `sd0` for SCSI, or `wd1`/`sd1` for a second disk.
+1. Run `partition` with the disk's name. The first IDE, MFM or RLL disk
+   is `wd0`, and the first SCSI disk is `sd0`. The second ones are `wd1`
+   and `sd1`.
 
    ```
    partition wd0
    ```
 
-2. Answer `partition`'s two questions. Press Enter for the default in
-   brackets.
-   - Swap: where programs go when memory is full, 1 to 32 MB. 16 MB
-     is enough.
-   - Size of /usr/src: 0 puts the sources on the root. A partition of
-     their own, 64 MB or more, keeps a big build from filling the
-     root. The sources take about 35 MB. If you told `install` to
-     install them, the default is 64, or 40 on a small disk, and
-     `partition` refuses a /usr/src under 40 MB, or a root under 80 MB
-     with no /usr/src. A disk under 59 MB has no room for the
-     sources: `install` then installs the system without them.
+2. Answer `partition`'s two questions, or press Enter to take the default
+   in brackets.
+   - Swap is where programs go when memory is full. It can be 1 to 32 MB,
+     and 16 MB is enough.
+   - The size of /usr/src is the size of a separate partition for the
+     system's sources, which take about 35 MB. At 64 MB or more, a big
+     build can't fill the root. Type 0 to keep the sources on the root
+     instead.
 
-   The root gets the rest of the disk, and needs 18 MB: on a small
-   disk the default swap is smaller, to leave it that. If your
-   sizes leave the root less, `partition` asks again.
+   The root gets the rest of the disk, and needs at least 18 MB. On a
+   small disk the default swap is smaller, to leave the root that much.
+   If your sizes leave the root less, `partition` asks again.
+
+   If you told `install` to install the sources, the default for /usr/src
+   is 64 MB, or 40 MB on a small disk. `partition` then refuses a
+   /usr/src under 40 MB, or a root under 80 MB with no /usr/src. A disk
+   under 59 MB has no room for the sources, so `install` installs the
+   system without them.
 3. Check the partitions `partition` shows, and type `y`. `partition`
    prints `wd0: labeled`.
 
-The root, `a`, gets the rest of the disk. Swap is `b`, the sources are
-`d`, and `c` is the whole disk. For other layouts, use `disklabel`
+The root is partition `a`, swap is `b`, the sources are `d`, and `c` is
+the whole disk. For other layouts, use `disklabel`
 ([disklabel(8)](../usr/src/bin/disklabel/disklabel.8), or
 `man 8 disklabel` on a running system).
 
 ## After installing
 
-1. Installed from the image: set a root password with `passwd root`.
-   Until you do, root can log in over telnet without one.
-2. Installed from the image on a real machine: run `netsetup`, answer
-   its questions about the machine's name and addresses, then
-   `reboot`. Press Enter at its DHCP question if your router gives out
-   addresses, as most do, and at its clock question to have the clock
-   set from the Internet each time the system starts.
-3. Add an account for yourself with `adduser`, which asks for its
-   name and password. Answer `wheel` when it asks for other groups:
-   then the account can run commands as root with `sudo` and `su`.
-   Its shell is tcsh, which has command history, completion and arrow
-   keys.
+1. If you installed from the image, in 86Box or on a SCSI disk, set a
+   root password with `passwd root`. Until you do, anyone can log in as
+   root over telnet without a password.
+2. If you installed from the image on a real machine, run `netsetup` and
+   answer its questions about the machine's name and addresses. Press
+   Enter at its DHCP question if your router gives out addresses, as most
+   do. Press Enter at its clock question to have the clock set from the
+   Internet each time the system starts. Then type `reboot`.
+3. Add an account for yourself with `adduser`, which asks for its name
+   and password. When it asks for other groups, answer `wheel`, so that
+   the account can run commands as root with `sudo` and `su`. The
+   account's shell is tcsh, which has command history, completion and
+   arrow keys.
 4. Install updates with `pkg upgrade` ([pkg](pkg.md)).
-5. Installed over the network, the system has none of its optional
+5. If you installed over the network, the system has none of its optional
    parts, such as `games`, `news`, `wget` and the editor `ve`.
-   `pkg search` lists the optional parts, and `pkg install ve` adds
-   one.
-6. Before powering off, run `halt` and wait for `halting`. To restart
+   `pkg search` lists them, and `pkg install ve` adds one.
+6. Before you power off, run `halt` and wait for `halting`. To restart
    without logging in, press Ctrl-Alt-Del.
 
 ## Testing the memory
 
 1. Start the machine from the install diskette, or from its hard disk.
 2. At the `:` prompt, type `memtest`.
-3. Let memtest run a pass or two. A pass over 4 MB takes about 5 minutes
-   on a 10 MHz 286, and over 14 MB about 12.
-4. memtest lists each error with its address. Press Esc to restart the
-   machine.
+3. Let memtest run a pass or two. On a 10 MHz 286, a pass takes about 5
+   minutes with 4 MB and about 12 minutes with 14 MB.
+4. Look for errors on the screen. memtest lists each one with its
+   address. Press Esc to restart the machine.

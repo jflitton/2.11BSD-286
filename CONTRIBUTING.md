@@ -1,28 +1,29 @@
 # Contributing
 
-Pull requests are welcome. This page has the rules. The documents it
-links have the details. In issues and reviews, be civil: criticise the
-code, not the person.
+Pull requests are welcome. This page has the rules for them, and links to
+the documents that have the details. In issues and reviews, be civil and
+criticise the code, not the person.
 
 ## What goes where
 
-- Upstream's programs stay as 2.11BSD has them, so that each behaves as
-  its manual page says. Change one only to fix a bug, to suit the
-  compiler, or to set what upstream leaves to each machine
+- The programs that come with 2.11BSD stay as they are, so that each one
+  behaves as its manual page says. Change one only to fix a bug, to suit
+  the compiler, or to set something that 2.11BSD leaves to each machine
   ([porting a program](docs/porting.md#upstreams-programs-and-the-ports-own)).
 - New behaviour goes in a new program of the port's own, in
   `usr/src/local`, which installs in `/usr/local`. Its package is built
   and published once it is merged.
-- Where 2.11BSD has a way of doing something, use it: `install` and
-  `DESTDIR` in Makefiles, `MAKEDEV` for devices, `dump` and `restor` for
-  copies. Read how upstream does a thing before adding a new way.
-- The `upstream` branch is 2.11BSD exactly as distributed, one commit
-  per patch level. Nothing of the port's goes on it, so
-  `git diff upstream main -- usr sys` is the port
+- Where 2.11BSD has a way of doing something, use it. For example,
+  Makefiles use `install` and `DESTDIR`, `MAKEDEV` makes devices, and
+  `dump` and `restor` make copies. Read how 2.11BSD does something before
+  you add a new way.
+- The `upstream` branch holds 2.11BSD exactly as distributed, with one
+  commit per patch level. None of the port's changes go on it, so
+  `git diff upstream main -- usr sys` shows everything the port changed
   ([the upstream branch](docs/upstream.md)).
-- Until 1.0 the system keeps no backward compatibility. Change a format
-  or an interface outright, with no code for the old one and no
-  migration path.
+- Until version 1.0 the system keeps no backward compatibility. When you
+  change a format or an interface, don't keep code for the old one or
+  write a way to migrate from it.
 
 ## Building and testing
 
@@ -34,25 +35,29 @@ code, not the person.
   [which test a change wants](docs/building-and-testing.md#which-test-a-change-wants)
   names the suites for each part of the system, and
   [tests/README.md](tests/README.md) says what each suite checks.
-- A result on a real machine is welcome. Name the machine and its cards.
+- If you can test on a real machine, please say how it went, and name the
+  machine and its cards.
 
 ## Writing
 
-- Write short, plain sentences, in comments, documents, commit messages
-  and pull requests. Name the thing instead of writing "it" or "this"
-  where a reader could ask which.
-- In an upstream file, start each note of the port's with `80286:`.
-  Never reword upstream's own comments.
-- A driver's messages are short and factual, as Linux's are: the port,
-  the interrupt, the model, the size.
+- Write comments, documents, commit messages and pull requests in plain,
+  complete sentences, as you would explain the change to someone new to
+  the project. Name the thing instead of writing "it" or "this" where a
+  reader could ask which.
+- When you add a comment to one of 2.11BSD's own files, start it with
+  `80286:`. Never reword the comments that were already there.
+- Keep a driver's messages short and factual, as Linux's are. Print the
+  port, the interrupt, the model and the size, for example.
 
 ## Pull requests
 
-- One task per branch and per pull request, branched from the latest
-  `main`. A fix the task turns up goes in the same pull request.
-- A change users can see carries its documents in the same pull
-  request: the manual page, the page in `docs/`, and, if a release
-  shows it, the README and the boot check in `tools/release.py`.
+- Start each task from the latest `main`, in a branch and a pull request
+  of its own. If the task turns up something else to fix, put the fix in
+  the same pull request.
+- If users can see the change, update its documents in the same pull
+  request. These are the manual page, the page in `docs/`, and, if a
+  release shows the change, the README and the boot check in
+  `tools/release.py`.
 - The commit message says what changed and why, and which tests pass.
   The pull request says which tests ran, with which tools.
 

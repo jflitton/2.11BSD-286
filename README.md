@@ -2,53 +2,60 @@
 
 Because the 286 deserves to join the BSD party!
 
-Features:
-- Several users at once: four screens on one monitor (Alt-F1 to
-  Alt-F4), terminals on the serial ports, and `telnet` over Ethernet.
-- Runs in protected mode so programs can't overwrite each other or the kernel
-- Can use up to 16MB of RAM (the maximum for a 286)
-- Over 450 programs, among them `vi`, mail, the manual, and C, Fortran
-  and Pascal compilers.
-- Self-hosting (compiles itself): the whole system, kernel included, builds on a
-  286.
-- Room for bigger programs: through the 286's protected-mode segments, a
-  program's code and data can span many 64K segments, up to 2MB per process.
-  That's how `gzip`, `wget` and `sudo` fit.
-- Runs in 86Box and on real hardware.
+This is a port of 2.11BSD to PCs with an 80286 processor. It turns a 286
+into a complete multi-user UNIX system.
 
 2.11BSD (1991) was Berkeley's last UNIX for the PDP-11, a 16-bit
-minicomputer, and is still maintained; this port starts from its patch
-level 500, from 2026. The PDP-11 has some similarities to the 286: both
-are 16-bit and see 64K of RAM at a time, as there is no paging. That 
-makes 2.11BSD a natural fit.
+minicomputer, and people still maintain it. This port starts from patch
+level 500, which came out in 2026. The PDP-11 has some similarities to
+the 286: both are 16-bit, so a program sees 64K of RAM at a time, and
+neither has demand paging. That makes 2.11BSD a natural fit.
 
-Upstream's programs are kept as-is, changed only to fix bugs and to
-suit the compiler. New programs, such as `pkg` (a package manager),
-`ve` (a vim-like editor), `gzip`, `wget` and `sudo`, go in `/usr/local`,
-the directory for programs added beyond the base system. A handful of
-programs that only make sense on a PDP-11 are left out.
+Features:
+- Supports several users at once. One monitor has four screens (Alt-F1 to
+  Alt-F4 switch between them), and other people can log in from terminals
+  on the serial ports or with `telnet` over Ethernet.
+- Runs in protected mode so programs can't overwrite each other or the kernel
+- Can use up to 16MB of RAM (the maximum for a 286)
+- Includes over 450 programs, among them `vi`, mail, the manual, and C,
+  Fortran and Pascal compilers.
+- Compiles itself. You can build the whole system on a 286, including the
+  kernel.
+- Has room for bigger programs. The 286's protected mode lets a program's
+  code and data span many 64K segments, up to 2MB per process, which is
+  how `gzip`, `wget` and `sudo` fit.
+- Runs in 86Box, a PC emulator, and on real hardware.
+
+The programs that come with 2.11BSD are kept as-is, changed only to fix
+bugs and to suit the compiler. New programs, such as `pkg` (a package
+manager) and `ve` (a vim-like editor), go in `/usr/local`, the directory
+for programs added beyond the base system. A handful of programs that
+only make sense on a PDP-11 are left out.
 
 ## What you need
 
 - An AT-compatible 286 (386 or 486 should work fine as well)
 - An EGA or VGA display and keyboard, a terminal on a serial port, or both.
-- 1 MB of memory; 2 MB or more for several users at once.
-- A 20MB or larger hard disk: IDE, also on an XT-IDE or XT-CF card;
-  MFM or RLL; or SCSI on an Adaptec AHA-1540/1542.
-- Optional: a network card (an NE1000/NE2000 or compatible, a 3Com
-  3C503 or a 3Com 3C509), a SCSI tape drive, a PS/2 or serial mouse
-  (copy and paste on the screens), and 287 math coprocessor.
+- 1MB of memory, or at least 2MB if several people will use it at once.
+- A 20MB or larger hard disk. It can be an IDE, MFM or RLL disk, a disk
+  on an XT-IDE or XT-CF card, or a SCSI disk on an Adaptec AHA-1540/1542.
+
+You can also use a network card (an NE1000/NE2000 or compatible, a 3Com
+3C503 or a 3Com 3C509), a SCSI tape drive, a PS/2 or serial mouse for
+copying and pasting text, and a 287 math coprocessor.
 
 ## Getting it
 
-Download a [release](../../releases): Releases include an 86Box machine
+Download a [release](../../releases). Releases include an 86Box machine
 configuration, a disk image for a SCSI disk, and a diskette that installs
-over the network. See [Installing](docs/install.md) for more information.
+over the network. [Installing](docs/install.md) explains how to use each
+one.
 
 ## Building it
 
-On Linux or macOS, on a case-sensitive file system (some file names in
-the tree differ only in case):
+You can build the system on Linux or macOS with a C compiler, GNU make
+and Python 3. Keep the source on a case-sensitive file system, because
+some file names in the tree differ only in case. Then run:
 
 ```sh
 make -C usr/src/sys/PC                # the kernel
@@ -58,37 +65,42 @@ python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
     -m obj/nstand/mbr.bin disk.img a=obj/root/root.fs b=swap:4000
 ```
 
-The system is built by its own compiler, which the host's C compiler
-builds first. The last command makes `disk.img`, a bootable 40 MB IDE
-disk. [Building and testing](docs/building-and-testing.md) covers the rest,
-including a build with Open Watcom and NASM, and the tests, which boot
-the system in 86Box.
+Your C compiler first builds the system's own compiler, which then builds
+everything else. The last command makes `disk.img`, a bootable 40MB disk.
+To try it, choose a machine in 86Box that can boot from an IDE disk, and
+add `disk.img` to it with 977 cylinders, 5 heads and 17 sectors. Start
+the machine and log in as `root`, which has no password yet.
+
+[Building and testing](docs/building-and-testing.md) explains how to run
+the tests, which boot the system in 86Box, and how to build with Open
+Watcom and NASM instead.
 
 ## Documentation
 
-Using it:
+If you want to use the system:
 
 - [Installing](docs/install.md)
 - [Configuring the system](docs/configuring.md)
 - [Installing software with pkg](docs/pkg.md)
 
-Changing it:
+If you want to change it:
 
 - [Building and testing](docs/building-and-testing.md)
 - [Building the system on the 286](docs/building-on-the-286.md)
 - [Porting a program](docs/porting.md)
 - [Debugging](docs/debugging.md)
 - [Making a release](docs/release.md)
-- [The upstream branch](docs/upstream.md): 2.11BSD as distributed, and
-  what the port leaves out
+- [The upstream branch](docs/upstream.md), which holds 2.11BSD as
+  distributed. The page also lists what the port leaves out.
 
-How it works: [memory models](docs/memory-model.md), [calling convention
-and system calls](docs/abi.md), [executable
-format](docs/executable-format.md), [compiler, assembler and
-linker](docs/toolchain.md), [booting](docs/boot.md),
-[processes](docs/processes.md), [disks](docs/disks.md), [the
-console](docs/console.md), [the package manager](docs/pkg-internals.md),
-[the build](docs/build-internals.md), [the network](docs/network.md),
+Other documents explain how each part works: the [memory
+models](docs/memory-model.md), the [calling convention and system
+calls](docs/abi.md), the [executable format](docs/executable-format.md),
+the [compiler, assembler and linker](docs/toolchain.md),
+[booting](docs/boot.md), [processes](docs/processes.md),
+[disks](docs/disks.md), the [console](docs/console.md), the
+[package manager](docs/pkg-internals.md), the
+[build](docs/build-internals.md), the [network](docs/network.md) and
 [performance](docs/performance.md).
 
 ## Contributing

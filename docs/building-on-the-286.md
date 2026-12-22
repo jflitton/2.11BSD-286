@@ -8,15 +8,17 @@ only the part you changed.
 
 ## Getting the sources
 
-The sources go on `/usr/src`, which needs room for what is built beside
-the sources. `/sys` is another name for `/usr/src/sys`.
+The sources go in `/usr/src`. That file system also needs room for the
+files a build makes, because they go beside the sources. `/sys` is
+another name for `/usr/src/sys`.
 
-- The release's disk has the sources, on partition `d`, mounted on
-  `/usr/src`.
-- On another system, install the sources with `pkg install src`.
-- From the repository, `tools/srcmk.py` and `tools/mkfs.py` make a file
-  system of the sources, for partition `d` of a disk image
-  (`tools/mkdisk.py ... d=obj/src.fs`):
+- If you installed from a release's disk image, you already have the
+  sources. They are on partition `d`, which is mounted on `/usr/src`.
+- On any other system, install the sources with `pkg install src`.
+- If you make your own disk image from the repository, `tools/srcmk.py`
+  and `tools/mkfs.py` make a file system of the sources. Put that file
+  system in partition `d` of the image by adding `d=obj/src.fs` to the
+  `tools/mkdisk.py` command:
 
   ```sh
   python3 tools/srcmk.py obj/src          # obj/src/proto
@@ -25,7 +27,7 @@ the sources. `/sys` is another name for `/usr/src/sys`.
 
 ## Building everything
 
-As root:
+Run these commands as root:
 
 ```sh
 cd /usr/src; make build; make installsrc         # all but the kernel
@@ -33,18 +35,18 @@ cd /usr/src/sys/i286stand; make; make install    # /boot, the boot blocks
 cd /usr/src/sys/PC; make; make install           # the kernel
 ```
 
-`make build` is upstream's. It builds the C library and the compiler,
-then builds both again with themselves, then the other libraries, and
-then the programs and the manual with them. `make installsrc` installs
-the programs and the manual. The kernel and the boot programs are built
-separately, as upstream's are.
+`make build` works as it does in 2.11BSD. It builds the C library and the
+compiler, then uses the new compiler and library to build both again.
+After that it builds the other libraries, the programs and the manual.
+`make installsrc` installs the programs and the manual. The kernel and
+the boot programs are built separately, as they are in 2.11BSD.
 
 ## Building one part
 
-`make; make install` in a directory builds and installs that part
-alone:
+To build and install only one part, run `make; make install` in its
+directory under `/usr/src`:
 
-| in | `make` makes | `make install` |
+| in | `make` makes | `make install` installs |
 |---|---|---|
 | `sys/i286stand` | `boot`, `memtest`, `hdboot.bin`, `flboot.bin`, `mbr.bin`, `fdboot.bin` | `/boot`; `/memtest`; `/mdec/wduboot`, with `sduboot` as another name for it; `/mdec/fluboot` |
 | `sys/conf`, `./config PC` | `sys/PC`: its Makefiles, the device counts and `param.c`; and `sys/h/localopts.h` | |
@@ -76,7 +78,7 @@ kernel](building-and-testing.md#configuring-the-kernel).
 
 ## How long it takes
 
-On a 10 MHz 286 with 4 MB, as 86Box emulates it:
+These times are for a 10 MHz 286 with 4 MB, as 86Box emulates it:
 
 | | time on the 286 |
 |---|---|

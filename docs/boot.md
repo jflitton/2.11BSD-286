@@ -1,33 +1,34 @@
 # Booting, and the kernel's first instructions
 
-For anyone changing the boot programs or the kernel's start: how the
-kernel gets into memory and into protected mode, from a diskette or a
-hard disk. `tests/pm`, `tests/kernel` and every test that boots the
-system run the code this page describes.
+This page explains how the kernel gets into memory and into protected
+mode, from a diskette or a hard disk. Read it before you change the boot
+programs or the code that starts the kernel. `tests/pm`, `tests/kernel`
+and every test that boots the system run the code this page describes.
 
 The boot programs are in `sys/i286stand`.
 `make -C usr/src/sys/i286stand` builds them with the system's own
 assembler, compiler and linker, and puts them in `obj/nstand`. With
-`TOOLS=cross` it builds them with NASM and the cross compiler, and puts
-them in `obj/stand` ([the compiler](toolchain.md#the-assembler)). The
-boot sectors from the two builds are the same to the byte. Each build's
-`/boot` is made by a different compiler.
+`TOOLS=cross`, `make` builds them with NASM and the cross compiler, and
+puts them in `obj/stand` ([the compiler](toolchain.md#the-assembler)).
+The boot sectors from the two builds are the same to the byte, but the
+two copies of `/boot` differ, because a different compiler made each
+one.
 
 ## From the boot program to the kernel
 
-A boot program loads each segment of the kernel
-([executable format](executable-format.md)) somewhere below 640K, and
-clears the part of each segment that the file does not fill. It then
-jumps to the entry point in real mode, with DS at the kernel's data
-segment, DL the BIOS drive booted from, and ES:SI at a table of where
-each segment was loaded and of any RAM disk image (`struct bootinfo`,
+A boot program loads each segment of the kernel ([executable
+format](executable-format.md)) somewhere below 640K, and clears the part
+of each segment that the file does not fill. It then jumps to the
+kernel's entry point in real mode. DS holds the kernel's data segment,
+DL holds the number of the BIOS drive booted from, and ES:SI points to a
+table that says where each segment was loaded and where any RAM disk
+image is (`struct bootinfo`,
 [`sys/i286/boot.h`](../usr/src/sys/i286/boot.h)).
 
 The BIOS is still usable at that point. The kernel uses the BIOS to find
 out how much memory there is and, if the table names a RAM disk image,
-to load that image. If there is a RAM disk image, the RAM disk is the
-root file system. If not, the root is on a hard disk
-([disks](disks.md)).
+to load that image. A RAM disk loaded this way becomes the root file
+system. Without one, the root is on a hard disk ([disks](disks.md)).
 
 ### The diskette boot sector
 
@@ -36,7 +37,7 @@ at offset 3. `tools/mkfd.py` writes a 1.44 MB image and fills in the
 table. The image holds the boot sector, then each segment starting on a
 sector boundary, then a file system image if one was given (`--rd`). The
 segments are loaded one after another from 1000:0, each at a multiple of
-512 bytes. The multiple of 512 is for the diskette controller: its DMA
+512 bytes. The diskette controller needs that alignment, because its DMA
 cannot cross a 64K boundary within one transfer, and whole sectors read
 to such addresses never do.
 
@@ -46,7 +47,7 @@ The same sector also starts the real-mode test programs of
 
 ### From a hard disk
 
-Three programs, each loaded by the one before:
+Three programs run in turn, and each one loads the next:
 
 | | where it is | what it does |
 |---|---|---|
@@ -60,70 +61,75 @@ system expects of the disk's first sector, so another system's first
 sector works in its place, and `mbr.s` can start another system's PC
 partition.
 
-`hdboot.s` has 446 bytes: the sector minus the space for a partition
-table. That space must stay empty on a disk used entirely by the system
-([disks](disks.md)). In those bytes `hdboot.s` works out where the
-system's PC partition is, in the same way the kernel does. It then
-searches the root directory for `boot`, and reads `/boot` through its
-four direct blocks and its first indirect block. It reads one sector at
-a time through the BIOS, with three tries for each. `tools/mkdisk.py -b`
-and `-m` put the two sectors on a disk image.
+`hdboot.s` has to fit in 446 bytes, which is what the sector holds
+besides a partition table. The partition table's space must stay empty
+on a disk used entirely by the system ([disks](disks.md)). `hdboot.s`
+works out where the system's PC partition is, in the same way the kernel
+does. It then searches the root directory for `boot`, and reads `/boot`
+through that file's four direct blocks and its first indirect block. It
+reads one sector at a time through the BIOS, and tries each sector up to
+three times. To put `hdboot.s` and `mbr.s` on a disk image, give them to
+`tools/mkdisk.py` with `-b` and `-m`.
 
 ### From a diskette with a file system
 
-`flboot.s` is the diskette version of `hdboot.s`. On the system
-`flboot.s` is `/mdec/fluboot`. `flboot.s` is the first sector of a
-diskette that holds a single file system, with `/boot` and a kernel in
-its root directory. A diskette has no partition table to look in. The
-BIOS reports what the drive can hold, not what the diskette in it holds.
-So the boot block takes the number of sectors per track to be the
-largest of 18, 15 or 9 that the first track has a sector numbered, and
-`/boot` does the same. `/boot` reads a track's sectors with one call of
-the BIOS and keeps them, since a diskette turns once for each call.
-`/boot` then prompts as it does from a hard disk, and shows `wd(0,0)`:
-the kernel it loads from the diskette uses the first hard disk's first
+`flboot.s` is the diskette version of `hdboot.s`, and the system has it
+as `/mdec/fluboot`. It goes in the first sector of a diskette that holds
+a single file system, with `/boot` and a kernel in its root directory
+([making one](configuring.md#a-boot-diskette)).
+
+A diskette has no partition table to look in, and the BIOS reports what
+the drive can hold, not what the diskette in it holds. So the boot block
+looks for sectors numbered 18, 15 and 9 on the first track, and takes
+the largest one it finds as the number of sectors per track. `/boot`
+does the same. `/boot` reads a track's sectors with one call of the BIOS
+and keeps them, because the diskette turns once for each call.
+
+`/boot` then prompts as it does from a hard disk, and shows `wd(0,0)`.
+The kernel it loads from the diskette uses the first hard disk's first
 partition as its root unless another device is typed, such as
 `sd(0,3)unix`. `/boot` passes the typed device, partition included, to
 the kernel as its root, and still reads the kernel file from the
 diskette. `tests/floppy` boots the system from a 1.44 MB and a 1.2 MB
-diskette that the system made. The boot from the 1.44 MB diskette types
-`wd(0,3)unix`, for a root on partition `d` of the hard disk ([making
-one](configuring.md#a-boot-diskette)).
+diskette that the system made. For the 1.44 MB diskette, the test types
+`wd(0,3)unix`, for a root on partition `d` of the hard disk.
 
 If the diskette has a file `miniroot` in its root directory, `/boot`
-loads the miniroot too, one block at a time through the BIOS, to 1M and
-up. `/boot` puts the file's size in sectors in the table, with no first
-sector. The kernel then uses the file as its RAM disk and its root, as
-it does with an image that it loads itself.
+loads the miniroot too, one block at a time through the BIOS, into
+memory from 1M up. `/boot` puts the file's size in sectors in the table,
+with no first sector. The kernel then uses the file as its RAM disk and
+its root, as it does with an image that it loads itself.
 
-`/boot` loads the miniroot only with the kernel, which is medium model.
-A small-model program is loaded by itself. `/memtest` is one: the memory
-test, on the system's disk and on the install diskette
-(`sys/i286stand/memtest.s`). memtest is started by typing `memtest` at
-the prompt. memtest enters protected mode itself, with a descriptor
-table of its own. memtest's code and data are linked as that table's
-slots 1 and 2 (`ld -ms -gdt 1`). memtest tests the memory below 640K
-that INT 12h reports and the memory above 1M that INT 15h reports,
-except the memory memtest itself occupies. memtest moves itself after
-each pass, so that the next pass tests the memory it occupied before.
-Esc restarts the machine.
+`/boot` loads the miniroot only with the kernel, which is a medium-model
+program (one with several code segments). It loads a small-model program
+without the miniroot. `/memtest`, the memory test, is a small-model
+program (`sys/i286stand/memtest.s`). It is on the system's disk and on
+the install diskette, and typing `memtest` at the prompt starts it.
+memtest enters protected mode itself, with a descriptor table of its
+own, and its code and data are linked as that table's slots 1 and 2
+(`ld -ms -gdt 1`). It tests the memory below 640K that INT 12h reports
+and the memory above 1M that INT 15h reports, except the memory memtest
+itself occupies. memtest moves itself after each pass, so that the next
+pass tests the memory it occupied before. Esc restarts the machine.
 
-The miniroot is an 800K root with the programs that install the system
-([installing](install.md#over-the-network)), made by
-`sys/i286stand/buildmini` as 4.3BSD's is made. The miniroot's programs
-are the system's own programs, on the kernel's drivers, where 2.11BSD
-ran standalone programs from tape with drivers of their own
-(`sys/pdpstand`). The miniroot's device files are made by
-`/dev/MAKEDEV`, upstream's with the 286's devices in place of the
-PDP-11's (`usr/src/etc/MAKEDEV`). The same `MAKEDEV` makes the installed
-root's device files when `etc`'s `distribution` target runs it. The
-miniroot's swap area is 256K of memory (`rdswap`, `sys/i286/rd.c`). When
-that swap area fills with the texts of programs run before, the kernel
-says `lo swap`, frees those texts and goes on, as 2.11BSD does.
-`install` adds the disk's swap partition (`swapon`) before it installs:
-with less than 4 MB, `pkg` needs more.
+The miniroot is an 800K root file system with the programs that install
+the system ([installing](install.md#over-the-network)).
+`sys/i286stand/buildmini` makes it, as 4.3BSD makes its miniroot.
+2.11BSD installed itself with standalone programs from tape, which had
+drivers of their own (`sys/pdpstand`). The miniroot has the system's own
+programs instead, and they use the kernel's drivers. Its device files
+are made by `/dev/MAKEDEV`, which is upstream's with the 286's devices
+in place of the PDP-11's (`usr/src/etc/MAKEDEV`). The same `MAKEDEV`
+makes the installed root's device files when `etc`'s `distribution`
+target runs it.
 
-Memory while the boot programs run:
+The miniroot's swap area is 256K of memory (`rdswap`, `sys/i286/rd.c`).
+When the code of programs that ran before fills that swap area, the
+kernel says `lo swap`, frees that code and goes on, as 2.11BSD does.
+`install` adds the disk's swap partition (`swapon`) before it installs,
+because on a machine with less than 4 MB `pkg` needs more swap.
+
+This is how memory is used while the boot programs run:
 
 | from | |
 |------|---|
@@ -132,15 +138,15 @@ Memory while the boot programs run:
 | below 0x10000 | the stack: first the boot block's, then `/boot`'s |
 | 0x10000 | the kernel's segments, one after another, each at a multiple of 512 bytes |
 
-`/boot` is a file of code and data exactly as they are in memory,
-linked as one segment (`wlink`'s "DOS .COM", or `ld -b`). It must fit in
-56K, including the memory it uses that the file does not hold. When the
-kernel starts, it gives all memory from 4K up to its own first segment
-to processes, so nothing of the boot programs is kept.
+`/boot` is a file of code and data exactly as they are in memory, linked
+as one segment (`wlink`'s "DOS .COM", or `ld -b`). It must fit in 56K,
+including the memory it uses that is not in the file. When the kernel
+starts, it gives all memory from 4K up to its own first segment to
+processes, so nothing of the boot programs is kept.
 
 `/boot` writes to the display and reads the keyboard through the BIOS.
-It does the same with the first serial port, if there is one, with the
-port set up as the kernel sets it up:
+It does the same with the first serial port, if there is one, and sets
+that port up as the kernel does. This is what `/boot` shows:
 
 ```
 Boot from sd(0,0)
@@ -149,13 +155,14 @@ sd(0,0)unix: 64322+23002+57232+41288
 ```
 
 - The first line shows the device that `/boot` takes to be the disk it
-  was booted from: the driver, the drive and the partition, numbered as
-  the kernel numbers them.
-- At the colon a file can be named, by default `unix`. The name is a
-  path from the root of the file system. A device in the same form can
-  come before the name, as in `wd(0,0)unix.old`. If nothing is typed
-  for five seconds, the default is loaded. If a line cannot be carried
-  out, `/boot` says why and asks again, with no time limit.
+  was booted from. It gives the driver, the drive and the partition,
+  numbered as the kernel numbers them.
+- At the colon you can type the name of the file to load, which is
+  `unix` by default. The name is a path from the root of the file
+  system. A device in the same form can come before the name, as in
+  `wd(0,0)unix.old`. If nothing is typed for five seconds, `/boot` loads
+  the default. If `/boot` cannot do what was typed, it says why and asks
+  again, with no time limit.
 - The last line shows the file being loaded, and the size in memory of
   each of its segments as it is loaded. Then the kernel starts.
 
@@ -180,7 +187,7 @@ they are not, as with a SCSI disk that the BIOS numbers after an IDE
 disk, the drive number is wrong and the device has to be typed each
 time. Nothing remembers the typed device.
 
-Limits:
+The boot programs have these limits:
 
 - The BIOS reads only the first 1024 cylinders, as the BIOS counts
   them. `/boot` and the kernel must be within them, and so must the
@@ -196,14 +203,14 @@ Limits:
   `/etc/fstab` must name that partition. Otherwise at start-up `fsck`
   checks partition `a` instead of the root, and `mount -a` reports an
   error for `/`.
-- Only the device is passed to the kernel: no single-user or other
-  flags.
+- `/boot` passes only the device to the kernel. There is no flag for
+  single-user mode, or any other flag.
 
 ### Another system's disk
 
-A device with a drive and no partition, such as `sd(1)`, names a disk
-to start as the BIOS would have started it. This is how another system
-on a second disk, such as DOS, is started:
+A device with a drive and no partition, such as `sd(1)`, names a disk to
+start as the BIOS would have started it. Use it to start another system
+on a second disk, such as DOS:
 
 ```
 Boot from sd(0,0)
@@ -217,11 +224,11 @@ from the BIOS's first hard disk, 80h. So for any other disk, `/boot`
 first takes the last 1K of memory below 640K away from the amount the
 BIOS reports (the word at 40:13h, which INT 12h returns). `/boot` puts
 an INT 13h handler in that 1K (`swap13` in `srt0.s`) that swaps the two
-drives' numbers from then on: the disk started becomes 80h, and the
-first disk gets the other disk's number. Nothing else of `/boot` is
-kept. The drive is the BIOS drive number minus 80h, as in the first
-line, whichever driver is named. A sector without 55h AAh at its end is
-not started.
+drives' numbers from then on. The disk being started becomes 80h, and
+the first disk gets the other disk's number. Nothing else of `/boot` is
+kept. The drive typed is the BIOS drive number minus 80h, as in the
+first line `/boot` prints, whichever driver is named. `/boot` does not
+start a sector that lacks 55h AAh at its end.
 
 A system that reads its disks through the BIOS, as DOS does, sees the
 two disks as swapped the whole time. A system that drives its disks
@@ -232,44 +239,45 @@ root is on its second disk.
 
 ## The kernel's start
 
-[`sys/i286/mch_start.s`](../usr/src/sys/i286/mch_start.s) runs in real
-mode until it has asked the BIOS for the memory size, what display the
-machine has and whether the BIOS found a PS/2 mouse, copied the BIOS's
-tables for the AT disk controller's two drives, loaded any RAM disk
-image above 1M, enabled address line 20 and moved the interrupt
-controllers' vectors clear of the processor's exceptions. Then
-`mch_start.s` enters protected mode and calls `main`, which creates the
-first process and becomes the swapper. `mch_start.s`'s comments go
+[`sys/i286/mch_start.s`](../usr/src/sys/i286/mch_start.s) starts in real
+mode and does these things there:
+
+- It asks the BIOS for the memory size, what display the machine has and
+  whether the BIOS found a PS/2 mouse.
+- It copies the BIOS's tables for the AT disk controller's two drives.
+- It loads any RAM disk image above 1M.
+- It enables address line 20, and moves the interrupt controllers'
+  vectors clear of the processor's exceptions.
+
+Then `mch_start.s` enters protected mode and calls `main`, which creates
+the first process and becomes the swapper. `mch_start.s`'s comments go
 through each step. The kernel uses the memory below 16 MB, which is all
-a 286 addresses. A later machine with more memory has the rest left
-unused.
+a 286 can address. If a later machine has more, the kernel leaves the
+rest unused.
 
 The global descriptor table's slots are in
 [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own segments
 have fixed slots, from `GDT_KERNEL`, because the linker writes their
 selectors into the kernel (`ld -gdt 16`, `ne2aout.py --gdt 16`). The
-slots above those are handed out as the kernel starts (`gdtalloc`): the
-display's memory, one for each 64K of the buffer pool's data, and one
-that moves a pipe's data (`pipemove`). A descriptor's limit is the
-segment's exact size, so the kernel faults if it reads or writes past
-the end of its data or jumps past the end of a code segment.
+kernel hands out the slots above those as it starts (`gdtalloc`). They
+go to the display's memory, to each 64K of the buffer pool's data, and
+to the segment used to move a pipe's data (`pipemove`). A descriptor's
+limit is the segment's exact size, so the kernel faults if it reads or
+writes past the end of its data or jumps past the end of a code segment.
 
 ## Exceptions and interrupts (`sys/i286/mch_trap.s`)
 
-The interrupt descriptor table has 49 gates: the processor's exceptions
-at 0 to 16, the 16 interrupt requests at 32 to 47, and the system call
-at 48. The table is assembled complete, as data, so no code runs to fill
-it in. Every gate except the system call's turns interrupts off.
+The interrupt descriptor table has 49 gates. The processor's exceptions
+are at 0 to 16, the 16 interrupt requests at 32 to 47, and the system
+call at 48. The table is assembled complete, as data, so no code runs to
+fill it in. Every gate except the system call's turns interrupts off.
 
-Each vector pushes its number, plus an error code of 0 if the processor
-pushed none. Each vector then joins a common path, which saves the
-registers, loads DS and ES with the kernel's data segment, and calls one
-of:
-
-- `trap(frame)` for an exception;
-- `syscall(frame)` for the system call;
-- `intr(frame)` for an interrupt request, on a stack kept for
-  interrupts ([processes](processes.md)).
+The code for each vector pushes the vector's number, plus an error code
+of 0 if the processor pushed none. It then joins a common path, which
+saves the registers and loads DS and ES with the kernel's data segment.
+That path calls `trap(frame)` for an exception, and `syscall(frame)` for
+the system call. For an interrupt request it calls `intr(frame)`, on a
+stack kept for interrupts ([processes](processes.md)).
 
 The frame, `struct trapframe` in `sys/i286/frame.h`, is on the kernel
 stack. Because that stack is inside the kernel's data segment, `frame`
@@ -278,12 +286,13 @@ what the interrupted code resumes with.
 
 ## Not done yet
 
-- On a real machine, the system has started from a SCSI disk through a
-  1542CF's BIOS, from a 1.44 MB diskette that the system made, and from
-  the install diskette's `miniroot`. `/boot` has also started DOS on a
-  second SCSI disk (`sd(1)`) on a real machine. A 1.2 MB diskette and a
-  RAM disk image have started the system only in the emulator. The
-  emulator's BIOS is the PS/2 Model 30 286's own, but its drives are not
-  real drives. The kernel retries reads of a RAM disk image three times,
-  and the boot programs retry their reads three times. In the emulator
-  neither has ever had to.
+On a real machine, the system has started from a SCSI disk through a
+1542CF's BIOS, from a 1.44 MB diskette that the system made, and from
+the install diskette's `miniroot`. `/boot` has also started DOS on a
+second SCSI disk (`sd(1)`) on a real machine.
+
+A 1.2 MB diskette and a RAM disk image have started the system only in
+the emulator. The emulator's BIOS is the PS/2 Model 30 286's own, but
+its drives are not real drives. The kernel retries reads of a RAM disk
+image three times, and the boot programs retry their reads three times.
+In the emulator neither has ever had to.

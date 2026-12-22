@@ -1,71 +1,79 @@
 # Porting a program
 
-For anyone changing one of the system's programs or porting another:
-what the 286 and its compilers need from a program's code. Each
-program's own notes are in a `README.286` beside its source
-([the list](#each-programs-notes)).
+This page explains what the 286 and its compilers need from a program's
+code. Read it before you change one of the system's programs or port
+another one. Many programs also have notes of their own, in a
+`README.286` beside the source, and [the last
+section](#each-programs-notes) lists them.
 
 ## Upstream's programs, and the port's own
 
-The programs are upstream's, kept as 2.11BSD has them, so that each one
+Most of the system's programs are upstream's, meaning that they come
+from 2.11BSD itself. They are kept as 2.11BSD has them, so that each one
 behaves as its manual page says and the system can still be used to
 learn 2.11BSD. The port changes them only for what it needs:
 
-- bug fixes, most of them for an assumption that a 16-bit `int` breaks
-  ([what the PDP-11 let programs
-  assume](#what-the-pdp-11-let-programs-assume));
-- what this compiler needs ([below](#what-this-compiler-needed));
-- the settings that upstream leaves to each machine, such as the sizes
-  of `ex`'s buffers in `ex_tune.h`, which already differ between the
-  PDP-11 and the VAX.
+- It fixes bugs, most of them caused by an assumption that a 16-bit
+  `int` breaks ([what the PDP-11 let programs
+  assume](#what-the-pdp-11-let-programs-assume)).
+- It makes the changes that the compiler needs
+  ([below](#what-this-compiler-needed)).
+- It chooses the settings that upstream leaves to each machine, such as
+  the sizes of `ex`'s buffers in `ex_tune.h`, which already differ
+  between the PDP-11 and the VAX.
 
-One change goes further, on purpose: `csh` and `tcsh` find a program
-put in a directory of the path after they started, without `rehash`
-([csh's notes](../usr/src/bin/csh/README.286)).
+One change goes further, on purpose. When a program is put in a
+directory of the path after `csh` or `tcsh` started, the shell finds the
+program without `rehash` ([csh's notes](../usr/src/bin/csh/README.286)).
 
-The port sets up its own configuration and data: the termcap, `/etc` and
-root's files.
+The port also has its own configuration and data, which are the termcap,
+`/etc` and root's files.
 
-Behaviour that users now expect, and that upstream's programs lack, goes
-in separate programs of the port's own, beside upstream's rather than in
-their place: `adduser`, `bench` (a benchmark), `ve` (an editor in the
-style of `vim`), `gzip`, `wget`, `sudo` and `pkg` ([pkg](pkg.md)).
-These programs are kept where 2.11BSD keeps a site's own programs:
+Users now expect some behaviour that upstream's programs lack. The port
+puts that behaviour in separate programs of its own, which are installed
+beside upstream's and do not replace them. The port's programs are
+`adduser`, `bench` (a benchmark), `ve` (an editor in the style of
+`vim`), `gzip`, `wget`, `sudo` and `pkg` ([pkg](pkg.md)). They are kept
+where 2.11BSD keeps a site's own programs:
 
-- Each has a directory in `usr/src/local`, which
-  `usr/src/local/Makefile` lists in `PORT`, apart from upstream's
-  programs there in `UPSTREAM`. `make port` in `usr/src/local` builds
-  only the port's programs.
+- Each has a directory in `usr/src/local`. The Makefile there,
+  `usr/src/local/Makefile`, lists the port's programs in `PORT` and
+  upstream's in `UPSTREAM`. `make port` in `usr/src/local` builds only
+  the port's programs.
 - Each installs in `/usr/local`, with its manual page in
-  `/usr/local/man`; `adduser` and `bench` have no manual page yet. `man`
-  searches `/usr/local/man` after `/usr/man` and `/usr/new/man`.
-- The csh's `path` includes `/usr/local`, as upstream's does. Root's
-  `.profile` includes `/usr/local` too, last, where upstream's leaves it
-  out.
+  `/usr/local/man`, though `adduser` and `bench` have no manual page
+  yet. `man` searches `/usr/local/man` after `/usr/man` and
+  `/usr/new/man`.
+- The `path` that `csh` uses includes `/usr/local`, as upstream's does.
+  Root's `.profile` also has `/usr/local`, at the end of its path, where
+  upstream's leaves it out.
 
 ## Building
 
-`tools/cc` is `cc` for the build host. With `-ccom` it uses the system's
-own compiler, assembler and linker, built for the host ([the
-compiler](toolchain.md#where-the-system-is-built)). Without `-ccom`,
-`tools/cc` compiles each `.c` file with `tools/cc286` and assembles each
-`.s` file with NASM, links the result with `crt0.o` first and `libc.lib`
-last, and converts the linked program to the system's format with
-`tools/ne2aout.py`. `tools/cc`'s opening comment lists its options.
+`tools/cc` does the work of `cc` on the build host, the Linux or macOS
+machine that builds the system. With `-ccom`, `tools/cc` uses the
+system's own compiler, assembler and linker, built for the host ([the
+compiler](toolchain.md#where-the-system-is-built)). Without `-ccom`, it
+uses the cross compiler, Open Watcom. It compiles each `.c` file with
+`tools/cc286`, assembles each `.s` file with NASM, links the result with
+`crt0.o` first and `libc.lib` last, and converts the linked program to
+the system's format with `tools/ne2aout.py`. The comment at the top of
+`tools/cc` lists its options.
 
 `-mm` makes a medium-model program, `-ml` a large-model one, and `-ms`,
 the default, a small-model one ([memory model](memory-model.md)). In the
 medium model, code is far and in as many segments as it needs, where the
-PDP-11 would use overlays. Data is as in the small model: near, in one
-segment. In the large model the data is far too
+PDP-11 would use overlays. Data is near and in one segment, as in the
+small model. In the large model the data is far too
 ([below](#the-large-model)). Each model has its own library. The system
 has the three libraries in `/lib`, `/lib/m` and `/lib/l`. The copies in
 `obj/lib/s`, `obj/lib/m` and `obj/lib/l` are used only by `tools/cc`.
+
 Open Watcom's linker would accept object files of different models
 together without complaint, and the program would then fail as it ran.
 So `tools/cc` reads the model that the compiler records in each object
 file and library, and refuses a mixture. The linker packs the code of a
-medium-model program into segments of nearly 64K; `-packcode N` limits
+medium-model program into segments of nearly 64K. `-packcode N` limits
 each segment to N bytes.
 
 The programs are built by upstream's own Makefiles, as the system builds
@@ -73,22 +81,26 @@ them with `make build` ([building on the 286](building-on-the-286.md)).
 A medium-model program has `-mm` in its Makefile's flags, and a
 large-model one has `-ml`. On the build host, the Makefiles are run by
 the host's `make`, with versions of the system's commands written for
-the host (`tools/build`), in a copy of `usr/src` in `obj/nbuild`. The
-commands' output is in `obj/nbuild/log`. `obj/nbuild/sources` records
-what each command compiled, where and how. `usr.lib`'s Makefiles build
-`libutil`, `libtermcap`, `libm` (which is `usr.lib/libom`, as upstream
-installs it), `libcurses`, `libdbm`, `libln` and the other libraries for
-each model, in `/usr/lib`, `/usr/lib/m` and `/usr/lib/l`.
-`libexec/tcpd`'s Makefile builds `libwrap` for `tcpd`. The build also
-needs a C compiler for the build host: `cc`, unless `HOSTCC` names
-another. The build uses the host's C compiler to compile the system's
-compiler and the tree's `yacc`, `lex`, `nroff`, `eqn` and `zic`
-([grammars](#grammars-yacc-and-lex)), which the build runs on the host.
+the host (`tools/build`), in a copy of `usr/src` in `obj/nbuild`. To see
+what the commands printed, look in `obj/nbuild/log`.
+`obj/nbuild/sources` records what each command compiled, where and how.
 
-These programs are medium-model: `csh`, `ex`, `tcsh`, `sendmail`,
-`jove`, `kermit`, `rn`, `ve`, `f77`, `f77pass1` and `efl`, the games
-`hack`, `phantasia`, `rogue` and `warp`, and `uucico` and the rest of
-UUCP. Each one's notes say how its memory is laid out
+`usr.lib`'s Makefiles build `libutil`, `libtermcap`, `libm` (which is
+`usr.lib/libom`, as upstream installs it), `libcurses`, `libdbm`,
+`libln` and the other libraries for each model, in `/usr/lib`,
+`/usr/lib/m` and `/usr/lib/l`. `libexec/tcpd`'s Makefile builds
+`libwrap` for `tcpd`.
+
+The build also needs a C compiler for the build host, which is `cc`
+unless `HOSTCC` names another. The build uses the host's C compiler to
+compile the system's compiler and the tree's `yacc`, `lex`, `nroff`,
+`eqn` and `zic` ([grammars](#grammars-yacc-and-lex)), which the build
+runs on the host.
+
+The medium-model programs are `csh`, `ex`, `tcsh`, `sendmail`, `jove`,
+`kermit`, `rn`, `ve`, `f77`, `f77pass1` and `efl`, the games `hack`,
+`phantasia`, `rogue` and `warp`, and `uucico` and the rest of UUCP. The
+notes on each one say how its memory is laid out
 ([below](#each-programs-notes)).
 
 ## The library
@@ -97,29 +109,30 @@ The C library is the tree's portable C, as `lib/libc`'s Makefiles list
 it, with `lib/libc/i286` in place of `lib/libc/pdp`. The library is
 built three times, once for each model:
 
-- the C is compiled with `-ms`, `-mm` or `-ml`;
-- the assembly is assembled with `-DFAR` for the medium and large
-  models, and with `-DFARDATA` for the large model (`crt/DEFS.inc` gives
-  the return, the call and where the arguments start);
-- the stubs are made for that model.
+- The C is compiled with `-ms`, `-mm` or `-ml`.
+- The assembly is assembled with `-DFAR` for the medium and large
+  models, and with `-DFARDATA` for the large model. From these flags
+  `crt/DEFS.inc` works out how a routine returns, how it calls another,
+  and where its arguments start.
+- The stubs for the system calls are made for that model.
 
 On the system, upstream's `lib/libc` Makefiles build the library ([how
 the build works](build-internals.md#upstreams-makefiles)). On the build
 host, `lib/libc/i286/GNUmakefile` builds the library, from the same
 files in the same order.
 
-| | |
+| File | Contents |
 |---|---|
 | `csu/crt0.s` | start-up code: `main(argc, argv, envp)`, `environ`, `__progname`, and where the break is, which the kernel passes in BX. The first bytes of the data segment are left unused, so that nothing has the address of a null pointer. |
-| `sys/syscalls.tab` | one line for each system call. `mkstubs` (`sys/mkstubs.c`, compiled wherever the library is built: on the build host, or on the system) writes a stub for each call, each in its own object file, so that a program gets only the calls it makes. The Makefile has `mkstubs` check each line against the kernel's own table (`sys/sys/init_sysent.c`): each stub must pass as many words as the kernel takes. |
-| `sys/*.c`, `sigtramp.s` | the calls that need more than a stub: `brk` and `sbrk`; `execl`, `execle`, `execv`; `setlogin`; `sigaction`, with the trampoline that it passes to the kernel (the handler is passed as a far address, and in the small model the library adds CS); `readv` and `writev`, `sigaltstack` and `sigstack`, whose structures hold pointers that are far in the kernel and near in a small- or medium-model program. |
+| `sys/syscalls.tab` | one line for each system call. `mkstubs` (`sys/mkstubs.c`, compiled wherever the library is built, on the build host or on the system) writes a stub for each call, each in its own object file, so that a program gets only the calls it makes. The Makefile has `mkstubs` check each line against the kernel's own table (`sys/sys/init_sysent.c`), because each stub must pass as many words as the kernel takes. |
+| `sys/*.c`, `sigtramp.s` | the calls that need more than a stub. These are `brk` and `sbrk`; `execl`, `execle` and `execv`; `setlogin`; `sigaction`, with the trampoline that it passes to the kernel (the handler is passed as a far address, and in the small model the library adds CS); and `readv`, `writev`, `sigaltstack` and `sigstack`, whose structures hold pointers that are far in the kernel and near in a small- or medium-model program. |
 | `gen/setjmp.s` | `setjmp`, `longjmp`, `_setjmp`, `_longjmp`. A `jmp_buf` is a `struct sigcontext`, 17 words here (`setjmp.h`). `longjmp` has the kernel resume the saved context with `sigreturn`, which restores the signal mask and every register at once. In the medium model the context's CS is the segment of the return address. |
-| `gen/ldexp.s`, `modf.s` | using the 287 |
-| `gen/strcmp.s`, `strncmp.s`, `strcpy.s`, `strlen.s`, `index.s`, `memcpy.s` | the string routines that a profiled compile spent its time in, written with the 286's string instructions: `REPNE SCASB` finds the end of a string and `REP MOVSW` copies. Each is one file for all three models, using `crt/DEFS.inc`'s macros for a pointer argument. |
+| `gen/ldexp.s`, `modf.s` | `ldexp` and `modf`, using the 287 |
+| `gen/strcmp.s`, `strncmp.s`, `strcpy.s`, `strlen.s`, `index.s`, `memcpy.s` | the string routines that a profiled compile spent its time in. They are written with the 286's string instructions, `REPNE SCASB` to find the end of a string and `REP MOVSW` to copy. Each is one file for all three models, using `crt/DEFS.inc`'s macros for a pointer argument. |
 | `gen/memchr.s` | `memchr`, with `REPNE SCASB`. `telnetd` uses `memchr` to find the bytes of a terminal's output that need changing, and stdio uses `memchr` to find the end of a line. The C version never found a byte over 127. |
 | `net/htons.s` | byte order conversion |
-| `crt/` | the routines compiled code calls for 32-bit arithmetic ([the ABI notes](abi.md)) |
-| `csu/mon.c`, `mcount.s`; `crt0.s` with `MCRT0` | profiling, for the small model: the monitor, and `mcrt0.o` ([profiling](debugging.md#profiling)) |
+| `crt/` | the routines that compiled code calls for 32-bit arithmetic ([the ABI notes](abi.md)) |
+| `csu/mon.c`, `mcount.s`, and `crt0.s` with `MCRT0` | profiling, for the small model. They make the monitor and `mcrt0.o` ([profiling](debugging.md#profiling)). |
 
 The other routines that `lib/libc/pdp/gen` has in assembly (`strcat`,
 `bcopy` and the like, and `frexp`) come from the C in `lib/libc/gen`
@@ -127,34 +140,34 @@ that the assembly replaced. `lib/libc/pdp/gen`'s `atof.c`, `ecvt.c` and
 `setjmperr.c` are used as they are, except that `atof` now takes a
 number to be 0 only below 10 to the -308th, the smallest 287 double.
 
-Left out:
+The library leaves out these parts of upstream's:
 
-- `gen/fakcu.c`, an empty `_cleanup` for `exit` to call in a program
+- `gen/fakcu.c` is an empty `_cleanup` for `exit` to call in a program
   without stdio. `fakcu.c` relies on the order of the PDP-11's library,
-  which `ld` reads in one pass. Every program has stdio's `_cleanup`
-  instead, about 650 bytes.
-- `stdio/fpfcom.c`, the version of printf's floating point for a program
-  that uses none. The PDP-11's compiler marks a program that uses
-  floating point with a reference to `fltused`, which brings in the real
-  `stdio/pfcom.c`. This compiler makes no such mark, so every program
-  that formats output has the real `pfcom.c`, about 2K.
-- `recvmsg` and `sendmsg`. Their structures need converting, as
-  `readv`'s do; the kernel's side is written.
-- The PDP-11's `compat-2.9`.
+  which `ld` reads in one pass. Here every program has stdio's
+  `_cleanup` instead, which is about 650 bytes.
+- `stdio/fpfcom.c` is the version of printf's floating point for a
+  program that uses none. The PDP-11's compiler marks a program that
+  uses floating point with a reference to `fltused`, which brings in the
+  real `stdio/pfcom.c`. This port's compilers make no such mark, so
+  every program that formats output has the real `pfcom.c`, about 2K.
+- `recvmsg` and `sendmsg` are missing because their structures need
+  converting, as `readv`'s do. The kernel's side is written.
+- `compat-2.9` is only for the PDP-11.
 
-`nlist` is in the library, and reads this system's format ([programs
-that read the kernel](#programs-that-read-the-kernel)).
+`nlist` is in the library, and reads this system's executable format
+([programs that read the kernel](#programs-that-read-the-kernel)).
 
 `strtod`, which `stdlib.h` declares and upstream's library lacked, is
 the port's own (`stdlib/strtod.c`). It finds where the number ends and
 has `atof` convert it.
 
-`fseek` has 4.4BSD's optimisation back; upstream took the optimisation
-out because it was of no use on the PDP-11. A seek within the data a
-stream has already read moves within the stream's buffer, and a seek
-beyond that data reads the block it lands in. `nlist`, which seeks to
-each symbol's name, depends on this. A seek also clears an `ungetc`'d
-character, which upstream's left in place.
+`fseek` has 4.4BSD's optimisation back, which upstream took out because
+it was of no use on the PDP-11. A seek within the data a stream has
+already read moves within the stream's buffer, and a seek beyond that
+data reads the block it lands in. `nlist`, which seeks to each symbol's
+name, depends on this. A seek also clears a character put back with
+`ungetc`, which upstream's `fseek` left in place.
 
 On an unbuffered stream, as `stderr` is, `printf` and the related
 functions format the output into a buffer and write it at once, as
@@ -165,7 +178,7 @@ As on the PDP-11, the system's error messages are in `/etc/syserrlst`,
 not in each program's data. `tools/mkerrlst.py` makes the file from
 `usr.lib/liberrlst/errlst.c`.
 
-Headers changed for the 286:
+These headers changed for the 286:
 
 - `float.h` is new, for the 287 (`sys/i286/float.h`).
 - `setjmp.h` sets the size of a `jmp_buf`.
@@ -177,14 +190,14 @@ Headers changed for the 286:
 
 ## What this compiler needed
 
-Everything here but **Prototypes** is about Open Watcom, the cross
-compiler. The system's own compiler is upstream's, with common storage
-and PCC's rule for member names ([where the two compilers
-differ](toolchain.md#where-the-two-compilers-differ)).
+Except for the paragraph on prototypes, this section is about Open
+Watcom, the cross compiler. The system's own compiler is upstream's,
+with common storage and PCC's rule for member names ([where the two
+compilers differ](toolchain.md#where-the-two-compilers-differ)).
 
-**Common storage.** Old C declares variables in headers without
-`extern`, so every file that includes the header defines them. Old C
-relies on the linker to merge each name into one variable, with the
+Old C counts on common storage. It declares variables in headers without
+`extern`, so every file that includes the header defines them. The
+linker is then expected to merge each name into one variable, with the
 value from whichever file gives it one. Open Watcom makes each
 uninitialized variable an ordinary definition, and the linker keeps the
 first definition it meets. In the shell, that first definition was an
@@ -209,15 +222,15 @@ upstream's headers defined them, and each variable is defined once in
 the kernel. A program that relied on a header for a variable of its own
 now defines the variable itself.
 
-**Its own keywords.** Old programs use `inline`, `near`, `far`,
-`interrupt` and others as names. In this compiler `inline` is a keyword,
-and the rest are macros that the compiler predefines; `tools/cc`
-undefines and renames them. Where the system's headers mean the
-keywords, the headers write the keywords with two leading underscores.
-`_leave`, `_try`, `_except` and `_finally` are predefined too, for the
-compiler's exception handling, and are undefined the same way.
+Old programs use `inline`, `near`, `far`, `interrupt` and others as
+names. In Open Watcom `inline` is a keyword, and the rest are macros
+that the compiler predefines, so `tools/cc` undefines the macros and
+renames `inline`. Where the system's headers mean the keywords, the
+headers write them with two leading underscores. `_leave`, `_try`,
+`_except` and `_finally` are predefined too, for the compiler's
+exception handling, and are undefined the same way.
 
-**Strictness.** The compiler rejects these as errors:
+Open Watcom is strict, and rejects these as errors:
 
 - an old-style definition that disagrees with a prototype, even if only
   in a `const` or in a parameter narrower than an `int`;
@@ -226,8 +239,8 @@ compiler's exception handling, and are undefined the same way.
 - a function that is used before it is declared `void`, and then defined
   as `void`.
 
-The usual case of the second kind is a function such as
-`fatal(status, fmt, a)` called with more or fewer arguments. Such
+The usual case of a call that disagrees is a function such as
+`fatal(status, fmt, a)`, called with more or fewer arguments. Such
 functions became variadic, using `vfprintf` or `vprintf`. Where the
 calls only left out trailing arguments that go unused, the calls now
 pass them.
@@ -240,171 +253,192 @@ including the PDP-11:
   `long`.
 - `srandom` was defined with a `long` and declared with an `unsigned`.
 
-The compiler also treats any macro named `va_start` as its own variadic
-one, and refuses it in a function not declared with `...`. So a
+Open Watcom also treats any macro named `va_start` as its own variadic
+one, and refuses `va_start` in a function not declared with `...`. So a
 function written with `varargs.h`, whose `va_alist` is an ordinary
 parameter, is rewritten with `stdarg.h`.
 
-**Prototypes.** Code written for both old and standard compilers, as
-`tcsh` is, declares its functions with `__P((...))`. That keeps the
-prototype where `__STDC__` is true and drops it for the PDP-11's
-compiler. This compiler defines `__STDC__`, so the prototypes are kept,
-and the compiler holds code to them, which the PDP-11's never did.
+Code written for both old and standard compilers, as `tcsh` is, declares
+its functions with `__P((...))`. That keeps the prototype where
+`__STDC__` is true and drops it for the PDP-11's compiler. The compilers
+here define `__STDC__`, so the prototypes are kept, and the code is held
+to them, which the PDP-11's compiler never did.
 
-**PCC's member names.** PCC let a structure member's name be used with a
-pointer to any structure, and the Bourne shell reaches every kind of
-parse-tree node through one pointer type. The shell's proforma node now
-holds each kind's members at their own offsets, in anonymous structures
-within a union (`bin/sh/mode.h`). The shell's few other such uses have
-casts.
+PCC, the Portable C Compiler, let a structure member's name be used with
+a pointer to any structure. The Bourne shell relies on this to reach
+every kind of parse-tree node through one pointer type. The structure
+behind that pointer type, the shell's proforma node, now holds each
+kind's members at their own offsets, in anonymous structures within a
+union (`bin/sh/mode.h`). The shell's few other such uses have casts.
 
 ## What the PDP-11 let programs assume
 
-- **That address 0 can be read.** `getty` passed 0 as the buffer of an
+Programs written on the PDP-11 assume things that are not true on the
+286. These are the assumptions found so far, and what was done about
+each:
+
+- Some programs read address 0. `getty` passed 0 as the buffer of an
   `ioctl` that reads an `int`. It now passes a pointer to a zero.
-- **That the heap begins at `end`.** On the 286 a program's arguments
-  and environment lie between its data and the break, and its stack is
-  below its data ([processes](processes.md)). The shell started its
-  arena at `end`, and so on top of its arguments; the shell's arena now
-  starts at the break. `csh` frees only memory between `end` and its
-  stack, to pass over strings in its data and on its stack, and on the
-  286 that would free nothing. On the 286 `csh` frees memory above where
-  the break started (`_minbrk`). Upstream's `c2` also takes the heap to
-  start at `end`; the 286's `c2` (`usr/src/lib/c2/i286`) gets its space
-  from `malloc`. `sendmail` freezes the memory from `end` to the break.
-  On the 286 that memory is the BSS and the heap with the arguments
-  between them, so `sendmail` writes the BSS and the heap separately
-  ([mail](../usr/src/usr.sbin/sendmail/README.286)).
-- **That the data starts at address 0.** `monop` saves a game by writing
-  its memory from 0. On the 286 the stack is at 0, so `monop` writes
-  from `_sdata`, the first byte above the stack, which the start-up code
-  marks.
-- **That the stack grows as it needs to.** On the PDP-11 the kernel
-  grows a program's stack down into free memory. On the 286 the stack
-  has the size the program was linked with, 8K unless `ld` is given
-  `-stack`, and a stack that grows past that size makes the program
-  fault ([processes](processes.md)). Some programs need more:
-  `exrecover` keeps 10K of file names on its stack, `inetd`'s echo
-  service an 8K buffer, `uux` 10K in `main`, `mtools` a 16K cluster, and
-  `csh` goes about 11K deep in a command substitution in a sourced file.
-  These programs, and the programs whose deepest calls come close to
-  their stack size, have larger stacks ([how the build
-  works](build-internals.md#upstreams-makefiles)). The build warns of a
-  program whose deepest calls may need more stack than it has, as
-  `tools/stackuse.py` estimates them from the program's code. `px`
-  limited the Pascal program's stack by where `px`'s own stack used to
-  be, and now limits the Pascal program's stack by offset 0.
-- **That `printf` can be written in PDP-11 assembly.** `csh` prints
+- Some programs expect the heap to begin at `end`. On the 286 a
+  program's arguments and environment lie between its data and the
+  break, and its stack is below its data ([processes](processes.md)).
+  - The shell started its arena at `end`, and so on top of its
+    arguments. The arena now starts at the break.
+  - `csh` frees only memory between `end` and its stack, to pass over
+    strings in its data and on its stack, and on the 286 that would free
+    nothing. On the 286 `csh` frees memory above where the break started
+    (`_minbrk`).
+  - Upstream's `c2` also takes the heap to start at `end`. The 286's
+    `c2` (`usr/src/lib/c2/i286`) gets its space from `malloc`.
+  - `sendmail` freezes the memory from `end` to the break. On the 286
+    that memory is the BSS and the heap with the arguments between them,
+    so `sendmail` writes the BSS and the heap separately
+    ([mail](../usr/src/usr.sbin/sendmail/README.286)).
+- `monop` expects its data to start at address 0, and saves a game by
+  writing its memory from 0. On the 286 the stack is at 0, so `monop`
+  writes from `_sdata`, the first byte above the stack, which the
+  start-up code marks.
+- Many programs expect the stack to grow as it needs to. On the PDP-11
+  the kernel grows a program's stack down into free memory. On the 286
+  the stack has the size the program was linked with, 8K unless `ld` is
+  given `-stack`, and a stack that grows past that size makes the
+  program fault ([processes](processes.md)).
+  - Some programs need more than 8K. `exrecover` keeps 10K of file names
+    on its stack, `inetd`'s echo service an 8K buffer, `uux` 10K in
+    `main`, `mtools` a 16K cluster, and `csh` goes about 11K deep in a
+    command substitution in a sourced file. These programs, and the
+    programs whose deepest calls come close to their stack size, have
+    larger stacks ([how the build
+    works](build-internals.md#upstreams-makefiles)).
+  - The build warns of a program whose deepest calls may need more stack
+    than the program has. `tools/stackuse.py` estimates the depth of the
+    calls from the program's code.
+  - `px` limited the Pascal program's stack by where `px`'s own stack
+    used to be, and now limits the Pascal program's stack by offset 0.
+- `csh` expects a `printf` written in PDP-11 assembly. `csh` prints
   through its own `putchar`, with the formats of `doprnt11.s`. On the
   286 that code is in C, in `bin/csh/printf.c`.
-- **That the network calls exist.** In a kernel without networking they
-  end a process with SIGSYS. `syslog`'s fallback for that, writing to
-  `/usr/adm/messages` and then to the console, was for the PDP-11 only,
-  and now applies to the 286 too.
-- **That the year begins with 19.** `chpass` showed a year as `19`
-  followed by the years since 1900, so 2026 appeared as 19126, which
-  `chpass` could not read back. `chpass` now shows the whole year.
-- **That the password database exists.** With only the flat
-  `master.passwd`, `getpwent` took the password from the start of the
-  file, so root's password was "root". That code was meant for the ndbm
-  files, where the password's place holds an offset, and is now used
-  only for the ndbm files.
-- **That only the PDP-11 has a 16-bit `int`.** The tree's `#ifdef pdp11`
-  sometimes means "a 16-bit `int`", and the `#ifdef`'s other branch was
-  written for a 32-bit `int`. `rand` returned its generator's low 16
-  bits, which are the least random and are negative half the time,
-  although `RAND_MAX` is 0x7fff. `rand` now takes the PDP-11's branch,
-  as `syslog` does. So does `valloc`, since a page boundary means no
-  more in a segment than it does on the PDP-11. So do `csh`'s allocator,
-  its limit on the number of words a pattern expands to, and its
-  printing of the most negative `int`. `csh`'s `time` leaves out the
-  PDP-11's count of overlay changes. `tcsh` has the same changes. `tcsh`
-  also takes the PDP-11's flags for its error numbers, its smaller
-  buffers for the terminal and the line editor, a `long` for the
-  milliseconds `time` prints, and the freeing of every word of a
-  pattern's expansion, not only the list. `tcsh`'s `$HOSTTYPE` is
-  `i286`. `tcsh`'s `SIGN_EXTEND_CHAR` was written for a 32-bit `int`.
-  With 16 bits, `0xffffff00` is a `long`, so the result was never
-  negative, and `$<` did not stop at a byte with its high bit set.
-  `ifconfig` gave its `NEXTARG` the 32-bit branch's value, which a
-  16-bit `int` cuts short, so `netmask`, `metric`, `broadcast` and
-  `ipdst` never took the argument that follows them. `route` printed an
-  address as four `long`s with a `%u` that takes an `int`; the PDP-11's
-  branch casts the four `long`s. `telnetd` passed a 0 where `lmode`
-  takes a `long`, a bug on any 16-bit machine. `ping` worked out its
-  average time in microseconds in an `int`, which at 16 bits holds only
-  up to 32 ms.
-- **That `/etc/autoconfig` exists.** On the PDP-11, `init` runs it to
-  find the devices. This kernel finds its own devices, and `init` no
-  longer runs `/etc/autoconfig`.
+- Some programs expect the network calls to exist. In a kernel without
+  networking those calls end a process with SIGSYS. `syslog` falls back
+  to writing to `/usr/adm/messages` and then to the console when that
+  happens. The fallback was for the PDP-11 only, and now applies to the
+  286 too.
+- `chpass` expected every year to begin with 19. It showed a year as
+  `19` followed by the years since 1900, so 2026 appeared as 19126,
+  which `chpass` could not read back. `chpass` now shows the whole year.
+- `getpwent` expected the password database to exist. With only the flat
+  `master.passwd`, it took the password from the start of the file, so
+  root's password was "root". That code was meant for the ndbm files,
+  where the password's place holds an offset, and is now used only for
+  the ndbm files.
+- `init` runs `/etc/autoconfig` on the PDP-11 to find the devices. This
+  kernel finds its own devices, and `init` no longer runs
+  `/etc/autoconfig`.
 
-The kernel changed for one of these: `execve` puts the arguments and
-environment above the program's data, not on its stack, so the stack
-size a program is linked with is all its own (8K by default).
+The tree's `#ifdef pdp11` sometimes means "a 16-bit `int`", and the
+`#ifdef`'s other branch was written for a 32-bit `int`. These programs
+and functions needed the PDP-11's branch, or a change of their own:
+
+- `rand` returned its generator's low 16 bits, which are the least
+  random and are negative half the time, although `RAND_MAX` is 0x7fff.
+  `rand` now takes the PDP-11's branch, as `syslog` does. So does
+  `valloc`, since a page boundary means no more in a segment than it
+  does on the PDP-11.
+- `csh` takes the PDP-11's branch in its allocator, in its limit on the
+  number of words a pattern expands to, and in printing the most
+  negative `int`. `csh`'s `time` leaves out the PDP-11's count of
+  overlay changes.
+- `tcsh` has the same changes as `csh`. `tcsh` also takes the PDP-11's
+  flags for its error numbers, its smaller buffers for the terminal and
+  the line editor, a `long` for the milliseconds `time` prints, and the
+  freeing of every word of a pattern's expansion, not only the list. Its
+  `$HOSTTYPE` is `i286`.
+- `tcsh`'s `SIGN_EXTEND_CHAR` was written for a 32-bit `int`. With 16
+  bits, `0xffffff00` is a `long`, so the result was never negative, and
+  `$<` did not stop at a byte with its high bit set.
+- `ifconfig` gave its `NEXTARG` the 32-bit branch's value, which a
+  16-bit `int` cuts short, so `netmask`, `metric`, `broadcast` and
+  `ipdst` never took the argument that follows them.
+- `route` printed an address as four `long`s with a `%u` that takes an
+  `int`. The PDP-11's branch casts the four `long`s.
+- `telnetd` passed a 0 where `lmode` takes a `long`, a bug on any 16-bit
+  machine.
+- `ping` worked out its average time in microseconds in an `int`, which
+  at 16 bits holds only up to 32 ms.
+
+The kernel changed for one of these assumptions. `execve` puts the
+arguments and environment above the program's data, not on its stack, so
+the program has the whole of the stack it was linked with.
 
 ## Before a program is built
 
 `tools/preflight.py` examines a program, given as a C file or a
 directory of C files, and reports what the two sections above suggest
-the program will need. `preflight.py` is run over a batch of programs
-before any of them is built, to see which need nothing, which need what,
-and which hide a bug that no build will show. It reports:
+the program will need. Run `preflight.py` over a batch of programs
+before you build any of them, to see which need nothing, which need
+what, and which hide a bug that no build will show. The report has four
+parts:
 
-- **What the compiler rejects**, counted by kind, with what each kind
-  has usually needed.
-- **Calls that disagree across files.** The compiler checks calls
-  against an old-style definition's arguments only within one file, and
-  this tree has no `lint`. The script has the compiler check each
-  file's calls against the definitions in the program's other files, in
-  the library and in `sys/syscalls.tab`. A function with a prototype in
-  scope is left alone, since the compiler converts its arguments. The
-  results are sorted by how much they matter: a *wrong size* (an `int`
-  where a `long` is taken, or a function returning a `long` that the
-  caller never declared and whose result it uses) is a bug on the PDP-11
-  too; a different *count* needs reading; an `int` for a pointer is the same
-  size, and is only counted.
-- **Traps**: lines that match something that has gone wrong before: a
-  conditional on the machine, the kernel's memory, an executable's
-  header, `varargs.h`, the break and `end`, a null pointer passed to
-  `ioctl`, a year after "19", an allocation of a bare count. This is a
-  list for a person to read.
-- **A trial build**: if every file compiles, the program is linked with
-  whichever libraries it turns out to need, as small model and, if it
-  does not fit, as medium. That reports the names the libraries lack,
-  names defined twice, the program's size, and the functions with 1K or
-  more of local variables, which matter with the 8K stack.
+- It counts what the compiler rejects by kind, with what each kind has
+  usually needed.
+- It lists the calls that disagree across files. The compiler checks
+  calls against an old-style definition's arguments only within one
+  file, and this tree has no `lint`. So `preflight.py` has the compiler
+  check each file's calls against the definitions in the program's other
+  files, in the library and in `sys/syscalls.tab`. A function with a
+  prototype in scope is left alone, since the compiler converts its
+  arguments. The results are sorted by how much they matter:
+  - A *wrong size* is a bug on the PDP-11 too. It means an `int` where a
+    `long` is taken, or a function returning a `long` that the caller
+    never declared and whose result it uses.
+  - A different *count* of arguments needs reading.
+  - An `int` for a pointer is the same size, and is only counted.
+- It lists traps, which are lines that match something that has gone
+  wrong before. The patterns are a conditional on the machine, the
+  kernel's memory, an executable's header, `varargs.h`, the break and
+  `end`, a null pointer passed to `ioctl`, a year after "19", and an
+  allocation of a bare count. A person needs to read this list.
+- If every file compiles, it makes a trial build. The program is linked
+  with whichever libraries it turns out to need, as small model and, if
+  it does not fit, as medium. The trial build reports the names the
+  libraries lack, names defined twice, the program's size, and the
+  functions with 1K or more of local variables, which matter with the 8K
+  stack.
 
-`tests/preflight` runs `preflight.py` on two files that contain one of
-each thing it looks for across files, and calls that are correct.
+`preflight.py` does not look into subdirectories, so for `sendmail`,
+`named` and the like, name the directories that hold their sources.
 
-`preflight.py` does not look into subdirectories, so `sendmail`, `named`
-and the like are given to it as their own directories.
+`tests/preflight` tests `preflight.py` on two files that contain one of
+each thing it looks for across files, and on calls that are correct.
 
 Some of what `preflight.py` lists needs reading, but is not wrong:
 
-- functions that take their arguments by address, as `tcsh`'s
-  `mkprintf` does;
-- functions called with trailing arguments left off, as in `ex` and
-  `csh`;
-- `sethostid`, which `unistd.h` declares as an `int` and the library
-  defines as a `long`; it returns 0 or -1 either way.
+- Some functions take their arguments by address, as `tcsh`'s `mkprintf`
+  does.
+- Some functions are called with trailing arguments left off, as in `ex`
+  and `csh`.
+- `unistd.h` declares `sethostid` as an `int` and the library defines it
+  as a `long`. `sethostid` returns 0 or -1 either way.
 
 ## The large model
 
 A large-model program's pointers are all far, and its data may be larger
 than one segment ([memory model](memory-model.md) says how it is laid
-out). `tools/cc -ml` builds one, and so does the system's own compiler:
-as `cc -ml` on the system, and as `tools/cc -ccom -ml` on the build host
-([the compiler](toolchain.md#models)). The large model's C library is
-built with the others (`make -C usr/src/lib/libc/i286`), in
-`obj/nlib/l`, and with `TOOLS=cross` in `obj/lib/l`. The large model's C
-library has the same sources, except that:
+out). `cc -ml` builds a large-model program on the system. On the build
+host, `tools/cc -ccom -ml` builds one with the system's own compiler,
+and `tools/cc -ml` with the cross compiler ([the
+compiler](toolchain.md#models)).
 
-- the start-up code, `setjmp`, the signal trampoline, `modf`, `alloca`, the
-  byte-order functions and the system call stubs each have a large-model
-  form;
-- the large model has its own `malloc` (`gen/lmalloc.c`);
-- for the cross compiler, the library has helpers for `__huge` pointers
+`make -C usr/src/lib/libc/i286` builds the large model's C library with
+the others, in `obj/nlib/l`, or in `obj/lib/l` with `TOOLS=cross`. The
+large model's library has the same sources as the others, except in
+these ways:
+
+- The start-up code, `setjmp`, the signal trampoline, `modf`, `alloca`,
+  the byte-order functions and the system call stubs each have a
+  large-model form.
+- The large model has its own `malloc` (`gen/lmalloc.c`).
+- For the cross compiler, the library has helpers for `__huge` pointers
   (`crt/pia.s`).
 
 The large model's `malloc` asks the system for a segment (`segalloc(2)`)
@@ -415,27 +449,33 @@ less), but no single block larger than 65508 bytes. A freed block is
 merged with free neighbours, and `realloc` grows a block in place when
 the space after it is free.
 
-What breaks in old C is an argument of the wrong size where no prototype
-gives the size: a `0` for a pointer, which supplies two bytes of the
-four; a pointer where an `int` is expected; and a function that returns
-a pointer and is called with no declaration, so that half of its result
-is lost. `tools/lmlint.py FILE...` reports each such call. `lmlint.py`
-compiles each file for the large model with the compiler's warnings on,
-and compares the calls that the warnings name with the definitions in
-those files, in files named with `-k`, and in the C library. `NULL` is
-`0L` in this model for the same reason.
+Old C breaks in the large model where an argument has the wrong size and
+no prototype gives the right one. There are three cases:
+
+- A `0` passed for a pointer supplies two bytes of the four. `NULL` is
+  `0L` in this model for this reason.
+- A pointer is passed where an `int` is expected.
+- A function that returns a pointer is called with no declaration, so
+  that half of its result is lost.
+
+`tools/lmlint.py FILE...` reports each such call. `lmlint.py` compiles
+each file for the large model with the compiler's warnings on, and
+compares the calls that the warnings name with the definitions in those
+files, in files named with `-k`, and in the C library.
 
 `tests/libc` also runs its checks as a large-model program, with more
-checks for the model: 400K from `malloc` in blocks, a block of nearly a
-segment and one too big, `realloc` in place, and 150,000 bytes reached
-through a `__huge` pointer or, with the system's own compiler, which has
-no `__huge`, through `SEGADDR`. `tests/ccom` runs, on the system, a
-large-model program built by the system's compiler that takes 200K from
-`malloc`. `tests/ccom` also runs its checks of the code the compiler
-generates as a second large-model program on the system. By default the
-system's own compiler builds every program in the root, so it also
-builds the large-model programs: `window`, `make`, `gzip`, `wget`, `pkg`,
-`sudo`, `visudo` and `c2l`.
+checks for the model. They take 400K from `malloc` in blocks, ask for a
+block of nearly a segment and one too big, use `realloc` in place, and
+reach 150,000 bytes through a `__huge` pointer. The system's own
+compiler has no `__huge`, so with that compiler the last check uses
+`SEGADDR`. `tests/ccom` runs, on the system, a large-model program built
+by the system's compiler that takes 200K from `malloc`. `tests/ccom`
+also runs its checks of the code the compiler generates as a second
+large-model program on the system.
+
+By default the system's own compiler builds every program in the root.
+That includes the large-model programs, which are `window`, `make`,
+`gzip`, `wget`, `pkg`, `sudo`, `visudo` and `c2l`.
 
 ## Programs that read the kernel
 
@@ -451,25 +491,27 @@ the root file system (`tools/build/install.py`), and `tools/mkfs.py`
 gives a file a group when the file's mode in the list it is given is
 followed by one, as in `2755:2`.
 
-`nlist` is upstream's `gen/nlist.c`, reading this system's format
-([executable format](executable-format.md)). `sys/exec.h` has a
-`struct xexec`: the header, followed by the table of segments, in place
+`nlist` is upstream's `gen/nlist.c`, changed to read this system's
+format ([executable format](executable-format.md)). In `sys/exec.h`,
+`struct xexec` is the header followed by the table of segments, in place
 of the PDP-11's table of overlays. `N_SYMOFF` and `N_STROFF` in
 `a.out.h` add up the segments' sizes from the table of segments
 (`lib/libc/i286/gen/nsym.c`). `ps` has its own copy of `nlist`, which
 uses the same headers. A symbol's value is its segment, in `n_ovly`, and
-its offset in that segment.
+its offset in that segment, in `n_value`.
 
-An offset in `/dev/kmem` is formed as a far pointer is: the kernel
-segment's number in the high 16 bits, counting from 1 as the executable
-does, and the offset within that segment in the low 16 bits. So a
+An offset in `/dev/kmem` is formed as a far pointer is. The high 16 bits
+hold the kernel segment's number, counting from 1 as the executable
+does, and the low 16 bits hold the offset within that segment. So a
 symbol's `n_ovly` and `n_value` together say where to read the symbol.
 Segment 0 is the kernel's data segment, so an offset below 64K is an
 address in that segment, as on the PDP-11, and a program that knows only
-`n_value` reads what is there. Most of the kernel's tables are in that
-segment. The tables of every process's segments (`pseg`) are in a
-segment of their own, and the network's variables and mbufs are in
-another. Code can be read through `/dev/kmem` but not written.
+`n_value` reads what is there.
+
+Most of the kernel's tables are in the kernel's data segment. The tables
+of every process's segments (`pseg`) are in a segment of their own, and
+the network's variables and mbufs are in another. Code can be read
+through `/dev/kmem` but not written.
 
 On the PDP-11, `ps` works out a process's user structure and stack from
 `p_addr`, `p_daddr` and `p_saddr`. On the 286 `ps` reads the kernel's
@@ -477,10 +519,10 @@ tables instead ([processes](processes.md)):
 
 - While the process occupies one of the kernel's slots, as `slotproc`
   says, the user structure is in that slot. Otherwise the user structure
-  is at `p_addr`: in memory, or on the swap device when the process is
-  swapped out, as on the PDP-11.
+  is at `p_addr`, which is a place in memory, or on the swap device when
+  the process is swapped out, as on the PDP-11.
 - The arguments are above the data, in the segment that `u_dseg` names.
-  The arguments end at the break the program started with (`u_brk0`).
+  They end at the break the program started with (`u_brk0`).
 - `pseg` says where that segment is, in memory or on the swap device.
 
 That lookup is a separate function in `ps`, `getu286`, and `w` has a
@@ -509,13 +551,14 @@ stack. `pstat -u` takes a process's `p_addr`, as `ps -l` shows it, and
 reads the user structure from the process's slot if the process occupies
 one. `pstat -u` prints the 286's fields in place of the PDP-11's
 segmentation registers, overlays and FP11, and shows the addresses in
-the process in hexadecimal, as selector and offset. `pstat` lists the
-console's terminals and the serial ports; the kernel keeps their counts
-for `pstat` (`ncons`, `ncom`), as the PDP-11's kernel does for its own
-lines. `pstat` shows the maps of memory and of the swap area in
-kilobytes by shifting right. The PDP-11's `pstat` shifts left by a
-negative count, which the PDP-11's `ash` takes as a shift right and the
-286 does not.
+the process in hexadecimal, as selector and offset.
+
+`pstat` lists the console's terminals and the serial ports. The kernel
+keeps their counts for `pstat` (`ncons`, `ncom`), as the PDP-11's kernel
+does for its own lines. `pstat` shows the maps of memory and of the swap
+area in kilobytes by shifting right. The PDP-11's `pstat` shifts left by
+a negative count, which the PDP-11's `ash` takes as a shift right and
+the 286 does not.
 
 A program reads the kernel's structures with its own idea of their
 layout, so the structures are laid out the same in every model. The
@@ -537,45 +580,47 @@ and for the swap device. Then `rc` runs `ps -U`, which saves the symbols
 each time.
 
 `vmstat` and `iostat` read the counts the kernel keeps with `UCB_METER`
-([processes](processes.md#counting)): the time spent in user mode, in
-system mode and idle; the system calls, traps, interrupts and context
-switches; forks, swaps, the name cache, and each disk's transfers.
+([processes](processes.md#counting)). The kernel counts the time spent
+in user mode, in system mode and idle, and the number of system calls,
+traps, interrupts, context switches, forks and swaps. It also counts the
+use of the name cache and each disk's transfers.
 
 `top`, `tracebuf` and `sysctl` are among the tools for measuring the
 system ([performance](performance.md)). `tracebuf` prints the kernel's
 counts of the disk work its buffers saved, and is as upstream has it.
+
 `top` reads the table of processes through `/dev/kmem`, and each
 process's user structure for its times and its name. `top` finds the
 user structure as `ps` and `w` do, with a copy of their lookup
-(`getu286`). `top` takes the size of the stack from the user structure,
+(`getu286`). It takes the size of the stack from the user structure,
 since a process on the 286 has no `p_ssize`. `top` counts free memory in
-the 286's clicks, where it had the PDP-11's 64 bytes written into the
-code.
+the 286's clicks (the kernel's unit of memory), where upstream's `top`
+had the PDP-11's 64 bytes written into the code.
 
 `top` draws with `libcurses`, which keeps two copies of the screen, at a
-byte a character; upstream's gave each character room for a pointer. A
-window of 200 columns by 80 lines, as `telnet` logs in from, fits in
-`top`'s data segment, with little to spare. `top` cannot be built for
-the large model, as `window` is ([above](#the-large-model)), because
+byte a character, where upstream's gave each character room for a
+pointer. A window of 200 columns by 80 lines, as `telnet` logs in from,
+fits in `top`'s data segment, with little to spare. Unlike `window`,
+`top` cannot be built for the large model ([above](#the-large-model)).
 `top` reads the kernel's table of processes into its own `struct proc`,
 whose pointers are two bytes in the kernel and would be four in a
 large-model program.
 
 `sysctl` knows the PDP-11's names under `machdep` for its tape and disk
-controllers; those names are now there only where the machine's `cpu.h`
+controllers. Those names are now there only where the machine's `cpu.h`
 defines them.
 
 ## Grammars: yacc and lex
 
 Several programs have a grammar for `yacc`, among them `awk`, `bc`,
 `expr` and `make`, and `awk` also has a scanner for `lex`. The build
-makes their C with the tree's own `yacc` and `lex`, built with the build
-host's C compiler in `obj/host` (`tools/build/host.mk`), not with the
-host's own programs of those names, so that the tables and the parser
-around them, `yaccpar`, are upstream's. The tree's `yacc` and `lex` are
-C from before the standard, written for machines where a pointer fits in
-an `int`; `HUGE` in `yacc`'s `files` and `INTPTR` in `lex` let the
-build's copies run on a host where a pointer does not fit.
+makes their C with the tree's own `yacc` and `lex`, not with the build
+host's programs of those names, so that the tables and the parser around
+them, `yaccpar`, are upstream's. The host's C compiler builds the tree's
+`yacc` and `lex` in `obj/host` (`tools/build/host.mk`). They are C from
+before the standard, written for machines where a pointer fits in an
+`int`. `HUGE` in `yacc`'s `files` and `INTPTR` in `lex` let the build's
+copies run on a host where a pointer does not fit.
 
 The system also has `yacc` and `lex` themselves, in `/usr/bin`, with
 `yaccpar` in `/usr/share/misc` and `lex`'s drivers in
@@ -604,32 +649,34 @@ These programs needed only a change in an `#ifdef i286`:
 
 ## Upstream behaviour left as it is
 
-These may surprise a user, and are as upstream has them:
+These behaviours may surprise a user, and are as upstream has them:
 
 - The Bourne shell does not redirect a built-in command, so `: >file`
   makes nothing. The Bourne shell writes an empty line when a command in
   a pipeline is killed for writing to a closed pipe, as in
   `yes | sed 1q`. At a terminal the Bourne shell does not leave on
   `exit`, only at the end of the file.
-- `awk` does its arithmetic in `float`: 7919 times 6000 is not exact. As
-  in the Seventh Edition, `awk` reads its input even when the program is
-  only a `BEGIN`.
+- `awk` does its arithmetic in `float`, so 7919 times 6000 is not exact.
+  As in the Seventh Edition, `awk` reads its input even when the program
+  is only a `BEGIN`.
 - `tr -s` wants both strings, and `tr` drops every NUL it reads.
   `printf` stops at a `\0` in its format.
-- `nohup` writes to `nohup.out` even when its output is already a file:
-  its `test -t`, with no number, is true of a file.
+- `nohup` writes to `nohup.out` even when its output is already a file,
+  because its `test -t`, with no number, is true of a file.
 - `dd` truncates its output where it starts to write, even when that is
   the standard output, so `dd if=x >>log` empties `log` first.
   `conv=notrunc` stops the truncating.
 - `script` sets the terminal's modes as it starts, which discards what
   was typed before its shell's first prompt.
-- `spline` writes its points from the last to the first. `diff -h`, of
-  files of five and six lines that differ in the third, says that the
-  rest of each file was changed.
+- `spline` writes its points from the last to the first.
+- `diff -h` can report too much. Given files of five and six lines that
+  differ in the third, it says that the rest of each file was changed.
 - `uname -s` is `BSD` and `uname -r` is `2.11`. Root's group is
   `daemon`.
 
 ## Each program's notes
+
+These notes say what the port changed in each program, and why.
 
 | Directory | Notes on |
 |---|---|

@@ -1,13 +1,15 @@
 # The console and the terminals
 
-For anyone changing the console, keyboard, mouse, serial or printer
-drivers: what each does, and why. Setting up terminals is in
-[configuring](configuring.md#terminals). What the screens, the keyboard,
-the mouse and the printer port do for a user is in their manual pages,
-[cons(4)](../usr/src/man/man4/cons.4),
+This page explains what the console, keyboard, mouse, serial and printer
+drivers do, and why, for anyone changing one of them. To set up a
+terminal, see [configuring](configuring.md#terminals). What the screens,
+the keyboard, the mouse and the printer port do for a user is in their
+manual pages, [cons(4)](../usr/src/man/man4/cons.4),
 [psm(4)](../usr/src/man/man4/psm.4),
 [moused(8)](../usr/src/usr.sbin/moused/moused.8) and
 [lp(4)](../usr/src/man/man4/lp.4).
+
+These are the devices:
 
 | device | major, minor | what |
 |--------|--------------|------|
@@ -18,31 +20,33 @@ the mouse and the printer port do for a user is in their manual pages,
 | `/dev/consolectl` | 0, 127 | the mouse's ioctls ([below](#the-mouse)) |
 | `/dev/psm0` | 14, 0 | the PS/2 mouse ([below](#the-mouse)) |
 
-The screens are minor devices of the console driver, as on the PDP-11
-the console driver also handles the extra DL-11s (`ttyl1` to `ttyl7` in
-upstream's `MAKEDEV`).
+The screens are minor devices of the console driver. The PDP-11's
+console driver works the same way, and also handles the extra DL-11
+serial lines (`ttyl1` to `ttyl7` in upstream's `MAKEDEV`).
 
 The kernel prints its messages on the first screen and on COM1 without
 using interrupts, so that they get out whatever state the kernel is in.
 A panic switches the display to the first screen. The kernel then waits
-15 seconds before it restarts the machine, so the message can be read:
-a key stops the wait, and another key restarts.
+15 seconds before it restarts the machine, so that someone can read the
+message. Pressing a key stops the wait, and pressing another restarts
+the machine.
 
 On a machine with no display, the kernel finds no display memory and
-there are no screens: opening one fails with `ENXIO`. Such a machine is
-used through a serial port, made the console by making `/dev/console`
-that port's device node. `tests/kernel` and `tests/libc` make their
-console COM1 this way, because the harness reads what a system writes to
-COM1.
+there are no screens, so opening one fails with `ENXIO`. Such a machine
+is used through a serial port. To make that port the console, make
+`/dev/console` the port's device node. `tests/kernel` and `tests/libc`
+make COM1 their console this way, because the test harness reads what a
+system writes to COM1.
 
 ## The screens
 
-`usr/src/sys/i286/cons.c`. The display is an EGA or a VGA, colour or
-monochrome, which the BIOS leaves in its 80 by 25 text mode. The kernel
-does not change the mode. Before the kernel leaves real mode, its start
-code (`mch_start.s`) asks the BIOS two things: the CRT controller's port,
-which says whether the display is monochrome, and whether the display is
-a VGA. After that the kernel never calls the BIOS.
+The console driver is `usr/src/sys/i286/cons.c`. The display is an EGA
+or a VGA, colour or monochrome, which the BIOS leaves in its 80 by 25
+text mode. The kernel does not change the mode. Before the kernel leaves
+real mode, its start code (`mch_start.s`) asks the BIOS for the CRT
+controller's port, which says whether the display is monochrome, and
+asks whether the display is a VGA. After that the kernel never calls the
+BIOS.
 
 Most of an EGA's registers can only be written. Reading one gives
 nonsense, and writing that back scrambles the display. So the kernel
@@ -59,15 +63,16 @@ covers all of the screens. The first screen keeps what the BIOS and the
 boot programs wrote, and the kernel continues below that text. The other
 screens start clear.
 
-A screen draws text as soon as it is written. The start routine, which
-the tty layer calls when there is output, empties the output queue into
-the terminal emulator 64 characters at a time, at the priority level it
-was called at. When a process is writing, that is the process's own
-level, so no interrupt waits for the drawing. When the call comes from
-an interrupt, as it does when typed characters are echoed, the call is
-short. While one call is drawing, `TS_BUSY` keeps out a second call for
-the same screen. The text the second call would have drawn is in the
-queue, and the first call draws it.
+A screen draws text as soon as it is written. When there is output, the
+tty layer calls the driver's start routine, which empties the output
+queue into the terminal emulator 64 characters at a time. The start
+routine runs at the priority level it was called at. When a process is
+writing, that is the process's own level, so no interrupt waits for the
+drawing. When the call comes from an interrupt, as it does when typed
+characters are echoed, the call is short. While one call is drawing,
+`TS_BUSY` keeps out a second call for the same screen. The text the
+second call would have drawn is in the queue, and the first call draws
+it.
 
 The hardware cursor follows the cursor of the screen being shown. A
 hidden cursor is moved below the last row, into the part of the
@@ -76,24 +81,26 @@ VGA. The bell is the speaker, driven by channel 2 of the timer, for an
 eighth of a second.
 
 The display goes off after `machdep.screen_off` seconds with no key
-pressed or released and no move of the mouse; cons(4) says what turns the
-display on again. On a VGA the picture and the sync go off, so a monitor
-that knows VESA power saving sleeps. On an EGA only the picture goes off,
-through the attribute controller, because the registers that hold the
-other bits cannot be read. The kernel counts the seconds itself, apart
-from the time of day, so setting the clock does not turn the display off.
-4.3BSD and 4.4BSD had nothing like this; the timer is in the kernel, as
-in FreeBSD's syscons and OpenBSD's wscons, because a daemon could not see
-Shift alone and would poll from a process of its own.
+pressed or released and no move of the mouse. cons(4) says what turns
+the display on again. On a VGA the picture and the sync go off, so a
+monitor that supports VESA power saving goes to sleep. On an EGA only
+the picture goes off, through the attribute controller, because the
+registers that hold the other bits cannot be read. The kernel counts the
+seconds itself, apart from the time of day, so setting the clock does
+not turn the display off. 4.3BSD and 4.4BSD had nothing like this. The
+timer is in the kernel, as in FreeBSD's syscons and OpenBSD's wscons,
+because a daemon would not see Shift pressed alone, and would need a
+process of its own that keeps polling.
 
 ## The terminal
 
-[`usr/src/sys/i286at/vt.c`](../usr/src/sys/i286at/vt.c) draws on a
-screen what a DEC VT102 would, with the few features of later terminals
-that programs written for PC consoles expect; its opening comment lists
-them. `vt.c` is written from DEC's manuals, with Linux's console as the
-checklist of what a PC console must get right. `vt.c` touches no
-hardware, so `tests/vt` runs it on the build host.
+[`usr/src/sys/i286at/vt.c`](../usr/src/sys/i286at/vt.c) is the terminal
+emulator. It draws on a screen what a DEC VT102 would, with the few
+features of later terminals that programs written for PC consoles
+expect. Its opening comment lists those features. `vt.c` is written from
+DEC's manuals, with Linux's console as the checklist of what a PC
+console must get right. `vt.c` touches no hardware, so `tests/vt` runs
+it on the computer that builds the system.
 
 What `vt.c` does where the VT102 leaves a choice is in cons(4), with the
 reason for each.
@@ -121,56 +128,61 @@ as on FreeBSD and Linux. FreeBSD also has a sysctl that turns the keys
 off (`kern.vt.kbd_reboot`), and root can take them out of its keymap.
 This system has neither: anyone at the keyboard can reach the power
 switch, and a clean reboot is better than switching off. Before `init`
-starts, the keys do nothing; FreeBSD reboots at once then, without
+starts, the keys do nothing here, while FreeBSD reboots at once without
 syncing.
 
 Whether Backspace erases depends on the terminal modes. 2.11BSD's
 terminal driver, `getty`, `login`, `stty` and `tset` come from 4.3BSD,
-and as in 4.3BSD the system sets nothing up for a CRT. The kernel's erase
-character is DEL, and `login` sets every line's erase character back to
-DEL, with none of the CRT modes, whatever `getty` set. A user's
+and as in 4.3BSD the system sets nothing up for a CRT. The kernel's
+erase character is DEL, and `login` sets every line's erase character
+back to DEL, with none of the CRT modes, whatever `getty` set. A user's
 `.profile` or `.login` does the rest
 ([configuring](configuring.md#terminals)). Root's `.profile` and
 `.login`, and those `adduser` gives, set `erase ^H` only where `TERM` is
-`pccons`; upstream's set it on every terminal: a terminal emulator that
-logs in with `telnet` sends DEL for Backspace, as a VT100's DELETE key
-does.
+`pccons`. Upstream's set it on every terminal, which is wrong for a
+terminal emulator that logs in with `telnet`, because it sends DEL for
+Backspace, as a VT100's DELETE key does.
 
 ## The mouse
 
 As in FreeBSD, the kernel draws the pointer and the selection, and a
-daemon, `moused`, reads the mouse and does the rest. Three ioctls,
-in `<machine/console.h>` and described in cons(4), connect the kernel
-and `moused`. The ioctls are made on `/dev/consolectl`, FreeBSD's name,
-a minor device of the console that is not a terminal. Holding
-`/dev/consolectl` open leaves the screens' terminal state alone, and
-`/dev/consolectl` reaches the screens even when `/dev/console` is a
-serial port. `/etc/rc` starts `moused` for the port `rc.conf` names as
-`mouse`. If `rc.conf` names none, `rc` tries `moused psm0`,
-which fails quietly without a mouse, since `psm0` opens only if the
-kernel found one. FreeBSD's `devd` starts `moused` for `psm0` in the
-same way. `mouse=NO` turns the mouse off. `install` asks for a serial
-mouse's port, names it as `mouse`, and turns that port's login off in
+daemon, `moused`, reads the mouse and does the rest.
+
+`/etc/rc` starts `moused` for the port that `mouse` names in `rc.conf`.
+If `rc.conf` names no port, `rc` tries `moused psm0`. Without a PS/2
+mouse that fails quietly, because `psm0` opens only if the kernel found
+one. FreeBSD's `devd` starts `moused` for `psm0` in the same way.
+`mouse=NO` turns the mouse off. `install` asks for a serial mouse's
+port, sets `mouse` to it, and turns that port's login off in
 `/etc/ttys`.
-`CONS_MOUSE` moves the pointer and shows a selection, and returns the
-modes of the program on the screen. `CONS_ROW` reads a row, so `moused` can
-find a word and copy text. `CONS_PASTE` types text on the screen being
-shown. The copied text stays in `moused`, so it costs the kernel's data
-segment nothing. The kernel's part is about 2.5K of code and 130 bytes of
-data. Only root may make the ioctls, because a paste types on whatever
-screen is shown.
+
+`moused` controls the kernel's part through three ioctls, which are in
+`<machine/console.h>` and described in cons(4). `CONS_MOUSE` moves the
+pointer and shows a selection, and returns the modes of the program on
+the screen. `CONS_ROW` reads a row, so `moused` can find a word and copy
+text. `CONS_PASTE` types text on the screen being shown. Only root may
+make the ioctls, because a paste types on whatever screen is shown. The
+copied text stays in `moused`, so it takes no room in the kernel's data
+segment. The kernel's part is about 2.5K of code and 130 bytes of data.
+
+The ioctls are made on `/dev/consolectl`, which has the same name in
+FreeBSD. It is a minor device of the console that is not a terminal.
+Holding `/dev/consolectl` open leaves the screens' terminal state alone,
+and `/dev/consolectl` reaches the screens even when `/dev/console` is a
+serial port.
 
 The pointer and the selection are drawn by swapping the colours of their
-cells. Before anything is drawn on the screen being shown, `cons.c` swaps
-the colours back, and afterwards draws the pointer again. Otherwise a
-character written over the pointer would get the swapped colours, and
-swapping them back later would leave a reversed cell. Anything drawn ends
-the selection; `moused` keeps the text it copied. A key typed hides the
-pointer until the mouse moves, as in FreeBSD's syscons (`sckbdevent`), and
-`moused` shows no pointer when it starts until the mouse moves. While a
-screen's output is being drawn (`TS_BUSY`), switching screens or a
-`CONS_MOUSE` call leaves the pointer and selection undrawn, and the
-drawing puts them back when it ends.
+cells. Before anything is drawn on the screen being shown, `cons.c`
+swaps the colours back, and afterwards draws the pointer again.
+Otherwise a character written over the pointer would get the swapped
+colours, and swapping them back later would leave a reversed cell.
+Drawing anything on the screen ends the selection, but `moused` keeps
+the text it copied. Typing a key hides the pointer until the mouse
+moves, as in FreeBSD's syscons (`sckbdevent`), and when `moused` starts
+it shows no pointer until the mouse moves. While a screen's output is
+being drawn (`TS_BUSY`), switching screens or a `CONS_MOUSE` call leaves
+the pointer and selection undrawn, and the drawing puts them back when
+it ends.
 
 [`usr/src/sys/i286at/psm.c`](../usr/src/sys/i286at/psm.c) drives the
 PS/2 mouse port, the keyboard controller's second port. The two ports
@@ -179,20 +191,22 @@ byte is waiting. So `kbd.c`'s interrupt handler serves both interrupt 1
 and interrupt 12, and passes the mouse's bytes to `psm.c`. In a kernel
 without `psm` (`NPSM` 0), `kbd.c` throws the mouse's bytes away.
 
-The driver looks for a mouse only if the BIOS found one: bit 2 of the
-equipment word (INT 11h), which the start code reads in real mode, as
-Linux 1.x and 2.0 do (`setup.S`, `psaux.c`). An AT's BIOS never sets that
-bit. At start-up, `kbd.c` has the driver look for the mouse before
-`kbd.c` sets the keyboard's lights: the keyboard's acknowledgements of
-the light commands would be taken for the controller's answers. The
-driver turns the keyboard's port off, so that no keystroke is taken for
-an answer either, and with interrupts held off checks that the controller
-has a mouse port, as Linux does: the port's bit in the command byte must
-follow the commands that turn the port off and on. An AT's controller has
-no mouse port, and on an AT a byte meant for the mouse would go to the
-keyboard. Then the mouse must acknowledge a command. `psmattach` prints
-`psm0 irq 12` later, called from `machdep.c` once the kernel keeps its
-messages.
+The driver looks for a mouse only if the BIOS found one. The BIOS says
+so in bit 2 of the equipment word (INT 11h), which the start code reads
+in real mode, as Linux 1.x and 2.0 do (`setup.S`, `psaux.c`). An AT's
+BIOS never sets that bit.
+
+At start-up, `kbd.c` has the driver look for the mouse before `kbd.c`
+sets the keyboard's lights. Otherwise the driver would take the
+keyboard's acknowledgements of the light commands for the controller's
+answers. The driver also turns the keyboard's port off, so that it does
+not take a keystroke for an answer. With interrupts held off, it checks
+that the controller has a mouse port, as Linux does, by turning the
+mouse port off and on and seeing whether that port's bit in the command
+byte follows. An AT's controller has no mouse port, and on an AT a byte
+meant for the mouse would go to the keyboard. Last, the mouse must
+acknowledge a command. `machdep.c` calls `psmattach`, which prints
+`psm0 irq 12`, later, once the kernel keeps its messages.
 
 `/dev/psm0` gives the mouse's three-byte packets as they come. A
 packet's first byte always has bit 3 set, and `psm.c` drops bytes until
@@ -206,70 +220,75 @@ bit. FreeBSD's `moused` and gpm set the port to 7 bits (`CS7`), but
 system the port always reads 8 bits, takes the stop bit for an eighth
 data bit, and `com.c` passes the byte on even when the next start bit
 makes a framing error. `moused` drops the top bit. A real UART keeps in
-step too: a serial mouse has worked on a real PS/2, as the PS/2 mouse
-has.
+step too, and a serial mouse has worked on a real PS/2, as the PS/2
+mouse has.
 
-`moused` follows FreeBSD's: its packet decoding is that of FreeBSD's
-`moused` (`r_protocol`), including a Logitech mouse's middle button in a
-fourth byte. `moused`'s selection follows FreeBSD's syscons
-(`scmouse.c`): a word is a run of non-spaces or of spaces on one line,
-three clicks take the line, each line's trailing blanks are dropped and
-lines are joined by carriage returns, and the right or middle button
-pastes, as with FreeBSD's `moused`. Like Linux's console, anything
-written to the screen ends the selection.
+`moused` decodes packets as FreeBSD's `moused` does (`r_protocol`),
+including a Logitech mouse's middle button in a fourth byte. Selecting
+text follows FreeBSD's syscons (`scmouse.c`). A word is a run of
+non-spaces or of spaces on one line, and three clicks take the line.
+Each line's trailing blanks are dropped, and lines are joined by
+carriage returns. The right or middle button pastes, as with FreeBSD's
+`moused`. As on Linux's console, anything written to the screen ends the
+selection.
 
-`vt.c` keeps xterm's mouse modes 1000 and 1002 as flags of the screen.
-`moused` reads them through `CONS_MOUSE` with each move, and while either
-mode is set and Shift is not held, it types xterm's report for each button
-instead of selecting.
+A program can ask for the mouse itself, with xterm's mouse modes 1000
+and 1002. `vt.c` keeps the two modes as flags of the screen, and
+`moused` reads them through `CONS_MOUSE` with each move. While either
+mode is set and Shift is not held, `moused` types xterm's report for
+each button instead of selecting.
 
 ## The serial ports
 
-`usr/src/sys/i286at/com.c` drives COM1 at 3F8 with interrupt request 4,
-and COM2 at 2F8 with 3. A port is taken to be present if its line
-control register keeps what is written to it. Speeds are set with
-`stty`, from 50 to 9600, with 19200 and 38400 as `exta` and `extb`. A
-port always sends eight bits with no parity. The tty layer generates
-parity in software when asked for it, as upstream's does. The port's
-lines are not watched: an open port is assumed to have a terminal on it.
-Closing a port with `hupcl` set drops DTR. The driver moves one
-character at a time; it does not use a 16550's FIFO. `com.c`'s comments
-say why the driver writes a speed's divisor only when the speed changes.
+`usr/src/sys/i286at/com.c` drives COM1 at port 3F8 with interrupt
+request 4, and COM2 at port 2F8 with interrupt request 3. A port is
+taken to be present if its line control register keeps what is written
+to it. Speeds are set with `stty`, from 50 to 9600, and 19200 and 38400
+are called `exta` and `extb`. A port always sends eight bits with no
+parity. The tty layer generates parity in software when asked for it, as
+upstream's does. The driver does not watch the port's modem lines, and
+assumes that an open port has a terminal on it. Closing a port with
+`hupcl` set drops DTR. The driver moves one character at a time, and
+does not use a 16550's FIFO. `com.c`'s comments say why the driver
+writes a speed's divisor only when the speed changes.
 
 ## The parallel port
 
 [`usr/src/sys/i286at/lp.c`](../usr/src/sys/i286at/lp.c) is upstream's
-LP-11 driver, changed to drive a PC printer port; `lp.c`'s opening
-comment says how the driver finds the ports, and describes the PC's
-handshake. The driver provides `/dev/lp0` to `lp2`, as many as `NLP` in
-`sys/conf/PC` (1), with minor numbers 8 apart as upstream's are. `lp.c`
-still does everything upstream's driver does to the text. Opening a
-printer that is off line, out of paper or in error fails with `EIO`, and
-`lpd` waits and tries again. The driver claims its interrupt when the
-port is first opened, so if a network card already has that interrupt,
-opening the port fails with `EBUSY`.
+LP-11 driver, changed to drive a PC printer port. Its opening comment
+says how the driver finds the ports, and describes the PC's handshake.
+The driver can provide `/dev/lp0` to `lp2`. `NLP` in `sys/conf/PC` sets
+how many there are, which is 1 as shipped, and their minor numbers are 8
+apart, as upstream's are. `lp.c` still does everything upstream's driver
+does to the text. Opening a printer that is off line, out of paper or in
+error fails with `EIO`, and `lpd` waits and tries again. The driver
+claims its interrupt when the port is first opened, so if a network card
+already has that interrupt, opening the port fails with `EBUSY`.
 
 `lp.c` fixes three bugs in upstream's driver:
 
 - Upstream's driver sent a NUL as its first character.
-- Once the port was closed, the clock stopped checking, so a character
-  taken from the queue but not yet sent waited for the next open.
+- Once the port was closed, the driver's clock routine stopped checking
+  the port, so a character taken from the queue but not yet sent waited
+  for the next open.
 - `MAKEDEV` made `lp1` minor 1, which the driver takes to be `lp0` in
   capitals-only mode. This system's `MAKEDEV` makes `lp1` minor 8.
 
 ## Tests
 
 `tests/vt`, `tests/system`, `tests/lp` and `tests/mouse` test these
-([what each suite checks](../tests/README.md#what-each-suite-checks)). The test printer is
-never busy, so the driver's waiting for a busy printer, or for one that
-is off line, is not tested.
+drivers ([what each suite
+checks](../tests/README.md#what-each-suite-checks)). The test printer is
+never busy, so no test covers how the driver waits for a printer that is
+busy or off line.
 
 ## Not done
 
 - What the screens and the keyboard lack is in cons(4), under BUGS.
 - A PS/2 mouse plugged in after start-up is not found, and the mouse's
   wheel and extra buttons are not read.
-- Modem control on the serial ports, and a 16550's FIFO.
+- The serial driver has no modem control, and does not use a 16550's
+  FIFO.
 - The screens, the keyboard and the display going off have run on a
   real machine, but no test can hear the bell, and no printer has been
   on a real parallel port.

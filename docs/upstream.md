@@ -1,11 +1,10 @@
 # The upstream branch
 
-How the `upstream` branch is kept: taking a new 2.11BSD patch, what
-`main` leaves out, and where the branch came from.
-
-`upstream` holds 2.11BSD exactly as Steven Schultz distributes it. It has
-none of our changes, so `git diff upstream main` shows the port and
-nothing else.
+The `upstream` branch holds 2.11BSD exactly as Steven Schultz distributes
+it. It has none of our changes, so `git diff upstream main` shows the
+port and nothing else. This page explains how to add a new 2.11BSD patch
+to the branch, which parts of 2.11BSD the port leaves out, and where the
+branch came from.
 
 ## Taking a new patch
 
@@ -13,15 +12,15 @@ No new patch has been taken yet. Patch 501 will be the first.
 
 1. Add the patch to `reference/MANIFEST` as `upstream/patches/NNN` and
    fetch it.
-2. Read it. A 2.11BSD patch is a mail message: a description, then
-   instructions, then some mix of context diffs, shell archives and
-   uuencoded tar files. The instructions assume a running system and
-   paths starting at `/`.
+2. Read the patch. A 2.11BSD patch is a mail message that starts with a
+   description and instructions, followed by some mix of context diffs,
+   shell archives and uuencoded tar files. The instructions assume a
+   running system and paths starting at `/`.
 3. Check out `upstream` in a separate work tree
    (`git worktree add ../2.11BSD-upstream upstream`) and follow the
    instructions there by hand, treating the work tree as `/`. Skip steps
-   that rebuild or install things. Changes to files that are not in
-   `upstream` can't be applied; list them in the commit message.
+   that rebuild or install things. You can't apply changes to files that
+   are not in `upstream`, so list those changes in the commit message.
 4. Commit as "2.11BSD patch NNN", then merge `upstream` into `main`.
 
 ## What main leaves out
@@ -44,19 +43,21 @@ Each one is specific to the PDP-11 or was only needed on the PDP-11:
 | `libkern` | the parts of the C library that the PDP-11 kernel uses; the 286 kernel compiles its own (`sys/conf/Make.i286`) |
 | `games/pdp` | written in PDP-11 assembly |
 
-`mkhosts`'s Makefile runs but installs nothing, as upstream's does.
-`mkhosts` needs the C library's `/etc/hosts` lookup code
-(`net/hosttable`), which the library leaves out for `named`'s
-(`HOSTLOOKUP` in `lib/libc/Makefile`), so `mkhosts` does not link, and
-nothing would read the database it makes.
+`mkhosts` is not installed either. Its Makefile runs but installs
+nothing, as in 2.11BSD. The C library can be built with one of two
+versions of the code that looks up host names, the one for `/etc/hosts`
+(`net/hosttable`) or the one for `named`, and ours has the one for
+`named` (`HOSTLOOKUP` in `lib/libc/Makefile`). `mkhosts` needs the
+`/etc/hosts` version, so `mkhosts` does not link, and nothing would read
+the database it makes.
 
 ## Where it came from
 
 The `upstream` branch comes from the patch level 500 install tape ("35th
 Anniversary Edition", November 2026), `PL500.tap.bz2`, at
 <https://www.tuhs.org/Archive/Distributions/UCB/2BSD/2.11BSD/Patches/>.
-Each later patch is published as its own file in the same directory. The
-maintainer's own site is `ftp.2bsd.com`.
+Each later patch is published as its own file in the same directory.
+2.11BSD's maintainer also has a site, `ftp.2bsd.com`.
 
 The tape is a SimH `.tap` image that holds nine files:
 
@@ -74,9 +75,9 @@ file 6. Most of `/usr/include`'s files are links into `/sys`, and `/sys`
 is itself a link to `usr/src/sys`. The import adds that one link at the
 top of the tree so the others work.
 
-The first commit on `upstream` holds the source trees: files 7 and 8, and
-`/usr/include`. The second holds the rest of `/usr` that has no source in
-`usr/src`, taken from file 6:
+The first commit on `upstream` holds the source trees, which are files 7
+and 8 and `/usr/include`. The second commit holds the rest of `/usr` that
+has no source in `usr/src`, taken from file 6:
 
 | path | contents |
 |------|----------|
@@ -86,10 +87,10 @@ The first commit on `upstream` holds the source trees: files 7 and 8, and
 | `usr/pub` | `ascii`, `eqnchar` and `greek` |
 | `usr/adm` | `daily`, `weekly` and `monthly`, the scripts `cron` runs |
 
-The third holds `usr/share/font` from file 6: the font width tables that
-`troff` uses for the phototypesetter. `usr/src/share/font` has the same
-files, and its Makefile installs them, so `main` does not keep this
-copy.
+The third commit holds `usr/share/font` from file 6, the font width
+tables that `troff` uses for the phototypesetter. `usr/src/share/font`
+has the same files, and its Makefile installs them, so `main` does not
+keep the copy in `usr/share/font`.
 
 These parts of the tape are not imported:
 
@@ -106,13 +107,16 @@ These parts of the tape are not imported:
   old `dump` format, and no tool in this repository reads that format
   yet.
 
-Git does not keep some things from the tape: file modes other than the
-executable bit, owners, time stamps, and empty directories. The empty
-directories are each library's `profiled/` (where the Makefiles put
-profiled object files), `usr.sbin/sendmail.MX/cf.named`, and INGRES's
+Git can't keep everything that is on the tape. It loses owners, time
+stamps, empty directories, and file modes other than the executable bit.
+The empty directories are each library's `profiled/` (where the Makefiles
+put profiled object files), `usr.sbin/sendmail.MX/cf.named`, and INGRES's
 `data/base`. A build has to create the `profiled/` directories.
 
 ## Checking the import
+
+These commands import the tape again, onto a branch named
+`upstream-check`, and compare that branch with `upstream`:
 
 ```sh
 tools/fetch-reference.py PL500
@@ -123,12 +127,12 @@ git diff --stat upstream-check "$(git rev-list --reverse upstream | sed -n 3p)"
 git branch -D upstream-check
 ```
 
-No output from the diffs means the three import commits match the tape.
+If the diffs print nothing, the three import commits match the tape.
 
 ## 2.11BSD's own papers
 
-2.11BSD's own papers document the code we keep. They are in `usr/doc`,
-as troff source. The ones that matter for the port:
+2.11BSD comes with papers that document the code we keep. They are in
+`usr/doc`, as troff source. These are the ones that matter for the port:
 
 | under `usr/doc/` | what |
 |------|------|
