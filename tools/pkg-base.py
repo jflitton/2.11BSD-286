@@ -141,6 +141,26 @@ PACKAGES = [
 ]
 
 
+# What pkg says when one of the packages is first installed: how to start
+# what it holds, since nothing in a package starts by being installed
+MESSAGES = {
+    'rcmds': [
+        'To let other machines use rlogin, rsh and rcp to this one, remove the # from',
+        'the login and shell lines in /etc/inetd.conf.  To start rwhod when the system',
+        'starts, set rwhod=YES in /etc/rc.conf.'],
+    'lp': ['To start lpd when the system starts, set lpd=YES in /etc/rc.conf.'],
+    'acct': [
+        'To start accounting when the system starts, set accounting=YES in',
+        '/etc/rc.conf.'],
+    'named': [
+        'To start named when the system starts, write /etc/named.boot (named(8)) and',
+        'set named=YES in /etc/rc.conf.'],
+    'ntp': [
+        'To start ntpd when the system starts, name the machines to take the time from',
+        'in /etc/ntp.conf and set ntpd=YES in /etc/rc.conf.'],
+}
+
+
 def base(name):
     return name.startswith('base-')
 
@@ -534,6 +554,7 @@ def with_parents(members, every):
 def meta_lines(name, comment, version, members):
     lines = [('name', name), ('version', version), ('comment', comment),
              ('origin', 'system/' + name)]
+    lines += [('message', line) for line in MESSAGES.get(name, [])]
     lines += [('config', '/' + m.rel) for m in members if is_config(m)]
     if name == 'base-kernel':
         lines.append(('kernel', '/unix'))

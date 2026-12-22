@@ -584,6 +584,34 @@ def main():
     pkg('delete', '-y', 'ksh2')
     os.remove(passwd)
 
+    # a message to whoever installs a package: last, once, and not for an upgrade
+    said = [('message', 'To start it, set chat=YES.'), ('message', 'It is off now.')]
+    chat = {'usr/local/chat': b'chat\n'}
+    build('chat', '1', chat, extra=said)
+    build('zchat', '1', {'usr/local/zchat': b'z\n'}, extra=[('message', 'Hello.')])
+    index()
+    tail = '\nMessage from chat-1:\nTo start it, set chat=YES.\nIt is off now.\n'
+    code, out = pkg('install', '-y', 'chat', 'zchat')
+    check(code == 0 and out.endswith('Installing zchat-1...\n' + tail +
+                                     '\nMessage from zchat-1:\nHello.\n'),
+          'the messages come after all that is installed', out)
+    code, out = pkg('info', 'chat')
+    check(out.endswith('\nMessage        :\nTo start it, set chat=YES.\nIt is off now.\n'),
+          '...and info shows one again', out)
+    build('chat', '2', chat, extra=said)
+    index()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and 'Upgrading chat from 1 to 2' in out and 'Message' not in out,
+          'an upgrade shows none', out)
+    pkg('delete', '-y', 'chat', 'zchat')
+    code, out = pkg('add', os.path.join(REPO, 'All', 'chat-1.pkg'))
+    check(code == 0 and out == 'Installing chat-1...\n' + tail, 'add shows it too', out)
+    pkg('delete', '-y', 'chat')
+    os.unlink(os.path.join(REPO, 'All', 'chat-1.pkg'))
+    os.unlink(os.path.join(REPO, 'All', 'chat-2.pkg'))
+    os.unlink(os.path.join(REPO, 'All', 'zchat-1.pkg'))
+    index()
+
     # the network misbehaving
     conf('server %s' % (base + '/damaged/'), 'key %s' % pub)
     code, out = pkg('install', '-y', 'hello')

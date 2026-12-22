@@ -37,6 +37,7 @@ table:
 | `origin` | where the package comes from, shown by `pkg info`. `system/NAME` makes the package one of the system's ([below](#the-system-as-one)) |
 | `www`, `maintainer`, `licenses`, `prefix` | shown by `pkg info` |
 | `desc` | a line of the description, as many as it has |
+| `message` | a line of a message to whoever installs the package, as many as it has. `pkg` 0.18 and later show it |
 | `shell` | a program in the package that is a login shell, as a path from `/`, as many as it has |
 | `config` | a file of the package that the system may change, its settings, as a path from `/`, as many as it has ([below](#settings-and-the-kernel)) |
 | `kernel` | a file of the package that is a kernel ([below](#settings-and-the-kernel)) |
@@ -46,6 +47,10 @@ shows them nowhere. `pkg` adds each `shell` to `/etc/shells` when it
 installs the package, and takes the shell out when it removes the
 package. `pkg` refuses to remove a shell, or to upgrade to a version
 without the shell, while the shell is someone's login shell.
+
+`pkg` shows a package's message when the package is first installed, after
+everything else is installed, and not when it is upgraded. `pkg info`
+shows the message again.
 
 A file must be a regular file, a directory, a symbolic link, or another
 name for a file before it in the package (a hard link). A path
@@ -186,7 +191,10 @@ The `base-` packages are the system:
 
 The parts a system can do without are packages of their own. Among them
 are most of the daemons that are off as shipped, and programs for
-hardware or other systems that few people have:
+hardware or other systems that few people have. Installing a daemon does
+not start it, as on FreeBSD. The release's disk image has every package,
+so its system would otherwise run them all. The package's message says how
+to turn the daemon on instead (`MESSAGES` in `tools/pkg-base.py`):
 
 | package | what it has |
 |---|---|

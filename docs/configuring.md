@@ -160,7 +160,8 @@ network, change the last line to, for example, `ALL: LOCAL 192.168.0.`
 
 Some servers run all the time instead. Each one starts at boot if its
 variable in `/etc/rc.conf` is set to `YES`. Where the table names a
-package, install it with `pkg install` first:
+package, install it with `pkg install` first. Installing the package
+doesn't start the server by itself:
 
 | Variable | Server | Package |
 |---|---|---|

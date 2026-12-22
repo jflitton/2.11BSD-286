@@ -199,6 +199,20 @@ def needed(proto):
     return sorted(out)
 
 
+def unknown(proto):
+    """The settings the packages' messages name that /etc/rc.conf doesn't have
+    turned off, or longer lines than a screen's, as lines"""
+    conf = next(open(m.src).read() for m in pkg_base.read_proto(proto)
+                if m.rel == 'etc/rc.conf')
+    out = []
+    for name, lines in pkg_base.MESSAGES.items():
+        out += ['%s: too long: %s' % (name, l) for l in lines if len(l) > 79]
+        out += ['%s: %s=NO is not in /etc/rc.conf' % (name, v)
+                for v in re.findall(r'(\w+)=YES', ' '.join(lines))
+                if not re.search('(?m)^%s=NO$' % v, conf)]
+    return out
+
+
 def main():
     if os.path.exists(WORK):
         remove(WORK)
@@ -209,8 +223,14 @@ def main():
     found = needed(PROTO)
     check(not found, 'no program in a base- package needs an optional one', '\n'.join(found))
     os.makedirs(ROOT)
+    found = unknown(PROTO)
+    check(not found, 'what the packages\' messages say to set is in /etc/rc.conf',
+          '\n'.join(found))
     bad = install(made)
     check(not bad, 'pkg installs them all', '\n'.join(bad))
+    code, out = pkg('info', 'lp')
+    check('\nMessage        :\n%s\n' % pkg_base.MESSAGES['lp'][0] in out,
+          'pkg info shows a package\'s message', out)
     diffs = compare(PROTO)
     check(not diffs, 'the root is the proto\'s', '\n'.join(diffs))
     code, out = pkg('check', '-a')
