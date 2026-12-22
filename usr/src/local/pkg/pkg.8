@@ -138,7 +138,7 @@ With no package, or with
 list the installed packages.
 Otherwise show what is known of each package:
 when it was installed, from where, the space it takes,
-its description.
+its description, and the message it showed when it was installed.
 .B \-e
 says nothing: the exit status is 0 if the packages are installed.
 .B \-l
@@ -241,14 +241,18 @@ describes it in lines of a key and a value:
 .BR maintainer ,
 .BR licenses ,
 .B desc
-for each line of its description, and
+for each line of its description,
+.B message
+for each line of a message to whoever installs it, and
 .B shell
 for each of its programs that is a login shell.
 .I Pkg
-adds those to
+adds the shells to
 .I /etc/shells
 and takes them out again,
 and will not remove a shell that is someone's login shell.
+It shows a package's message when the package is first installed,
+and not when it is upgraded.
 .PP
 A file may be a regular file, a directory, a symbolic link,
 or another name for a file before it in the package (a hard link).

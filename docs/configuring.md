@@ -113,6 +113,9 @@ Mail between users of the same machine works as installed.
 
 ## Printers
 
+The printer commands are in the package `lp`. If the system has no `lpr`,
+add them with `pkg install lp`.
+
 `lpd` is the program that prints the jobs people queue. It is off as
 shipped. To start it each time the system starts, set `lpd=YES` in
 `/etc/rc.conf` and reboot. If a job doesn't print, look for `lpd`'s
@@ -142,7 +145,9 @@ last examples in `/etc/printcap` show how.
 Each line in `/etc/inetd.conf` is one service. As shipped, only `ftp` and
 `telnet` are on, and `rsh`, `rlogin`, `finger` and the others have lines
 that you can turn on. Remove the `#` before a line to turn the service
-on, or add one to turn it off. Then have `inetd` read the file again:
+on, or add one to turn it off. The servers for `rsh` and `rlogin` are in
+the package `rcmds`, so install that first with `pkg install rcmds`. Then
+have `inetd` read the file again:
 
 ```sh
 ps ax | grep inetd      # its process number, such as 52
@@ -154,17 +159,20 @@ starts through `tcpd`. As shipped, everyone may. To accept only one
 network, change the last line to, for example, `ALL: LOCAL 192.168.0.`
 
 Some servers run all the time instead. Each one starts at boot if its
-variable in `/etc/rc.conf` is set to `YES`:
+variable in `/etc/rc.conf` is set to `YES`. Where the table names a
+package, install it with `pkg install` first. Installing the package
+doesn't start the server by itself:
 
-| Variable | Server |
-|---|---|
-| `named` | the name server, which needs `/etc/named.boot` (there are examples in `/usr/src/usr.sbin/named/master`) |
-| `rwhod` | who is logged in, for `rwho` and `ruptime` |
-| `routed` | routes, from the network's other routers |
-| `timed`, `ntpd` | the clock, from other machines |
-| `sendmail` | mail from other machines ([mail](#mail)) |
-| `lpd` | the printer spooler ([printers](#printers)) |
-| `accounting` | a record of each command as it ends, for `lastcomm` and `sa` |
+| Variable | Server | Package |
+|---|---|---|
+| `named` | the name server, which needs `/etc/named.boot` (there are examples in `/usr/src/usr.sbin/named/master`) | `named` |
+| `rwhod` | who is logged in, for `rwho` and `ruptime` | `rcmds` |
+| `routed` | routes, from the network's other routers | |
+| `timed` | the clock, from other machines that run `timed` | |
+| `ntpd` | the clock, from the machines in `/etc/ntp.conf` | `ntp` |
+| `sendmail` | mail from other machines ([mail](#mail)) | |
+| `lpd` | the printer spooler ([printers](#printers)) | `lp` |
+| `accounting` | a record of each command as it ends, for `lastcomm` and `sa` | `acct` |
 
 ## Running commands as root
 
@@ -398,7 +406,7 @@ prints:
 | hourly | `sendmail -q`, to send mail still queued |
 | 00:05 daily | `/usr/adm/daily`, which totals the accounting if it is on, keeps eight days of the mail and daemon logs, removes old `msgs`, runs each user's `calendar`, lists the mail queue, and cleans UUCP's spool if `uucp` is installed |
 | 00:15 Sunday | `/usr/adm/weekly`, which keeps four weeks of `messages` and `cron`'s log, and rebuilds `whatis` for `man -k` and the list that `find` searches by name |
-| 00:35 on the 1st | `/usr/adm/monthly`, which totals each user's login time with `ac -p` and keeps six months of `wtmp` |
+| 00:35 on the 1st | `/usr/adm/monthly`, which totals each user's login time with `ac -p` if `acct` is installed, and keeps six months of `wtmp` |
 
 Each user can add their own jobs with `crontab -e`.
 

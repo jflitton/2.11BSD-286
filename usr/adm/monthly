@@ -1,14 +1,19 @@
 #! /bin/sh -
 # /usr/adm/monthly, which cron runs on the first of each month, mailing
 # root what it prints (/etc/crontab).  Upstream's, but that it moves
-# wtmp's older copies along only if they are there.
+# wtmp's older copies along only if they are there.  And ac is in a
+# package of its own, acct, so it totals the logins only if ac is
+# installed.
 #
 PATH=/usr/sbin:/usr/ucb:/bin:/usr/bin
 echo "Subject: monthly run output"
 
-echo ""
-echo "Doing login accounting:"
-ac -p | sort -nr +1
+if test -x /usr/sbin/ac
+then
+	echo ""
+	echo "Doing login accounting:"
+	ac -p | sort -nr +1
+fi
 
 echo ""
 echo "Rotating wtmp file:"

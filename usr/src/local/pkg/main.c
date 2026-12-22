@@ -353,6 +353,7 @@ run(struct job *j, int n, int tags, const char *question)
 		bad |= (j[i].a ? install_avail(j[i].a, prefix) :
 			remove_package(j[i].name, prefix)) < 0;
 	}
+	showmessages();
 	return bad;
 }
 
@@ -689,6 +690,7 @@ cmd_add(char **args, int n)
 
 	for (i = 0; i < n; i++)
 		bad |= install_file(args[i], args[i], NULL, NULL, "", opt['f']) < 0;
+	showmessages();
 	return bad;
 }
 
@@ -704,6 +706,20 @@ static const char *const fields[] = {
 	"origin", "Origin", "abi", "Architecture", "prefix", "Prefix", "licenses", "Licenses",
 	"maintainer", "Maintainer", "www", "WWW", "comment", "Comment", "shell", "Shells", NULL
 };
+
+/* key's lines, under label */
+static void
+showlines(struct meta *m, const char *key, const char *label)
+{
+	char **v = metavalues(m, key);
+	int k;
+
+	if (v[0])
+		say("%-15s:\n", label);
+	for (k = 0; v[k]; k++)
+		say("%s\n", v[k]);
+	freev(v);
+}
 
 static void
 showmeta(struct meta *m, struct record *r)
@@ -732,12 +748,8 @@ showmeta(struct meta *m, struct record *r)
 	if (r)
 		row(r->server ? "Repository" : "Installed from", r->server ? r->server : r->from);
 	row("Flat size", size_str(m->flatsize));
-	v = metavalues(m, "desc");
-	if (v[0])
-		say("Description    :\n");
-	for (k = 0; v[k]; k++)
-		say("%s\n", v[k]);
-	freev(v);
+	showlines(m, "desc", "Description");
+	showlines(m, "message", "Message");
 }
 
 static int

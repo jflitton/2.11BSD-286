@@ -494,6 +494,11 @@ them, `rcp`, `rlogin`, `rsh`, `timedc` and `traceroute` run as root, so
 that they can bind a reserved port or open a raw socket. `talk` runs
 with the group `tty`.
 
+The package `rcmds` has `rcp`, `rlogin`, `rsh`, `rdist`, `rwho` and
+`ruptime`, with their servers `rexecd`, `rlogind`, `rshd` and `rwhod`.
+`ntpd` and `ntpdc` are in the package `ntp`. The rest are in the `base-`
+packages.
+
 `talk` draws its two windows with upstream's `libcurses`. `tcpd` and its
 four companions share `libwrap`, which upstream's Makefile also builds
 for them. `tcpdmatch` and `tcpdchk` define some of `libwrap`'s functions

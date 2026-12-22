@@ -957,6 +957,37 @@ keepkernel(char **kern, const char *target)
 	return r;
 }
 
+/* What the packages newly installed say in +PKG's message lines, kept to be shown after
+   what pkg says of installing them */
+static char *messages;
+
+static void
+keepmessage(struct meta *m)
+{
+	char **v = metavalues(m, "message"), *p;
+	int i;
+
+	for (i = 0; v[i]; i++) {
+		if (i)
+			p = xsprintf("%s%s\n", messages, v[i]);
+		else
+			p = xsprintf("%s\nMessage from %s-%s:\n%s\n", messages ? messages : "",
+				m->name, m->version, v[i]);
+		free(messages);
+		messages = p;
+	}
+	freev(v);
+}
+
+void
+showmessages(void)
+{
+	if (messages)
+		say("%s", messages);
+	free(messages);
+	messages = NULL;
+}
+
 int
 install_file(const char *file, const char *from, const char *server, const char *expect,
 	const char *prefix, int force)
@@ -1059,6 +1090,8 @@ install_file(const char *file, const char *from, const char *server, const char 
 				etcshells(sh[i], 1);
 			freev(sh);
 			handover(s);
+			if (!s->have_old)
+				keepmessage(&s->new.m);
 		}
 	}
 	for (i = 0; i < s->ntook; i++) {

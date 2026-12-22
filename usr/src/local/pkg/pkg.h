@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.17"
+#define PKG_VERSION	"0.18"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -134,6 +134,7 @@ int install_file(const char *file, const char *from, const char *server,
 						   that version is installed */
 int remove_package(const char *name, const char *prefix);	/* refuses while a shell
 						   of its is in use */
+void showmessages(void);	/* the messages of the packages newly installed, once */
 int check_package(struct record *r);	/* says what has changed; -1 if anything */
 int package_meta(const char *file, struct meta *m);
 

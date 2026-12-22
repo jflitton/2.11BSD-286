@@ -230,6 +230,19 @@ stays on the server, unlisted. A package older than the one the list
 names is refused. If you give `pkg-publish.py` no packages, it only drops
 the lines of older versions, if the list has any.
 
+`-d NAME` drops a package from the list. The package stays on the server,
+but no `pkg` installs it any more. When `tools/pkg-base.py` stops making a
+`base-` or `src-` package, because its files moved to another package, the
+old name has to leave the list in the same publish as the new packages.
+Otherwise a new system would install both. `pkg-publish.py` refuses to
+publish a new `base-` package until you do this, and prints the `-d`
+options to add. They go before `.env`:
+
+```sh
+tools/pkg-publish.py -d base-lp .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+    http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/release/packages/*.pkg
+```
+
 `pkg-upload.sh` checks that each new package is not in the bucket,
 uploads it, reads it back through the server, then uploads `index.sig`
 and `index`. `pkg-upload.sh` needs the AWS CLI, signed in. If you give it

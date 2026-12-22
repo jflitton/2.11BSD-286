@@ -12,7 +12,9 @@ contents and mode, the owner and group each record gives it (pkg runs
 as a user here, and gives no file away), each hard link, each symbolic
 link and each directory, with nothing extra except pkg's own records,
 and nothing missing except what pkg-base.py leaves out.  The records must be the ones
-pkg-base.py writes for an image, and pkg check must pass.
+pkg-base.py writes for an image, and pkg check must pass.  And no program in
+a base- package may name a file or directory that only an optional package
+has, because a system can be without the optional ones.
 
 Then a patch: the same root with a program, a config file and the
 kernel changed.  Only the packages that hold those files are made
@@ -24,7 +26,7 @@ then have the sources under /usr/src.  A patch to one source file
 remakes only that file's package, with that file's modification time
 now and the other files' times unchanged.
 """
-import importlib.util, os, shutil, subprocess, sys, time
+import importlib.util, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, '..', '..', 'tools')
@@ -167,6 +169,50 @@ def unreadable(proto):
                   for m in ms if m.kind == 'f' and not m.mode & 0o400)
 
 
+# Directories programs only search, which may be missing: ld's for libraries,
+# and login's for commands
+SEARCHED = ['usr/local/lib', 'usr/games']
+
+
+def needed(proto):
+    """The paths a base- package's programs name that only an optional package
+    has, as lines.  A path not in the proto counts as the nearest directory
+    above it that is: /usr/spool/uucp/LCK.tty00 needs /usr/spool/uucp."""
+    cuts = pkg_base.cut(pkg_base.read_proto(proto))
+    home = {}
+    for name, ms in cuts.items():
+        for m in ms:
+            if pkg_base.base(name) or m.rel not in home:
+                home[m.rel] = name
+    out = set()
+    for name, ms in cuts.items():
+        for m in ms if pkg_base.base(name) else []:
+            data = open(m.src, 'rb').read() if m.kind == 'f' else b''
+            if data[:2] != pkg_base.MAGIC:
+                continue
+            for path in re.findall(rb'/((?:usr|etc|var|bin|lib|sbin)/[\w./+-]+)', data):
+                path = path.decode()
+                while path and path not in home:
+                    path = path.rpartition('/')[0]
+                if path and path not in SEARCHED and not pkg_base.base(home[path]):
+                    out.add('/%s, in %s, names /%s, in %s' % (m.rel, name, path, home[path]))
+    return sorted(out)
+
+
+def unknown(proto):
+    """The settings the packages' messages name that /etc/rc.conf doesn't have
+    turned off, or longer lines than a screen's, as lines"""
+    conf = next(open(m.src).read() for m in pkg_base.read_proto(proto)
+                if m.rel == 'etc/rc.conf')
+    out = []
+    for name, lines in pkg_base.MESSAGES.items():
+        out += ['%s: too long: %s' % (name, l) for l in lines if len(l) > 79]
+        out += ['%s: %s=NO is not in /etc/rc.conf' % (name, v)
+                for v in re.findall(r'(\w+)=YES', ' '.join(lines))
+                if not re.search('(?m)^%s=NO$' % v, conf)]
+    return out
+
+
 def main():
     if os.path.exists(WORK):
         remove(WORK)
@@ -174,9 +220,17 @@ def main():
     v1 = os.path.join(WORK, 'v1')
     made = tool('packages', PROTO, '1', v1).split()
     check(len(made) == len(pkg_base.PACKAGES), 'a package for each of the system\'s', made)
+    found = needed(PROTO)
+    check(not found, 'no program in a base- package needs an optional one', '\n'.join(found))
     os.makedirs(ROOT)
+    found = unknown(PROTO)
+    check(not found, 'what the packages\' messages say to set is in /etc/rc.conf',
+          '\n'.join(found))
     bad = install(made)
     check(not bad, 'pkg installs them all', '\n'.join(bad))
+    code, out = pkg('info', 'lp')
+    check('\nMessage        :\n%s\n' % pkg_base.MESSAGES['lp'][0] in out,
+          'pkg info shows a package\'s message', out)
     diffs = compare(PROTO)
     check(not diffs, 'the root is the proto\'s', '\n'.join(diffs))
     code, out = pkg('check', '-a')
