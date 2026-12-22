@@ -362,8 +362,8 @@ $services$services$services${CTRLD}" \
     --boot system$case
 
 serial=$out/serial.txt
-for want in "root has no password: run passwd" \
-    "No user accounts yet: run adduser" "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
+for want in "root has no password.  Use the passwd command" \
+    "No user accounts yet.  Use the adduser command" "shell-ok /root" "/tmp/dir" "same" "xa" "xb" "xc" "status 3" \
     "/dev/acctlog /dev/console /dev/consolectl /dev/errlog /dev/fl0 /dev/fl1 " "master.passwd" \
     "in-csh" "n=3 b v42" "f:/etc/motd" "f:/etc/group" "hist one two" \
     "said xy" "isdir" "st=4" "^fresh-ok" "^moved-ok" \
@@ -378,7 +378,7 @@ for want in "root has no password: run passwd" \
     "lo0: flags=9<UP,LOOPBACK>" "inet 127.0.0.1 netmask 0xff000000" \
     "2 packets transmitted, 2 packets received" "Connected to 127.0.0.1" \
     "db-same" "Added guest, uid 100, in /home/guest." \
-    "Also in: wheel staff" "^wheel:\*:0:root,guest" "^staff:\*:10:guest" \
+    "Also in groups: wheel staff" "^wheel:\*:0:root,guest" "^staff:\*:10:guest" \
     "rw-r--r-- *1 guest *guest .* .cshrc" \
     "rw-r--r-- *1 guest *guest .* .exrc" "pg-at-line[1-9][0-9]" \
     "guest:\*:100:31:Gus Guest,,,:/home/guest:/bin/tcsh" \
@@ -495,7 +495,7 @@ import re, sys
 text = open(sys.argv[1], encoding="latin-1", newline="").read().replace("\r\0\n", "\n").replace("\r\n", "\n")
 termcap = open(sys.argv[2], encoding="latin-1").read()[:20480]
 bad = [w for w in ("erase DEL, kill ^U, intr ^C", "over-ne0 xterm\n",
-                   "root has no password: run passwd to set one.\n",
+                   "root has no password.  Use the passwd command to set one.\n",
                    "same-in", "dd-done", "\nerase-ok\n", "\033[80;1H",
                    "\ntwo\nhree\nvi-done", "\nterm-keys\n",
                    "\nvt220-keys\n", "\nin-tcsh-1\n", "\nsh-again\n",

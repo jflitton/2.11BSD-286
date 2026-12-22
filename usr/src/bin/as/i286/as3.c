@@ -57,7 +57,7 @@ ob(b)
 		} else if (s != SBSS)
 			putc(b, sfp[s]);
 		else if (b)
-			error("the bss cannot have anything in it", "");
+			error("data not allowed in bss", "");
 	}
 	if (loc[s]++ == 0177777)
 		fatal("more than 64K in a segment", "");
@@ -103,7 +103,7 @@ register struct expr *e;
 		/* an image is not linked: it can refer only to its
 		   own text */
 		if (type != R_OFF || e->e_sect != STEXT)
-			error("an image has no segments and no other files", "");
+			error("segments and external symbols not allowed with -b", "");
 		return;
 	}
 	r.r_addr = loc[sect];
@@ -161,7 +161,7 @@ obyte(e)
 register struct expr *e;
 {
 	if (pass == 2 && !isnum(e))
-		error("an address will not go in a byte", "");
+		error("address does not fit in a byte", "");
 	ob((int)e->e_val);
 }
 
@@ -174,7 +174,7 @@ register struct expr *e;
 {
 	if (pass == 2) {
 		if (e->e_seg || e->e_sect == SABS)
-			error("a jump or a call to what is no address", "");
+			error("jump or call to a constant", "");
 		else if (e->e_sect != sect)
 			reloc(R_PCREL, e);
 	}
@@ -193,7 +193,7 @@ register struct expr *e;
 	d = (e->e_val & 0177777L) - ((long)loc[sect] + 1);
 	if (pass == 2 && (e->e_seg || e->e_sect != sect || d < -128 ||
 	    d > 127))
-		error("a short jump does not reach", "");
+		error("short jump out of range", "");
 	ob((int)d);
 }
 
@@ -231,7 +231,7 @@ outstart()
 		size[i] = loc[i];
 	if (flat) {
 		if (origin + (long)size[STEXT] > 0200000L)
-			fatal("an image cannot go past 64K", "");
+			fatal("image is more than 64K", "");
 		if ((sfp[STEXT] = fopen(outfile, "w")) == NULL)
 			fatal("cannot create %s", outfile);
 		return;
@@ -315,7 +315,7 @@ outfinish()
 		return;
 	for (i = STEXT; i < nsect; i++)
 		if (loc[i] != size[i])
-			fatal("the passes do not agree (phase error)", "");
+			fatal("phase error between passes", "");
 	if (flat) {
 		/* only the bytes, with no header or symbols */
 		if (ferror(sfp[STEXT]))

@@ -214,7 +214,7 @@ handover(struct inst *s)
 				}
 			}
 		if (writerecord(&r) == 0)
-			say("%s%s took %d of %s's files over\n", s->prefix, s->new.m.name, n,
+			say("%s%s took over %d of %s's files\n", s->prefix, s->new.m.name, n,
 				s->whose[i]);
 		freerecord(&r);
 	}
@@ -234,16 +234,16 @@ in_the_way(struct inst *s, const char *path, const char *target)
 	if (mine && mine->type != 'd' && !S_ISDIR(st.st_mode))
 		return 0;
 	if (S_ISDIR(st.st_mode))
-		fail(s, "/%s is already there, as a directory", path);
+		fail(s, "/%s already exists, and is a directory", path);
 	else if ((who = owner(path, 0))) {
 		if (maytake(s, who, path, NULL)) {
 			take(s, path, who);
 			return 0;
 		}
-		fail(s, "/%s is already there, from package %s", path, who);
+		fail(s, "/%s already exists, from package %s", path, who);
 		free(who);
 	} else
-		fail(s, "/%s is already there, and no package installed it", path);
+		fail(s, "/%s already exists, and is not from a package", path);
 	return -1;
 }
 
@@ -337,7 +337,7 @@ begin(void *arg, struct tarentry *e)
 
 	if (!s->got_meta) {
 		if (strcmp(e->name, "+PKG") || e->type != '0' || e->size > METAMAX) {
-			fail(s, "it doesn't start with +PKG: not a package");
+			fail(s, "not a package: does not start with +PKG");
 			return -1;
 		}
 		s->meta = xmalloc(e->size + 1);
@@ -346,11 +346,11 @@ begin(void *arg, struct tarentry *e)
 	}
 	memset(&s->cur, 0, sizeof(s->cur));
 	if ((why = validpath(e->name)) || (e->name[0] == '+' && (why = "reserved name"))) {
-		fail(s, "it has a file that isn't allowed (%s: %s)", e->name, why);
+		fail(s, "file not allowed in a package (%s: %s)", e->name, why);
 		return -1;
 	}
 	if (findentry(&s->new, e->name) && e->type != '5') {
-		fail(s, "%s is in it twice", e->name);
+		fail(s, "%s is in the package twice", e->name);
 		return -1;
 	}
 	s->cur.path = e->name;
@@ -397,13 +397,13 @@ begin(void *arg, struct tarentry *e)
 			int r;
 
 			if (!from) {
-				fail(s, "%s is another name of %s, which isn't a file before it",
+				fail(s, "%s is a link to %s, which is not an earlier file",
 					e->name, e->linkname);
 				return -1;
 			}
 			if (metahas(&s->new.m, "config", e->name) ||
 			    metahas(&s->new.m, "config", e->linkname)) {
-				fail(s, "%s and %s are one config file: not allowed", e->name,
+				fail(s, "%s and %s are links to one config file: not allowed", e->name,
 					e->linkname);
 				free(from);
 				return -1;
@@ -483,7 +483,7 @@ begin(void *arg, struct tarentry *e)
 		pend(s);
 		return 0;
 	default:
-		fail(s, "%s is a kind of file pkg can't install (type %c)", e->name, e->type);
+		fail(s, "%s: can't install this type of file (%c)", e->name, e->type);
 		return -1;
 	}
 }
@@ -565,15 +565,15 @@ end(void *arg)
 		s->meta[s->metalen] = 0;
 		s->got_meta = 1;
 		if (parsemeta(s->meta, &s->new.m, &why) < 0) {
-			fail(s, "its +PKG is no good: %s", why);
+			fail(s, "bad +PKG: %s", why);
 			return -1;
 		}
 		if (s->expect && strcmp(s->new.m.name, s->expect)) {
-			fail(s, "it's package %s, not %s", s->new.m.name, s->expect);
+			fail(s, "it is package %s, not %s", s->new.m.name, s->expect);
 			return -1;
 		}
 		if (strcmp(s->new.m.abi, ABI)) {
-			fail(s, "it's for %s, not %s", s->new.m.abi, ABI);
+			fail(s, "built for %s, not %s", s->new.m.abi, ABI);
 			return -1;
 		}
 		if (readrecord(s->new.m.name, &s->old) == 0) {
@@ -678,7 +678,7 @@ remove_entry(struct meta *m, struct entry *e, const char *p)
 
 	if (e->type == 'f' && metahas(m, "config", e->path) && lstat(p, &st) == 0 &&
 	    !as_installed(e)) {
-		say("/%s was changed here, so it is kept\n", e->path);
+		say("Kept /%s, which has been changed\n", e->path);
 		return 0;
 	}
 	if (unlink(p) < 0 && errno != ENOENT) {
@@ -862,7 +862,7 @@ check_paths(struct inst *s)
 		for (i = 0; v[i]; i++)
 			if (!(e = findentry(&s->new, v[i] + 1)) || e->type == 'd' ||
 			    (k > 0 && e->type != 'f'))
-				fail(s, "its %s %s isn't a file in it", keys[k], v[i]);
+				fail(s, "bad +PKG: %s %s is not a file in the package", keys[k], v[i]);
 		freev(v);
 	}
 	if (s->have_old && (why = shells_in_use(&s->old.m, &s->new.m))) {
@@ -921,7 +921,7 @@ unpack(const char *file, struct tar *t, const char **err)
 	if ((status & 0377) == 0 && (status >> 8 & 0377) == 127)
 		*err = "can't run " GUNZIP;
 	else if (status)
-		*err = "it isn't a whole gzip file";
+		*err = "not a complete gzip file";
 	else
 		return 0;
 	return -1;
@@ -949,7 +949,7 @@ keepkernel(char **kern, const char *target)
 	if (link(target, tmp) == 0 && rename(tmp, old) == 0)
 		r = 1;
 	else {
-		warn("can't keep the kernel there as %s: %s", old, strerror(errno));
+		warn("can't save the old kernel as %s: %s", old, strerror(errno));
 		unlink(tmp);
 	}
 	free(old);
@@ -989,7 +989,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 	if (r == 0 && tar_finish(&t) < 0)
 		r = -1;
 	if (r == 0 && !s->got_meta)
-		fail(s, "it's empty: not a package");
+		fail(s, "not a package: empty file");
 	if (r == -1 && !s->err[0])
 		fail(s, "%s", t.err ? t.err : gzerr ? gzerr : "unreadable");
 	if (r == 0 && !s->err[0] && !s->same)
@@ -1023,7 +1023,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 			if (pd->tmp >= 0) {
 				tmp = tmpname(s, pd);
 				if (rename(tmp, target) < 0) {
-					warn("can't put %s in place: %s; %s is only partly installed",
+					warn("can't install %s: %s; %s is only partly installed",
 						target, strerror(errno), s->new.m.name);
 					for (; i < s->npend; i++)
 						untmp(s, &s->pend[i]);
@@ -1035,13 +1035,13 @@ install_file(const char *file, const char *from, const char *server, const char 
 			if (!ok)
 				break;
 			if (pd->how == PKGNEW)
-				say("/%s was changed here, so it is kept: the package's new one is "
-					"/%s.pkgnew\n", path, path);
+				say("Kept /%s, which has been changed; the new one is /%s.pkgnew\n",
+					path, path);
 		}
 		if (ok && kept)
 			for (i = 0; kern[i]; i++)
-				say("The new kernel, %s, runs once the system is started again. The "
-					"one before it is %s.old.\n", kern[i], kern[i]);
+				say("Type `reboot' to start the new kernel, %s.  The old one is %s.old.\n",
+					kern[i], kern[i]);
 		freev(kern);
 		if (s->have_old)
 			remove_leftovers(s);
@@ -1095,7 +1095,7 @@ peek_begin(void *arg, struct tarentry *e)
 	struct peek *p = arg;
 
 	if (strcmp(e->name, "+PKG") || e->type != '0' || e->size > METAMAX) {
-		p->err = "it doesn't start with +PKG: not a package";
+		p->err = "not a package: does not start with +PKG";
 		return -1;
 	}
 	p->buf = xmalloc(e->size + 1);
@@ -1160,7 +1160,7 @@ remove_package(const char *name, const char *prefix)
 	int i, nd = 0, ret = 0;
 
 	if (readrecord(name, &r) < 0) {
-		warn("%s isn't installed", name);
+		warn("%s: not installed", name);
 		return -1;
 	}
 	if ((why = shells_in_use(&r.m, NULL))) {
@@ -1224,7 +1224,7 @@ check_package(struct record *r)
 		else if (e->type == 'h') {
 			q = xsprintf("%s/%s", root, e->target);
 			if (lstat(q, &to) < 0 || to.st_ino != st.st_ino || to.st_dev != st.st_dev)
-				problem = "not another name of its file:";
+				problem = "no longer linked to its other name:";
 			free(q);
 		}
 		else if (e->type == 'd' && !S_ISDIR(st.st_mode))
@@ -1232,7 +1232,7 @@ check_package(struct record *r)
 		else if (e->type == 'l' && (!S_ISLNK(st.st_mode) ||
 		    (n = readlink(p, link, sizeof(link) - 1)) < 0 ||
 		    (link[n] = 0, strcmp(link, e->target))))
-			problem = "not the link it was:";
+			problem = "symbolic link changed:";
 		else if (e->type == 'f' && !S_ISREG(st.st_mode))
 			problem = "not a file:";
 		else if (e->type == 'f' && st.st_size != e->size)

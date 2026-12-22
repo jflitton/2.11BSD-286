@@ -12,60 +12,59 @@ static const struct command {
 	int locks;		/* changes things */
 } commands[] = {
 	{ "add", "f", "[-f] file ...", "install package files",
-		"  -f       install it even if that version is installed already\n",
+		"  -f       install even if that version is already installed\n",
 		1, -1, 1 },
 	{ "check", "as", "[-s] [-a | package ...]", "check installed files against their checksums",
-		"  -s       check the files' checksums, which is what check does\n"
-		"  -a       check every package, as when none is named\n",
+		"  -s       check the files' checksums (the default)\n"
+		"  -a       check every package (the default)\n",
 		0, -1, 0 },
 	{ "delete", "fny", "[-fny] package ...", "remove packages",
-		"  -f       remove pkg itself, or a package of the system's (base-), too\n"
-		"  -n       show what would be done, and do nothing\n"
-		"  -y       don't ask before going ahead\n",
+		"  -f       remove even pkg itself, or a package of the system (base-)\n"
+		"  -n       show what would be done, but don't do it\n"
+		"  -y       don't ask for confirmation\n",
 		1, -1, 1 },
 	{ "help", "", "[command]", "how to use pkg, or a command", "", 0, 1, 0 },
 	{ "info", "aeFl", "[-a | -e | -l] [package ...] | -F file",
-		"about installed packages, or a package file",
-		"  -a       list the installed packages, as when none is named\n"
-		"  -e       say nothing: the exit status is 0 if they are installed\n"
+		"show installed packages, or a package file",
+		"  -a       list all installed packages (the default)\n"
+		"  -e       print nothing; the exit status is 0 if they are installed\n"
 		"  -l       list the files they installed\n"
-		"  -F file  about a package file\n",
+		"  -F file  show a package file\n",
 		0, -1, 0 },
 	{ "install", "fnr:Uxy", "[-fnUxy] [-r repo] package ...",
 		"install packages from the repositories",
-		"  -f       reinstall packages that are installed already\n"
-		"  -n       show what would be done, and do nothing\n"
+		"  -f       reinstall packages that are already installed\n"
+		"  -n       show what would be done, but don't do it\n"
 		"  -r repo  take packages from that repository\n"
 		"  -U       don't update the package lists first\n"
-		"  -x       the names are patterns, as search's: install every package\n"
-		"           one matches\n"
-		"base is the system, and src its sources.\n"
-		"  -y       don't ask before going ahead\n",
+		"  -x       the names are patterns: install every package that matches\n"
+		"  -y       don't ask for confirmation\n"
+		"The package base is the system, and src is its source code.\n",
 		1, -1, 1 },
 	{ "remove", "fny", "[-fny] package ...", "the same as delete", "", 1, -1, 1 },
 	{ "search", "cr:", "[-c] [-r repo] [word]", "find packages by name or comment",
 		"  -c       search the comments only\n"
 		"  -r repo  search that repository only\n"
-		"It lists the packages with the word in their name or comment, in any case.\n"
-		"Without a word, it lists them all but the system's, base and src.\n",
+		"Lists the packages with the word in their name or comment, in upper or lower\n"
+		"case.  Without a word, lists all but the packages of the system (base-, src-).\n",
 		0, 1, 0 },
 	{ "update", "f", "[-f]", "get the repositories' package lists",
-		"  -f       check lists that haven't changed, and take one older than pkg has\n",
+		"  -f       check the lists even if unchanged, and accept an older one\n",
 		0, 0, 1 },
 	{ "upgrade", "nr:Uy", "[-nUy] [-r repo] [package ...]",
 		"install newer versions of installed packages",
-		"  -n       show what would be done, and do nothing\n"
+		"  -n       show what would be done, but don't do it\n"
 		"  -r repo  take packages from that repository\n"
 		"  -U       don't update the package lists first\n"
-		"  -y       don't ask before going ahead\n",
+		"  -y       don't ask for confirmation\n",
 		0, -1, 1 },
 	{ "version", "v", "[-v]", "compare installed packages with the repositories",
 		"Each installed package is marked = if it's up to date, < if a repository has\n"
 		"a newer version, > if only an older one, and ? if none has it.\n"
-		"  -v       say so in words\n",
+		"  -v       print it in words\n",
 		0, 0, 0 },
 	{ "which", "", "/path", "which package installed a file",
-		"The path is from /, without . or .. in it.\n", 1, 1, 0 },
+		"The path must start with / and have no . or .. in it.\n", 1, 1, 0 },
 };
 #define NCOMMANDS	(int)(sizeof(commands) / sizeof(commands[0]))
 
@@ -88,7 +87,7 @@ usage(int fd)
 		"Commands:\n"));
 	for (i = 0; i < NCOMMANDS; i++)
 		put(fd, xsprintf("  %-9s %s\n", commands[i].name, commands[i].what));
-	put(fd, xstrdup("\npkg help command tells more about a command.\n"));
+	put(fd, xstrdup("\nType `pkg help command' for more about a command.\n"));
 }
 
 /* A mistake on the command line: says what, and returns pkg's exit status for one */
@@ -146,7 +145,7 @@ installed(const char *name, struct record *r, int head)
 {
 	if (validname(name) && (head ? readhead(name, r) : readrecord(name, r)) == 0)
 		return 0;
-	warn("%s isn't installed", name);
+	warn("%s: not installed", name);
 	return -1;
 }
 
@@ -180,8 +179,9 @@ follows(struct index *ix, struct record *r, int *gone)
 static void
 gonewarn(struct record *r)
 {
-	warn("%s came from %s, which pkg has no package list from; pkg install -r REPO %s "
-		"gets it from another", r->m.name, r->server, r->m.name);
+	warn("%s came from %s, and pkg has no package list from there.\n"
+		"Type `pkg install -r repo %s' to get it from another repository.",
+		r->m.name, r->server, r->m.name);
 }
 
 /*
@@ -217,7 +217,7 @@ onlyrepo(struct index *ix, struct server **only)
 {
 	*only = NULL;
 	if (repo && !(*only = findserver(ix, repo))) {
-		warn("there's no repository called %s", repo);
+		warn("%s: no such repository", repo);
 		return -1;
 	}
 	return 0;
@@ -324,7 +324,7 @@ install_avail(struct avail *a, const char *prefix)
 	int r;
 
 	if (!a->s->key)
-		warn("the list from %s wasn't signed: installing %s unchecked", a->s->name,
+		warn("the package list from %s is not signed: installing %s unchecked", a->s->name,
 			a->m.name);
 	if (fetch_package(a, prefix, &path) < 0)
 		return -1;
@@ -440,8 +440,8 @@ unit(struct index *ix, struct job *j, int *nj)
 			j[k++] = t;
 		}
 	if (more)
-		say("The system's packages go together, so the rest of them that are out of date "
-			"come too.\n");
+		say("The packages of the system are upgraded together, so the others that are\n"
+			"out of date are included.\n");
 }
 
 /* With -x, the names of the packages the patterns match, each once: -1 having said so
@@ -596,7 +596,7 @@ upgrade_self(struct job *j, int *n, int self, char **args, int nargs)
 				argv[k++] = args[i];
 		argv[k] = NULL;
 		execve(SELFPROG, argv, environ);
-		warn("can't run the new pkg, %s: %s; carrying on with this one", SELFPROG,
+		warn("can't run the new pkg, %s: %s; continuing with this one", SELFPROG,
 			strerror(errno));
 	}
 	for (i = self; i < *n - 1; i++)
@@ -667,11 +667,11 @@ cmd_delete(char **args, int n)
 		if (installed(args[i], &r, 1) < 0)
 			return 1;
 		if (!strcmp(r.m.name, SELF) && !opt['f']) {
-			warn("pkg is what installs packages: pkg delete -f pkg removes it");
+			warn("pkg is needed to install packages; type `pkg delete -f pkg' to remove it");
 			return 1;
 		}
 		if (BASE(r.m.name) && !opt['f']) {
-			warn("%s is part of the system: pkg delete -f %s removes it anyway",
+			warn("%s is part of the system; type `pkg delete -f %s' to remove it",
 				r.m.name, r.m.name);
 			return 1;
 		}
@@ -820,7 +820,7 @@ cmd_search(const char *word)
 	if (!found && word)
 		warn("No packages matching '%s'", word);
 	else if (!found)
-		warn("No packages: pkg update gets the lists");
+		warn("no package lists; type `pkg update' to get them");
 	return !found;
 }
 
@@ -872,7 +872,7 @@ cmd_which(const char *arg)
 	int ret = 0;
 
 	if (*arg != '/')
-		return mistake("which takes a whole path, starting with /");
+		return mistake("which: the path must start with /");
 	path = p = xmalloc(strlen(arg) + 1);
 	for (s = arg; *s; s++)		/* without the first /, and any // */
 		if (*s != '/' || (p > path && p[-1] != '/'))
@@ -884,7 +884,7 @@ cmd_which(const char *arg)
 		if (!(e = strchr(s, '/')))
 			e = s + strlen(s);
 		if ((e - s == 1 && s[0] == '.') || (e - s == 2 && s[0] == '.' && s[1] == '.'))
-			return mistake("which takes a path without . or .. in it");
+			return mistake("which: the path must have no . or .. in it");
 	}
 	if ((who = owner(path, 1)) && readhead(who, &r) == 0) {
 		say("/%s was installed by package %s-%s\n", path, r.m.name, r.m.version);
@@ -932,7 +932,7 @@ cmd_help(const char *name)
 				c->what + 1, *c->help ? "\n" : "", c->help);
 			return 0;
 		}
-	return mistake("%s isn't a command (pkg help lists them)", name);
+	return mistake("%s: no such command; type `pkg help' for a list", name);
 }
 
 int
@@ -959,7 +959,7 @@ main(int argc, char **argv)
 		else if (!strcmp(argv[i], "-r"))
 			return mistake("-r needs a directory");
 		else
-			return mistake("%s isn't an option (pkg help lists them)", argv[i]);
+			return mistake("%s: no such option; type `pkg help' for a list", argv[i]);
 	if (i == argc) {
 		usage(2);
 		return 2;
@@ -968,7 +968,7 @@ main(int argc, char **argv)
 	for (c = commands; c < commands + NCOMMANDS && strcmp(c->name, cmd); c++)
 		;
 	if (c == commands + NCOMMANDS)
-		return mistake("%s isn't a command (pkg help lists them)", cmd);
+		return mistake("%s: no such command; type `pkg help' for a list", cmd);
 
 	/* the command's options, then its arguments: every mistake is found first */
 	for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++) {
@@ -1007,7 +1007,7 @@ main(int argc, char **argv)
 		if (!strcmp(r2, "/"))
 			r2[0] = 0;
 		if (*r2 && (stat(r2, &st) < 0 || !S_ISDIR(st.st_mode)))
-			return mistake("-r %s: that isn't a directory", r2);
+			return mistake("-r %s: not a directory", r2);
 		root = r2;
 	}
 

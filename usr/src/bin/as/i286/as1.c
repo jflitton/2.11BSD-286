@@ -53,7 +53,7 @@ number()
 	if (*lp == 'h' || *lp == 'H')
 		lp++;
 	if (idchar(*lp))
-		error("that is no number: %s", lp);
+		error("bad number: %s", lp);
 	return(n);
 }
 
@@ -73,7 +73,7 @@ register struct sym *sp;
 	if (sp->s_stmt == 0) {
 		if ((sp->s_flags & (FEXTERN|FCOMMON|FGLOBAL)) == 0) {
 			if (pass == 2)
-				error("%s is not defined", symname(sp));
+				error("%s undefined", symname(sp));
 			e->e_fwd = 1;
 		}
 		e->e_sym = sp;
@@ -115,13 +115,13 @@ register struct expr *e;
 		if (*lp == ')')
 			lp++;
 		else
-			error("no ) where one should be", "");
+			error("missing )", "");
 	} else if (c == '-' || c == '~' || c == '+' || c == '!') {
 		lp++;
 		primary(e);
 		if (c != '+') {
 			if (!isnum(e))
-				error("an address cannot have its sign changed",
+				error("can't negate an address",
 				    "");
 			e->e_val = c == '-' ? -e->e_val : c == '~' ?
 			    ~e->e_val : !e->e_val;
@@ -137,7 +137,7 @@ register struct expr *e;
 		if (*lp == c)
 			lp++;
 		else
-			error("a character has no quote after it", "");
+			error("missing quote after character", "");
 	} else if (c == '$' && lp[1] == '$' && !idchar(lp[2])) {
 		/* $$: where the segment begins */
 		lp += 2;
@@ -153,7 +153,7 @@ register struct expr *e;
 		if (strcmp(low, "seg") == 0) {
 			primary(e);
 			if (e->e_sect == SABS || e->e_seg)
-				error("seg of what has no segment", "");
+				error("seg: operand has no segment", "");
 			e->e_seg = 1;
 		} else if ((c = segof(name)) != 0) {
 			/* a group or segment name: its selector */
@@ -162,7 +162,7 @@ register struct expr *e;
 		} else
 			symval(e, symbol(name));
 	} else
-		error("a value cannot begin so: %s", lp);
+		error("bad expression: %s", lp);
 }
 
 /*
@@ -279,7 +279,7 @@ register struct expr *e, *r;
 
 	e->e_fwd |= r->e_fwd;
 	if (e->e_seg || r->e_seg) {
-		error("seg cannot be reckoned with", "");
+		error("seg not allowed in an expression", "");
 		return;
 	}
 	if (c == '+' && e->e_sect == SABS) {
@@ -297,11 +297,11 @@ register struct expr *e, *r;
 			e->e_sect = SABS;
 			e->e_sym = NULL;
 		} else
-			error("an address cannot be taken from that", "");
+			error("can't subtract that address", "");
 		return;
 	}
 	if (r->e_sect != SABS || e->e_sect != SABS && c != '+' && c != '-') {
-		error("an address cannot be reckoned so", "");
+		error("bad operation on an address", "");
 		return;
 	}
 	v = r->e_val;
@@ -524,7 +524,7 @@ register struct opnd *o;
 		/* jmp 0:go, for a far jump or call */
 		lp++;
 		if (!isnum(&o->o_e) || o->o_e.e_fwd)
-			error("the segment of a far address is a number", "");
+			error("segment of a far address must be a constant", "");
 		o->o_kind = K_FAR;
 		o->o_segv = (unsigned)o->o_e.e_val;
 		binary(&o->o_e, 0);
@@ -598,7 +598,7 @@ register struct opnd *o;
 					break;
 
 				default:
-					error("%s cannot be in an address",
+					error("%s not allowed in an address",
 					    name);
 				}
 				continue;
@@ -611,9 +611,9 @@ register struct opnd *o;
 	if (*lp == ']')
 		lp++;
 	else
-		error("no ] where one should be: %s", lp);
+		error("missing ]: %s", lp);
 	if (bx > 1 || bp > 1 || si > 1 || di > 1 || bx && bp || si && di)
-		error("no such address", "");
+		error("bad combination of registers in address", "");
 	if (bx)
 		o->o_rm = si ? 0 : di ? 1 : 7;
 	else if (bp)
@@ -703,7 +703,7 @@ nextjump()
 		jnext = 0;
 	}
 	if (jblkp == NULL || jblkp == jblkn && jnext >= njump)
-		fatal("the passes do not agree about a jump", "");
+		fatal("jumps: phase error between passes", "");
 	return(&jblkp->jb_j[jnext++]);
 }
 

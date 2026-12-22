@@ -284,7 +284,7 @@ tabcheck()
 
 	for (ip = insns; ip < &insns[NINSNS-1]; ip++)
 		if (strcmp(ip->i_name, ip[1].i_name) >= 0)
-			fatal("the table is out of order at %s", ip->i_name);
+			fatal("instruction table out of order at %s", ip->i_name);
 }
 
 struct insn *
@@ -313,7 +313,7 @@ register char *s;
 
 operr()
 {
-	error("the operands do not suit the instruction", "");
+	error("bad operands for instruction", "");
 }
 
 /*
@@ -354,10 +354,10 @@ register struct opnd *a, *b;
 		if (s == 0)
 			s = t;
 		else if (t && t != s && b->o_kind != K_IMM)
-			error("the operands are of two sizes", "");
+			error("operand sizes differ", "");
 	}
 	if (s != 1 && s != 2) {
-		error("a byte or a word?  The operands do not say", "");
+		error("operand size not given (byte or word)", "");
 		s = 2;
 	}
 	return(s);
@@ -944,13 +944,13 @@ struct opnd *o;
 	ob(opc);
 	if (o->o_kind == K_FAR) {
 		if (e->e_seg)
-			error("far to what is no offset", "");
+			error("far: bad offset", "");
 		oword(e);
 		ow(o->o_segv);
 		return;
 	}
 	if (e->e_sect == SABS || e->e_seg)
-		error("far to what has no segment", "");
+		error("far: operand has no segment", "");
 	if (opc == 0x9A)
 		ocall(e);
 	else
@@ -1137,7 +1137,7 @@ register struct insn *ip;
 				if (*lp == c)
 					lp++;
 				else
-					error("a string has no quote after it",
+					error("missing quote after string",
 					    "");
 			} else {
 				expr(&e);
@@ -1147,7 +1147,7 @@ register struct insn *ip;
 					oword(&e);
 				else {
 					if (!isnum(&e))
-						error("dd of an address", "");
+						error("dd: address not allowed", "");
 					ow((int)e.e_val);
 					ow((int)(e.e_val >> 16));
 				}
@@ -1166,7 +1166,7 @@ register struct insn *ip;
 	case D_RES:
 		expr(&e);
 		if (!isnum(&e) || e.e_fwd || e.e_val < 0)
-			error("room for how many?", "");
+			error("res: bad count", "");
 		else
 			oskip(e.e_val * ip->i_arg);
 		return;
@@ -1175,7 +1175,7 @@ register struct insn *ip;
 		expr(&e);
 		n = e.e_val;
 		if (!isnum(&e) || e.e_fwd || n <= 0 || n > 4096) {
-			error("align to what?", "");
+			error("align: bad alignment", "");
 			return;
 		}
 		/* pad with NOPs, as NASM does in any segment except
@@ -1192,7 +1192,7 @@ register struct insn *ip;
 			if (strcmp(name, "db") == 0 && isnum(&e))
 				fill = (int)e.e_val;
 			else if (strcmp(name, "resb") != 0)
-				error("align with what?", "");
+				error("align: bad fill", "");
 		}
 		if (sect == STEXT) {
 			if (pass == 1) {
@@ -1217,7 +1217,7 @@ register struct insn *ip;
 			skipb();
 			getname(name);
 			if (name[0] == 0) {
-				error("no name where one should be: %s", lp);
+				error("missing name: %s", lp);
 				return;
 			}
 			sp = symbol(name);
@@ -1247,13 +1247,13 @@ register struct insn *ip;
 		getname(name);
 		expr(&e);
 		if (name[0] == 0 || !isnum(&e) || e.e_fwd || e.e_val <= 0) {
-			error("common what, of what size?", "");
+			error("common: missing name or size", "");
 			return;
 		}
 		sp = symbol(name);
 		if (pass == 1) {
 			if (sp->s_stmt) {
-				error("%s is defined twice", name);
+				error("%s multiply defined", name);
 				return;
 			}
 			sp->s_flags |= FCOMMON;
@@ -1285,12 +1285,12 @@ register struct insn *ip;
 		   the source the org is */
 		expr(&e);
 		if (!flat)
-			error("org is for an image (-b)", "");
+			error("org: only allowed with -b", "");
 		else if (!isnum(&e) || e.e_fwd || e.e_val < 0 ||
 		    e.e_val > 0177777L)
-			error("org of what?", "");
+			error("org: bad address", "");
 		else if (pass == 1 && origin && origin != (unsigned)e.e_val)
-			error("org twice", "");
+			error("org: given twice", "");
 		else
 			origin = (unsigned)e.e_val;
 		return;
@@ -1309,7 +1309,7 @@ group()
 	skipb();
 	getname(name);
 	if (name[0] == 0) {
-		error("group what?", "");
+		error("group: missing name", "");
 		return;
 	}
 	if ((g = isgroup(name)) != 0) {
@@ -1340,7 +1340,7 @@ group()
 				sectgrp[segsect[i]] = grpname[g-1];
 	}
 	if (!eol())
-		error("group of what?  %s", lp);
+		error("group: missing segment name: %s", lp);
 }
 
 /*
@@ -1401,7 +1401,7 @@ segment()
 	skipb();
 	getname(name);
 	if (name[0] == 0) {
-		error("segment what?", "");
+		error("segment: missing name", "");
 		return;
 	}
 	s = 0;
@@ -1427,7 +1427,7 @@ segment()
 			break;
 	if (i < nsegn) {
 		if (s && s != (segsect[i] < SNAMED ? segsect[i] : SNAMED))
-			error("segment %s was of another class", name);
+			error("segment %s: class has changed", name);
 		sect = segsect[i];
 		return;
 	}
@@ -1444,7 +1444,7 @@ segment()
 			s = SDATA;
 	}
 	if (flat && s != STEXT)
-		error("an image is all text: segment %s", name);
+		error("segment %s: only text allowed with -b", name);
 	if (s == SNAMED) {
 		if (nsect >= NSECT)
 			fatal("too many named segments", "");

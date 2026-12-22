@@ -68,15 +68,16 @@ main(int argc, char **argv)
 	}
 	(void)umask(022);
 
+	printf("Press Enter to take the answer in brackets.\n");
 	for (name = argc == 2 ? argv[1] : NULL;; name = NULL) {
 		if (name == NULL)
 			name = ask("Login name", NULL);
 		if (badname(name))
-			fprintf(stderr, "adduser: a login name is 1 to %d "
-			    "lower-case letters, digits, _ and -, starting "
-			    "with a letter\n", UT_NAMESIZE);
+			fprintf(stderr, "Please use 1 to %d lower-case letters, "
+			    "digits, _ and -, with a letter first.\n",
+			    UT_NAMESIZE);
 		else if (getpwnam(name) != NULL)
-			fprintf(stderr, "adduser: %s is a user already\n", name);
+			fprintf(stderr, "adduser: %s: already a user\n", name);
 		else
 			break;
 	}
@@ -84,14 +85,14 @@ main(int argc, char **argv)
 		gecos = ask("Full name", "");
 		if (strpbrk(gecos, ":,") == NULL)
 			break;
-		fprintf(stderr, "adduser: no : or , in the full name\n");
+		fprintf(stderr, "Please leave : and , out of the full name.\n");
 	}
 	for (;;) {
 		group = ask("Group", "staff");
 		gr = isdigit(*group) ? getgrgid(atoi(group)) : getgrnam(group);
 		if (gr != NULL)
 			break;
-		fprintf(stderr, "adduser: no group %s in /etc/group\n", group);
+		fprintf(stderr, "adduser: %s: no such group\n", group);
 	}
 	gid = gr->gr_gid;
 	printf("Members of group wheel can run commands as root "
@@ -102,16 +103,16 @@ main(int argc, char **argv)
 		shell = ask("Shell", "/bin/tcsh");
 		if (knownshell(shell))
 			break;
-		fprintf(stderr, "adduser: %s is not in /etc/shells\n", shell);
+		fprintf(stderr, "adduser: %s: not in /etc/shells\n", shell);
 	}
 	(void)sprintf(dflt, "/home/%s", name);
 	for (;;) {
 		home = ask("Home directory", dflt);
 		if (*home != '/' || strchr(home, ':') != NULL)
-			fprintf(stderr, "adduser: a home directory is a full "
-			    "path name, with no :\n");
+			fprintf(stderr, "Please type a full path name, such as "
+			    "%s, with no : in it.\n", dflt);
 		else if (stat(home, &st) == 0)
-			fprintf(stderr, "adduser: %s is there already\n", home);
+			fprintf(stderr, "adduser: %s: already exists\n", home);
 		else
 			break;
 	}
@@ -124,10 +125,10 @@ main(int argc, char **argv)
 			;
 		uid = atoi(p);
 		if (i == 0 || p[i] != '\0' || i > 5 || atol(p) > 32767)
-			fprintf(stderr, "adduser: a uid is a number from 0 to "
-			    "32767\n");
+			fprintf(stderr, "Please type a number from 0 to "
+			    "32767.\n");
 		else if (getpwuid(uid) != NULL)
-			fprintf(stderr, "adduser: uid %d is %s's\n", uid,
+			fprintf(stderr, "adduser: uid %d already belongs to %s\n", uid,
 			    getpwuid(uid)->pw_name);
 		else
 			break;
@@ -135,9 +136,9 @@ main(int argc, char **argv)
 
 	(void)sprintf(line, "%s:*:%d:%d::0:0:%s:%s:%s", name, uid, gid,
 	    gecos, home, shell);
-	printf("\n%s\n", line);
+	printf("\nPassword file entry:\n%s\n", line);
 	if (nothers > 0) {
-		printf("Also in:");
+		printf("Also in groups:");
 		for (i = 0; i < nothers; i++)
 			printf(" %s", others[i]);
 		printf("\n");
@@ -154,20 +155,20 @@ main(int argc, char **argv)
 	 * the database.  The user is in the database when that is done.
 	 */
 	if (run(CHPASS, "chpass", "-a", line) != 0) {
-		fprintf(stderr, "adduser: chpass failed; %s not added\n", name);
+		fprintf(stderr, "adduser: chpass failed, %s not added\n", name);
 		exit(1);
 	}
 	for (i = 0; getpwnam(name) == NULL; i++) {
 		if (i == 30) {
-			fprintf(stderr, "adduser: %s is not in the password "
+			fprintf(stderr, "adduser: %s: not in the password "
 			    "database\n", name);
 			exit(1);
 		}
 		sleep(1);
 	}
 	if (nothers > 0 && addgroups(name, others, nothers) != 0) {
-		fprintf(stderr, "adduser: add %s to the groups' members in %s "
-		    "by hand\n", name, GROUP);
+		fprintf(stderr, "adduser: %s not added to the other groups; "
+		    "edit %s to do it\n", name, GROUP);
 		bad = 1;
 	}
 
@@ -180,8 +181,8 @@ main(int argc, char **argv)
 	printf("Added %s, uid %d, in %s.\n", name, uid, home);
 
 	if (run(PASSWD, "passwd", name, NULL) != 0) {
-		fprintf(stderr, "adduser: %s has no password yet; give it one "
-		    "with passwd %s\n", name, name);
+		fprintf(stderr, "adduser: %s has no password; type `passwd "
+		    "%s' to set one\n", name, name);
 		exit(1);
 	}
 	exit(bad);
@@ -251,7 +252,7 @@ groupnames(char *list, char **names)
 	for (p = strtok(list, " ,\t"); p != NULL; p = strtok(NULL, " ,\t")) {
 		gr = isdigit(*p) ? getgrgid(atoi(p)) : getgrnam(p);
 		if (gr == NULL) {
-			fprintf(stderr, "adduser: no group %s in %s\n", p, GROUP);
+			fprintf(stderr, "adduser: %s: no such group\n", p);
 			return (-1);
 		}
 		for (i = 0; i < n; i++)
@@ -260,7 +261,7 @@ groupnames(char *list, char **names)
 		if (i < n)
 			continue;
 		if (n == NGROUPS - 1) {
-			fprintf(stderr, "adduser: at most %d other groups\n",
+			fprintf(stderr, "adduser: too many groups (%d at most)\n",
 			    NGROUPS - 1);
 			return (-1);
 		}
@@ -303,7 +304,7 @@ addgroups(char *name, char **groups, int n)
 	}
 	while (fgets(buf, sizeof buf, in) != NULL) {
 		if ((p = strchr(buf, '\n')) == NULL) {
-			fprintf(stderr, "adduser: a line in %s is too long\n",
+			fprintf(stderr, "adduser: %s: line too long\n",
 			    GROUP);
 			goto fail;
 		}
@@ -329,8 +330,8 @@ addgroups(char *name, char **groups, int n)
 		goto fail;
 	}
 	if (done < n) {
-		fprintf(stderr, "adduser: a group's line in %s is not "
-		    "name:password:gid:members\n", GROUP);
+		fprintf(stderr, "adduser: %s: bad group line (not "
+		    "name:password:gid:members)\n", GROUP);
 		goto fail;
 	}
 	(void)fclose(in);

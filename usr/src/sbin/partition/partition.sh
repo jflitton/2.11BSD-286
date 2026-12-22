@@ -21,7 +21,8 @@ case "$1" in
 wd[0-9]|sd[0-9])
 	disk=$1 ;;
 *)
-	echo "usage: partition disk [srcsize], such as partition wd0" >&2
+	echo "usage: partition disk [srcsize]" >&2
+	echo "where disk is a name such as wd0 or sd0" >&2
 	exit 1 ;;
 esac
 want=${2-0}
@@ -34,7 +35,7 @@ if expr "$size" : '[0-9][0-9]*$' > /dev/null
 then
 	:
 else
-	echo "partition: disklabel does not give $disk's size" >&2
+	echo "partition: $disk: size of the disk unknown" >&2
 	rm -f $l
 	exit 1
 fi
@@ -55,11 +56,11 @@ if expr $size \< $need > /dev/null
 then
 	if test "$want" != 0
 	then
-		echo "partition: $disk is too small for the sources, which need a disk of 59 MB" >&2
+		echo "partition: $disk: too small for the source code, which needs a 59 MB disk" >&2
 		rm -f $l
 		exit 2
 	fi
-	echo "partition: $disk is too small: the system needs 19 MB" >&2
+	echo "partition: $disk: too small for the system, which needs a 19 MB disk" >&2
 	rm -f $l
 	exit 1
 fi
@@ -70,6 +71,7 @@ then
 	defswap=$maxswap
 fi
 
+echo "Swap is disk space that the system uses as extra memory."
 while :
 do
 	echo -n "Swap size in MB (1-32) [$defswap]: "
@@ -81,13 +83,13 @@ do
 	then
 		:
 	else
-		echo "partition: sizes are whole numbers of MB" >&2
+		echo "Please type a whole number." >&2
 		continue
 	fi
 	# The kernel uses no more than 65535 sectors of swap (init_main.c).
 	if expr $swap \< 1 > /dev/null || expr $swap \> 32 > /dev/null
 	then
-		echo "partition: swap is 1 to 32 MB" >&2
+		echo "Please type a number from 1 to 32." >&2
 		continue
 	fi
 	# The size of d to offer.
@@ -103,7 +105,7 @@ do
 			fi
 		done
 	fi
-	echo -n "Size of /usr/src in MB (0 for none) [$defsrc]: "
+	echo -n "Source code partition (/usr/src) size in MB (0 for none) [$defsrc]: "
 	read src || { rm -f $l; exit 1; }
 	case "$src" in
 	"")	src=$defsrc ;;
@@ -112,14 +114,14 @@ do
 	then
 		:
 	else
-		echo "partition: sizes are whole numbers of MB" >&2
+		echo "Please type a whole number." >&2
 		continue
 	fi
 	bs=`expr $swap \* 2048`
 	ds=`expr $src \* 2048`
 	if expr $size \< `expr $bs + $ds + $minroot` > /dev/null
 	then
-		echo "partition: that leaves the root less than 18 MB" >&2
+		echo "That leaves less than 18 MB for the root partition." >&2
 		continue
 	fi
 	as=`expr $size - $bs - $ds`
@@ -127,11 +129,11 @@ do
 	then
 		if test $src = 0 && expr $as \< 163840 > /dev/null
 		then
-			echo "partition: with the sources, the root needs 80 MB" >&2
+			echo "With the source code on it, the root partition needs 80 MB." >&2
 			continue
 		elif test $src != 0 && expr $src \< 40 > /dev/null
 		then
-			echo "partition: the sources need a /usr/src of 40 MB" >&2
+			echo "The source code needs a partition of at least 40 MB." >&2
 			continue
 		fi
 	fi
@@ -143,7 +145,7 @@ echo "  a  root        `expr $as / 2048` MB"
 echo "  b  swap        $swap MB"
 if test $src != 0
 then
-	echo "  d  sources     $src MB"
+	echo "  d  source code $src MB"
 fi
 echo "  c  whole disk  `expr $size / 2048` MB"
 echo ""
@@ -189,7 +191,7 @@ st=$?
 rm -f $l $l.new
 if test $st != 0
 then
-	echo "$disk: the label was not written" >&2
+	echo "partition: $disk: label not written" >&2
 	exit 1
 fi
 echo "$disk: labeled"

@@ -255,7 +255,7 @@ profentry(lbl, name)
 char *name;
 {
 	if (mflag || ssflag) {
-		error("Profiling is of the small model alone");
+		error("Profiling is only for the small model");
 		return;
 	}
 	printf("\tpush\tL%d\n\tcall\tmcount\n\tpop\tcx\n", lbl);

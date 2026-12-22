@@ -105,7 +105,7 @@ char **argv;
 		p = *argv;
 		if (*p != '-') {
 			if (source)
-				fatal("one file at a time", "");
+				fatal("only one source file allowed", "");
 			source = p;
 			continue;
 		}
@@ -261,7 +261,7 @@ incbin()
 			*p++ = *lp++;
 	*p = 0;
 	if (*lp != c || p == name) {
-		error("incbin of what file?", "");
+		error("incbin: missing file name", "");
 		return;
 	}
 	lp++;
@@ -280,7 +280,7 @@ char *name;
 	register FILE *f;
 
 	if (nin >= NINCL) {
-		error("%%include too deep: %s", name);
+		error("%%include nested too deeply: %s", name);
 		return;
 	}
 	f = incopen(name);
@@ -390,9 +390,9 @@ char *what;
 	lp = p;
 	expr(&e);
 	if (!isnum(&e) || e.e_fwd)
-		error("%%%s of what is not a number known here", what);
+		error("%%%s: value is not a constant", what);
 	else if (!eol())
-		error("more on the line than there should be: %s", lp);
+		error("extra characters at end of line: %s", lp);
 	return(e.e_val);
 }
 
@@ -412,7 +412,7 @@ percent()
 	if (strcmp(name, "ifdef") == 0 || strcmp(name, "ifndef") == 0 ||
 	    strcmp(name, "if") == 0) {
 		if (nif >= NIF)
-			fatal("%%if too deep", "");
+			fatal("%%if nested too deeply", "");
 		if (skipping)
 			ifstate[nif] = I_OUTER;
 		else if (name[2] == 0)
@@ -460,7 +460,7 @@ percent()
 		return;
 	} else if (strcmp(name, "include") == 0) {
 		if (*lp != '"') {
-			error("%%include \"file\"", "");
+			error("%%include: missing file name", "");
 			return;
 		}
 		for (p = ++lp; *p && *p != '"'; p++)
@@ -480,7 +480,7 @@ percent()
 		define(name, lp, 0);
 		return;
 	} else {
-		error("%%%s is not known", name);
+		error("%%%s: unknown directive", name);
 		return;
 	}
 	skipping = nif > 0 && ifstate[nif-1] != I_TAKE;
@@ -514,7 +514,7 @@ char *name, *text;
 	char *pv[NPARAM];
 
 	if (name[0] == 0) {
-		error("%%define of what?", "");
+		error("%%define: missing name", "");
 		return;
 	}
 	np = -1;
@@ -526,7 +526,7 @@ char *name, *text;
 				break;
 			getname(param);
 			if (param[0] == 0 || np >= NPARAM) {
-				error("%%define %s( of what?", name);
+				error("%%define %s: bad parameter list", name);
 				return;
 			}
 			pv[np++] = save(param);
@@ -602,7 +602,7 @@ char **pp, *to;
 	*q = 0;
 	if (*p != ')' || (dp->d_nparam == 0 ? args[0] != 0 :
 	    na != dp->d_nparam)) {
-		error("%s( with what it does not take", dp->d_name);
+		error("%s: wrong number of arguments", dp->d_name);
 		return(0);
 	}
 	*pp = p + 1;
@@ -647,7 +647,7 @@ char *buf;
 
 	for (n = 0; defsub1(buf); )
 		if (++n >= 16) {
-			error("a %%define that never ends", "");
+			error("%%define refers to itself", "");
 			break;
 		}
 }
@@ -794,7 +794,7 @@ long n;
 	if (n <= 0 || body == NULL)
 		return;
 	if (nframe >= NFRAME)
-		fatal("%%rep and macros too deep", "");
+		fatal("%%rep and macros nested too deeply", "");
 	f = &frame[nframe++];
 	f->f_body = f->f_line = body;
 	f->f_count = n - 1;
@@ -859,7 +859,7 @@ char *name;
 	if (mp == NULL)
 		return(0);
 	if (nframe >= NFRAME) {
-		error("macros too deep: %s", name);
+		error("macros nested too deeply: %s", name);
 		return(1);
 	}
 	f = &frame[nframe++];
@@ -1110,7 +1110,7 @@ unsigned v;
 {
 	if (pass == 1) {
 		if (sp->s_stmt || sp->s_flags & (FEXTERN|FCOMMON)) {
-			error("%s is defined twice", symname(sp));
+			error("%s multiply defined", symname(sp));
 			return;
 		}
 		sp->s_stmt = stmt;
@@ -1128,7 +1128,7 @@ unsigned v;
 	if (s == SABS)
 		sp->s_value = v;
 	else if (sp->s_sect != s || sp->s_value != v)
-		fatal("%s is not where it was (phase error)", symname(sp));
+		fatal("%s: phase error between passes", symname(sp));
 }
 
 /*
@@ -1217,7 +1217,7 @@ statement()
 		if (eol())
 			return;
 		if (!idstart(*lp)) {
-			error("an instruction cannot begin so: %s", lp);
+			error("syntax error: %s", lp);
 			return;
 		}
 		getname(name);
@@ -1243,7 +1243,7 @@ statement()
 			if (strcmp(low, "equ") == 0) {
 				expr(&e);
 				if (e.e_sect != SABS || e.e_seg)
-					error("%s equ what is not a number",
+					error("%s: equ value is not a constant",
 					    name);
 				sp = symbol(name);
 				defsym(sp, SABS, (unsigned)e.e_val);
@@ -1254,7 +1254,7 @@ statement()
 		/* a word alone with no colon is more likely an
 		   unknown instruction than a label */
 		if (!c && eol()) {
-			error("%s is no instruction known here", name);
+			error("%s: unknown instruction", name);
 			return;
 		}
 		sp = symbol(name);
@@ -1268,7 +1268,7 @@ statement()
 			usedhere = 0;
 			expr(&e);
 			if (e.e_sect != SABS || e.e_fwd || e.e_val < 0) {
-				error("times what?", "");
+				error("times: bad count", "");
 				return;
 			}
 			/* times 510-($-$$): the count gets smaller by as
@@ -1287,7 +1287,7 @@ statement()
 			lower(low, low);
 			ip = findinsn(low);
 			if (ip == NULL || ip->i_class == C_TIMES) {
-				error("times of what?", "");
+				error("times: missing instruction", "");
 				return;
 			}
 			p = lp;
@@ -1299,5 +1299,5 @@ statement()
 			assemble(ip);
 	}
 	if (!eol())
-		error("more on the line than there should be: %s", lp);
+		error("extra characters at end of line: %s", lp);
 }

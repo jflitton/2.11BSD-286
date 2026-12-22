@@ -765,7 +765,7 @@ The operation will free 68 KiB.
 
 [1/1] Deinstalling hello-1.1...
 var
-pkg: can't install /mnt/d/pdp11-1.pkg: it's for 2.11BSD:1:pdp11, not 2.11BSD:1:i286
+pkg: can't install /mnt/d/pdp11-1.pkg: built for 2.11BSD:1:pdp11, not 2.11BSD:1:i286
 1
 == printenv
 HOME=/x printenv HOME
@@ -1813,7 +1813,7 @@ sed 's/[ 	][ 	]*/ /g' etc/hosts
 grep -c 'four numbers' o
 grep -c 'own address' o
 grep -c 'answer y if' o
-grep -c 'answer y to' o
+grep -c 'answer y or n' o
 grep '^gateway=' etc/rc.conf
 grep '^ntpdate=' etc/rc.conf
 (echo box.home.lan; echo y; echo) | netsetup . > o; echo $?
@@ -2886,7 +2886,7 @@ hello.c:
 twice.c:
 hello from cc: 42 300000
 large: large model executable not stripped
-ld: hello.o is for another model
+ld: hello.o: wrong memory model
 =file fault.c
 #include <stdio.h>
 

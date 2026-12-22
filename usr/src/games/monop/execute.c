@@ -245,7 +245,7 @@ reg char	*file; {
 	    hdr[0] != bssend || hdr[1] < (unsgn) _minbrk ||
 	    hdr[2] < hdr[1] || sbuf.st_size != sizeof hdr + hdr[0] - start +
 	    (long) (hdr[2] - hdr[1]) || brk((char *) hdr[2]) == (char *) -1) {
-		printf("not a game this monop can restore\n");
+		printf("not a game saved by this version of monop\n");
 		close(inf);
 		return FALSE;
 	}

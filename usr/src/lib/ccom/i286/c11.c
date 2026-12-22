@@ -268,7 +268,7 @@ char *body;
 			p = p->t.tr1;
 		}
 		if (p->t.op==STRASG || isfloat(p))
-			error("An in-line function's first argument is a word or a long");
+			error("In-line function's first argument must be a word or a long");
 		else
 			rcexpr(p, FORREG);
 	}
@@ -325,7 +325,7 @@ register char *s;
 				;
 			if (i==nl) {
 				if (nl==NINL || strlen(name) >= sizeof names[0]) {
-					error("An in-line function's labels are %d of up to %d characters",
+					error("In-line function: at most %d labels of %d characters",
 					    NINL, sizeof names[0] - 1);
 					return;
 				}

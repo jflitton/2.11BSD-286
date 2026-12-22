@@ -74,7 +74,7 @@ router's).
      on a SCSI disk. Before you install on an MFM or RLL disk, set its
      drive type in the BIOS setup.
    - [Partitioning a disk](#partitioning-a-disk) explains the questions
-     about swap and the sources partition.
+     about swap and the source code partition.
    - Nothing is erased until you answer `y` to `Write label`.
 4. At the end, `install` asks for a password for root. Type the password
    twice. It does not show on the screen.
@@ -113,7 +113,7 @@ disklabel -B wd0                             # make the disk bootable
 reboot
 ```
 
-To add the sources, run `pkg -r /mnt install src` before `umount`.
+To add the source code, run `pkg -r /mnt install src` before `umount`.
 
 If your network has no DHCP, type these three lines in place of
 `dhclient`, with your own addresses:
@@ -151,25 +151,25 @@ another operating system through the PC partition table, see
    in brackets.
    - Swap is where programs go when memory is full. It can be 1 to 32 MB,
      and 16 MB is enough.
-   - The size of /usr/src is the size of a separate partition for the
-     system's sources, which take about 35 MB. At 64 MB or more, a big
-     build can't fill the root. Type 0 to keep the sources on the root
-     instead.
+   - The source code partition, /usr/src, is a separate partition for
+     the system's source code, which takes about 35 MB. At 64 MB or more,
+     a big build can't fill the root. Type 0 to keep the source code on
+     the root instead.
 
    The root gets the rest of the disk, and needs at least 18 MB. On a
    small disk the default swap is smaller, to leave the root that much.
    If your sizes leave the root less, `partition` asks again.
 
-   If you told `install` to install the sources, the default for /usr/src
-   is 64 MB, or 40 MB on a small disk. `partition` then refuses a
-   /usr/src under 40 MB, or a root under 80 MB with no /usr/src. A disk
-   under 59 MB has no room for the sources, so `install` installs the
-   system without them.
+   If you told `install` to install the source code, the default for
+   /usr/src is 64 MB, or 40 MB on a small disk. `partition` then refuses
+   a /usr/src under 40 MB, or a root under 80 MB with no /usr/src. A disk
+   under 59 MB has no room for the source code, so `install` installs the
+   system without it.
 3. Check the partitions `partition` shows, and type `y`. `partition`
    prints `wd0: labeled`.
 
-The root is partition `a`, swap is `b`, the sources are `d`, and `c` is
-the whole disk. For other layouts, use `disklabel`
+The root is partition `a`, swap is `b`, the source code is `d`, and `c`
+is the whole disk. For other layouts, use `disklabel`
 ([disklabel(8)](../usr/src/bin/disklabel/disklabel.8), or
 `man 8 disklabel` on a running system).
 

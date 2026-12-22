@@ -13,7 +13,7 @@ _half 3
 fib(20) 6765, 3283526
 no mon.out
 == medium
-cc: -p: profiling is of the small model alone
+cc: -p: only for the small model
 exit 8
 == f77 -p
  BUMPED  5

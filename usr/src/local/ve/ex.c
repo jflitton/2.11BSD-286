@@ -121,7 +121,7 @@ expand(register char *s)
 		else if (*s == '%' || *s == '#') {
 			q = *s == '%' ? fname : altname;
 			if (*q == 0) {
-				emsg("No file name to put for %c", *s);
+				emsg("No filename to substitute for %c", *s);
 				return (0);
 			}
 			(void)strcpy(p, q);
@@ -381,7 +381,7 @@ writefile(char *name, long a1, long a2, int flags)
 	long i, chars = 0, lines = a2 - a1 + 1;
 
 	if (loading) {
-		emsg("\"%.100s\" is not all read yet", fname);
+		emsg("\"%.100s\" is still being read", fname);
 		return (-1);
 	}
 	fd = open(name, O_WRONLY | O_CREAT | (flags & 1 ? O_APPEND : O_TRUNC),
@@ -455,7 +455,7 @@ edit(char *name)
 	modified = readonly = warned = 0;
 	if ((fd = open(fname, O_RDONLY, 0)) < 0) {
 		if (errno == ENOENT)
-			msg("\"%.100s\" is a new file", fname);
+			msg("\"%.100s\" [New file]", fname);
 		else
 			emsg("%.100s: %s", fname, strerror(errno));
 	} else if (fstat(fd, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR) {
@@ -495,11 +495,11 @@ pipefrom(char *cmd, int in)
 	int pd[2];
 
 	if (pipe(pd) < 0) {
-		emsg("No pipe: %s", strerror(errno));
+		emsg("Can't make pipe: %s", strerror(errno));
 		return (-1);
 	}
 	if ((cpid = vfork()) < 0) {
-		emsg("No new process: %s", strerror(errno));
+		emsg("Can't fork: %s", strerror(errno));
 		(void)close(pd[0]);
 		(void)close(pd[1]);
 		return (-1);
@@ -556,7 +556,7 @@ shell(char *cmd)
 		_exit(127);
 	}
 	if (pid < 0)
-		emsg("No new process: %s", strerror(errno));
+		emsg("Can't fork: %s", strerror(errno));
 	else
 		while ((w = wait(&st)) != pid && (w >= 0 || errno == EINTR))
 			;
@@ -703,7 +703,7 @@ substitute(long a1, long a2, char *arg)
 		subhave = 1;
 		subglobal = 0;
 	} else if (!subhave || !re_have) {
-		emsg("No substitution to do again");
+		emsg("No previous substitute to repeat");
 		return;
 	} else if (strchr(arg, '&') == 0)
 		subglobal = 0;		/* repeat, but without its g */
@@ -802,7 +802,7 @@ substitute(long a1, long a2, char *arg)
 		msg("%ld substitutions on %ld lines", nsub, nlines);
 	return;
 toolong:
-	emsg("Line %ld would be too long", n);
+	emsg("Line %ld: result too long", n);
 }
 
 /*
@@ -819,11 +819,11 @@ global(long a1, long a2, char *arg, int not)
 	int c;
 
 	if (inglobal) {
-		emsg("Not from inside itself");
+		emsg("Global within global not allowed");
 		return;
 	}
 	if (*arg == 0 || ALPHA(*arg) || DIGIT(*arg)) {
-		emsg("A pattern is needed");
+		emsg("Missing pattern for global");
 		return;
 	}
 	c = *arg++;
@@ -940,12 +940,12 @@ set(register char *s)
 					break;
 		}
 		if (o->o_name == 0 || no && (o->o_num || v)) {
-			emsg("There is no such thing to set: %.40s", s);
+			emsg("%.40s: No such option", s);
 			return;
 		}
 		if (!o->o_num) {
 			if (v) {
-				emsg("%s is set or not, and has no value", o->o_name);
+				emsg("Option %s does not take a value", o->o_name);
 				return;
 			}
 			*o->o_val = !no;
@@ -953,12 +953,12 @@ set(register char *s)
 			msg("%s=%d", o->o_name, *o->o_val);
 		else if (o->o_num == 2) {
 			if ((n = atoi(v)) < 32 || n > 960) {
-				emsg("%s is from 32 to 960, in K", o->o_name);
+				emsg("Option %s must be from 32 to 960 (K)", o->o_name);
 				return;
 			}
 			o_cache = t_cache(n);
 		} else if ((n = atoi(v)) < 1 || n > 40) {
-			emsg("%s is from 1 to 40", o->o_name);
+			emsg("Option %s must be from 1 to 40", o->o_name);
 			return;
 		} else
 			*o->o_val = n;
@@ -971,7 +971,7 @@ static void
 doquit(int force)
 {
 	if (!force && modified) {
-		emsg("Not written since it was changed (q! to quit all the same)");
+		emsg("No write since last change (:q! overrides)");
 		return;
 	}
 	if (!force && !warned && filen + 1 < nfiles) {
@@ -989,11 +989,11 @@ static void
 gofile(int n, int force)
 {
 	if (n < 0 || n >= nfiles) {
-		emsg(n < 0 ? "No file before this one" : "No more files");
+		emsg(n < 0 ? "No previous file" : "No more files to edit");
 		return;
 	}
 	if (!force && modified) {
-		emsg("Not written since it was changed (! to go all the same)");
+		emsg("No write since last change (add ! to override)");
 		return;
 	}
 	filen = n;
@@ -1052,8 +1052,8 @@ static int
 inrange(long a1, long a2, int zero)
 {
 	if (a1 < (zero ? 0 : 1) || a2 > buf.t_lines || a1 > a2) {
-		emsg(a1 > a2 && a2 >= 0 ? "The lines are the wrong way round" :
-		    "There is no such line");
+		emsg(a1 > a2 && a2 >= 0 ? "First address exceeds second" :
+		    "Not that many lines in buffer");
 		return (0);
 	}
 	return (1);
@@ -1150,16 +1150,16 @@ ex(char *line)
 		if (c != 'w' && !modified && *fname)
 			;		/* x: nothing to write */
 		else if (*arg == 0) {
-			emsg("The file has no name");
+			emsg("No current filename");
 			return;
 		} else {
 			if (!force && strcmp(arg, fname) == 0 && readonly) {
-				emsg("The file is read only (w! to write it all the same)");
+				emsg("File is read only (:w! overrides)");
 				return;
 			}
 			if (!force && !r && strcmp(arg, fname) != 0 &&
 			    access(arg, F_OK) == 0) {
-				emsg("There is such a file (w! to write over it)");
+				emsg("File exists (:w! overrides)");
 				return;
 			}
 			if (writefile(arg, a1, a2, r) < 0)
@@ -1179,11 +1179,11 @@ ex(char *line)
 		if ((arg = expand(arg)) == 0)
 			return;
 		if (*arg == 0 && *fname == 0) {
-			emsg("The file has no name");
+			emsg("No current filename");
 			return;
 		}
 		if (!force && modified) {
-			emsg("Not written since it was changed (e! to lose that)");
+			emsg("No write since last change (:e! overrides)");
 			return;
 		}
 		(void)edit(*arg ? arg : fname);
@@ -1205,7 +1205,7 @@ ex(char *line)
 			if ((arg = expand(arg)) == 0)
 				return;
 			if (*arg == 0 && *(arg = fname) == 0) {
-				emsg("The file has no name");
+				emsg("No current filename");
 				return;
 			}
 			n = readfile(arg, a2);
@@ -1247,7 +1247,7 @@ ex(char *line)
 		if (!inrange(a1, a2, 0))
 			return;
 		if ((r = regof(*arg)) < 0) {
-			emsg("There is no such register");
+			emsg("No such register");
 			return;
 		}
 		a.p_line = a1;
@@ -1263,7 +1263,7 @@ ex(char *line)
 		if (!inrange(a2, a2, 1))
 			return;
 		if ((r = regof(*arg)) < 0) {
-			emsg("There is no such register");
+			emsg("No such register");
 			return;
 		}
 		/* put as whole lines, however it was yanked */
@@ -1278,13 +1278,13 @@ ex(char *line)
 			return;
 		if (address(&arg, &d) <= 0 || d < 0 || d > buf.t_lines) {
 			if (msgbuf[0] == 0)
-				emsg("Where to?");
+				emsg("Missing address to move or copy to");
 			return;
 		}
 		n = a2 - a1 + 1;
 		if (c == 'm' && d >= a1 - 1 && d <= a2) {
 			if (d >= a1 && d < a2)
-				emsg("Lines cannot be moved into themselves");
+				emsg("Can't move lines into themselves");
 			return;
 		}
 		t_init(&t);
@@ -1333,7 +1333,7 @@ ex(char *line)
 		if ((arg = expand(arg)) == 0)
 			return;
 		if (*arg == 0 || strlen(arg) >= sizeof (lastbang)) {
-			emsg(*arg ? "Too long a command" : "What command?");
+			emsg(*arg ? "Command too long" : "Missing shell command");
 			return;
 		}
 		(void)strcpy(lastbang, arg);
@@ -1368,7 +1368,7 @@ ex(char *line)
 		(void)dodelete(0, &a, &b, 1);
 		cur.p_line = a1;
 		clampcur(0);
-		msg("%ld lines for %ld", n, a2 - a1 + 1);
+		msg("%ld lines replaced by %ld", a2 - a1 + 1, n);
 	} else if (is(name, nlen, "shell", 2))
 		(void)shell((char *)0);
 	else if (c == '=')
@@ -1407,7 +1407,7 @@ ex(char *line)
 	} else if (c == 'k' || is(name, nlen, "mark", 2)) {
 		if (*arg < 'a' || *arg > 'z' || !inrange(a2, a2, 0)) {
 			if (msgbuf[0] == 0)
-				emsg("A mark is a letter, a to z");
+				emsg("Marks are a-z");
 			return;
 		}
 		marks[*arg - 'a'].p_line = a2;
@@ -1425,7 +1425,7 @@ ex(char *line)
 	else if (is(name, nlen, "nohlsearch", 3))
 		;
 	else
-		emsg("There is no such command: %.40s", name);
+		emsg("%.40s: Not an editor command", name);
 	clampcur(0);
 	if (listing && !inglobal) {
 		listing = liststop = 0;

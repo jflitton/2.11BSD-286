@@ -238,7 +238,7 @@ char **argv;
 		if (strcmp(ap, "stack") == 0 || strcmp(ap, "packcode") == 0 ||
 		    strcmp(ap, "gdt") == 0 || strcmp(ap, "real") == 0) {
 			if (++i >= argc)
-				error(1, "-%s: no number", ap);
+				error(1, "-%s: number missing", ap);
 			if (*ap == 's')
 				stack = (unsigned)atol(argv[i]);
 			else if (*ap == 'g')
@@ -248,23 +248,23 @@ char **argv;
 			else
 				limit = atol(argv[i]);
 			if (limit < 1 || limit > 65536L)
-				error(1, "-packcode: not a segment's size", "");
+				error(1, "-packcode: bad segment size", "");
 			if (*ap == 'g' && (gdt < 1 || gdt > 8191))
-				error(1, "-gdt: not a slot", "");
+				error(1, "-gdt: bad slot number", "");
 			continue;
 		}
 		switch (*ap) {
 
 		case 'o':
 			if (++i >= argc)
-				error(1, "-o: no name", "");
+				error(1, "-o: file name missing", "");
 			ofilename = argv[i];
 			break;
 
 		case 'e':
 		case 'u':
 			if (++i >= argc)
-				error(1, "-%s: no symbol", ap);
+				error(1, "-%s: symbol missing", ap);
 			if (*ap == 'e')
 				entry = argv[i];
 			if (pass == 0 && lookup(argv[i]) == NULL)
@@ -274,13 +274,13 @@ char **argv;
 		case 'L':
 			if (ap[1] == 0) {
 				if (++i >= argc)
-					error(1, "-L: no directory", "");
+					error(1, "-L: pathname missing", "");
 				ap = argv[i];
 			} else
 				ap++;
 			if (pass == 0) {
 				if (ndir >= NDIRS)
-					error(1, "too many -L", "");
+					error(1, "-L: too many directories", "");
 				dirs[ndir++] = ap;
 			}
 			break;
@@ -298,7 +298,7 @@ char **argv;
 			else if (ap[1] == 'l')
 				model = A_LARGE;
 			else
-				error(1, "-%s: no such model", ap);
+				error(1, "-%s: unknown memory model", ap);
 			break;
 
 		case 'b':
@@ -328,7 +328,7 @@ char **argv;
 			break;
 
 		default:
-			error(1, "-%s: no such flag", ap);
+			error(1, "bad flag -%s", ap);
 		}
 	}
 }
@@ -428,7 +428,7 @@ lib1()
 			addlib(member(off));
 			loaded++;
 			if (!load1(liblist[nlib-1]))
-				error(1, "%s: a member is not an object",
+				error(1, "%s: member is not an object file",
 				    filname);
 			/* load1 read its symbols with fb and fc */
 			fseek(fb, tab + (i + 1) * 8, 0);
@@ -450,7 +450,7 @@ long off;
 	fseek(fa, off, 0);
 	if (fread((char *)&ah, sizeof ah, 1, fa) != 1 ||
 	    strncmp(ah.ar_fmag, ARFMAG, sizeof ah.ar_fmag) != 0)
-		error(1, "%s: not as its table of contents has it", filname);
+		error(1, "%s: table of contents out of date: run ranlib", filname);
 	off += sizeof ah;
 	if (strncmp(ah.ar_name, AR_EFMT1, sizeof AR_EFMT1 - 1) == 0)
 		off += atol(ah.ar_name + sizeof AR_EFMT1 - 1);
@@ -491,7 +491,7 @@ long off;
 	    n > NXSEG || fread((char *)filseg, sizeof filseg[0], n, fa) != n)
 		return(0);
 	if (pass == 1 && filhdr.a_model && filhdr.a_model != model)
-		error(0, "%s is for another model", filname);
+		error(0, "%s: wrong memory model", filname);
 	pos = off + sizeof filhdr + n * sizeof filseg[0];
 	for (i = 0; i < n; i++) {
 		filoff[i] = pos;
@@ -551,7 +551,7 @@ getnamed()
 	}
 	for (k = 4; k <= filhdr.a_nseg; k++)
 		if (filnseg[k] == NULL)
-			error(1, "%s: a segment with no name", filname);
+			error(1, "%s: segment has no name", filname);
 }
 
 /*
@@ -597,8 +597,8 @@ char *name;
 			break;
 	if (gp == NULL) {
 		if (strcmp(name, "DGROUP") == 0)
-			error(1, "%s: a segment of DGROUP that is not the \
-data or the bss", filname);
+			error(1, "%s: segment of DGROUP is not data \
+or bss", filname);
 		gp = (struct grp *)alloc(sizeof *gp);
 		gp->g_name = save(name);
 		gp->g_seg = 0;
@@ -637,7 +637,7 @@ place()
 		} else if (tpos) {
 			seglen[curseg] = tpos;
 			if (++curseg > NCODE)
-				error(1, "too many segments of text", "");
+				error(1, "too many text segments", "");
 			tpos = 0;
 		}
 	}
@@ -719,7 +719,7 @@ long off;
 			continue;
 		}
 		if (sp->s_type != N_UNDF && sp->s_type != N_COMM) {
-			error(0, "%s is defined more than once", name);
+			error(0, "%s multiply defined", name);
 			continue;
 		}
 		sp->s_type = type;
@@ -823,7 +823,7 @@ middle()
 		/* the data follows the text, in the one segment */
 		dorg = seglen[1];
 		if (model != A_SMALL || nseg > dseg)
-			error(1, "an image is one segment, of the small model",
+			error(1, "-b: only for one segment, in the small model",
 			    "");
 		if (dorg + memsize > 65536L)
 			error(0, "the image is more than 64K", "");
@@ -1031,7 +1031,7 @@ long off;
 	int k;
 
 	if (!gethdr(off))
-		error(1, "%s: not what it was", filname);
+		error(1, "%s: file changed during link", filname);
 	place();
 	if (nsyms > mapsize) {
 		if (symmap)
@@ -1251,14 +1251,14 @@ unsigned w;
 
 	case R_SEG:
 		if (bflag)
-			error(0, "%s: an image has no selectors", name);
+			error(0, "%s: selector not allowed with -b", name);
 		else if (seg == 0)
 			error(0, "%s has no segment", name);
 		return(selector(seg));
 
 	case R_PCREL:
 		if (s > 1)
-			error(1, "%s: a near call or jump from a named segment",
+			error(1, "%s: near call or jump from a named segment",
 			    filname);
 		if (seg != (s ? dseg : tseg)) {
 			fprintf(stderr, "ld: %s: ", filname);
@@ -1300,7 +1300,7 @@ finishout()
 				hdr.a_eseg = i;
 				hdr.a_entry = sp->s_value;
 			} else if (sp->s_type != N_UNDF)
-				error(0, "%s is not in the text", entry);
+				error(0, "entry point %s not in text", entry);
 		}
 		if (sp->s_name[0] == '.' && sp->s_name[1] == '.')
 			continue;
@@ -1313,12 +1313,12 @@ finishout()
 			    sp->s_value);
 	}
 	if (bflag && (hdr.a_eseg != 1 || hdr.a_entry != 0))
-		error(0, "%s is not the image's first byte", entry);
+		error(0, "entry point %s not at start of image", entry);
 	if (!sflag) {
 		hdr.a_syms = (long)(nlocal + nglobal) * sizeof(struct nlist);
 		hdr.a_strs = strx;
 		if (strx != 4 + loclen + globlen)
-			error(1, "the passes do not agree", "");
+			error(1, "phase error between passes", "");
 		if (ferror(sout) || ferror(strout))
 			error(1, "error writing %s", ofilename);
 		fclose(sout);

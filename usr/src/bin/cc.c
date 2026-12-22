@@ -184,7 +184,7 @@ main(argc, argv)
 			} else if (argv[i][2] == 's' && argv[i][3] == 0) {
 				medium = large = 0;
 			} else {
-				error("%s: the models are -ms, -mm and -ml",
+				error("%s: unknown memory model (use -ms, -mm or -ml)",
 				    argv[i]);
 				exit(8);
 			}
@@ -211,7 +211,7 @@ main(argc, argv)
 	}
 #ifdef i286
 	if (proflag && medium) {
-		error("-p: profiling is of the small model alone", (char *)0);
+		error("-p: only for the small model", (char *)0);
 		exit(8);
 	}
 	if (!proflag)

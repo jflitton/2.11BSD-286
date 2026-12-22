@@ -33,7 +33,7 @@ then
 		exit 1
 		;;
 	4)
-		echo "fsck changed the root file system; starting again"	>/dev/console 2>&1
+		echo "Root file system repaired... rebooting"	>/dev/console 2>&1
 		reboot -n
 		;;
 	8)
@@ -110,7 +110,7 @@ then
 		if [ $n = 30 ]
 		then
 			kill $!
-			echo 'no answer in 30 seconds'	>/dev/console 2>&1
+			echo 'clock not set: no answer in 30 seconds'	>/dev/console 2>&1
 			break
 		fi
 		sleep 1

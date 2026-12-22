@@ -241,13 +241,13 @@ def main():
     check(open(root('bin/ls'), 'rb').read() == changed['bin/ls'], 'the new ls is in place')
     check(open(root('etc/rc.conf')).read() == mine and
           open(root('etc/rc.conf.pkgnew'), 'rb').read() == changed['etc/rc.conf'] and
-          '/etc/rc.conf was changed here, so it is kept' in out,
+          'Kept /etc/rc.conf, which has been changed' in out,
           'a config file changed here is kept, the new one beside it', out)
     check(open(root('etc/hosts')).read() == hosts and not os.path.exists(
         root('etc/hosts.pkgnew')), 'one the patch did not change is left as it is')
     check(open(root('unix'), 'rb').read() == changed['unix'] and
           open(root('unix.old'), 'rb').read() == open(src['unix'], 'rb').read() and
-          'The new kernel, /unix, runs once the system is started again' in out,
+          "Type `reboot' to start the new kernel, /unix." in out,
           'the new kernel is in place, the one before it /unix.old', out)
     code, out = pkg('check', '-a')
     check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,

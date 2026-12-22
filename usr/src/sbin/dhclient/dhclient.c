@@ -127,7 +127,7 @@ main(argc, argv)
 	}
 	ifname = argv[1];
 	if (getuid())
-		fatal("only root can set its address");
+		fatal("only root can set the address");
 	if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
 		fatal("no network in this kernel");
 	if (hwaddr() < 0)
@@ -143,7 +143,7 @@ main(argc, argv)
 	bound = port();
 	if (bound < 0 && errno == EADDRINUSE) {
 		if (ifaddr() == 0)
-			fatal("already running, with no address yet");
+			fatal("already running, but no address yet");
 		say(ifname, " ", ntoa(ifaddr()), ", already running");
 		exit(0);
 	}
@@ -166,7 +166,7 @@ main(argc, argv)
 		 */
 		release();
 		if (bound < 0 && (bound = port()) < 0)
-			fatal("can't have the DHCP client's port");
+			fatal("can't use the DHCP port");
 		xid++;
 		time(&began);
 		renewing = 0;
@@ -523,7 +523,7 @@ release()
 		route(SIOCDELRT, 0L, cur.router, RTF_GATEWAY);
 	bzero((char *)&cur, sizeof cur);
 	if (setif(SIOCSIFADDR, 0L) < 0)
-		fatal("can't set its address");
+		fatal("can't set the address");
 	(void) setif(SIOCSIFBRDADDR, BROADCAST);
 }
 
@@ -542,7 +542,7 @@ configure()
 	if (first || new.mask != cur.mask) {
 		(void) setif(SIOCSIFNETMASK, new.mask);
 		if (setif(SIOCSIFADDR, new.addr) < 0)
-			fatal("can't set its address");
+			fatal("can't set the address");
 	}
 	if (new.router != cur.router) {
 		if (cur.router)

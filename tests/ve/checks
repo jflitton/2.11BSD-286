@@ -739,9 +739,9 @@ k ':set cache=32\r:1,10000m$\r:set cache=64\r:1,10000m$\r:w\r:q\r' f; cmp f orig
 cache=128                                                1,1           Top
 cache=32                                                 1,1           Top
 cache=96                                                 1,1           Top
-{cache is from 32 to 960, in K}                            1,1           Top
-{cache is from 32 to 960, in K}                            1,1           Top
-{There is no such thing to set: nocache}                   1,1           Top
+{Option cache must be from 32 to 960 (K)}                  1,1           Top
+{Option cache must be from 32 to 960 (K)}                  1,1           Top
+{nocache: No such option}                                  1,1           Top
 "f" line 1 of 20000, 996K of text, 872K in /tmp          1,1           Top
 "f" line 1 of 20000, 996K of text, 872K in /tmp          1,1           Top
 "f" line 1 of 20000, 996K of text, 968K in /tmp          1,1           Top
@@ -767,9 +767,9 @@ VEFULL=3000000 VEROWS=4 VECOLS=76 s ':f\r' f | sed -n 4p
 --
 "f" read only, line 1 of 10389, 512K of text, 388K in /tmp
 "f" read only, line 1 of 10389, 512K of text, 388K in /tmp
-{The file is read only (w! to write it all the same)}      1,1           Top
+{File is read only (:w! overrides)}                        1,1           Top
 {/tmp: No space left on device}                            1,1           Top
-{No room to keep what that changed: it cannot be undone}   1,1           All
+{No room to save that change: can't undo it}               1,1           All
 Already at the oldest change                             1,1           All
 "f" changed, read only, line 10388 of 10388, 512K of text, 388K in /tmp
 "f" changed, read only, line 10388 of 10388, 512K of text, 388K in /tmp
@@ -819,7 +819,7 @@ cursor 1,1
 cursor 2,1
 "f" 3000 lines, 73893 characters         2999,1        Bot
 cursor 2,1
-Search went on from the bottom           2999,1        Bot
+Search continued from bottom             2999,1        Bot
 cursor 2,1
 {Pattern not found}                        1,1           Top
 cursor 1,1
@@ -1108,7 +1108,7 @@ two
 three
 four
 five
-{There is no such command: nosuch}         1,1           All
+{nosuch: Not an editor command}            1,1           All
 cursor 1,1
 one
 two
@@ -1249,7 +1249,7 @@ cursor 1,1
 
 ~
 ~
-"nosuch" is a new file                             1,1           All
+"nosuch" [New file]                                1,1           All
 cursor 1,1
 
 ~
@@ -1264,7 +1264,7 @@ cursor 1,1
 ne
 two
 three
-{Not written since it was changed (q! to quit all the same)}
+{No write since last change (:q! overrides)}         1,1           Top
 cursor 1,1
 one
 two
@@ -1274,7 +1274,7 @@ cursor 1,1
 one
 two
 three
-Search went on from the top                        1,1           Top
+Search continued from top                          1,1           Top
 cursor 1,1
 one
 two

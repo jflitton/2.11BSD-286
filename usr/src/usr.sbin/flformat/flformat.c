@@ -53,7 +53,8 @@ main(argc, argv)
 		exit(1);
 	}
 	if (isatty(fileno(stdin))) {
-		printf("Format %s (y/n)? ", devname);
+		printf("Format %s?  ALL DATA ON THE DISKETTE WILL BE LOST. [n] ",
+		    devname);
 		i = c = getchar();
 		while (c != '\n' && c != EOF)
 			c = getchar();

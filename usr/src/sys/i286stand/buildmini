@@ -74,7 +74,7 @@ PATH=/bin:/sbin:/usr/local
 EDITOR=ed
 export PATH EDITOR
 echo ""
-echo "To install 2.11BSD over the network, type install."
+echo "Type \`install' to install 2.11BSD over the network."
 EOF
 cp /dev/MAKEDEV dev || exit 1
 (cd dev && sh MAKEDEV std wd0 wd1 sd0 sd1 fl0 fl1 ram com0) || exit 1

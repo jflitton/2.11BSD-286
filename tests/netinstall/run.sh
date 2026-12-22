@@ -245,10 +245,10 @@ for step in "conf 0" "fill 0" "small 2" "root 1" "src 1" "install 0" \
 done
 # Each check: what partition must print, then what it shows.
 for want in \
-    "^partition: wd0 is too small for the sources|refused the sources on 40 MB" \
-    "^partition: that leaves the root less than 18 MB|refused 32 MB of swap on 40 MB" \
+    "^partition: wd0: too small for the source code|refused the sources on 40 MB" \
+    "^That leaves less than 18 MB for the root|refused 32 MB of swap on 40 MB" \
     "^  a  root        39 MB|gave a root of 39 MB for 1 MB of swap on 40 MB" \
-    "^partition: the sources need a /usr/src of 40 MB|refused a /usr/src of 32 MB"; do
+    "^The source code needs a partition of at least 40 MB|refused a /usr/src of 32 MB"; do
     if ! grep -q "${want%%|*}" "$serial"; then
         echo "$name: partition never ${want#*|}" >&2
         exit 1

@@ -86,7 +86,7 @@ re_set(char *s)
 
 	if (*s == 0) {
 		if (!re_have)
-			emsg("No pattern to use again");
+			emsg("No previous pattern");
 		return (re_have ? 0 : -1);
 	}
 	while ((c = *s++ & 0377) != 0) {
@@ -123,7 +123,7 @@ re_set(char *s)
 				s++;
 			do {
 				if ((c = *s++ & 0377) == 0) {
-					emsg("[ with no ]");
+					emsg("Missing ]");
 					return (-1);
 				}
 				if (c == '\\' && (*s == ']' || *s == '\\'))
@@ -182,7 +182,7 @@ re_set(char *s)
 				continue;
 			case ')':
 				if (depth == 0) {
-					emsg("\\) with no \\(");
+					emsg("Unmatched \\)");
 					return (-1);
 				}
 				np[n++] = RPAR;
@@ -237,7 +237,7 @@ re_set(char *s)
 		last = start;
 	}
 	if (depth) {
-		emsg("\\( with no \\)");
+		emsg("Unmatched \\(");
 		return (-1);
 	}
 	np[n++] = END;
@@ -417,7 +417,7 @@ search(int dir, struct pos *p)
 	int at, len, wrapped = 0;
 
 	if (!re_have) {
-		emsg("No pattern to use again");
+		emsg("No previous pattern");
 		return (0);
 	}
 	/*
@@ -443,8 +443,8 @@ search(int dir, struct pos *p)
 			p->p_line = n;
 			p->p_col = at;
 			if (wrapped)
-				msg(dir > 0 ? "Search went on from the top" :
-				    "Search went on from the bottom");
+				msg(dir > 0 ? "Search continued from top" :
+				    "Search continued from bottom");
 			return (1);
 		}
 		if (wrapped && n == p->p_line)

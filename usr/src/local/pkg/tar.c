@@ -34,7 +34,7 @@ header(struct tar *t)
 	for (; q < h + 512; q++)
 		s2 += *q;
 	if ((long)s1 + s2 + 8 * ' ' != octal(h + 148, 8, &bad) || bad) {
-		t->err = "a header's checksum is wrong";
+		t->err = "bad header checksum";
 		return -1;
 	}
 	if (memcmp(h + 257, "ustar", 5)) {
@@ -67,11 +67,11 @@ header(struct tar *t)
 	e->size = octal(h + 124, 12, &bad);
 	e->mtime = octal(h + 136, 12, &bad);
 	if (bad || e->size < 0) {
-		t->err = "a header has a bad number";
+		t->err = "bad number in a header";
 		return -1;
 	}
 	if (e->type != '0' && e->size) {
-		t->err = "a member that isn't a file has contents";
+		t->err = "bad header: contents without a file";
 		return -1;
 	}
 	/* A file's CRC-32, from tools/pkg-build.py: 11 octal digits and a NUL in the
@@ -147,7 +147,7 @@ int
 tar_finish(struct tar *t)
 {
 	if (t->left || t->pad || t->hlen) {
-		t->err = "the archive stops partway through a member";
+		t->err = "unexpected end of archive";
 		return -1;
 	}
 	return 0;

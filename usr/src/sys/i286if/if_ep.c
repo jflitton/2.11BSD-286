@@ -604,7 +604,7 @@ epwatch(unit)
 			printf("ep%d: interrupts lost: is irq %d right?\n",
 			    unit, sc->es_irq);
 		if (sc->es_oactive && ++sc->es_txtime > EP_TXTIME) {
-			printf("ep%d: frame not sent\n", unit);
+			printf("ep%d: transmit timed out\n", unit);
 			ifp->if_oerrors++;
 			ep_setup(sc);
 			ep_start(sc);

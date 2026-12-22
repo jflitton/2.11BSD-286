@@ -14,11 +14,11 @@ umask 22
 # 80286: hints for a new system, each shown until it is done.  Users
 # that adduser makes have uids from 100 up; nobody's is 32767.
 awk -F: '
-$1 == "root" && $2 == "" { print "root has no password: run passwd to set one." }
+$1 == "root" && $2 == "" { print "root has no password.  Use the passwd command to set one." }
 $3 >= 100 && $3 < 32767 { users++ }
 END {
 	if (users == 0) {
-		print "No user accounts yet: run adduser to add one for yourself."
-		print "adduser gives new users tcsh, a shell with history, completion and arrow keys."
+		print "No user accounts yet.  Use the adduser command to add one for yourself."
+		print "New users get tcsh, a shell with history, completion and arrow keys."
 	}
 }' /etc/master.passwd

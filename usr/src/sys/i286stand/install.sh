@@ -22,7 +22,10 @@ export PATH
 umask 022
 net=/tmp/net
 
-echo "2.11BSD for the 286: network installation."
+echo "2.11BSD for the 286: installation over the network"
+echo ""
+echo "Press Enter to take the answer in brackets.  Your disk is not changed"
+echo "until you say so."
 echo ""
 # The answers are kept in $net, so that install run again offers them.
 if test ! -d $net
@@ -51,15 +54,15 @@ then
 	then
 		echo dhcp > $net/dhcp
 	else
-		echo "Check the cable.  Or run \`install' again and answer n to DHCP,"
-		echo "to type the addresses."
+		echo "Check the network cable, then type \`install' to try again."
+		echo "To type the addresses yourself, answer n to DHCP."
 		exit 1
 	fi
 elif test -f $net/dhcp
 then
 	# dhclient has the interface, and the miniroot has no kill.
-	echo "install: the address came by DHCP.  To type the addresses instead," >&2
-	echo "start the machine from the diskette again." >&2
+	echo "install: $interface already has an address from DHCP" >&2
+	echo "To type the addresses yourself, start again from the diskette." >&2
 	exit 1
 else
 	cp $net/etc/resolv.conf /etc/resolv.conf || exit 1
@@ -68,7 +71,7 @@ else
 fi
 
 echo ""
-echo -n "Install the sources (35 MB)? [n] "
+echo -n "Install the system's source code (35 MB)? [n] "
 read src || exit 1
 case "$src" in
 y|yes)	sets="base src"; srcsize=64 ;;
@@ -76,13 +79,14 @@ y|yes)	sets="base src"; srcsize=64 ;;
 esac
 while :
 do
-	echo -n "Serial mouse (com1, com2, none)? [none] "
+	echo -n "Serial mouse port (com1, com2 or none)? [none] "
 	read mouse || exit 1
 	case "$mouse" in
 	com1)		mouse=tty00; break ;;
 	com2)		mouse=tty01; break ;;
 	""|none)	mouse=; break ;;
 	esac
+	echo "Please answer com1, com2 or none."
 done
 # The disks there are, and the first of them, to offer.
 disks=
@@ -95,13 +99,17 @@ do
 done
 if test -z "$disks"
 then
-	echo "install: no disks found" >&2
+	echo "install: no hard disk found" >&2
+	echo "Check its cables, and its settings in the BIOS setup." >&2
 	exit 1
 fi
 first=`expr "$disks" : ' \([^ ]*\)'`
+echo ""
+echo "Hard disks found:$disks"
+echo "(wd is an IDE, MFM or RLL disk; sd is a SCSI disk.)"
 while :
 do
-	echo -n "Install on which disk (`echo $disks`)? [$first] "
+	echo -n "Install on which disk? [$first] "
 	read disk || exit 1
 	if test -z "$disk"
 	then
@@ -110,7 +118,7 @@ do
 	case " $disks " in
 	*" $disk "*)	break ;;
 	esac
-	echo "install: no disk $disk; the disks are$disks"
+	echo "$disk: no such disk"
 done
 # With the sources, offer them a partition with room to build in.  On a
 # disk with no room for them, partition exits with 2: install the
@@ -118,14 +126,14 @@ done
 partition $disk $srcsize
 case $? in
 0)	;;
-2)	echo "install: installing without the sources"
+2)	echo "Installing without the source code."
 	sets=base
 	partition $disk 0 || exit 1 ;;
 *)	exit 1 ;;
 esac
 
 echo ""
-echo "Installing; this takes up to an hour."
+echo "Installing the system.  This takes up to an hour."
 # The disk is named in the new system's /etc/fstab as the first of its
 # kind, wd0 or sd0: the disk it will start from.
 kind=`expr $disk : '\(..\)'`
@@ -160,19 +168,20 @@ fi
 echo -n "Contacting the package server... "
 if pkg -r /mnt update > /tmp/update 2>&1
 then
-	echo "ok"
+	echo "done."
 else
-	echo "failed:"
+	echo "failed."
 	cat /tmp/update
-	echo "Check the network settings and cable, then run \`install' again."
+	echo "Check the network cable and your answers, then type \`install' to"
+	echo "try again."
 	exit 1
 fi
 pkg -r /mnt install -U -y $sets || exit 1
 echo ""
-echo "Making devices..."
+echo "Creating device files."
 # The new system's MAKEDEV, run there: it needs that system's awk.
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all" > /dev/null || exit 1
-echo "Writing /etc/fstab, /etc/rc.conf, /etc/hosts..."
+echo "Creating /etc/fstab, /etc/rc.conf and /etc/hosts."
 netsetup -f $net /mnt || exit 1
 # The copy is made on the new disk: the miniroot has no room.
 sed "s/wd0/${kind}0/" /mnt/etc/fstab > /mnt/tmp/fstab || exit 1
@@ -194,16 +203,20 @@ then
 	umount /dev/${disk}d || exit 1
 fi
 umount /dev/${disk}a || exit 1
-echo "Installing boot block on $disk..."
+echo "Installing the boot block on $disk."
 disklabel -B $disk || exit 1
 # The password last, so that once it is typed the install is done.
 # passwd reads the terminal, so it writes there too.  It finishes the
 # password files after it exits: wait for that.
 echo ""
+echo "Choose a password for root, the system administrator."
+echo "It is not shown as you type."
 mount /dev/${disk}a /mnt || exit 1
 chroot /mnt sh -c 'passwd root > /dev/tty 2>&1
 	while test -f /etc/ptmp; do /usr/bin/sleep 1; done'
 umount /dev/${disk}a || exit 1
 echo ""
 echo "Installation complete.  Remove the diskette and type \`reboot'."
-echo "Then run \`pkg search' for more software."
+echo ""
+echo "When the system is up, log in as root.  Type \`adduser' to add an"
+echo "account for yourself, and \`pkg search' to list more software."

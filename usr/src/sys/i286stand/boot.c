@@ -284,10 +284,10 @@ rdsect(sn, count, buf)
 	if ((error = rdtry(sn, count, buf)) == 0)
 		return (0);
 	if (error < 0)
-		printf("sector %ld is past the cylinders the BIOS can read\n",
+		printf("sector %ld: beyond what the BIOS can read\n",
 		    sn);
 	else
-		printf("sector %ld: the BIOS reports error %x\n", sn, error);
+		printf("sector %ld: BIOS error %x\n", sn, error);
 	return (-1);
 }
 
@@ -451,7 +451,7 @@ bmap(lbn)
 		/* Through two indirect blocks.  No file here needs three. */
 		lbn -= NINDIR;
 		if (lbn >= (long)NINDIR * NINDIR) {
-			printf("the file is too big\n");
+			printf("file too big\n");
 			return (-1);
 		}
 		if (ino.di_addr[NDADDR + 1] == 0)
@@ -597,7 +597,7 @@ miniroot()
 	size = (ino.di_size + DEV_BSIZE - 1) / DEV_BSIZE;
 	printf(", miniroot %ldK", size);
 	if (size > biosext()) {
-		printf(": more than there is above 1M");
+		printf(": not enough memory above 1M");
 		return;
 	}
 	for (lbn = 0; lbn < size; lbn++)
@@ -706,7 +706,7 @@ chain(dn, unit)
 	int heads, sects, tries, error;
 
 	if (unit > 0x7F || biosgeom(to, &heads, &sects) < 0) {
-		printf("the BIOS has no drive %d\n", unit);
+		printf("drive %d: not found by the BIOS\n", unit);
 		return;
 	}
 	for (tries = 3; tries; tries--) {
@@ -715,11 +715,11 @@ chain(dn, unit)
 		biosreset(to);
 	}
 	if (error) {
-		printf("drive %d: the BIOS reports error %x\n", unit, error);
+		printf("drive %d: BIOS error %x\n", unit, error);
 		return;
 	}
 	if ((blk[510] & 0xFF) != 0x55 || (blk[511] & 0xFF) != 0xAA) {
-		printf("drive %d has nothing to start\n", unit);
+		printf("drive %d: not bootable\n", unit);
 		return;
 	}
 	printf("%s(%d) is drive %x", dn->dn_name, unit, to);
@@ -809,7 +809,7 @@ main(bootdrive)
 			    (cp = number(cp, &unit, ',')) == 0 ||
 			    (cp = number(cp, &part, ')')) == 0 ||
 			    unit > 31 || part >= MAXPARTITIONS) {
-				printf("the device is wd or sd, then (drive,partition), or (drive) to start that disk\n");
+				printf("type a name such as wd(0,0)unix, or wd(1) to start the second disk\n");
 				continue;
 			}
 			name = cp;
@@ -833,7 +833,7 @@ main(bootdrive)
 			}
 			fsstart += pp->p_offset;
 		} else if (fspart) {
-			printf("the disk has no label, so only partition 0\n");
+			printf("no disk label: use partition 0\n");
 			continue;
 		}
 		printf("%s(%d,%d)%s: ", dn->dn_name, unit, part, name);

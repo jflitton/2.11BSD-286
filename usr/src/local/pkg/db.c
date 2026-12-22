@@ -16,12 +16,12 @@ metaline(struct meta *m, char *line, const char **err)
 	*v++ = 0;
 	if (!strcmp(line, "format")) {
 		if ((m->format = strtol(v, NULL, 10)) > FORMAT) {
-			*err = "it's for a newer pkg (run pkg upgrade pkg)";
+			*err = "needs a newer pkg; type `pkg upgrade pkg'";
 			return -1;
 		}
 	} else if ((!strcmp(line, "shell") || !strcmp(line, "config") ||
 	    !strcmp(line, "kernel")) && (*v != '/' || validpath(v + 1))) {
-		*err = "a shell, config or kernel line isn't a path from /";
+		*err = "a shell, config or kernel path must start with /";
 		return -1;
 	} else if (!strcmp(line, "name")) {
 		free(m->name);
@@ -39,7 +39,7 @@ metaline(struct meta *m, char *line, const char **err)
 		m->flatsize = strtol(v, NULL, 10);
 	} else if (!strcmp(line, "installed") || !strcmp(line, "from") ||
 	    !strcmp(line, "server")) {
-		*err = "it has an installed, from or server line, which are pkg's own";
+		*err = "installed, from and server lines are not allowed";
 		return -1;
 	} else {
 		/* added to the end: made again by printf, the lines before took the
@@ -62,13 +62,13 @@ static int
 checkmeta(struct meta *m, const char **err)
 {
 	if (!m->name || !validname(m->name))
-		*err = "its name is missing or not allowed";
+		*err = "missing or bad name";
 	else if (!m->version || !validversion(m->version))
-		*err = "its version is missing or not allowed";
+		*err = "missing or bad version";
 	else if (!m->comment)
-		*err = "it has no comment";
+		*err = "no comment line";
 	else if (!m->abi)
-		*err = "it has no abi";
+		*err = "no abi line";
 	else
 		return 0;
 	return -1;
@@ -88,7 +88,7 @@ parsemeta(char *text, struct meta *m, const char **err)
 			return -1;
 	}
 	if (!format) {
-		*err = "it has no format line";
+		*err = "no format line";
 		return -1;
 	}
 	return checkmeta(m, err);
@@ -295,7 +295,7 @@ readrec(const char *name, struct record *r, int head)
 		} else if ((e.type == 'l' || e.type == 'h') && n == 2) {
 			e.target = f[1];
 		} else if (e.type != 'd' || n != 1) {
-			err = "a line isn't understood";
+			err = "a line is not understood";
 			break;
 		}
 		addentry(r, &e);

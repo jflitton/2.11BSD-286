@@ -202,7 +202,7 @@ dp_start(struct dp_softc *sc)
 	if (m == 0)
 		return;
 	if ((len = (*sc->ds_put)(sc, m)) < 0) {
-		printf("%s%d: card took no frame\n", sc->ds_if.if_name,
+		printf("%s%d: transmit failed\n", sc->ds_if.if_name,
 		    sc->ds_if.if_unit);
 		sc->ds_if.if_oerrors++;
 		dp_setup(sc);
@@ -486,7 +486,7 @@ dp_watch(struct dp_softc *sc)
 			printf("%s%d: interrupts lost: is irq %d right?\n",
 			    ifp->if_name, ifp->if_unit, sc->ds_irq);
 		if (sc->ds_oactive && ++sc->ds_txtime > DP_TXTIME) {
-			printf("%s%d: frame not sent\n", ifp->if_name,
+			printf("%s%d: transmit timed out\n", ifp->if_name,
 			    ifp->if_unit);
 			ifp->if_oerrors++;
 			dp_setup(sc);

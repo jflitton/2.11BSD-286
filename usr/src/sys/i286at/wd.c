@@ -745,8 +745,8 @@ wdfound()
 		printf("wd%d: %s", unit, wdname);
 	printf(", %D MB: %d cylinders, %d heads, %d sectors\n",
 	    wp->wd_size / 2048, wp->wd_cyls, wp->wd_heads, wp->wd_sects);
-	printf("wd%d: sectors named by %s, moved %d at a time\n", unit,
-	    wp->wd_lba ? "number" : "cylinder and head", wp->wd_multi);
+	printf("wd%d: %s addressing, %d-sector transfers\n", unit,
+	    wp->wd_lba ? "LBA" : "CHS", wp->wd_multi);
 #ifdef UCB_METER
 	/* words per second, for a drive at 3600 rpm */
 	if (wd_dkn < 0)

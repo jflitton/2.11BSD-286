@@ -174,19 +174,19 @@ then
 				then
 					break
 				fi
-				echo "netsetup: a hostname is letters, digits, - and ." ;;
+				echo "Please use only letters, digits, - and . in the hostname." ;;
 			dhcp)
 				case "$v" in
 				y|yes|Y)	v=y; break ;;
 				n|no|N)		v=n; break ;;
 				esac
-				echo "netsetup: answer y if your router gives out addresses, or n to type one" ;;
+				echo "Please answer y if your router gives out addresses, or n to type one." ;;
 			ntpdate)
 				case "$v" in
 				y|yes|Y)	v=y; break ;;
 				n|no|N)		v=n; break ;;
 				esac
-				echo "netsetup: answer y to have the clock set each time the system starts, or n" ;;
+				echo "Please answer y or n." ;;
 			*)
 				if expr "$v" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' > /dev/null
 				then
@@ -194,9 +194,9 @@ then
 					then
 						break
 					fi
-					echo "netsetup: $v is this machine's own address"
+					echo "$v is this machine's own address.  Please type the router's."
 				else
-					echo "netsetup: an IP address is four numbers with dots, such as 192.168.1.50"
+					echo "Please type four numbers with dots, such as 192.168.1.50."
 				fi ;;
 			esac
 		done
@@ -306,10 +306,10 @@ if test -z "$from" && test "$root" = /
 then
 	if test $dhcp = y
 	then
-		echo "Written to /etc/rc.conf and /etc/hosts."
+		echo "Settings written to /etc/rc.conf and /etc/hosts."
 	else
-		echo "Written to /etc/rc.conf, /etc/hosts and /etc/resolv.conf."
+		echo "Settings written to /etc/rc.conf, /etc/hosts and /etc/resolv.conf."
 	fi
-	echo "They take effect when the system starts again: type \`reboot'."
+	echo "Type \`reboot' to start the system again with the new settings."
 fi
 exit 0

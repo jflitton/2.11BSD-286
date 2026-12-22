@@ -240,7 +240,7 @@ def main():
     # the package lists
     conf('# test', 'key %s' % pub)
     code, out = pkg('update')
-    check(code == 1 and "there's no repository" in out, 'update without a repository', out)
+    check(code == 1 and "no repository to get packages from" in out, 'update without a repository', out)
     index()
     conf('server %s' % url, 'key %s' % pub)
     code, out = pkg('update')
@@ -254,18 +254,18 @@ def main():
     check(code == 0 and 'update completed' in out, 'update -f', out)
     conf('server %s' % (base + '/tampered/'), 'key %s' % pub)
     code, out = pkg('update')
-    check(code == 1 and "isn't signed by a key pkg trusts" in out and
-          'kept the package list pkg had from main' in out, 'tampered list refused', out)
+    check(code == 1 and "is not signed by a trusted key" in out and
+          'using the old package list from main' in out, 'tampered list refused', out)
     code, out = pkg('search', 'hello')
     check(code == 0 and 'hello-1.0' in out, '...leaving the one pkg had', out)
     conf('server %s' % (base + '/unsigned/'), 'key %s' % pub)
     code, out = pkg('update')
-    check(code == 1 and "isn't signed" in out, 'unsigned list refused', out)
+    check(code == 1 and "is not signed" in out, 'unsigned list refused', out)
     conf('server %s' % (base + '/unsigned/'), 'key %s' % pub, 'unsigned')
     code, out = pkg('update')
-    check(code == 0 and "the list from main isn't signed" in out, 'unsigned list taken', out)
+    check(code == 0 and "the package list from main is not signed" in out, 'unsigned list taken', out)
     code, out = pkg('install', '-yU', 'odd')
-    check(code == 0 and "wasn't signed: installing odd unchecked" in out,
+    check(code == 0 and "is not signed: installing odd unchecked" in out,
           '...and what is installed from it is marked', out)
     pkg('delete', '-y', 'odd')
     check(open(os.path.join(REPO, 'index')).read().startswith('pkg-index 2\n'),
@@ -375,7 +375,7 @@ def main():
     code, out = pkg('info', '-e', 'nope')
     check(code == 1 and out == '', 'info -e of one not installed', out)
     code, out = pkg('info', 'nope')
-    check(code == 1 and "nope isn't installed" in out, 'info of one not installed', out)
+    check(code == 1 and "nope: not installed" in out, 'info of one not installed', out)
     code, out = pkg('which', '/usr/local/bin/hello')
     check(code == 0 and out == '/usr/local/bin/hello was installed by package hello-1.0\n',
           'which', out)
@@ -419,7 +419,7 @@ def main():
     # files in the way
     before = files_under(ROOT)
     code, out = pkg('install', '-yU', 'clash')
-    check(code == 1 and 'already there, from package hello' in out,
+    check(code == 1 and 'already exists, from package hello' in out,
           "won't overwrite another package's file", out)
     check(files_under(ROOT) == before and not os.path.exists(os.path.join(
         DB, 'installed/clash')), '...and changes nothing',
@@ -430,7 +430,7 @@ def main():
         f.write('mine')
     before = files_under(ROOT)
     code, out = pkg('install', '-yU', 'odd')
-    check(code == 1 and 'no package installed it' in out,
+    check(code == 1 and 'is not from a package' in out,
           "won't overwrite a file no package installed", out)
     check(files_under(ROOT) == before, '...and changes nothing',
           set(files_under(ROOT)) ^ set(before))
@@ -479,7 +479,7 @@ def main():
         ROOT, 'usr/local/share')), 'delete takes files and the directories it made',
         files_under(ROOT))
     code, out = pkg('delete', '-y', 'hello')
-    check(code == 1 and "hello isn't installed" in out, 'delete what is not installed', out)
+    check(code == 1 and "hello: not installed" in out, 'delete what is not installed', out)
     code, out = pkg('remove', '-y', 'odd')
     check(code == 0 and 'Deinstalling odd-1.0' in out, 'remove is delete', out)
 
@@ -497,16 +497,16 @@ def main():
     code, out = pkg('add', '-f', hello10)
     check(code == 0 and out == 'Reinstalling hello-1.0...\n', 'add -f', out)
     pkg('delete', '-y', 'hello')
-    for name, expect in (('nopkg', "doesn't start with +PKG"),
-                         ('dotdot', "isn't allowed"),
+    for name, expect in (('nopkg', "does not start with +PKG"),
+                         ('dotdot', 'not allowed'),
                          ('future', 'newer pkg'),
                          ('own', "pkg's own directory"),
-                         ('twice', 'in it twice'),
-                         ('pkgkey', "pkg's own"),
-                         ('noshell', "shell /usr/x isn't a file in it"),
-                         ('relshell', "isn't a path from /"),
-                         ('pdp11', "it's for 2.11BSD:1:pdp11, not 2.11BSD:1:i286"),
-                         ('noabi', 'it has no abi'),
+                         ('twice', 'in the package twice'),
+                         ('pkgkey', 'installed, from and server lines are not allowed'),
+                         ('noshell', "shell /usr/x is not a file in the package"),
+                         ('relshell', "must start with /"),
+                         ('pdp11', "built for 2.11BSD:1:pdp11, not 2.11BSD:1:i286"),
+                         ('noabi', 'no abi line'),
                          ('text', 'gzip file')):
         before = files_under(ROOT)
         code, out = pkg('add', os.path.join(bad, name + '.pkg'))
@@ -587,7 +587,7 @@ def main():
     # the network misbehaving
     conf('server %s' % (base + '/damaged/'), 'key %s' % pub)
     code, out = pkg('install', '-y', 'hello')
-    check(code == 1 and "doesn't match the package list" in out and not temporaries(),
+    check(code == 1 and "does not match the package list" in out and not temporaries(),
           'damaged download refused', out)
     conf('server %s' % (base + '/redirect/'), 'key %s' % pub)
     code, out = pkg('install', '-y', 'hello')
@@ -674,7 +674,7 @@ def main():
           'one installed from a file follows the first repository that has it', out)
     pkg('delete', '-y', 'hello')
     code, out = pkg('install', '-yU', '-r', 'nowhere', 'hello')
-    check(code == 1 and "there's no repository called nowhere" in out, 'install -r nowhere',
+    check(code == 1 and "nowhere: no such repository" in out, 'install -r nowhere',
           out)
     code, out = pkg('install', '-yU', '-r', 'extra', 'odd')
     check(code == 1 and "No packages available to install matching 'odd'" in out,
@@ -685,26 +685,26 @@ def main():
     # whose keys sign what
     conf('server %s' % second, 'key %s' % pub, 'repo extra %s %s' % (second, pub2))
     code, out = pkg('update')
-    check(code == 1 and "isn't signed by a key pkg trusts.\n" in out and
-          'kept the package list pkg had from main' in out,
+    check(code == 1 and "is not signed by a trusted key.\n" in out and
+          'using the old package list from main' in out,
           "main doesn't trust another repository's key", out)
     code, out = pkg('search', 'hello')
     check('hello-3.0' in out, '...and keeps its old list', out)
     conf('server %s' % url, 'key %s' % pub, 'repo extra %s %s' % (url, pub2))
     code, out = pkg('update')
-    check(code == 1 and "isn't signed by a key pkg trusts for extra" in out,
+    check(code == 1 and "is not signed by a trusted key for extra" in out,
           "a repo doesn't trust main's key", out)
     conf('server %s' % url, 'repo extra %s %s' % (second, pub2))
     code, out = pkg('update', '-f')
-    check(code == 1 and "isn't signed by a key pkg trusts.\n" in out,
+    check(code == 1 and "is not signed by a trusted key.\n" in out,
           "a repo's key doesn't sign main's list", out)
     conf('server %s' % url, 'key %s' % pub, 'repo loose %s unsigned' % (base + '/unsigned/'))
     code, out = pkg('update')
-    check(code == 0 and "the list from loose isn't signed" in out and
-          "main isn't" not in out, 'a repo taken unsigned', out)
+    check(code == 0 and "the package list from loose is not signed" in out and
+          "main is not" not in out, 'a repo taken unsigned', out)
     conf('server %s' % url, 'key %s' % pub, 'repo loose %s' % (base + '/unsigned/'))
     code, out = pkg('update')
-    check(code == 1 and 'trusts for loose' in out, "...and refused once it isn't", out)
+    check(code == 1 and 'trusted key for loose' in out, "...and refused once it isn't", out)
 
     # repositories coming and going
     conf('server %s' % url, 'key %s' % pub, 'repo extra %s %s' % (second, pub2))
@@ -716,7 +716,7 @@ def main():
     conf('server %s' % url, 'key %s' % pub, 'repo extra http://localhost:1/ %s' % pub2)
     code, out = pkg('update')
     check(code == 1 and "can't connect" in out and
-          'kept the package list pkg had from extra' in out, 'a repository down', out)
+          'using the old package list from extra' in out, 'a repository down', out)
     code, out = pkg('search', '-r', 'extra', 'hello')
     check(code == 0 and 'hello-2.0' in out, '...keeps its list', out)
     conf('server %s' % url, 'key %s' % pub)
@@ -724,7 +724,7 @@ def main():
     check(code == 0 and 'extra' not in out and os.listdir(lists) == ['main'],
           'a repository taken out of pkg.conf is dropped', out)
     code, out = pkg('upgrade', '-yU')
-    check('hello came from extra, which pkg has no package list from' in out and
+    check('hello came from extra, and pkg has no package list from there' in out and
           'up to date' not in out, "...and what came from it isn't upgraded from elsewhere",
           out)
     code, out = pkg('upgrade', '-yU', 'hello')
@@ -738,18 +738,18 @@ def main():
          'repo extra %s %s' % (second, pub2), 'repo extra %s %s' % (url, pub),
          'repo bad %s 1234' % second, 'frob')
     code, out = pkg('update')
-    check('"repo main": that name isn\'t allowed' in out and
-          'two repo lines for extra' in out and '"1234" on the repo line for bad' in out
-          and '"frob" isn\'t understood' in out and 'extra repository update completed' in out,
+    check('repo main: bad name' in out and
+          'two repo lines for extra' in out and "bad key `1234' for repo bad" in out
+          and "`frob' not understood" in out and 'extra repository update completed' in out,
           'pkg.conf lines that are no good', out)
     conf('server %s' % url, 'key %s' % pub)
     pkg('update')
 
     # the command line
-    for args, expect in ((['instal', 'hello'], "instal isn't a command"),
-                         (['-x', 'info'], "-x isn't an option"),
+    for args, expect in ((['instal', 'hello'], "instal: no such command"),
+                         (['-x', 'info'], "-x: no such option"),
                          (['-r'], '-r needs a directory'),
-                         (['-r', '/no/such/dir', 'info'], "isn't a directory"),
+                         (['-r', '/no/such/dir', 'info'], "not a directory"),
                          (['search', 'a', 'b'], 'usage: pkg search [-c] [-r repo] [word]\n'),
                          (['which', 'a', 'b'], 'usage: pkg which /path\n'),
                          (['info', '-x'], 'pkg info has no -x option'),
@@ -757,9 +757,9 @@ def main():
                          (['info', '-F'], 'usage: pkg info'),
                          (['info', '-e'], 'usage: pkg info'),
                          (['update', 'x'], 'usage: pkg update [-f]\n'),
-                         (['help', 'nope'], "nope isn't a command"),
-                         (['which', 'usr/local/bin/hello'], 'starting with /'),
-                         (['which', '/usr/local/bin/../bin/hello'], 'without . or ..')):
+                         (['help', 'nope'], "nope: no such command"),
+                         (['which', 'usr/local/bin/hello'], 'must start with /'),
+                         (['which', '/usr/local/bin/../bin/hello'], 'no . or ..')):
         code, out = pkg(*args, root=args[0] != '-r')
         check(code == 2 and expect in out and len(out.splitlines()) <= 2,
               'mistake: pkg %s' % ' '.join(args), out)
@@ -776,7 +776,7 @@ def main():
     code, out = pkg('-v')
     check(code == 0 and re.match(r'\d+\.\d+\n$', out), 'pkg -v', out)
     code, out = pkg('delete', '-y', '--', '-x')
-    check(code == 1 and "-x isn't installed" in out, '-- ends the options', out)
+    check(code == 1 and "-x: not installed" in out, '-- ends the options', out)
 
     # format 2: hard links, owners, config files and kernels, and records of any size
     check(package_members(hello10)[0].startswith('format 1\n'),
@@ -799,7 +799,7 @@ def main():
     os.unlink(b)
     shutil.copy(a, b)
     code, out = pkg('check', 'links')
-    check(code == 1 and 'links-1: not another name of its file: /usr/local/bin/b' in out,
+    check(code == 1 and 'links-1: no longer linked to its other name: /usr/local/bin/b' in out,
           'check finds the link broken', out)
     links2 = build('links', '2', {'usr/local/bin/a': (b'two\n', 0o755),
                                   'usr/local/bin/c': ('hard', 'usr/local/bin/a')}, repo=local)
@@ -835,7 +835,7 @@ def main():
     before = files_under(ROOT)
     newbad1 = build('newbad', '1', dict(made, **{'usr/local/zz/f': b'theirs\n'}), repo=local)
     code, bad = pkg('add', newbad1)
-    check(code == 1 and 'already there, from package inway' in bad and
+    check(code == 1 and 'already exists, from package inway' in bad and
           files_under(ROOT) == before and not record('newbad'),
           'one that fails after them leaves nothing',
           bad + str(set(files_under(ROOT)) ^ set(before)))
@@ -905,7 +905,7 @@ def main():
           'changed' not in out, 'one changed here stays, if the package\'s is the same', out)
     code, out = pkg('add', c4)
     check(code == 0 and text() == 'mine\n' and open(pkgnew).read() == 'four\n' and
-          '/etc/cfg.conf was changed here, so it is kept: the package\'s new one is '
+          'Kept /etc/cfg.conf, which has been changed; the new one is '
           '/etc/cfg.conf.pkgnew\n' in out, '...and if not, the new one is FILE.pkgnew', out)
     os.unlink(pkgnew)
     write('five\n')
@@ -915,7 +915,7 @@ def main():
     write('mine again\n')
     code, out = pkg('delete', '-y', 'cfg')
     check(code == 0 and text() == 'mine again\n' and
-          '/etc/cfg.conf was changed here, so it is kept\n' in out,
+          'Kept /etc/cfg.conf, which has been changed\n' in out,
           'delete leaves a changed config file', out)
     code, out = pkg('add', c1)
     check(code == 0 and text() == 'mine again\n' and open(pkgnew).read() == 'one\n',
@@ -947,8 +947,8 @@ def main():
     code, out = pkg('add', k2)
     check(code == 0 and open(unix).read() == 'kernel two\n' and
           open(unix + '.old').read() == 'kernel one\n' and
-          'The new kernel, /unix, runs once the system is started again. The one before '
-          'it is /unix.old.\n' in out and pkg('check', 'kern')[0] == 0,
+          "Type `reboot' to start the new kernel, /unix.  The old one is /unix.old.\n"
+          in out and pkg('check', 'kern')[0] == 0,
           'a new kernel keeps the one before as /unix.old', out)
     pkg('delete', '-y', 'kern')
     os.unlink(unix + '.old')
@@ -999,7 +999,7 @@ def main():
     index()
     code, out = pkg('install', '-y', 'base-a', 'src-a')
     check(code == 0 and all(record(n) for n in ('base-a', 'base-b', 'base-c', 'src-a')) and
-          not record('src-b') and "The system's packages go together" in out,
+          not record('src-b') and "The packages of the system are upgraded together" in out,
           'installing one of the system\'s packages installs the rest, but no sources', out)
     check(record('pkg') and out.index('Installing pkg-') < out.index('Installing base-'),
           '...and pkg, first', out)
@@ -1022,19 +1022,19 @@ def main():
           out.index('Installing base-d-1') < out.index('Deinstalling base-c-1') and
           not os.path.exists(os.path.join(ROOT, 'bin/c')),
           'upgrading one upgrades the rest, adds the new and removes the dropped, last', out)
-    check("base-b took 2 of base-a's files over" in out and 'bin/moves' in record('base-b')
+    check("base-b took over 2 of base-a's files" in out and 'bin/moves' in record('base-b')
           and 'bin/moves' not in record('base-a') and 'etc/a.conf' in record('base-b') and
           open(os.path.join(ROOT, 'bin/moves')).read() == 'moves\n' and
           open(conf_a).read() == 'mine\n' and not os.path.exists(conf_a + '.pkgnew') and
           pkg('check', 'base-a', 'base-b')[0] == 0,
           'files move between them, a config file kept as it was changed', out)
     code, out = pkg('delete', '-y', 'base-a')
-    check(code == 1 and 'base-a is part of the system: pkg delete -f base-a removes it anyway'
+    check(code == 1 and "base-a is part of the system; type `pkg delete -f base-a' to remove it"
           in out and record('base-a'), "delete won't take one of the system's packages", out)
     pkg('add', hello10)
     taker = system('base-x', '1', {'usr/local/bin/hello': b'mine\n'})
     code, out = pkg('add', os.path.join(REPO, 'All', taker))
-    check(code == 1 and 'already there, from package hello' in out and not record('base-x'),
+    check(code == 1 and 'already exists, from package hello' in out and not record('base-x'),
           "nor take a file over from a package that isn't the system's", out)
     os.unlink(os.path.join(REPO, 'All', taker))
     code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'base-d', 'src-a', 'hello')

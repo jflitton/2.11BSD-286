@@ -258,7 +258,7 @@ chunked(struct conn *c, struct sink *s)
 		;		/* trailers */
 	return 0;
 broken:
-	warn("the server's reply is garbled");
+	warn("bad reply from the server");
 	return -1;
 }
 
@@ -273,7 +273,7 @@ parseurl(const char *url, char *host, int hostmax, unsigned *port, const char **
 		return -1;
 	}
 	if (strncmp(url, "http://", 7)) {
-		warn("%s isn't an http:// address", url);
+		warn("%s: not an http:// address", url);
 		return -1;
 	}
 	h = url + 7;
@@ -289,7 +289,7 @@ parseurl(const char *url, char *host, int hostmax, unsigned *port, const char **
 	if (*e == ':') {
 		p = strtol(e + 1, (char **)&e, 10);	/* (an int is 16 bits on the 286) */
 		if (p <= 0 || p > 65535 || (*e && *e != '/')) {
-			warn("%s: the port isn't right", url);
+			warn("%s: bad port number", url);
 			return -1;
 		}
 		*port = (unsigned)p;
@@ -330,7 +330,7 @@ get(const char *url, struct sink *s, int quiet_404)
 		if (w <= 0 || !getline_(&c, line, sizeof(line)) ||
 		    strncmp(line, "HTTP/1.", 7) || !line[8] ||
 		    (status = strtol(line + 9, NULL, 10)) < 100) {
-			warn("%s: no proper answer from %s", cur, host);
+			warn("%s: bad answer from %s", cur, host);
 			close(c.fd);
 			break;
 		}

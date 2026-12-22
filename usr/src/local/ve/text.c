@@ -237,7 +237,7 @@ pagein(register int b)
 	int h = blk[b].b_home;
 
 	if (s < 0 || h < 0)
-		fatal("The text is lost: a block is nowhere");
+		fatal("Internal error: block not found, text lost");
 	if (lseek(tfd, (long)h << BLKSHIFT, L_SET) < 0 ||
 	    fin(tfd, SLOTP(s), blk[b].b_used) != blk[b].b_used)
 		tdead();

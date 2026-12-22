@@ -75,12 +75,12 @@ addrepo(struct conf *c, const char *path, const char *name, const char *url, cha
 	int i;
 
 	if (!validname(name) || !strcmp(name, MAINSERVER)) {
-		warn("%s: \"repo %s\": that name isn't allowed; ignored", path, name);
+		warn("%s: repo %s: bad name; ignored", path, name);
 		return;
 	}
 	for (i = 0; i < c->n; i++)
 		if (!strcmp(c->s[i].name, name)) {
-			warn("%s: there are two repo lines for %s; the second is ignored", path,
+			warn("%s: two repo lines for %s; second one ignored", path,
 				name);
 			return;
 		}
@@ -89,8 +89,8 @@ addrepo(struct conf *c, const char *path, const char *name, const char *url, cha
 		if (!strcmp(w, "unsigned"))
 			s->unsigned_ok = 1;
 		else if (addkey(s, w) < 0)
-			warn("%s: \"%s\" on the repo line for %s isn't a key (64 hex digits) "
-				"or unsigned; ignored", path, w, name);
+			warn("%s: bad key `%s' for repo %s (not 64 hex digits); ignored", path,
+				w, name);
 }
 
 static void
@@ -117,13 +117,13 @@ readconf(struct conf *c)
 			c->s[0].url = slash(v);
 		} else if (!strcmp(k, "key") && v && !word(&line)) {
 			if (addkey(&c->s[0], v) < 0)
-				warn("%s: \"key %s\" isn't 64 hex digits; ignored", path, v);
+				warn("%s: bad key `%s' (not 64 hex digits); ignored", path, v);
 		} else if (!strcmp(k, "unsigned") && !v) {
 			c->s[0].unsigned_ok = 1;
 		} else if (!strcmp(k, "repo") && v && (url = word(&line))) {
 			addrepo(c, path, v, url, line);
 		} else
-			warn("%s: \"%s\" isn't understood; ignored", path, k);
+			warn("%s: `%s' not understood; ignored", path, k);
 	}
 	free(text);
 	free(path);
@@ -205,7 +205,7 @@ readlist(const char *path, struct index *ix, struct server *s)
 		return -2;
 	line = xmalloc(LINEMAX);
 	if (readline(&r, line, LINEMAX) < 0 || strncmp(line, "pkg-index ", 10)) {
-		warn("%s isn't a package list", s->url);
+		warn("%s: not a package list", s->url);
 		goto out;
 	}
 	if (strtol(line + 10, NULL, 10) > INDEX_FORMAT) {
@@ -230,7 +230,7 @@ readlist(const char *path, struct index *ix, struct server *s)
 		    !validversion(f[1]) || (a.size = strtol(f[2], &end, 10)) < 0 || *end ||
 		    (a.m.flatsize = strtol(f[3], &end, 10)) < 0 || *end || strlen(f[4]) != 64 ||
 		    validpath(f[5]) || strchr(f[5], ':')) {
-			warn("line %d of the package list from %s is no good", lineno, s->url);
+			warn("bad line %d in the package list from %s", lineno, s->url);
 			free(copy);
 			goto out;
 		}
@@ -247,8 +247,7 @@ readlist(const char *path, struct index *ix, struct server *s)
 		a.s = s;
 		if (ix->n == cap) {
 			if (cap == maxavail()) {
-				warn("the package lists name more than %d packages, more than pkg "
-					"can hold", cap);
+				warn("too many packages in the package lists (%d at most)", cap);
 				free(copy);
 				goto out;
 			}
@@ -364,13 +363,15 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 	now->key = sigs ? checksig(s, d, sigs) : NULL;
 	if (!now->key && !s->unsigned_ok) {
 		if (!strcmp(s->name, MAINSERVER))
-			warn("the package list from %s isn't signed by a key pkg trusts.\n"
-				"If you trust that server, add its key to %s (see pkg(8)), or an "
-				"unsigned line to accept it unsigned.", s->url, CONFFILE);
+			warn("the package list from %s is not signed by a trusted key.\n"
+				"If you trust that server, add its key to %s, or add an\n"
+				"unsigned line to accept the list without a signature (see pkg(8)).",
+				s->url, CONFFILE);
 		else
-			warn("the package list from %s isn't signed by a key pkg trusts for %s.\n"
-				"If you trust that server, put its key on its repo line in %s (see "
-				"pkg(8)), or unsigned there to accept it unsigned.", s->url, s->name,
+			warn("the package list from %s is not signed by a trusted key for %s.\n"
+				"If you trust that server, add its key to its repo line in %s,\n"
+				"or add unsigned there to accept it without a signature (see pkg(8)).",
+				s->url, s->name,
 				CONFFILE);
 		goto out;
 	}
@@ -382,8 +383,9 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 		goto out;
 	}
 	if (here && !force && now->date < was->date) {
-		warn("the package list from %s is older than the one pkg has: refused, as it may be "
-			"an old list sent to keep updates from you. pkg update -f takes it.", s->url);
+		warn("the package list from %s is older than the one pkg has: refused.\n"
+			"It may have been sent to hide updates from you.  Type `pkg update -f'\n"
+			"to accept it.", s->url);
 		goto out;
 	}
 	if (rename(tmp, path) < 0) {
@@ -393,7 +395,7 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 	say("%s repository update completed. %d package%s processed.\n", s->name, n,
 		n == 1 ? "" : "s");
 	if (!now->key)
-		warn("the list from %s isn't signed: its packages won't be checked", s->name);
+		warn("the package list from %s is not signed: its packages can't be checked", s->name);
 	ret = 0;
 out:
 	unlink(tmp);
@@ -424,7 +426,7 @@ readservers(struct index *ix)
 		char *f[4];
 
 		if (splittab(line, f, 4) != 4 || !validname(f[0]) || strncmp(f[1], "http://", 7)) {
-			warn("%s is damaged: run pkg update", path);
+			warn("%s is damaged; type `pkg update' to replace it", path);
 			ret = -1;
 			break;
 		}
@@ -498,8 +500,7 @@ update(int force)
 	for (i = 0; i < c.n; i++)
 		n += *c.s[i].url != 0;
 	if (!n) {
-		warn("there's no repository to get packages from: name one with a server line in "
-			"%s", CONFFILE);
+		warn("no repository to get packages from; add a server line to %s", CONFFILE);
 		free(text);
 		freeconf(&c);
 		return -1;
@@ -520,7 +521,7 @@ update(int force)
 			ret = -1;
 			if (was) {
 				text = serverline(text, was->name, was->url, was->key, was->date);
-				warn("kept the package list pkg had from %s", s->name);
+				warn("using the old package list from %s", s->name);
 			}
 		}
 		free(sv.key);
@@ -551,7 +552,7 @@ loadindex(struct index *ix)
 	if (readservers(ix) < 0)
 		return -1;
 	if (ix->ns == 0) {
-		warn("there's no package list yet: run pkg update");
+		warn("no package list yet; type `pkg update' to get one");
 		return -1;
 	}
 	for (i = 0; i < ix->ns; i++) {
@@ -561,7 +562,7 @@ loadindex(struct index *ix)
 
 		free(path);
 		if (r == -2)
-			warn("the package list from %s is missing: run pkg update", s->name);
+			warn("the package list from %s is missing; type `pkg update' to get it", s->name);
 		if (r < 0)
 			return -1;
 	}
@@ -628,8 +629,9 @@ fetch_package(struct avail *a, const char *prefix, char **path)
 		blake2s_final(&hash, d);
 		hex(d, 32, sum);
 		if (size != a->size || strcmp(sum, a->hash)) {
-			warn("the download of %s doesn't match the package list: it's damaged, or "
-				"the server has changed since pkg update", url);
+			warn("%s does not match the package list.\n"
+				"The download was damaged, or the server has changed since the last\n"
+				"`pkg update'.", url);
 			r = -1;
 		} else if (rename(part, *path) < 0) {
 			warn("can't rename %s: %s", part, strerror(errno));

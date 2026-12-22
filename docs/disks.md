@@ -135,7 +135,7 @@ XT-IDE or XT-CF card ([below](#xt-ide-and-xt-cf-cards)).
 
   ```
   wd0: 86B_HD00, 20 MB: 615 cylinders, 4 heads, 17 sectors
-  wd0: sectors named by cylinder and head, moved 16 at a time
+  wd0: CHS addressing, 16-sector transfers
   ```
 
 - Before the driver gives a drive any command, it reads the drive's
@@ -163,7 +163,7 @@ XT-IDE or XT-CF card ([below](#xt-ide-and-xt-cf-cards)).
 
   ```
   wd0: BIOS type 9, 112 MB: 900 cylinders, 15 heads, 17 sectors
-  wd0: sectors named by cylinder and head, moved 1 at a time
+  wd0: CHS addressing, 1-sector transfers
   ```
 
 - The WD1007, for ESDI drives, answers the identify command as an IDE
@@ -244,7 +244,7 @@ from the XTIDE Universal BIOS.
   ```
   wd: XT-IDE rev 2 at 0x300
   wd0: 86B_HD00, 20 MB: 615 cylinders, 4 heads, 17 sectors
-  wd0: sectors named by cylinder and head, moved 16 at a time
+  wd0: CHS addressing, 16-sector transfers
   ```
 
 - The XT-CF and the Lo-tech adapter are at the same ports. The driver

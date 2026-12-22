@@ -210,7 +210,7 @@ register struct nmlist *ds;
 	blkend();
 	paraml = NULL;
 	if ((ds->htype&XTYPE)!=FUNC || (o = symbol())!=LBRACE) {
-		error("An in-line function must be a function with a body");
+		error("In-line function has no body");
 		return;
 	}
 	p = body;
@@ -231,11 +231,11 @@ register struct nmlist *ds;
 		goto syntax;
 	*p = '\0';
 	if (p >= &body[INLMAX-1])
-		error("An in-line function is %d characters at most", INLMAX-2);
+		error("In-line function too long (%d characters at most)", INLMAX-2);
 	outcode("BSF", INLDEF, ds->name, body);
 	return;
 syntax:
-	error("An in-line function's body is asm() alone");
+	error("In-line function must be asm() only");
 	errflush(o);
 }
 #endif

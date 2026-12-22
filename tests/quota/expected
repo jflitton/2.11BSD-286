@@ -76,7 +76,7 @@ $ ^D
 login: root
 2.11 BSD UNIX for the 286
 erase DEL, kill ^U, intr ^C
-root has no password: run passwd to set one.
+root has no password.  Use the passwd command to set one.
 # sh /root/quota.sh check; reboot
 == check
 /home: quotas turned off

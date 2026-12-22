@@ -123,7 +123,7 @@ t_open(void)
 	char *term, *p = area;
 
 	if ((term = getenv("TERM")) == 0 || tgetent(tbuf, term) <= 0) {
-		(void)write(2, "ve: this terminal is not known\n", 31);
+		(void)write(2, "ve: unknown terminal type\n", 26);
 		exit(1);
 	}
 	CM = tgetstr("cm", &p);

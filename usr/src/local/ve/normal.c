@@ -668,7 +668,7 @@ dodelete(int reg, struct pos *a, struct pos *b, int lines)
 		cur.p_line = a->p_line > buf.t_lines ? buf.t_lines : a->p_line;
 		cur.p_col = firstnb(cur.p_line);
 		if (!kept)
-			msg("No room to keep what was taken out");
+			msg("No room to save the deleted text");
 		return (0);
 	}
 	len = t_get(&buf, a->p_line, lbuf);
@@ -687,7 +687,7 @@ dodelete(int reg, struct pos *a, struct pos *b, int lines)
 		b_del(a->p_line + 1);
 	cur = *a;
 	if (!kept)
-		msg("No room to keep what was taken out");
+		msg("No room to save the deleted text");
 	return (0);
 }
 
@@ -704,7 +704,7 @@ put(int reg, int after, long count)
 	int len, col, l1, ln;
 
 	if (n == 0) {
-		emsg("Nothing in the register");
+		emsg("Nothing in register");
 		return;
 	}
 	if (r->r_lines) {
@@ -1535,7 +1535,7 @@ normal(int k)
 		break;
 	case CTL('Z'):
 		if (!t_cansusp()) {
-			emsg("The shell here cannot stop a program");
+			emsg("This shell has no job control");
 			break;
 		}
 		t_cooked();

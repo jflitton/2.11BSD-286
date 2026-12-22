@@ -1821,8 +1821,8 @@ s_head  db      "memtest", 0
 s_esc   db      "Esc restarts the machine", 0
 s_start db      "memtest: ", 0
 s_and   db      " and ", 0
-s_noa20 db      "address line 20 does not switch on: memory above 1M is not tested", 10, 0
-s_nomove db     "not tested, as memtest is there and has no room to move: ", 0
+s_noa20 db      "address line 20 (A20) does not switch on: memory above 1M not tested", 10, 0
+s_nomove db     "not tested (memtest is there, with no room to move): ", 0
 s_t1    db      "address, A1-A16", 0
 s_t2    db      "address, A8-A23", 0
 s_t3    db      "March C-, 0000 and FFFF", 0

@@ -277,8 +277,8 @@ files and the games' scores. For each such file, an upgrade:
 - leaves the file if it is already the new version's, or if the new
   version has not changed it;
 - otherwise leaves the file, writes the new version's beside it as
-  `FILE.pkgnew`, and says so, as in `/etc/rc.conf was changed here, so it
-  is kept: the package's new one is /etc/rc.conf.pkgnew`.
+  `FILE.pkgnew`, and says so, as in `Kept /etc/rc.conf, which has been
+  changed; the new one is /etc/rc.conf.pkgnew`.
 
 `delete` keeps a config file that was changed, and `check` passes over
 every config file.

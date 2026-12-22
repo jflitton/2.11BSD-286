@@ -687,7 +687,7 @@ more:	switch(o=symbol()) {
 			o = mossym;
 			mosflg = 0;
 			if (symbol()!=LPARN || symbol()!=NAME) {
-				error("__based(what?)");
+				error("Bad segment name in __based()");
 				goto more;
 			}
 			/*
@@ -703,10 +703,10 @@ more:	switch(o=symbol()) {
 				    sizeof basedname - 1);
 				outcode("BF", SEGNAME, basedname);
 			} else if (strcmp(basedname, csym->name))
-				error("a second based segment: %s",
+				error("Only one __based segment allowed: %s",
 				    csym->name);
 			if (symbol()!=RPARN)
-				error("__based(what?)");
+				error("Bad segment name in __based()");
 			far = 3;
 			mosflg = o;
 			mossym = 0;
@@ -755,7 +755,7 @@ more:	switch(o=symbol()) {
 		if (far==3)
 			basedsym++;
 		else if (far==2)
-			error("only a pointer can be __ss");
+			error("Only a pointer can be __ss");
 		else if (far>0)
 			farsym++;
 #endif

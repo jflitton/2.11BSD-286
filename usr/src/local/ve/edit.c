@@ -59,7 +59,7 @@ u_end(void)
 	register int i;
 
 	if (lost && !msgattr)
-		emsg("No room to keep what that changed: it cannot be undone");
+		emsg("No room to save that change: can't undo it");
 	if (!open)
 		return;
 	open = 0;
@@ -260,7 +260,7 @@ void
 undo(void)
 {
 	if (open)
-		emsg("Not while the file is being changed");
+		emsg("Can't undo in the middle of a change");
 	else if (nu == 0)
 		msg("Already at the oldest change");
 	else if (swap(&ustack[nu - 1]) == 0) {
@@ -273,7 +273,7 @@ void
 redo_change(void)
 {
 	if (open)
-		emsg("Not while the file is being changed");
+		emsg("Can't undo in the middle of a change");
 	else if (nr == 0)
 		msg("Already at the newest change");
 	else if (swap(&ustack[nu]) == 0) {
