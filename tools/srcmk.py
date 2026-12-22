@@ -21,6 +21,7 @@ from the same sources on the host (tests/self).
 """
 import os
 import re
+import subprocess
 import sys
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -198,10 +199,23 @@ def top(entered=None):
     return out
 
 
+def ignored():
+    """The set of files in usr/src that git ignores (.gitignore), which
+    are not sources: config, for one, leaves the last Makefile in sys/PC
+    as Makefile.old.  The set is empty if the sources are not a git
+    checkout."""
+    r = subprocess.run(["git", "-C", SRC, "ls-files", "-z", "--others",
+                        "--ignored", "--exclude-standard"],
+                       capture_output=True)
+    return set(os.fsdecode(r.stdout).split("\0")) if r.returncode == 0 \
+        else set()
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     out = sys.argv[1]
+    skip = ignored()
     dirs = set(DIRS) | set(top())
     empty = []
     for d in sorted(dirs):
@@ -222,17 +236,19 @@ def main():
             p = os.path.join(SRC, rel)
             # A symbolic link is given the contents of the file it
             # names, which may be somewhere the system has nothing.  The
-            # cross compiler's messages about a file (.err), left next
-            # to it, are not copied.  A file that is run, such as a
-            # script a Makefile uses, must be executable on the system
-            # too.
-            if os.path.isfile(p) and not name.endswith(".err"):
+            # files git ignores are not copied, nor are the cross
+            # compiler's messages about a file (.err), left next to it,
+            # even if this is not a git checkout.  A file that is run,
+            # such as a script a Makefile uses, must be executable on
+            # the system too.
+            if os.path.isfile(p) and rel not in skip and \
+                    not name.endswith(".err"):
                 proto.append("f /%s %s %s" % (
                     rel, "755" if os.access(p, os.X_OK) else "644", p))
     for d in HEADERS:
         directory(d)
         for name in sorted(os.listdir(os.path.join(SRC, d))):
-            if name.endswith(".h"):
+            if name.endswith(".h") and d + "/" + name not in skip:
                 proto.append("f /%s/%s 644 %s" % (
                     d, name, os.path.join(SRC, d, name)))
     for d in empty:
