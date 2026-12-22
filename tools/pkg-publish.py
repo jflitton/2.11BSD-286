@@ -2,7 +2,8 @@
 """Add packages to a pkg server whose files are in S3: fetch the server's list, add these
 packages, sign the new list and upload it.
 
-  pkg-publish.py [-n] KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/ [PACKAGE...]
+  pkg-publish.py [-n] [-d NAME]... KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/
+      [PACKAGE...]
 
 Reads the server's index and index.sig and checks the list is signed by KEYFILE's key
 (a key file, or a .env with PKG_KEY, as pkg-repo.py takes; or by its PKG_OLD_KEY, while
@@ -22,6 +23,12 @@ no pkg would install it. If every PACKAGE is up already, and the list has no old
 versions to drop, nothing is uploaded. With no PACKAGE, pkg-publish.py only drops the
 older versions' lines, if the list has any. With -n, pkg-publish.py stops before
 uploading and leaves obj/pkg/site/ to look at.
+
+-d drops the package NAME from the list, so that no pkg installs it any more. pkg upgrade
+removes a base- or src- package that the list no longer has, and leaves any other as it is.
+When tools/pkg-base.py stops making a package, because its files moved to another, its old
+line has to go, or new systems would get both. So a new base- package is refused while the
+list has a base- or src- package that pkg-base.py doesn't make, unless -d drops it.
 
 A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
@@ -91,11 +98,27 @@ def entries(index):
     return int(lines[1][5:]), out
 
 
+def made():
+    """the names of the packages tools/pkg-base.py makes"""
+    spec = importlib.util.spec_from_file_location('pkg_base',
+                                                  os.path.join(TOOLS, 'pkg-base.py'))
+    pkg_base = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_base)
+    return {name for name, _ in pkg_base.PACKAGES + pkg_base.SRC_PACKAGES}
+
+
 def main():
     args = sys.argv[1:]
-    dry = args[:1] == ['-n']
-    if dry:
-        args = args[1:]
+    dry, drop = False, []
+    while args and args[0].startswith('-'):
+        if args[0] == '-n':
+            dry = True
+            args = args[1:]
+        elif args[0] == '-d' and len(args) > 1:
+            drop.append(args[1])
+            args = args[2:]
+        else:
+            args = []
     if len(args) < 3:
         sys.exit(__doc__.strip().split('\n\n')[1])
     keyfile, dest, url, packages = args[0], args[1], args[2], args[3:]
@@ -114,6 +137,10 @@ def main():
     shutil.rmtree(SITE, ignore_errors=True)
     os.makedirs(os.path.join(SITE, 'All'))
     print('%s: %d package(s), signed' % (url, len(have)))
+    for name in drop:
+        if name not in [e[0] for e in have]:
+            die('-d %s: the list has no package of that name' % name)
+    have = [e for e in have if e[0] not in drop]
 
     listed = {}   # each name's newest version in the list
     for e in have:
@@ -141,6 +168,8 @@ def main():
                                                       listed[meta['name']]) < 0:
             die('%s %s is older than the server\'s %s: no pkg would install it' %
                 (meta['name'], meta['version'], listed[meta['name']]))
+        if meta['name'] in drop:
+            die('%s is given both to add and to drop' % meta['name'])
         if path in [n[0] for n in new]:
             die('%s is given twice' % path)
         if meta['name'] in [n[2] for n in new]:
@@ -149,8 +178,14 @@ def main():
             f.write(data)
         new.append((path, '%s %s' % (meta['name'], meta['version']), meta['name']))
         lines.append(pkg_repo.entry(os.path.join(SITE, path), path))
+    if any(n[2].startswith('base-') for n in new):
+        ours = made()
+        gone = sorted({e[0] for e in have if e[0].startswith(('base-', 'src-'))} - ours)
+        if gone:
+            die('the list has packages that pkg-base.py no longer makes: %s. To drop them, '
+                'add %s' % (', '.join(gone), ' '.join('-d ' + name for name in gone)))
     dropped = len(have) + len(lines) - len(pkg_repo.newest([e[5] for e in have] + lines))
-    if not new and not dropped:
+    if not new and not dropped and not drop:
         print('pkg-publish: nothing new')
         return
 
@@ -163,6 +198,8 @@ def main():
     what = []
     if new:
         what.append('add %s' % ', '.join(n[1] for n in new))
+    if drop:
+        what.append('drop %s from the list' % ', '.join(drop))
     if dropped:
         what.append('drop %d older version(s) from the list' % dropped)
     what = ' and '.join(what)

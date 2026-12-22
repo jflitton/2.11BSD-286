@@ -13,7 +13,7 @@ index.sig, and a list in a format pkg doesn't read yet), /damaged/
 (packages changed after the list was made).  /second/ is another
 repository, with its own key.
 """
-import gzip, http.server, importlib.util, io, os, re, shutil, subprocess, sys
+import contextlib, gzip, http.server, importlib.util, io, os, re, shutil, subprocess, sys
 import tarfile, tempfile
 import threading
 
@@ -1028,6 +1028,47 @@ def main():
           open(conf_a).read() == 'mine\n' and not os.path.exists(conf_a + '.pkgnew') and
           pkg('check', 'base-a', 'base-b')[0] == 0,
           'files move between them, a config file kept as it was changed', out)
+
+    # Publishing: a package that pkg-base.py no longer makes has to be dropped from the
+    # list before a new base- package goes in
+    spec = importlib.util.spec_from_file_location('pkg_publish',
+                                                  os.path.join(TOOLS, 'pkg-publish.py'))
+    pkg_publish = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_publish)
+    pkg_publish.SITE = os.path.join(WORK, 'site')
+
+    def publish(*args):
+        said = io.StringIO()
+        sys.argv = ['pkg-publish.py', '-n'] + list(args)
+        try:
+            with contextlib.redirect_stdout(said):
+                pkg_publish.main()
+        except SystemExit as e:
+            return str(e.code)
+        return said.getvalue()
+    where = [KEY, 's3://bucket', url]
+    listed = [l.split('\t')[0] for l in open(os.path.join(REPO, 'index')) if '\t' in l]
+    gone = sorted(n for n in listed if n.startswith(('base-', 'src-')))
+    kernel = os.path.join(WORK, 'kernel')
+    build('base-kernel', '1', {'unix': b'a kernel\n'}, repo=kernel)
+    kernel = os.path.join(kernel, 'All', 'base-kernel-1.pkg')
+    out = publish(*where, kernel)
+    check('no longer makes: %s. ' % ', '.join(gone) in out and
+          out.endswith(' '.join('-d ' + n for n in gone)),
+          'pkg-publish names the packages to drop from the list', out)
+    out = publish('-d', 'nope', *where, kernel)
+    check('-d nope: the list has no package of that name' in out,
+          '...and refuses to drop one that is not in it', out)
+    out = publish(*(a for n in gone for a in ('-d', n)), *where, kernel)
+    now = [l.split('\t')[0] for l in open(os.path.join(WORK, 'site', 'index')) if '\t' in l]
+    check('would add base-kernel 1 and drop %s from the list' % ', '.join(gone) in out and
+          sorted(now) == sorted((set(listed) - set(gone)) | {'base-kernel'}),
+          '-d drops them, and keeps the rest', (out, now))
+    out = publish('-d', 'hello', *where)
+    now = [l.split('\t')[0] for l in open(os.path.join(WORK, 'site', 'index')) if '\t' in l]
+    check('would drop hello from the list' in out and 'hello' not in now and
+          len(set(now)) == len(set(listed)) - 1, '-d works with no package to add', (out, now))
+
     code, out = pkg('delete', '-y', 'base-a')
     check(code == 1 and "base-a is part of the system; type `pkg delete -f base-a' to remove it"
           in out and record('base-a'), "delete won't take one of the system's packages", out)
