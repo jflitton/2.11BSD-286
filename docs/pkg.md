@@ -38,8 +38,8 @@ The `base-` packages belong together. Upgrading one of them upgrades the
 rest, and `pkg delete` won't remove them unless you add `-f`.
 
 Parts that a system can do without are in packages of their own, such as
-`games`, `news` and `uucp`. `pkg install games` adds the games, and
-`pkg delete games` removes them. There is
+`games`, `news` and `lp`, the printer spooler. `pkg install games` adds
+the games, and `pkg delete games` removes them. There is
 [a list of all the packages](pkg-internals.md#the-systems-packages).
 
 An upgrade never replaces a settings file you have changed, such as

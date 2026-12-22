@@ -429,7 +429,8 @@ files back from the tape, which `cmp` found the same as the originals.
 `mt`, `tcopy`, `ansitape`, `vmsprep` and `vmsbackup` work with any of
 these drives. The programs use upstream's device names for drive 0.
 `tar` and `dump` write `/dev/rmt8`, and `mt` and `ansitape` use
-`/dev/nrmt8` and `/dev/rmt12`. The tapes `ansitape` makes, as VMS writes
+`/dev/nrmt8` and `/dev/rmt12`. `ansitape`, `vmsprep` and `vmsbackup` are
+in the package `vmstape`. The tapes `ansitape` makes, as VMS writes
 them, have records of variable length, which a fixed-block drive such as
 QIC cannot read ([the notes on
 `ansitape`](../usr/src/new/ansi/README.286)).

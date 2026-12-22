@@ -171,15 +171,12 @@ The `base-` packages are the system:
 | `base-zoneinfo` | The time zones, with zic and zdump |
 | `base-net` | The network: ifconfig, route, dhclient, ping, netstat, inetd, finger, talk, nslookup |
 | `base-telnet` | telnet, and its server |
-| `base-rcmds` | rlogin, rsh, rcp and rdist, and their servers |
 | `base-ftp` | ftp and tftp, and their servers |
 | `base-mail` | sendmail, Mail and the rest of the mail system |
-| `base-lp` | The printer spooler: lpr, lpd, lpq, lprm and lpc |
-| `base-cron` | cron, which runs commands at set times, and crontab |
-| `base-at` | at, which runs a command once at a set time |
-| `base-acct` | Accounting: accton, sa, ac, last and lastcomm |
+| `base-cron` | cron, which runs commands at set times, crontab and at |
 | `base-syslog` | syslogd, the system's log |
-| `base-cc` | The C compiler, as, ld, make, adb, lex, yacc, lint, the headers, and the manual's sections 2 and 3 |
+| `base-cc` | The C compiler, as, ld, make, adb, lex, yacc, lint, and the manual's sections 2 and 3 |
+| `base-include` | The headers, in /usr/include |
 | `base-clibs` | The libraries, for each memory model |
 | `base-text` | nroff, troff, tbl, eqn and their macros |
 | `base-man` | The manual, and man |
@@ -187,16 +184,23 @@ The `base-` packages are the system:
 | `base-gzip` | gzip and gunzip, with which pkg unpacks packages |
 | `base-sudo` | sudo, which runs a command as root or as another user |
 
-The parts a system can do without are packages of their own:
+The parts a system can do without are packages of their own. Among them
+are most of the daemons that are off as shipped, and programs for
+hardware or other systems that few people have:
 
 | package | what it has |
 |---|---|
+| `rcmds` | rlogin, rsh, rcp, rdist, rwho and ruptime, and their servers |
+| `lp` | The printer spooler: lpr, lpd, lpq, lprm and lpc |
+| `acct` | Accounting: accton, sa, ac and lastcomm |
+| `tn3270` | tn3270, which logs in to IBM mainframes, and mset |
+| `vmstape` | ansitape, vmsprep and vmsbackup, for ANSI and VMS tapes |
 | `games` | The games |
 | `fortune` | fortune, and its sayings |
 | `learn` | learn, and its lessons on the shell, the editors, eqn and C |
 | `fortran` | Fortran 77: f77, ratfor, efl, struct and their libraries |
 | `pascal` | Pascal: pi, px, pix and pxp |
-| `plot` | plot and its filters for each device, graph and spline |
+| `plot` | plot and its filters and libraries for each device, graph and spline |
 | `named` | named, the name server |
 | `ntp` | ntpd, which sets the clock from other machines |
 | `uucp` | UUCP: uucp, uux, uucico and the rest |
@@ -219,7 +223,14 @@ The parts a system can do without are packages of their own:
 
 Each of these packages has another with its sources, named `src-` and
 the name without `base-`, such as `src-runtime` and `src-games`.
-`src-pkg` has `pkg`'s sources.
+`src-pkg` has `pkg`'s sources. `base-include` has no `src-` package,
+because the headers are their own source.
+
+A package can't ask for another, so an optional package may need only
+what is in the `base-` packages. That is why the compiler and `nroff` are
+in base: `fortran` runs `as` and `ld`, and `writing` runs `deroff`. The
+`base-` packages may not need an optional one either. `tests/pkg` checks
+that no program in them names a file that only an optional package has.
 
 `pkg install base` installs the system, without the optional packages or
 the sources, and `pkg install src` installs the sources. `pkg` stays a
@@ -255,6 +266,13 @@ package that now has the file takes it over
 `origin` of `system/NAME` and come from the same server. The old owner's
 record drops the file, and a config file that the system had changed
 stays as it is. A directory moves only when it is empty.
+
+When a part of the system leaves the `base-` packages for an optional
+one, as `base-lp` became `lp`, an upgrade removes it from the systems
+that have it. To keep the part, install the optional package before the
+upgrade. The optional package takes over the files, and the upgrade then
+removes only the empty old package. Installing it after the upgrade works
+too, but a config file that was changed then gets a `.pkgnew` beside it.
 
 A release's image has the packages of its version installed, so its
 `/var/db/pkg/installed` has their records (`pkg-base.py records`). A card
@@ -294,8 +312,9 @@ what `pkg` holds of a package grows with the package, and the system's
 packages have hundreds of files. Until a package's files are put in
 place, `pkg` keeps about 80 bytes for each file, which are the entry for
 the file's record and the number of its temporary file. `pkg` makes the
-names again from the entry. `base-cc`, the largest package with 846
-files, takes `pkg`'s memory from 64K to 133K. Records and package lists
+names again from the entry. `base-cc` had 846 files when the headers were
+still in it, and took `pkg`'s memory from 64K to 133K. No package has
+that many files now. Records and package lists
 are read a line at a time, and records are written a line at a time, so
 they may be any size. For each package in the lists, `pkg` keeps the
 package's line, about 130 bytes, and an entry of 42 bytes. The entries
@@ -329,21 +348,23 @@ entry of every file's line.
 
 On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
 and 0.2 when it has not, and installing a small package takes a second.
-The system's 23 packages install over the network in 12 minutes on the
+The system's 20 packages install over the network in 12 minutes on the
 emulated 286. Computing the hash is seven tenths of the time it takes to
 fetch a package, and gunzip is most of the time it takes to unpack one.
-Once fetched, `base-cc` installs in 89 seconds. With `pkg` 0.12 `base-cc`
-took 140 seconds, because each of its 287 hard links was made under a
-temporary name and renamed, every string `pkg` formatted was formatted
-twice, and gunzip took its CRC a byte at a time.
+When `base-cc` still had the headers, it installed in 89 seconds once
+fetched. With `pkg` 0.12 it took 140 seconds, because each of its 287
+hard links was made under a temporary name and renamed, every string
+`pkg` formatted was formatted twice, and gunzip took its CRC a byte at a
+time.
 
 ## Tests
 
 `tests/pkg` builds `pkg` for the host, the machine that builds the
 system, and runs it against repositories made by the tools and served on
-the host. It makes over 180 checks of every command, the formats, the
+the host. It makes over 200 checks of every command, the formats, the
 signatures and old lists, servers that misbehave, files in the way,
-login shells, hard links, config files and kernels. Then the test makes
+login shells, hard links, config files, kernels, and dropping a package
+from a server's list. Then the test makes
 the system's packages from the build's root and the sources, installs
 them all, checks that they give back the root and the sources, file for
 file, and upgrades them with a fix. `tests/programs` has `pkg` install,

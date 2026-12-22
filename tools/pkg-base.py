@@ -95,28 +95,30 @@ PACKAGES = [
     ('base-net', 'The network: ifconfig, route, dhclient, ping, netstat, inetd, finger, '
      'talk, nslookup'),
     ('base-telnet', 'telnet, and its server'),
-    ('base-rcmds', 'rlogin, rsh, rcp and rdist, and their servers'),
     ('base-ftp', 'ftp and tftp, and their servers'),
     ('base-mail', 'sendmail, Mail and the rest of the mail system'),
-    ('base-lp', 'The printer spooler: lpr, lpd, lpq, lprm and lpc'),
-    ('base-cron', 'cron, which runs commands at set times, and crontab'),
-    ('base-at', 'at, which runs a command once at a set time'),
-    ('base-acct', 'Accounting: accton, sa, ac, last and lastcomm'),
+    ('base-cron', 'cron, which runs commands at set times, crontab and at'),
     ('base-syslog', 'syslogd, the system\'s log'),
-    ('base-cc', 'The C compiler, as, ld, make, adb, lex, yacc, lint, the headers, and '
-     'the manual\'s sections 2 and 3'),
+    ('base-cc', 'The C compiler, as, ld, make, adb, lex, yacc, lint, and the manual\'s '
+     'sections 2 and 3'),
+    ('base-include', 'The headers, in /usr/include'),
     ('base-clibs', 'The libraries, for each memory model'),
     ('base-text', 'nroff, troff, tbl, eqn and their macros'),
     ('base-man', 'The manual, and man'),
     ('base-utilities', 'sort, find, more, tip, top, window and the rest of the commands'),
     ('base-gzip', 'gzip and gunzip, with which pkg unpacks packages'),
     ('base-sudo', 'sudo, which runs a command as root or as another user'),
+    ('rcmds', 'rlogin, rsh, rcp, rdist, rwho and ruptime, and their servers'),
+    ('lp', 'The printer spooler: lpr, lpd, lpq, lprm and lpc'),
+    ('acct', 'Accounting: accton, sa, ac and lastcomm'),
+    ('tn3270', 'tn3270, which logs in to IBM mainframes, and mset'),
+    ('vmstape', 'ansitape, vmsprep and vmsbackup, for ANSI and VMS tapes'),
     ('games', 'The games'),
     ('fortune', 'fortune, and its sayings'),
     ('learn', 'learn, and its lessons on the shell, the editors, eqn and C'),
     ('fortran', 'Fortran 77: f77, ratfor, efl, struct and their libraries'),
     ('pascal', 'Pascal: pi, px, pix and pxp'),
-    ('plot', 'plot and its filters for each device, graph and spline'),
+    ('plot', 'plot and its filters and libraries for each device, graph and spline'),
     ('named', 'named, the name server'),
     ('ntp', 'ntpd, which sets the clock from other machines'),
     ('uucp', 'UUCP: uucp, uux, uucico and the rest'),
@@ -161,7 +163,8 @@ RULES = [
            'ranlib', 'yacc') +
      files('usr/ucb', 'ctags', 'error', 'gcore', 'indent', 'mkstr', 'strings',
            'unifdef', 'xstr') +
-     ['usr/include', 'usr/libdata', 'usr/share/adb', 'usr/share/misc/yaccpar']),
+     ['usr/libdata', 'usr/share/adb', 'usr/share/misc/yaccpar']),
+    ('base-include', ['usr/include']),
     ('base-mail', files('bin', 'mail', 'rmail') +
      files('etc', 'aliases*', 'Mail.rc', 'sendmail.*') +
      files('usr/ucb', 'biff', 'fmt', 'from', 'Mail', 'msgs', 'sendbug', 'vacation') +
@@ -175,33 +178,35 @@ RULES = [
            'testnet') +
      files('etc', 'hosts.allow', 'hosts.deny', 'inetd.conf*') +
      files('usr/bin', 'nslookup', 'nsquery', 'nstest') +
-     files('usr/ucb', 'f', 'finger', 'netstat', 'ruptime', 'rwho', 'safe_finger', 'talk',
-           'tcpdchk', 'tcpdmatch', 'try-from', 'whois') +
+     files('usr/ucb', 'f', 'finger', 'netstat', 'safe_finger', 'talk', 'tcpdchk',
+           'tcpdmatch', 'try-from', 'whois') +
      files('usr/sbin', 'arp', 'idecrypt', 'identconn', 'inetd', 'itest', 'nc', 'ntp',
-           'rwhod', 'timed', 'timedc', 'traceroute', 'trpt', 'trsp') +
+           'timed', 'timedc', 'traceroute', 'trpt', 'trsp') +
      files('usr/libexec', 'fingerd', 'identd', 'ntalkd', 'tcpd') +
-     ['usr/share/misc/nslookup.help', 'usr/spool/rwho']),
-    ('base-rcmds', ['bin/rcp', 'usr/ucb/rdist', 'usr/ucb/rlogin', 'usr/ucb/rsh'] +
-     files('usr/libexec', 'rexecd', 'rlogind', 'rshd')),
+     ['usr/share/misc/nslookup.help']),
+    ('rcmds', ['bin/rcp'] +
+     files('usr/ucb', 'rdist', 'rlogin', 'rsh', 'ruptime', 'rwho') +
+     files('usr/libexec', 'rexecd', 'rlogind', 'rshd') +
+     ['usr/sbin/rwhod', 'usr/spool/rwho']),
     ('base-ufs', ['bin/disklabel', 'bin/mt'] +
      files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'dumpdir', 'fsck', 'icheck',
            'mkfs', 'ncheck', 'newfs', 'partition', 'quotacheck', 'rdump', 'restor') +
      files('usr/ucb', 'quota', 'tcopy') +
      files('usr/sbin', 'edquota', 'flformat', 'quot', 'quotaoff', 'quotaon',
            'repquota', 'rmt')),
-    ('base-acct', ['etc/acctd.cf', 'usr/ucb/last', 'usr/ucb/lastcomm',
-                   'usr/libexec/acctd'] + files('usr/sbin', 'ac', 'accton', 'sa')),
-    ('base-cron', ['etc/crontab', 'usr/bin/crontab', 'usr/sbin/cron']),
-    ('base-at', files('usr/bin', 'at', 'atq', 'atrm') +
+    ('acct', ['etc/acctd.cf', 'usr/ucb/lastcomm', 'usr/libexec/acctd'] +
+     files('usr/sbin', 'ac', 'accton', 'sa')),
+    ('base-cron', ['etc/crontab', 'usr/sbin/cron'] +
+     files('usr/bin', 'at', 'atq', 'atrm', 'crontab') +
      ['usr/libexec/atrun', 'usr/spool/at']),
     ('base-ftp', ['etc/ftpusers', 'usr/ucb/ftp', 'usr/ucb/tftp', 'usr/libexec/ftpd',
                   'usr/libexec/tftpd']),
-    ('base-lp', ['etc/printcap'] + files('usr/bin', 'lpq', 'lpr', 'lprm') +
+    ('lp', ['etc/printcap'] + files('usr/bin', 'lpq', 'lpr', 'lprm') +
      files('usr/sbin', 'lpc', 'lpd', 'lptest', 'pac') + ['usr/libexec/lpr',
                                                          'usr/spool/lpd']),
     ('base-syslog', ['etc/syslog.conf', 'usr/sbin/syslogd']),
-    ('base-telnet', files('usr/ucb', 'mset', 'telnet', 'tn3270') +
-     ['usr/libexec/telnetd', 'usr/share/misc/map3270']),
+    ('base-telnet', ['usr/ucb/telnet', 'usr/libexec/telnetd']),
+    ('tn3270', ['usr/ucb/mset', 'usr/ucb/tn3270', 'usr/share/misc/map3270']),
     ('base-vi', ['usr/bin/ex', 'usr/sbin/expreserve', 'usr/sbin/exrecover',
                  'usr/share/misc/exstrings', 'usr/preserve']),
     ('base-zoneinfo', ['usr/sbin/zdump', 'usr/sbin/zic', 'usr/share/zoneinfo']),
@@ -217,14 +222,18 @@ RULES = [
       'usr/share/misc/f77_strings']),
     ('pascal', files('usr/ucb', 'pi', 'pix', 'px', 'pxp') +
      ['usr/libexec/gather', 'usr/share/pascal']),
+    # but not libplot.a, which prof is linked with
     ('plot', files('usr/bin', '*plot', 'graph', 'plottoa', 'spline', 't300', 't300s',
-                   't4013', 't450', 'tek', 'tk')),
+                   't4013', 't450', 'tek', 'tk') +
+     [f for d in ('usr/lib', 'usr/lib/m', 'usr/lib/l') for f in files(
+         d, 'lib300.a', 'lib300s.a', 'lib4013.a', 'lib4014.a', 'lib450.a', 'libf77plot.a',
+         'libplot?*.a', 'libvt0.a')]),
     ('named', ['usr/sbin/named']),
     ('ntp', ['etc/ntp.conf', 'usr/sbin/ntpd', 'usr/sbin/ntpdc']),
     ('uucp', ['etc/uucp'] + files('usr/bin', 'ruusend', 'uucp', 'uulog', 'uuname',
                                   'uupoll', 'uuq', 'uusnap', 'uux') +
      files('usr/sbin', 'uucico', 'uuclean') + files('usr/libexec', 'uucpd', 'uuxqt') +
-     ['usr/spool/uucp', 'usr/spool/uucppublic']),
+     ['usr/spool/uucp/*', 'usr/spool/uucppublic']),
     ('writing', files('usr/bin', 'addbib', 'diction', 'explain', 'indxbib', 'lookbib',
                       'refer', 'roffbib', 'sortbib', 'spell', 'spellin', 'spellout',
                       'style') +
@@ -246,8 +255,10 @@ RULES = [
      files('usr/new/lib', 'news', 'nntpd', 'rn')),
     ('rcs', files('usr/new', 'ci', 'co', 'ident', 'merge', 'rcs', 'rcsdiff', 'rcsmerge',
                   'rlog', 'sccstorcs')),
-    ('base-utilities', files('usr/new', 'ansitape', 'la', 'vmsbackup', 'vmsprep') +
-     ['etc/phones', 'etc/remote', 'var/db/find.codes']),
+    ('vmstape', files('usr/new', 'ansitape', 'vmsbackup', 'vmsprep')),
+    # tip locks a serial line with a file in /usr/spool/uucp, as uucp does
+    ('base-utilities', ['usr/new/la', 'etc/phones', 'etc/remote', 'usr/spool/uucp',
+                        'var/db/find.codes']),
 ] + [(name, ['usr/local/' + name, 'usr/local/lib/' + name + '*']) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'less', 'qterm', 've', 'welcome')] + [
     ('base-gzip', ['usr/local/gzip', 'usr/local/gunzip']),
@@ -283,14 +294,18 @@ MAN_AFTER = [
     ('rcs', files('usr/new/man', 'cat1/rcsintro.0', 'cat5/rcsfile.0')),
     ('news', files('usr/new/man', 'cat1/getactive.0', 'cat1/nntpxmit.0', 'cat8')),
     ('mtools', ['usr/local/man/cat1/mtools.0']),
+    ('lp', ['usr/man/cat5/printcap.0']),
+    ('tn3270', ['usr/man/cat5/map3270.0']),
     ('base-sudo', ['usr/local/man/cat5/sudoers.0']),
     ('base-man', ['usr/man']),
 ]
 
 # The sources, under /usr/src: each package's in src- and its name, as the
-# rules for the root.  pkg's are src-pkg.
+# rules for the root.  pkg's are src-pkg.  base-include has none: the headers
+# are kept in /usr/include itself, or in the kernel's sources.
 SRC_PACKAGES = [('src-' + name.replace('base-', ''), 'The sources of ' + name)
-                for name, comment in PACKAGES] + [('src-pkg', 'The sources of pkg')]
+                for name, comment in PACKAGES if name != 'base-include'] + \
+    [('src-pkg', 'The sources of pkg')]
 SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-cc', files('bin', 'adb', 'ar', 'as', 'ld', 'make', 'nm', 'cc.c', 'size.c',
                      'strip.c') +
@@ -306,25 +321,27 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
      files('libexec', 'comsat', 'popper') + ['usr.sbin/sendmail', 'share/misc/Mail.*']),
     ('src-net', ['bin/ping'] + files('sbin', 'dhclient', 'ifconfig', 'netsetup', 'route',
                                      'routed', 'slattach', 'testnet') +
-     files('ucb', 'finger', 'netstat', 'ruptime.c', 'rwho.c', 'talk', 'whois.c') +
+     files('ucb', 'finger', 'netstat', 'talk', 'whois.c') +
      files('libexec', 'fingerd', 'identd', 'talkd', 'tcpd') +
-     files('usr.sbin', 'arp', 'inetd', 'mkhosts', 'nc', 'named/tools', 'rwhod', 'timed',
+     files('usr.sbin', 'arp', 'inetd', 'mkhosts', 'nc', 'named/tools', 'timed',
            'traceroute', 'trpt', 'trsp')),
-    ('src-rcmds', ['bin/rcp.c', 'ucb/rdist', 'ucb/rlogin', 'ucb/rsh.c'] +
-     files('libexec', 'rexecd', 'rlogind', 'rshd')),
+    ('src-rcmds', ['bin/rcp.c'] +
+     files('ucb', 'rdist', 'rlogin', 'rsh.c', 'ruptime.c', 'rwho.c') +
+     files('libexec', 'rexecd', 'rlogind', 'rshd') + ['usr.sbin/rwhod']),
     ('src-ufs', files('bin', 'disklabel', 'mt.c') +
      files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'fsck', 'icheck', 'mkfs',
            'ncheck', 'newfs', 'partition', 'quotacheck', 'restor') +
      files('ucb', 'quota.c', 'tcopy.c') +
      files('usr.sbin', 'edquota', 'flformat', 'quot', 'quotaon', 'repquota', 'rmt')),
-    ('src-acct', ['libexec/acctd', 'ucb/last.c', 'ucb/lastcomm.c'] +
+    ('src-acct', ['libexec/acctd', 'ucb/lastcomm.c'] +
      files('usr.sbin', 'ac', 'accton', 'sa')),
-    ('src-cron', ['usr.sbin/cron']),
-    ('src-at', ['usr.bin/at']),
+    ('src-cron', ['usr.sbin/cron', 'usr.bin/at']),
     ('src-ftp', ['libexec/ftpd', 'libexec/tftpd', 'ucb/ftp', 'ucb/tftp']),
     ('src-lp', ['usr.sbin/lpr']),
     ('src-syslog', ['usr.sbin/syslogd']),
-    ('src-telnet', ['libexec/telnetd', 'ucb/telnet.c', 'ucb/tn3270']),
+    ('src-telnet', ['libexec/telnetd', 'ucb/telnet.c']),
+    ('src-tn3270', ['ucb/tn3270']),
+    ('src-vmstape', ['new/ansi', 'new/vmsbackup']),
     ('src-vi', ['ucb/ex']),
     ('src-zoneinfo', ['share/zoneinfo']),
     ('src-man', ['man', 'ucb/man', 'usr.sbin/makewhatis']),
