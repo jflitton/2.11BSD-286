@@ -1,0 +1,152 @@
+name: Report hardware that works
+description: The system runs on your real machine. Tell others which machine and cards you have.
+title: "Works on: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. This form is for real machines, not emulators, and it is useful
+        even if you had no trouble at all. Finish the title with the name of your machine.
+        The commands below are typed on the 286, logged in as `root`.
+        [Reporting a problem](https://github.com/jflitton/2.11BSD-286/blob/main/docs/reporting.md)
+        explains how to copy text off the machine.
+
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      description: >-
+        The release you installed. It is in the name of the file you downloaded. If you have run
+        `pkg upgrade` since then, say so.
+      placeholder: v1.0
+    validations:
+      required: true
+
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      description: The make and model, or the name on the motherboard if the machine has no make.
+      placeholder: AT clone with an unbranded motherboard, C&T SCAT chipset
+    validations:
+      required: true
+
+  - type: input
+    id: processor
+    attributes:
+      label: Processor and speed
+      description: >-
+        The system doesn't print this. Look at the first screen after you switch the machine on, or
+        at the chip itself.
+      placeholder: 286, 12 MHz
+    validations:
+      required: true
+
+  - type: input
+    id: memory
+    attributes:
+      label: Memory
+      description: How much memory is fitted, even if the system finds less.
+      placeholder: 4 MB
+    validations:
+      required: true
+
+  - type: input
+    id: disk
+    attributes:
+      label: Disk controller and hard disk
+      description: >-
+        The card or controller, and the disk or memory card connected to it. If you don't know the
+        disk's model, type `dmesg | more` and copy the lines that begin with wd0 or sd0.
+      placeholder: Adaptec AHA-1542 with a 200 MB SCSI disk
+    validations:
+      required: true
+
+  - type: input
+    id: network
+    attributes:
+      label: Network card
+      description: >-
+        The model, or the name of its biggest chip. If you don't know, type `dmesg | more` and copy
+        the line that begins with ne0, ep0 or ec0. Leave this empty if there is no card.
+      placeholder: NE2000 clone
+
+  - type: input
+    id: video
+    attributes:
+      label: Video card
+      description: The model, or the name of its biggest chip.
+      placeholder: 16-bit VGA card with a Trident chip
+
+  - type: input
+    id: other
+    attributes:
+      label: Everything else in the machine
+      description: >-
+        Diskette drives and their sizes, the mouse, a 287, and any other card, even one that the
+        system doesn't use.
+      placeholder: 1.44 MB drive A, 360K drive B, serial mouse on COM1, sound card
+
+  - type: input
+    id: bios
+    attributes:
+      label: BIOS
+      description: The make and date, which the machine shows when you switch it on.
+      placeholder: Phoenix, 01/15/88
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install the system?
+      options:
+        - Over the network, from the install diskette
+        - From the disk image, on a SCSI disk, ZuluSCSI or BlueSCSI
+        - From diskettes
+        - Another way
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What have you used that works?
+      description: Leave a box empty if you haven't tried that part, or if it doesn't work.
+      options:
+        - label: Starting the system from the hard disk
+        - label: A diskette drive
+        - label: The network card
+        - label: A PS/2 mouse
+        - label: A serial mouse
+        - label: The 287 math coprocessor
+        - label: A terminal on a serial port
+        - label: A printer
+        - label: A SCSI tape drive
+
+  - type: textarea
+    id: trouble
+    attributes:
+      label: What didn't work, or needed a change?
+      description: >-
+        For example, a jumper you had to move or a BIOS setting you had to change. Leave this empty
+        if there was nothing.
+
+  - type: textarea
+    id: startup
+    attributes:
+      label: What the system printed as it started
+      description: >-
+        Type `uname -a`, then `dmesg`, and paste what they print. If you attach a file or a photo
+        below instead, type "attached" here.
+      placeholder: |
+        BSD pc286 2.11 2.11 BSD UNIX for the 286 (2026-12-22) i286
+        npx0: at 0xf0 irq 13
+        wd0: ...
+      render: text
+    validations:
+      required: true
+
+  - type: upload
+    id: files
+    attributes:
+      label: Photos and files
+      description: Photos of the machine and its cards are welcome too.

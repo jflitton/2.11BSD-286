@@ -14,16 +14,18 @@
 # IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
 # WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 #
-#	@(#)Makefile	5.4.10 (2.11BSD) 2026/5/17
+#	@(#)Makefile	5.4.11 (2.11BSD) 2026/12/22
 #
 # 80286: only the pages for programs this system has.
 MDIR=	/usr/man/cat8
-SRCS=	bugfiler.8 crash.8 dump.8 dumpdir.8 fsck.8 getty.8 intro.8 lpc.8 \
-	lpd.8 makekey.8 named.8 pac.8 rc.8 rdump.8 routed.8 sendmail.8 \
-	sync.8 timed.8 timedc.8 uucico.8 uuclean.8 uupoll.8 uusnap.8 uuxqt.8
-OBJS=	bugfiler.0 crash.0 dump.0 dumpdir.0 fsck.0 getty.0 intro.0 lpc.0 \
-	lpd.0 makekey.0 named.0 pac.0 rc.0 rdump.0 routed.0 sendmail.0 \
-	sync.0 timed.0 timedc.0 uucico.0 uuclean.0 uupoll.0 uusnap.0 uuxqt.0
+SRCS=	boot.8 bugfiler.8 crash.8 dump.8 dumpdir.8 fsck.8 getty.8 intro.8 \
+	lpc.8 lpd.8 makedev.8 makekey.8 memtest.8 named.8 pac.8 rc.8 \
+	rdump.8 routed.8 sendmail.8 sticky.8 sync.8 timed.8 timedc.8 \
+	uucico.8 uuclean.8 uupoll.8 uusnap.8 uuxqt.8
+OBJS=	boot.0 bugfiler.0 crash.0 dump.0 dumpdir.0 fsck.0 getty.0 intro.0 \
+	lpc.0 lpd.0 makedev.0 makekey.0 memtest.0 named.0 pac.0 rc.0 \
+	rdump.0 routed.0 sendmail.0 sticky.0 sync.0 timed.0 timedc.0 \
+	uucico.0 uuclean.0 uupoll.0 uusnap.0 uuxqt.0
 
 .SUFFIXES: .8 .0
 

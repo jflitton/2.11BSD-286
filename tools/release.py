@@ -70,8 +70,8 @@ The steps:
    checks.  The release's notes,
    obj/release/2.11BSD-286-VERSION.notes.md, are README.txt with each
    paragraph and list item on one line, as GitHub shows them.
-   README.txt links to docs/install.md at the tag, on the web, at the
-   address of git's origin.
+   README.txt links to docs/install.md and docs/reporting.md at the tag,
+   on the web, at the address of git's origin.
 
 Publishing the release is a separate step (docs/release.md).
 """
@@ -477,6 +477,14 @@ to do after:
 {install}
 
 The rest of the documentation is in the repository's `docs` directory.
+
+Reporting a problem
+-------------------
+
+If something doesn't work, or if the system runs on your real machine,
+please report it. This page explains how:
+
+{report}
 """
 
 
@@ -523,8 +531,9 @@ def package(version, image, disks):
     title = "2.11BSD for the 286, " + version
     install = "%s/blob/%s/docs/install.md" % (web(), version)
     bases = sorted(m for m in minis if re.match(r"base\d+-1\.44", m))
+    report = "%s/blob/%s/docs/reporting.md" % (web(), version)
     readme = README.format(version=version, rule="=" * len(title),
-                           disk=DISK, install=install,
+                           disk=DISK, install=install, report=report,
                            sums=name + ".sha256",
                            mini144=minis["install-1.44.img"],
                            mini12=minis["install-1.2.img"],

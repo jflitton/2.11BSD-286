@@ -83,6 +83,7 @@ If you want to use the system:
 - [Installing](docs/install.md)
 - [Configuring the system](docs/configuring.md)
 - [Installing software with pkg](docs/pkg.md)
+- [Reporting a problem](docs/reporting.md)
 
 If you want to change it:
 
@@ -103,6 +104,14 @@ the [compiler, assembler and linker](docs/toolchain.md),
 [package manager](docs/pkg-internals.md), the
 [build](docs/build-internals.md), the [network](docs/network.md) and
 [performance](docs/performance.md).
+
+## Reporting a problem
+
+If something doesn't work, or if the system runs on your real machine,
+please [fill in a form](../../issues/new/choose) on GitHub. The form asks
+which machine and cards you have, and what the system printed as it
+started. [Reporting a problem](docs/reporting.md) explains how to get
+that text, even from a machine that doesn't start.
 
 ## Contributing
 

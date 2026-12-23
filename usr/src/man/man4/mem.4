@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)mem.4	6.2 (Berkeley) 1/28/88
+.\"	@(#)mem.4	6.3 (2.11BSD) 2026/12/22
 .\"
-.TH MEM 4 "January 28, 1988"
+.TH MEM 4 "December 22, 2026"
 .UC 2
 .SH NAME
 mem, kmem \- main memory
@@ -27,7 +27,12 @@ It may be used, for example, to examine
 Byte addresses in
 .I mem
 are interpreted as physical memory addresses.
-References to non-existent locations cause errors to be returned.
+.\" 80286: a PC's bus gives no error for memory that is not there.
+On the 80286 references to non-existent locations return no error.
+Reading them gives bytes that mean nothing, and what is written to them
+is lost.
+A display's memory and the memory on other cards are at the addresses
+where the PC's bus has them.
 .PP
 The file
 .I kmem
@@ -36,15 +41,26 @@ is the same as
 except that kernel virtual memory
 rather than physical memory is accessed.
 Only kernel virtual addresses that are mapped to memory are allowed.
-Examining and patching device registers is likely
-to lead to unexpected results when read-only or write-only
-bits are present.
+.\" 80286: the kernel's segments, in place of the PDP-11's I/O page.
 .PP
-On PDP-11s, the I/O page
-begins at location 0160000 of
+On the 80286 the kernel is made of segments of up to 64K bytes, and a
+byte address in
 .I kmem
-and the per-process data segment for the current process
-begins at 0140000 and is USIZE clicks (64 bytes each) long.
+has two parts, as a far pointer has.
+The low 16 bits are an offset in a segment.
+The bits above them are the segment's number: the segments of
+.I /unix
+count from 1, in the order in which they are in the file, and 0 is the
+kernel's data segment.
+So an address below 64K is one in the kernel's data segment.
+.IR Nlist (3)
+gives the segment and the offset of a symbol.
+A reference to a segment that is not there, or past a segment's end,
+fails with EFAULT, and so does writing to a segment of the kernel's
+code.
+.PP
+The PC's devices are at I/O ports, which are not memory, and cannot be
+reached through these files.
 .SH FILES
 .ta \w'/dev/MAKEDEV.local  'u
 /dev/mem
@@ -55,10 +71,8 @@ begins at 0140000 and is USIZE clicks (64 bytes each) long.
 .br
 /dev/MAKEDEV.local	script to localize special files
 .DT
-.SH BUGS
-.PP
-On PDP-11's, specifying an odd kernel or user address, or an odd transfer
-count is [generally] slower than using all even parameters.
-.PP
-On machines with ENABLE/34(tm) memory mapping boards
-the I/O page can be accessed only through \fIkmem\fP.
+.SH "SEE ALSO"
+adb(1),
+nlist(3),
+null(4),
+crash(8)

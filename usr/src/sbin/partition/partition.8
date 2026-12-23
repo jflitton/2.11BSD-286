@@ -1,0 +1,167 @@
+.\" Public Domain.
+.\"
+.\"	@(#)partition.8	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH PARTITION 8 "December 22, 2026"
+.UC 2
+.SH NAME
+partition \- divide a disk for the system
+.SH SYNOPSIS
+.B /sbin/partition
+.I disk
+[
+.I srcsize
+]
+.SH DESCRIPTION
+.I Partition
+divides a hard disk into the partitions that the system needs, and
+writes them in the disk's label.
+.B Everything on the disk is lost.
+.I Disk
+is a name such as
+.B wd0
+for the first IDE, MFM or RLL disk or
+.B sd0
+for the first SCSI disk; see
+.IR wd (4)
+and
+.IR sd (4).
+.PP
+It asks two questions.
+The answer in brackets is used if only Enter is pressed.
+.TP 4
+1.
+The size of the swap area, from 1 to 32 megabytes.
+Swap is disk space that the system uses as extra memory.
+16 megabytes is suggested, or as much as fits on a small disk.
+.TP
+2.
+The size of a partition for the system's source code,
+.IR /usr/src ,
+in megabytes, or 0 to have none.
+.PP
+The rest of the disk is for the root file system, and must be at least
+18 megabytes.
+If the answers do not fit on the disk,
+.I partition
+says so and asks again.
+The partitions are:
+.PP
+.nf
+.ta .5i +\w'a    'u +\w'source code  'u
+	a	root	the system and the users' files
+	b	swap
+	c	whole disk	not used for files
+	d	source code	if it was asked for
+.DT
+.fi
+.PP
+Then
+.I partition
+shows the sizes and asks
+.PP
+.nf
+.RS
+Write label to wd0?  ALL DATA ON wd0 WILL BE LOST. [n]
+.RE
+.fi
+.PP
+Nothing has been changed until then.
+Only
+.B y
+or
+.B yes
+writes the label.
+.PP
+If the disk has a PC partition table with a part of type 0xB9,
+2.11BSD's,
+.I partition
+divides only that part, and does not touch the rest of the disk.
+Otherwise it uses the whole disk.
+.PP
+If
+.I srcsize
+is given and is not 0, the source code will be installed on the disk.
+.I Partition
+then suggests that many megabytes for the partition
+.IR d ,
+or 40 if the disk is too small for that.
+It accepts at least 40, or 0 if the root has at least 80.
+.PP
+.I Partition
+makes no file systems and does not make the disk start the machine.
+To put a system on the disk
+.B wd1
+the next commands are
+.PP
+.nf
+.RS
+# newfs /dev/rwd1a
+# newfs /dev/rwd1d
+# disklabel \-B wd1
+.RE
+.fi
+.PP
+with the second only if there is a partition
+.IR d .
+The program that installs the system runs
+.I partition
+and these commands itself.
+.SH FILES
+.ta \w'/tmp/part*  'u
+/tmp/part*	the label as it is made
+.DT
+.SH "SEE ALSO"
+sd(4),
+wd(4),
+disklabel(5),
+boot(8),
+disklabel(8),
+makedev(8),
+newfs(8)
+.SH DIAGNOSTICS
+The exit status is 0 if the label was written, 2 if the disk is too
+small for the source code, and 1 otherwise.
+.PP
+\fBpartition: %s: too small for the system, which needs a 19 MB
+disk\fR.
+.br
+\fBpartition: %s: too small for the source code, which needs a 59 MB
+disk\fR.
+The disk, or 2.11BSD's part of it, has fewer megabytes than that.
+Nothing was changed.
+.PP
+\fBdisklabel: /dev/r%s: No such file or directory\fR.
+The disk has no files in
+.IR /dev .
+Make them with
+.IR makedev (8).
+.PP
+\fBpartition: %s: size of the disk unknown\fR.
+.IR Disklabel (8)
+did not give the disk's size.
+.PP
+\fB%s: not changed\fR.
+The last question was not answered with
+.BR y .
+.PP
+\fBpartition: can't write %s\fR.
+There is no room in
+.I /tmp
+for the label, and the disk was not changed.
+.PP
+\fBpartition: %s: label not written\fR.
+.I Disklabel
+failed, for the reason it gives on the line before.
+.PP
+\fB%s: labeled\fR.
+The label is on the disk.
+.SH BUGS
+The disk that the running system has its root on can be labeled only in
+single user mode, and that destroys the system.
+Another disk may not have a file system mounted.
+.PP
+Other divisions, such as a partition for
+.IR /home ,
+have to be made with
+.IR disklabel (8).

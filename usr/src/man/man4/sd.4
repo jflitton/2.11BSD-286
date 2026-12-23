@@ -1,0 +1,170 @@
+.\" Public Domain.
+.\"
+.\"	@(#)sd.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH SD 4 "December 22, 2026"
+.UC 2
+.SH NAME
+sd \- SCSI hard disks
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NSD  'u +\w'\fIsd_drives\fP  'u
+	NSD	\fIsd_drives\fP	# SCSI disks, on an Adaptec 1540 or 1542
+.DT
+
+major device number(s):
+	raw: 9
+	block: 2
+minor device encoding:
+	bits 0007 specify the partition of the drive
+	bits 0370 specify the drive
+.fi
+.ft R
+.SH DESCRIPTION
+The
+.I sd
+driver runs the SCSI hard disks on an Adaptec AHA-1540 or 1542 host
+adapter, which
+.IR aha (4)
+describes.
+.PP
+The driver looks over the SCSI bus once, when the system starts.
+Each disk it finds becomes the next drive, in the order of the disks'
+SCSI ID numbers.
+So the disk with the lowest ID is
+.IR sd0 ,
+whatever its ID is, and adding a disk with a lower ID gives every other
+disk a new number.
+.I /etc/fstab
+then has to be changed too.
+.PP
+A device is used as a disk if it says it is one, answers as unit 0 of
+its SCSI ID, and has sectors of 512 bytes.
+Devices that imitate SCSI disks and keep the data on a memory card are
+used in the same way.
+.PP
+A drive is divided into partitions, named by the letters
+.I a
+to
+.IR h .
+The name of a disk's file is ``sd'', the number of the drive and the
+letter of the partition, so that
+.I /dev/sd0a
+is the first partition of the first drive.
+In the minor device number the partitions are 0 to 7, and each drive's
+numbers begin 8 after those of the drive before.
+The block files, the raw files (whose names begin with an extra `r'),
+the partitions, the disk label and the messages about the label are the
+same as those of
+.IR wd (4).
+.PP
+A SCSI disk has no cylinders and heads that the system can know.
+The driver counts 64 heads and 32 sectors to a track, as the adapter's
+BIOS does.
+If the adapter is set for its extended translation and the disk is
+larger than 1 gigabyte, the driver counts 255 heads and 63 sectors, as
+the BIOS does then.
+Changing that setting for a disk that is in use can keep the disk from
+starting the machine.
+.PP
+Transfers that follow one another on the disk are joined into one
+command, up to 16 of them and up to 32 kilobytes.
+.SH FILES
+.ta \w'/dev/rsd[0-7][a-h]  'u
+/dev/sd[0-7][a-h]	block files
+.br
+/dev/rsd[0-7][a-h]	raw files
+.br
+/dev/MAKEDEV	script to create special files
+.DT
+.PP
+The system is supplied with the files for
+.I sd0
+and
+.IR sd1 .
+For the others, type
+.B "cd /dev; sh MAKEDEV sd2 sd3"
+as the super-user.
+.SH "SEE ALSO"
+aha(4),
+st(4),
+wd(4),
+disklabel(5),
+fstab(5),
+badsect(8),
+boot(8),
+disklabel(8),
+fsck(8),
+makedev(8),
+newfs(8),
+partition(8)
+.SH DIAGNOSTICS
+In these messages %d and %D stand for numbers, %x for a hexadecimal
+number and %s for a name.
+The first six are printed as the driver looks over the bus.
+.PP
+\fBsd%d: %s, %D MB, id %d, sync %d.%d MB/s\fR.
+A disk was found.
+The message gives its name, its size, its SCSI ID and the fastest rate
+that the disk and the adapter have agreed on.
+The message ends in
+.B async
+if they agreed on none, and the disk is then slower but works as well.
+If the adapter cannot tell, the message ends after the ID.
+.PP
+\fBsd: id %d: %s, type %d, not a disk\fR.
+There is a SCSI device that is neither a disk nor a tape, such as a
+CD-ROM drive, which is type 5.
+The system cannot use it.
+.PP
+\fBsd: id %d: inquiry failed (%d, %x, %x)\fR.
+A device is there but did not say what it is.
+The numbers are the adapter's result for the command, the adapter's
+status and the device's.
+Check the cable and the terminators.
+.PP
+\fBsd: id %d: %s: read capacity failed (%d, %x, %x, key %d)\fR.
+The disk did not give its size, usually because it is not turning.
+The driver does not start a disk's motor.
+Set the disk to start by itself when it gets power.
+.PP
+\fBsd: id %d: %s: %D-byte sectors unsupported\fR.
+The disk does not have sectors of 512 bytes, and is not used.
+.PP
+\fBsd: id %d: %s: too many disks\fR.
+There are more disks than the NSD the kernel was built with, and this
+one is not used.
+Build a kernel with a larger NSD.
+.PP
+\fBsd%d: %d-block command failed, retrying singly\fR.
+A command that joined several transfers failed.
+The driver gives each to the disk again by itself, and only one that
+still fails is an error.
+.PP
+\fBsd%d%c: hard error sn%D \fR(\fIreason\fR).
+A transfer failed four times, or once if another try could not help.
+The program that asked for it gets the error EIO.
+The number is the sector's place in the partition.
+The reason is one of the following.
+.IP "\fBsense key %d, code %x/%x\fR" 8
+The disk gave these codes, which its manual explains.
+Key 3 is a sector that cannot be read or written, and key 4 is a failure
+in the disk.
+Save what you can from the disk.
+.IP "\fBmailbox %d, adapter %x, target %x\fR" 8
+The adapter gave these codes.
+Adapter code 11 means that the disk did not answer.
+Check the cable, the terminators and the disk's power.
+.IP "\fBtimeout\fR" 8
+The disk took too long.
+.IP "\fBadapter dead\fR" 8
+The adapter did not come back after a reset, and nothing on it can be
+used until the machine is restarted.
+.SH BUGS
+A disk that is switched on after the system has started is not found.
+.PP
+Only one adapter is supported, and only unit 0 of a SCSI ID.
+.PP
+The driver finds a second disk, but no test has read or written one.

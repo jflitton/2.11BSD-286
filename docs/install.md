@@ -90,7 +90,8 @@ router's).
 The system's own messages, such as `lo swap` and `no disk label`, can
 appear among the questions. They are harmless. If `install` stops with
 an error, type `install` again. It offers your earlier answers as the
-defaults.
+defaults. If the install still fails, or the new system doesn't start,
+[report the problem](reporting.md).
 
 ### By hand
 
@@ -294,3 +295,6 @@ is the whole disk. For other layouts, use `disklabel`
    minutes with 4 MB and about 12 minutes with 14 MB.
 4. Look for errors on the screen. memtest lists each one with its
    address. Press Esc to restart the machine.
+
+[memtest(8)](../usr/src/man/man8/memtest.8), or `man memtest` on a
+running system, explains the messages.

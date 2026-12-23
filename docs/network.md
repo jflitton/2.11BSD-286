@@ -3,7 +3,9 @@
 2.11BSD's networking runs in a separate address space on the PDP-11.
 This page explains how the same code runs beside the kernel on the 286,
 and what the Ethernet and SLIP drivers do. Read it before you change the
-network code or one of its drivers.
+network code or one of its drivers. The manual pages
+[ne(4)](../usr/src/man/man4/ne.4), [ec(4)](../usr/src/man/man4/ec.4) and
+[ep(4)](../usr/src/man/man4/ep.4) say how to set up each Ethernet card.
 
 The networking is compiled into the kernel. It consists of sockets, the
 Internet protocols (IP, ICMP, UDP and TCP), ARP, raw sockets, the

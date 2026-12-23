@@ -1,0 +1,143 @@
+.\" Public Domain.
+.\"
+.\"	@(#)adduser.8	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH ADDUSER 8 "December 22, 2026"
+.UC 2
+.SH NAME
+adduser \- add a user to the system
+.SH SYNOPSIS
+.B /usr/local/adduser
+[
+.I name
+]
+.SH DESCRIPTION
+.I Adduser
+makes an account for a new user.
+It asks for what the account needs, shows it, and adds it if the answer
+to the last question is
+.BR y .
+Only the super-user can run it.
+.PP
+Most questions have an answer in brackets, which is used if only Enter
+is pressed.
+The questions are:
+.TP 4
+.B "Login name"
+The name the user types to log in: 1 to 15 lower-case letters, digits,
+`_' and `\-', with a letter first.
+It is not asked if
+.I name
+is given.
+.TP
+.B "Full name"
+The user's own name, which
+.IR finger (1)
+and mail show.
+It may be left empty.
+.TP
+.B "Group [staff]"
+The group that the user's files belong to; see
+.IR group (5).
+.TP
+.B "Other groups"
+More groups to put the user in, with spaces or commas between them, 15
+at most.
+A user in the group
+.B wheel
+can run commands as the super-user, with
+.IR su (1)
+or
+.IR sudo (8).
+.TP
+.B "Shell [/bin/tcsh]"
+The program that reads the user's commands.
+It must be one of those in
+.IR /etc/shells .
+.TP
+.B "Home directory [/home/name]"
+The directory for the user's files.
+.I Adduser
+makes it, so it must not exist.
+.TP
+.B Uid
+The number by which the system knows the user.
+The lowest from 100 up that no one has is suggested.
+.PP
+Then
+.I adduser
+adds the user to
+.I /etc/master.passwd
+with
+.IR chpass (1),
+adds the name to the other groups in
+.IR /etc/group ,
+makes the home directory, and puts copies of the files in
+.I /usr/skel
+in it, which set up the shells and
+.IR vi (1).
+Last it runs
+.IR passwd (1),
+which asks for the user's password twice and does not show it.
+No one can log in to the account until it has a password.
+.SH FILES
+.ta \w'/etc/master.passwd  'u
+/etc/master.passwd	the accounts
+.br
+/etc/group	the groups
+.br
+/etc/group.tmp	the new group file as it is made
+.br
+/etc/shells	the shells a user may have
+.br
+/usr/skel	the files that a new user gets
+.DT
+.SH "SEE ALSO"
+chpass(1),
+passwd(1),
+su(1),
+group(5),
+passwd(5),
+shells(5),
+sudo(8),
+vipw(8)
+.SH DIAGNOSTICS
+The exit status is 0 if everything was done, and 1 otherwise.
+.PP
+An answer that cannot be used is refused with the reason, and the
+question is asked again.
+.PP
+\fBadduser: %s not added to the other groups; edit /etc/group to do
+it\fR.
+The account was made, but
+.I /etc/group
+was not changed.
+The line before says why.
+If it says that
+.I /etc/group.tmp
+exists, another
+.I adduser
+is running, or one was stopped: remove the file if none is.
+.PP
+\fBadduser: chpass failed, %s not added\fR.
+Nothing was changed.
+.I Chpass
+gives the reason, which may be that someone else is changing the
+password file.
+.PP
+\fBadduser: %s: not in the password database\fR.
+The account was added, but the database that programs look users up in
+did not have it after 30 seconds.
+The user has no home directory yet.
+.PP
+\fBadduser: %s has no password; type `passwd %s' to set one\fR.
+.IR Passwd (1)
+failed or was interrupted.
+The rest of the account is complete.
+.SH BUGS
+There is no program that removes a user.
+Remove the user's line with
+.IR vipw (8),
+the name from
+.IR /etc/group ,
+and then the home directory.

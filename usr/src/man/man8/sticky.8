@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)sticky.8	6.3 (Berkeley) 5/26/86
+.\"	@(#)sticky.8	6.4 (2.11BSD) 2026/12/22
 .\"
-.TH STICKY 8 "May 26, 1986"
+.TH STICKY 8 "December 22, 2026"
 .UC 4
 .SH NAME
 sticky \- persistent text and append-only directories
@@ -31,6 +31,8 @@ and
 .B \-z
 options of
 .IR ld (1).
+.\" 80286: its ld has neither option.
+On the 80286 every executable file is sharable.
 .PP
 Only the super-user can set the sticky bit
 on a sharable executable file.

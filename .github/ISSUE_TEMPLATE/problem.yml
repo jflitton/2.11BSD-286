@@ -1,0 +1,156 @@
+name: Report a problem
+description: Something doesn't install, start or work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill in what you can. Only the fields marked with a star are required.
+        The commands below are typed on the 286, logged in as `root`.
+        [Reporting a problem](https://github.com/jflitton/2.11BSD-286/blob/main/docs/reporting.md)
+        explains how to copy text off the machine, and what to do if the machine doesn't start.
+
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      description: >-
+        The release you installed. It is in the name of the file you downloaded. If you have run
+        `pkg upgrade` since then, say so.
+      placeholder: v1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: Real machine or emulator
+      options:
+        - A real machine
+        - 86Box
+        - Another emulator
+    validations:
+      required: true
+
+  - type: input
+    id: emulator
+    attributes:
+      label: Emulator and version
+      description: Leave this empty for a real machine. 86Box shows its version in its About window.
+      placeholder: 86Box 6.0
+
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      description: >-
+        The make and model, or the name on the motherboard if the machine has no make. In an
+        emulator, give the machine it emulates, or type "the release's machine" if you use the one
+        from the zip.
+      placeholder: AT clone with an unbranded motherboard, C&T SCAT chipset
+    validations:
+      required: true
+
+  - type: input
+    id: processor
+    attributes:
+      label: Processor and speed
+      description: >-
+        The system doesn't print this. Look at the first screen after you switch the machine on, or
+        at the chip itself.
+      placeholder: 286, 12 MHz
+    validations:
+      required: true
+
+  - type: input
+    id: memory
+    attributes:
+      label: Memory
+      description: How much memory is fitted, even if the system finds less.
+      placeholder: 4 MB
+
+  - type: input
+    id: disk
+    attributes:
+      label: Disk controller and hard disk
+      description: >-
+        The card or controller, and the disk or memory card connected to it. If you don't know the
+        disk's model, type `dmesg | more` and copy the lines that begin with wd0 or sd0.
+      placeholder: Adaptec AHA-1542 with a 200 MB SCSI disk
+
+  - type: input
+    id: network
+    attributes:
+      label: Network card
+      description: >-
+        The model, or the name of its biggest chip. If you don't know, type `dmesg | more` and copy
+        the line that begins with ne0, ep0 or ec0. Leave this empty if there is no card.
+      placeholder: NE2000 clone
+
+  - type: input
+    id: video
+    attributes:
+      label: Video card
+      description: The model, or the name of its biggest chip.
+      placeholder: 16-bit VGA card with a Trident chip
+
+  - type: input
+    id: other
+    attributes:
+      label: Everything else in the machine
+      description: >-
+        Diskette drives and their sizes, the mouse, a 287, and any other card, even one that the
+        system doesn't use.
+      placeholder: 1.44 MB drive A, 360K drive B, serial mouse on COM1, sound card
+
+  - type: input
+    id: bios
+    attributes:
+      label: BIOS
+      description: The make and date, which the machine shows when you switch it on.
+      placeholder: Phoenix, 01/15/88
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Each step, with the commands exactly as you typed them.
+    validations:
+      required: true
+
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Copy any error message exactly. If the machine stopped, say what was on the screen last.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+      description: Leave this empty if it is obvious.
+
+  - type: textarea
+    id: startup
+    attributes:
+      label: What the system printed as it started
+      description: >-
+        Type `uname -a`, then `dmesg`, then `pkg info`, and paste what they print. If you attach a
+        file or a photo below instead, type "attached" here.
+      placeholder: |
+        BSD pc286 2.11 2.11 BSD UNIX for the 286 (2026-12-22) i286
+        npx0: at 0xf0 irq 13
+        wd0: ...
+      render: text
+    validations:
+      required: true
+
+  - type: upload
+    id: files
+    attributes:
+      label: Photos and files
+      description: >-
+        A photo of the screen is fine if you can't copy the text. You can also attach the file
+        report.txt, if you made one.

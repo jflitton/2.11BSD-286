@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)rc.8	6.2 (2.11BSD) 2026/3/31
+.\"	@(#)rc.8	6.3 (2.11BSD) 2026/12/22
 .\"
-.TH RC 8 "March 31, 2026"
+.TH RC 8 "December 22, 2026"
 .UC 4
 .SH NAME
 rc \- command script for auto-reboot and daemons
@@ -42,7 +42,14 @@ to save core image that might have been generated as a result of a
 system crash,
 runs /etc/netstart to start the network, and finally launches the
 system service and network daemons.
+.\" 80286: the settings.
+.PP
+What
+.I rc
+and /etc/netstart do is set in the file /etc/rc.conf; see
+.IR rc.conf (5).
 .SH SEE ALSO
+rc.conf(5),
 init(8),
 reboot(8),
 savecore(8)

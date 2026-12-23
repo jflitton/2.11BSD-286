@@ -3,8 +3,9 @@
 This page explains what the console, keyboard, mouse, serial and printer
 drivers do, and why, for anyone changing one of them. To set up a
 terminal, see [configuring](configuring.md#terminals). What the screens,
-the keyboard, the mouse and the printer port do for a user is in their
+the keyboard, the mouse and the ports do for a user is in their
 manual pages, [cons(4)](../usr/src/man/man4/cons.4),
+[com(4)](../usr/src/man/man4/com.4),
 [psm(4)](../usr/src/man/man4/psm.4),
 [moused(8)](../usr/src/usr.sbin/moused/moused.8) and
 [lp(4)](../usr/src/man/man4/lp.4).
@@ -247,10 +248,10 @@ to it. Speeds are set with `stty`, from 50 to 9600, and 19200 and 38400
 are called `exta` and `extb`. A port always sends eight bits with no
 parity. The tty layer generates parity in software when asked for it, as
 upstream's does. The driver does not watch the port's modem lines, and
-assumes that an open port has a terminal on it. Closing a port with
-`hupcl` set drops DTR. The driver moves one character at a time, and
-does not use a 16550's FIFO. `com.c`'s comments say why the driver
-writes a speed's divisor only when the speed changes.
+assumes that an open port has a terminal on it. Closing a port that has
+`hup` set (`stty hup`) drops DTR. The driver moves one character at a
+time, and does not use a 16550's FIFO. `com.c`'s comments say why the
+driver writes a speed's divisor only when the speed changes.
 
 ## The parallel port
 

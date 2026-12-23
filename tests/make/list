@@ -972,6 +972,7 @@
 /usr/local/man d 755 0.0
 /usr/local/man/cat1 d 755 0.0
 /usr/local/man/cat1/afio.0 f 444 0.10
+/usr/local/man/cat1/bench.0 f 444 0.10
 /usr/local/man/cat1/crc.0 f 444 0.0
 /usr/local/man/cat1/cxref.0 f 444 0.0
 /usr/local/man/cat1/ddd.0 f 444 0.10
@@ -1007,6 +1008,7 @@
 /usr/local/man/cat5 d 755 0.0
 /usr/local/man/cat5/sudoers.0 f 444 0.10
 /usr/local/man/cat8 d 755 0.0
+/usr/local/man/cat8/adduser.0 f 444 0.10
 /usr/local/man/cat8/pkg.0 f 444 0.10
 /usr/local/man/cat8/sudo.0 f 444 0.10 = /usr/local/man/cat8/sudo.0
 /usr/local/man/cat8/sudoedit.0 f 444 0.10 = /usr/local/man/cat8/sudo.0
@@ -1943,22 +1945,40 @@
 /usr/man/cat3f/wait.0 f 444 0.10
 /usr/man/cat3f/xor.0 f 444 0.10 = /usr/man/cat3f/and.0
 /usr/man/cat4 d 755 0.0
+/usr/man/cat4/aha.0 f 444 0.10
 /usr/man/cat4/arp.0 f 444 0.10
-/usr/man/cat4/cons.0 f 444 0.10
+/usr/man/cat4/com.0 f 444 0.10
+/usr/man/cat4/cons.0 f 444 0.10 = /usr/man/cat4/cons.0
+/usr/man/cat4/ec.0 f 444 0.10
+/usr/man/cat4/ep.0 f 444 0.10
+/usr/man/cat4/fd.0 f 444 0.10 = /usr/man/cat4/fd.0
 /usr/man/cat4/fl.0 f 444 0.10
 /usr/man/cat4/icmp.0 f 444 0.10
 /usr/man/cat4/inet.0 f 444 0.10
+/usr/man/cat4/intro.0 f 444 0.10
 /usr/man/cat4/ip.0 f 444 0.10
+/usr/man/cat4/kbd.0 f 444 0.10 = /usr/man/cat4/cons.0
+/usr/man/cat4/kmem.0 f 444 0.10 = /usr/man/cat4/kmem.0
 /usr/man/cat4/lo.0 f 444 0.10
 /usr/man/cat4/lp.0 f 444 0.10
+/usr/man/cat4/mem.0 f 444 0.10 = /usr/man/cat4/kmem.0
+/usr/man/cat4/mtio.0 f 444 0.10
+/usr/man/cat4/ne.0 f 444 0.10
 /usr/man/cat4/networking.0 f 444 0.10
+/usr/man/cat4/npx.0 f 444 0.10
 /usr/man/cat4/null.0 f 444 0.10
 /usr/man/cat4/psm.0 f 444 0.10
 /usr/man/cat4/pty.0 f 444 0.10
+/usr/man/cat4/rd.0 f 444 0.10
+/usr/man/cat4/sd.0 f 444 0.10
 /usr/man/cat4/st.0 f 444 0.10
+/usr/man/cat4/stderr.0 f 444 0.10 = /usr/man/cat4/fd.0
+/usr/man/cat4/stdin.0 f 444 0.10 = /usr/man/cat4/fd.0
+/usr/man/cat4/stdout.0 f 444 0.10 = /usr/man/cat4/fd.0
 /usr/man/cat4/tcp.0 f 444 0.10
 /usr/man/cat4/tty.0 f 444 0.10
 /usr/man/cat4/udp.0 f 444 0.10
+/usr/man/cat4/wd.0 f 444 0.10
 /usr/man/cat5 d 755 0.0
 /usr/man/cat5/L-devices.0 f 444 0.10
 /usr/man/cat5/L-dialcodes.0 f 444 0.10
@@ -1993,6 +2013,7 @@
 /usr/man/cat5/printcap.0 f 444 0.10
 /usr/man/cat5/protocols.0 f 444 0.10
 /usr/man/cat5/ranlib.0 f 444 0.10
+/usr/man/cat5/rc.conf.0 f 444 0.10
 /usr/man/cat5/remote.0 f 444 0.10
 /usr/man/cat5/resolver.0 f 444 0.10
 /usr/man/cat5/services.0 f 444 0.10
@@ -2064,6 +2085,7 @@
 /usr/man/cat8/accton.0 f 444 0.10
 /usr/man/cat8/arp.0 f 444 0.10
 /usr/man/cat8/badsect.0 f 444 0.10
+/usr/man/cat8/boot.0 f 444 0.10
 /usr/man/cat8/bugfiler.0 f 444 0.10
 /usr/man/cat8/chown.0 f 444 0.10
 /usr/man/cat8/chroot.0 f 444 0.10
@@ -2096,8 +2118,10 @@
 /usr/man/cat8/intro.0 f 444 0.10
 /usr/man/cat8/lpc.0 f 444 0.10
 /usr/man/cat8/lpd.0 f 444 0.10
+/usr/man/cat8/makedev.0 f 444 0.10
 /usr/man/cat8/makekey.0 f 444 0.10
 /usr/man/cat8/makewhatis.0 f 444 0.10
+/usr/man/cat8/memtest.0 f 444 0.10
 /usr/man/cat8/mkfs.0 f 444 0.10
 /usr/man/cat8/mknod.0 f 444 0.10
 /usr/man/cat8/mkpasswd.0 f 444 0.10
@@ -2106,11 +2130,13 @@
 /usr/man/cat8/named.0 f 444 0.10
 /usr/man/cat8/nc.0 f 444 0.10
 /usr/man/cat8/ncheck.0 f 444 0.10
+/usr/man/cat8/netsetup.0 f 444 0.10
 /usr/man/cat8/newfs.0 f 444 0.10
 /usr/man/cat8/ntp.0 f 444 0.10
 /usr/man/cat8/ntpd.0 f 444 0.10
 /usr/man/cat8/ntpdc.0 f 444 0.10
 /usr/man/cat8/pac.0 f 444 0.10
+/usr/man/cat8/partition.0 f 444 0.10
 /usr/man/cat8/ping.0 f 444 0.10
 /usr/man/cat8/popper.0 f 444 0.10
 /usr/man/cat8/pstat.0 f 444 0.10
@@ -2136,6 +2162,7 @@
 /usr/man/cat8/sendmail.0 f 444 0.10
 /usr/man/cat8/shutdown.0 f 444 0.10
 /usr/man/cat8/slattach.0 f 444 0.10
+/usr/man/cat8/sticky.0 f 444 0.10
 /usr/man/cat8/swapon.0 f 444 0.10
 /usr/man/cat8/sync.0 f 444 0.10
 /usr/man/cat8/sysctl.0 f 444 0.10

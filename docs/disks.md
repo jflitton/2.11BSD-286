@@ -4,7 +4,10 @@ This page explains how the kernel sees a disk on a PC, and what each of
 the disk, diskette and tape drivers does. Read it before you change one
 of those drivers. `tests/kernel` runs the disk drivers, booting from a
 hard disk that holds the root and the swap area, and `tests/tape` runs
-the tape driver.
+the tape driver. The manual pages [wd(4)](../usr/src/man/man4/wd.4),
+[sd(4)](../usr/src/man/man4/sd.4) and
+[aha(4)](../usr/src/man/man4/aha.4) say what someone using the disks
+needs to know, and what each driver's messages mean.
 
 ## Devices
 
@@ -231,9 +234,10 @@ are and in how the drive's 16 data lines cross the 8-bit bus:
 The driver takes these layouts, and the way to tell the cards apart,
 from the XTIDE Universal BIOS.
 
-- The driver looks for one card, at 0x300 and then every 0x10 from 0x200
-  to 0x3E0 (`wdxtport`), as a card's switches can set any of those
-  ports. It passes over 0x2F0 (COM2) and 0x3B0 to 0x3D0 (the display). A
+- The driver looks for one card at the ports in `wdxtport`: 0x300 and
+  every 0x10 up to 0x3A0, then 0x3E0, then every 0x10 from 0x200 to
+  0x2E0. A card's switches can set any of those ports. The list leaves
+  out 0x2F0 (COM2) and 0x3B0 to 0x3D0 (the display). A
   card has no registers of its own, so what the driver finds is the
   card's drive. The drive's status can be read at two ports, and which
   two tells an XT-CF from an XT-IDE. The driver only reads until the
@@ -254,7 +258,8 @@ from the XTIDE Universal BIOS.
   `8-bit IDE adapter`.
 - If the driver mistakes one kind of card for another, set `wdxttype` to
   the card's real type, which is 1 for an XT-IDE rev 1, 2 for a rev 2, 3
-  for an XT-CF and 4 for a Lo-tech adapter. The driver then uses the
+  for an XT-CF and 4 for a Lo-tech adapter. With 5 the card is one of
+  the last two, and the driver finds out which. The driver then uses the
   card at the first port in `wdxtport`, and does not search for one.
   `tools/kpatch.py` sets both variables in a kernel file.
 - A card's drives must answer the identify command.
@@ -649,8 +654,9 @@ boots from the drive type in its CMOS memory.
 
 86Box has only the XT-IDE rev 1 card. The other three cards are added to
 86Box by `tests/harness/86box-xtide.patch`, and the three boots that
-need them are skipped on an 86Box without the patch. No card has been
-tried in a real machine, and neither has a drive that is slow to answer.
+need them are skipped on an 86Box without the patch. An XT-IDE card has
+run in a real machine. The XT-CF card and the Lo-tech adapter have not,
+and neither has a drive that is slow to answer.
 The emulator's drives answer at once, so the driver's look at each clock
 tick has run only for the command that is never given.
 
