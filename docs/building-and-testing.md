@@ -66,8 +66,10 @@ python3 tools/mkdisk.py -p -g 977,5,17 -b obj/nstand/hdboot.bin \
 The last command makes `disk.img`, a bootable 40 MB IDE disk with a
 28 MB root and 2 MB of swap. To run it, add `disk.img` to an 86Box
 machine that can boot from an IDE disk, with 977 cylinders, 5 heads and
-17 sectors, and log in as `root`. The first build takes about 7 minutes,
-and later builds remake only what changed.
+17 sectors, and log in as `root`. Or run it in QEMU, with
+`qemu-system-i386 -m 16 -drive file=disk.img,format=raw -nic user,model=ne2k_isa`.
+The first build takes about 7 minutes, and later builds remake only what
+changed.
 
 `make -C usr/src root` copies the tree to `obj/nbuild` and runs the
 system's own Makefiles there, as `make build` and `make installsrc` do
@@ -152,7 +154,8 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
 
 - As each suite ends, `run.sh` prints one line that says PASS or FAIL,
   how long the suite took, and where to find its log and the system's
-  serial output.
+  serial output. The line says SKIP for `tests/qemu` if QEMU is not
+  installed.
 - `-j N` builds the system once, then runs up to N suites at once. Each
   emulator keeps one host processor busy. Run `tests/self/changed.sh` by
   itself, because it starts three emulators of its own.
@@ -199,6 +202,7 @@ the automation socket.
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
 | the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
 | `install`, the base diskettes (`tools/pkg-diskettes.py`), or `pkg`'s `file:///` repositories | `tests/flinstall`, and again with `SIZE=1.2` for the diskettes; `tests/netinstall` for the rest of `install` | 2½ minutes each; 6½ minutes |
+| the shell's memory (`usr/src/bin/sh`), the diskette driver, or the NE2000 driver's search for the interrupt line, as QEMU differs from 86Box there | `tests/qemu`, besides the suites above | 1¼ minutes, 7 when the build rebuilds every program |
 | `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
 
 The host build makes the same files that the system makes from the same

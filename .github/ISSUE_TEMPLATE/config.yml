@@ -4,7 +4,7 @@ blank_issues_enabled: true
 contact_links:
   - name: Read how to install the system
     url: https://github.com/jflitton/2.11BSD-286/blob/main/docs/install.md
-    about: The steps for 86Box, a SCSI disk and the network, and what to do after installing.
+    about: The steps for 86Box, QEMU, a SCSI disk and the network, and what to do after installing.
   - name: Read how to collect the details for a report
     url: https://github.com/jflitton/2.11BSD-286/blob/main/docs/reporting.md
     about: What to include, how to copy text off the machine, and what to do if it doesn't start.

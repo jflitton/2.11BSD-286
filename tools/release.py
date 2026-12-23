@@ -470,9 +470,9 @@ Beside the zip:
 Installing
 ----------
 
-How to run it in 86Box, put it on a SCSI disk or a ZuluSCSI or
-BlueSCSI card, or install it over the network or from diskettes, and what
-to do after:
+How to run it in 86Box, install it in QEMU, put it on a SCSI disk or a
+ZuluSCSI or BlueSCSI card, or install it over the network or from
+diskettes, and what to do after:
 
 {install}
 

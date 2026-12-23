@@ -15,6 +15,33 @@ STKPTR		stakbot=nullstr;
 
 /* ========	storage allocation	======== */
 
+/*
+ * 80286: Upstream's shell writes past the break without looking.  The
+ * fault this causes (MEMF) reaches `fault', which has the memory grow.
+ * But QEMU's processor does not check segment limits, so no fault came,
+ * and the shell overwrote memory that was not its own.  So every write
+ * on the stack compares its address with the break first (`needstak'),
+ * and growstak grows the memory until it holds address a.
+ */
+INT	growstak(a)
+	REG STKPTR	a;
+{
+	WHILE a>=brkend
+	DO	IF setbrk(brkincr) == -1
+		THEN	error(nospace);
+		FI
+	OD
+	return(0);
+}
+
+STKPTR	movstak(a,b)
+	REG STRING	a;
+	REG STKPTR	b;
+{
+	WHILE (needstak(b), *b++ = *a++) DONE
+	return(--b);
+}
+
 STKPTR	getstak(asize)
 	INT		asize;
 {	/* allocate requested stack */
@@ -24,6 +51,7 @@ STKPTR	getstak(asize)
 	size=round(asize,BYTESPERWORD);
 	oldstak=stakbot;
 	staktop = stakbot += size;
+	needstak(stakbot-1);
 	return(oldstak);
 }
 
@@ -50,7 +78,7 @@ STKPTR	endstak(argp)
 	REG STRING	argp;
 {	/* tidy up after `locstak' */
 	REG STKPTR	oldstak;
-	*argp++=0;
+	needstak(argp); *argp++=0;
 	oldstak=stakbot; stakbot=staktop=round(argp,BYTESPERWORD);
 	return(oldstak);
 }
@@ -77,5 +105,5 @@ stakchk()
 STKPTR	cpystak(x)
 	STKPTR		x;
 {
-	return(endstak(movstr(x,locstak())));
+	return(endstak(movstak(x,locstak())));
 }

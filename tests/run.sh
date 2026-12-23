@@ -28,8 +28,10 @@
 # Each run's output goes to obj/tests/logs/SUITE-TOOLS.log.  Each run
 # prints one line as it ends: PASS or FAIL, the suite, the toolchain,
 # how long it took, the log, and the system's serial output if there is
-# one.  A failed run also prints the last lines of its log.  The last
-# line is the count of passes and failures; the exit status is 1 if any
+# one.  A failed run also prints the last lines of its log.  A suite that
+# cannot run on this computer (tests/qemu without QEMU) ends its log with
+# a line that begins "skipped:", and is printed as SKIP.  The last line
+# is the count of passes and failures; the exit status is 1 if any
 # failed.
 #
 # tests/run.sh will not start while another tests/run.sh or a build is
@@ -174,7 +176,10 @@ run() {
         where="$where  $serial"
     fi
     {
-        if [ $status = 0 ]; then
+        if [ $status = 0 ] && tail -1 "$log" | grep -q '^skipped:'; then
+            echo "SKIP  $s  $t  $(tail -1 "$log" | cut -c10-)"
+            touch "$lock/skip.$i"
+        elif [ $status = 0 ]; then
             echo "PASS  $s  $t  $took  $where"
         else
             echo "FAIL  $s  $t  $took  $where"
@@ -197,7 +202,7 @@ start() {
 
 # Wait until fewer than N runs are going, and print each run's lines
 # as it ends.
-pass=0 fail=0
+pass=0 fail=0 skip=0
 waitfor() {
     while :; do
         going=0
@@ -208,7 +213,9 @@ waitfor() {
             elif [ ! -f "$lock/shown.$i" ]; then
                 cat "$lock/out.$i"
                 touch "$lock/shown.$i"
-                if [ "$(cat "$lock/end.$i")" = 0 ]; then
+                if [ -f "$lock/skip.$i" ]; then
+                    skip=$((skip + 1))
+                elif [ "$(cat "$lock/end.$i")" = 0 ]; then
                     pass=$((pass + 1))
                 else
                     fail=$((fail + 1))
@@ -236,5 +243,7 @@ for t in $tools; do
     done
     waitfor 1
 done
-echo "$pass passed, $fail failed"
+said="$pass passed, $fail failed"
+[ $skip = 0 ] || said="$said, $skip skipped"
+echo "$said"
 [ $fail = 0 ]

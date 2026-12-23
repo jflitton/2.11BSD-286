@@ -193,7 +193,7 @@ LOCAL	comsubst()
 	   execute(t, 0, 0, pv);
 	   close(pv[OTPIPE]);
 	END
-	tdystak(savptr); staktop=movstr(savptr,stakbot);
+	tdystak(savptr); staktop=movstak(savptr,stakbot);
 	WHILE d=readc() DO locstak(); pushstak(d|quote) OD
 	await(0);
 	WHILE stakbot!=staktop

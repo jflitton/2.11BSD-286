@@ -63,8 +63,8 @@ BUS says what the disk is attached to:
          have no ROM, so the machine does not boot from them.
          --cards prints the types this 86Box has.
 
---hd is 86Box only.  With --hd and no EXECUTABLE there is no diskette, and
-the machine boots from the hard disk as it would by itself.  --hd2 adds a
+With --hd and no EXECUTABLE there is no diskette, and the machine boots
+from the hard disk as it would by itself.  --hd2, for 86Box only, adds a
 second disk, whose contents are IMAGE in the same way.  On the AT disk
 controller it is the slave, and on the WD1003 it is of drive type TYPE.
 On the Adaptec it is at SCSI id ID, by default the id after the first
@@ -88,7 +88,7 @@ machines' CMOS memory has drive A a 1.44 MB diskette and no drive B, so
 they take only --fda, with a 1.44 MB diskette.  With --fda there is no
 EXECUTABLE: the machine boots from that diskette, if it can.  An IMAGE of
 "none", which needs SIZE, leaves the drive empty at first, for
---diskette, and the machine boots from its hard disk.  86Box only.
+--diskette, and the machine boots from its hard disk.
 
 With --until the run does not end at the "@exit" line, but when the
 program has written TEXT after it.  A system has to bring its disks up to
@@ -235,7 +235,12 @@ The emulator is chosen by the environment variable EMU:
          the exceptions the program took are printed too.  Any other
          86Box opens a window, runs in real time and has COM1 on a
          pseudo-terminal.
-  qemu   qemu-system-i386: a later processor, so it proves less.
+  qemu   qemu-system-i386: a later processor, so it proves less.  Of the
+         options, it takes --hd with the disk on the AT controller, --fda,
+         --fdb, --until, --end, --resets (without counting them), --net
+         ne2k_isa, --term, --type and --telnet.  CPU in the environment
+         is QEMU's machine, pc if not set, or isapc, and TIMEOUT is in
+         the host's seconds.
 
 TIMEOUT in the environment changes the limit on a run from 120 seconds.
 
@@ -598,27 +603,67 @@ def ended(text):
 
 
 def run_qemu(img, out):
-    serial = os.path.join(out, "serial.txt")
-    if os.path.exists(serial):
-        os.remove(serial)
-    p = subprocess.Popen(
-        ["qemu-system-i386", "-display", "none", "-no-reboot",
-         "-drive", "if=floppy,format=raw,file=" + img, "-boot", "a",
-         "-serial", "file:" + serial],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    text = ""
+    """Run QEMU, and return what the machine wrote to the serial port,
+    why the run ended early or None, and what came over telnet or
+    None."""
+    args = ["qemu-system-i386", "-M", QEMU, "-m", "16", "-display", "none",
+            "-monitor", "none", "-serial", "stdio",
+            "-boot", "ac" if img else "c"]
+    if not RESETS:
+        args.append("-no-reboot")
+    if HD:
+        args += ["-drive", "format=raw,file=" + HD[0]]
+    for i, image in enumerate((img, FD[1] and FD[1][0])):
+        if image:
+            args += ["-drive", "if=floppy,format=raw,index=%d,file=%s"
+                     % (i, image)]
+    args += ["-nic", "user,model=ne2k_isa,hostfwd=tcp:127.0.0.1:%d-:23"
+             % NET[3] if NET else "none"]
+    err = open(os.path.join(out, "qemu.err"), "w")
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=err)
+    os.set_blocking(p.stdout.fileno(), False)
+    raw = b""
+    tel = seen = None
+    typist = Typist()
     deadline = time.time() + TIMEOUT
     try:
-        while time.time() < deadline and p.poll() is None:
-            time.sleep(0.2)
-            if os.path.exists(serial):
-                text = open(serial, errors="replace").read()
-                if ended(text):
-                    break
+        while not seen and not ended(raw.decode("latin-1")):
+            time.sleep(0.05)
+            stopped = p.poll() is not None
+            raw += p.stdout.read() or b""
+            if stopped or time.time() >= deadline:
+                break
+            # The keyboard types no faster than this, and a program that
+            # is just starting reads the port a character at a time.
+            for c in typist.next(raw.decode("latin-1")) or b"":
+                p.stdin.write(bytes([c]))
+                p.stdin.flush()
+                time.sleep(0.01)
+            if typist.kind() == "telnet" and tel is None:
+                try:
+                    tel = Telnet(NET[3], TERM)
+                except OSError as e:
+                    seen = "no telnet connection to port %d: %s\n" % (NET[3], e)
+            if tel:
+                tel.poll()
+                data = typist.nextnet(tel.text)
+                if data:
+                    tel.send(data)
+    except BrokenPipeError:
+        seen = "QEMU stopped; see " + err.name
     finally:
         p.kill()
         p.wait()
-    return text
+        err.close()
+    if tel:
+        tel.close()
+    for name, data in (("serial.txt", raw),
+                       ("telnet.txt", tel and tel.text.encode("latin-1"))):
+        if data is not None:
+            with open(os.path.join(out, name), "wb") as f:
+                f.write(data)
+    return raw.decode("latin-1"), seen, tel.text if tel else None
 
 
 class Telnet:
@@ -796,6 +841,7 @@ def has_cards(box):
         return m.find(b"Lo-tech 8-bit IDE adapter") >= 0
 
 
+QEMU = os.environ.get("CPU", "pc")      # QEMU's machine, with EMU=qemu
 HD = None               # --hd: (image, cylinders, heads, sectors, bus)
 HD2 = None              # --hd2: (image, cylinders, heads, sectors, id or type)
 HD2CARD = None          # --hd2 card:TYPE: the type
@@ -1489,6 +1535,8 @@ def main():
     emu = os.environ.get("EMU", "86box")
     if emu not in ("86box", "qemu"):
         sys.exit("EMU must be 86box or qemu")
+    if emu == "qemu" and QEMU not in ("pc", "isapc"):
+        sys.exit("CPU must be pc or isapc with EMU=qemu")
     if sys.argv[1:] == ["--cards"]:
         print(" ".join(CARDS if has_cards(find_86box()) else CARDS[:1]))
         return
@@ -1520,8 +1568,10 @@ def main():
                 raise ValueError
         except ValueError:
             sys.exit(__doc__)
-        if emu != "86box" or os.path.getsize(image) != HD[1] * HD[2] * HD[3] * 512:
-            sys.exit("--hd: needs 86Box, and an image of the size its geometry gives")
+        if emu == "qemu" and bus != "ide":
+            sys.exit("--hd: in QEMU the disk is on the AT disk controller")
+        if os.path.getsize(image) != HD[1] * HD[2] * HD[3] * 512:
+            sys.exit("--hd: needs an image of the size its geometry gives")
         del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--hd2":
         try:
@@ -1543,14 +1593,14 @@ def main():
             HD2 = (image, int(c), int(h), int(s), sid)
         except ValueError:
             sys.exit(__doc__)
-        if not HD or (sid is None) == bool(scsi or mfm and not HD2CARD) or \
+        if emu != "86box" or not HD or (sid is None) == bool(scsi or mfm and not HD2CARD) or \
                 HD2CARD and not mfm or \
                 mfm and HD[4].count(":") > 1 or scsi and (
                 not 0 <= sid <= 6 or sid == int(HD[4].split(":")[4])) or \
                 mfm and not HD2CARD and (
                 MFMTYPES.get(sid) != HD2[1:3] or HD2[3] != 17) or \
                 os.path.getsize(image) != HD2[1] * HD2[2] * HD2[3] * 512:
-            sys.exit("--hd2: needs --hd on the AT disk controller or the "
+            sys.exit("--hd2: needs 86Box, --hd on the AT disk controller or the "
                      "Adaptec, an id only with the Adaptec, a drive type "
                      "or a card only with the WD1003, a type whose "
                      "geometry is the disk's and is not given in --hd "
@@ -1580,9 +1630,9 @@ def main():
         if len(sys.argv) > 2 and sys.argv[1] == opt:
             image, _, drive = sys.argv[2].partition(",")
             size = int(drive or image != "none" and os.path.getsize(image))
-            if emu != "86box" or size not in FDTYPES or \
+            if size not in FDTYPES or emu == "qemu" and drive or \
                     image == "none" and opt == "--fdb":
-                sys.exit("%s: needs 86Box, and an image or a drive of "
+                sys.exit("%s: needs an image, or in 86Box a drive, of "
                          "1474560, 1228800 or 368640 bytes" % opt)
             FD[i] = (None if image == "none" else image,) + FDTYPES[size]
             del sys.argv[1:3]
@@ -1603,15 +1653,13 @@ def main():
             card = sys.argv[2].split(":")[0]
             port, irq = (sys.argv[2] + ":" + NETPORTS.get(card, "300:3")
                          ).split(":")[1:3]
-            if card not in NETCARDS:
+            if card not in (NETCARDS if emu == "86box" else ("ne2k_isa",)):
                 raise ValueError
             NET = (card, int(port, 16), int(irq), free_port())
         except ValueError:
             sys.exit(__doc__)
         if card == "3c509b" and NET[1:3] != (0x300, 10):
             sys.exit("--net 3c509b: its EEPROM gives 300 and 10")
-        if emu != "86box":
-            sys.exit("--net: needs 86Box")
         del sys.argv[1:3]
     if len(sys.argv) > 1 and sys.argv[1] == "--slip":
         if emu != "86box":
@@ -1661,6 +1709,8 @@ def main():
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")
+        if emu == "qemu" and sys.argv[1] not in ("--type", "--telnet"):
+            sys.exit(sys.argv[1] + ": needs 86Box")
         if sys.argv[1] == "--diskette" and not (
                 FD[0] and (sys.argv[3] == "none" or os.path.isfile(sys.argv[3]))):
             sys.exit("--diskette: needs --fda, and the image there")
@@ -1688,7 +1738,7 @@ def main():
         img = build(name, sources, out)
     # The program's output, and what the emulator can tell of a failure.
     text, seen, teltext = (run_86box(img, out) if emu == "86box"
-                           else (run_qemu(img, out), None, None))
+                           else run_qemu(img, out))
     sys.stdout.write(text.replace("\r", ""))
     if teltext is not None:
         sys.stdout.write("\ntelnet:\n" + teltext.replace("\r", ""))

@@ -19,8 +19,13 @@
 #define		relstak()	(staktop-stakbot)
 #define		absstak(x)	(stakbot+Rcheat(x))
 #define		setstak(x)	(staktop=absstak(x))
-#define		pushstak(c)	(*staktop++=(c))
-#define		zerostak()	(*staktop=0)
+#define		pushstak(c)	(needstak(staktop), *staktop++=(c))
+#define		zerostak()	(needstak(staktop), *staktop=0)
+
+/* 80286: before a write at address p on the stack, have the break
+ * past p.  See `growstak'.
+ */
+#define		needstak(p)	((p)<brkend ? 0 : growstak(p))
 
 /* Used to address an item left on the top of
  * the stack (very temporary)
@@ -52,6 +57,10 @@ STKPTR		endstak();
  * allocate the space.
  */
 STKPTR		cpystak();
+
+/* 80286: `movstr' to an address on the stack.
+ */
+STKPTR		movstak();
 
 /* Allocate given ammount of stack space */
 STKPTR		getstak();

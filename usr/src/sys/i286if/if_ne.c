@@ -394,8 +394,15 @@ ne_irr()
  * (Other drivers make the card request with a remote read of no bytes,
  * which is done as soon as the read starts.  But an emulated card may only
  * pulse its line for that, which leaves no request behind.)  The test
- * runs twice, to be sure.  Returns -1 if no single line is found.  The
- * controller is in the transfer mode neprobe chose.
+ * runs twice, to be sure.
+ *
+ * An 8259 drops a request that was not serviced when the card drops its
+ * line.  QEMU's 8259 keeps the request until it is serviced.  So if the
+ * only line requested is still set at the end, it is taken for the card's
+ * at once: a second try could not see it change.
+ *
+ * Returns -1 if no single line is found.  The controller is in the
+ * transfer mode neprobe chose.
  */
 static int
 ne_findirq(struct dp_softc *sc)
@@ -415,12 +422,17 @@ ne_findirq(struct dp_softc *sc)
 			outb(port + NE_DATA, 0);
 		}
 		dp_wait(port, 20);
-		during = ne_irr();
+		during = ne_irr() & ~before & ~(1 << 2); /* 2 is the cascade */
 		outb(port + DP_IMR, 0);
 		outb(port + DP_ISR, 0xff);
 		dp_wait(port, 20);
 		after = ne_irr();
-		during &= ~before & ~after & ~(1 << 2);	/* 2 is the cascade */
+		if (n == 0 && during && (during & (during - 1)) == 0 &&
+		    (during & after)) {
+			got = during;		/* an 8259 like QEMU's */
+			break;
+		}
+		during &= ~after;
 		if (during == 0 || (during & (during - 1)) ||
 		    (n > 0 && during != got))
 			return (-1);
