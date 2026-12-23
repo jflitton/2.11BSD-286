@@ -90,12 +90,13 @@ These suites use the installed system, booted to multi-user:
 | `tests/prof/run.sh` | `cc -p`, `f77 -p` and `prof` |
 | `tests/qemu/run.sh` | The system starts in QEMU, on its machines `pc` and `isapc`, and its network, `telnet` and diskettes work there. Skipped if QEMU is not installed |
 | `tests/bench/run.sh` | How fast the system is. It fails only if the measuring does |
+| `tests/soak/run.sh` | The system under load for eight hours of its own time. Every check must give the right result each time, nothing in the kernel may leak, and the clock must keep time |
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
 `tests/slip`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
-`tests/libc`, `tests/disk`, `tests/floppy`, `tests/install`,
+`tests/soak`, `tests/libc`, `tests/disk`, `tests/floppy`, `tests/install`,
 `tests/netinstall`, `tests/flinstall`, `tests/qemu`, `tests/self`, and
 `tests/ccom` with `self.sh`. These can boot either of two builds of the
 system (`tests/harness/system.sh`):
@@ -486,6 +487,29 @@ above cover the rest.
   the timing or the profile does not work. It also tries `top`, `tracebuf`
   and `sysctl` along the way, and fails if any of them does not work
   ([performance](../docs/performance.md)).
+- `tests/soak` boots the system with an Ethernet card and loads it for
+  eight hours of the emulated machine's time, which take 50 minutes
+  (`HOURS`). The load comes in cycles of about 49 minutes. In each cycle
+  two shells run the checks in `tests/soak/checks`, one in the opposite
+  order to the other. The checks compile a program in both models, copy
+  a tree and compare it, sort, edit, compress, format manual pages, do
+  arithmetic, make hundreds of processes, and fetch files over the
+  network. Each must write exactly what its entry says, every time. Four
+  more processes take three quarters of the free memory meanwhile and
+  check that it holds what they wrote, so the system swaps all through
+  the cycle. When a cycle ends, `fsck` checks the file system the checks
+  worked in, and the system prints its counters with nothing running:
+  how full the kernel's tables are, the swap space and memory in use,
+  the network's buffers, and the size of every process.
+  `tests/soak/report.py` makes a table of the counters, one line a
+  cycle, and fails the run if a counter keeps rising, which is what a
+  leak looks like. It also fails the run if the kernel printed a
+  complaint, if a slot of the process table is on none of the kernel's
+  lists, or if the system's clock and the emulated machine's differ. The
+  table is in `report.txt` in the run's directory. You can make it while
+  the run is still going, with `python3 tests/soak/report.py` and that
+  directory. `MINUTES=1` runs a single cycle, to try a change to the
+  suite itself.
 - `tests/vt` checks the console's terminal emulator, which touches no
   hardware, so it is built with the host's C compiler and runs on the host.
   The test checks what each sequence leaves on the screen, where it leaves

@@ -184,6 +184,8 @@ the automation socket.
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
 | the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
 | the memory the kernel or `/boot` finds, or how `/boot` loads the miniroot | `tests/kernel` | |
+| the scheduler, or how the kernel wakes a process | `ONLY=sleep-spin,wake-priority` of `tests/programs` | ¼ minute, 7 minutes when the build rebuilds every program |
+| swapping, the kernel's tables, or anything that could leak or go wrong only after hours | `tests/soak`, or one cycle of it with `MINUTES=1` | 50 minutes; 6 minutes |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
