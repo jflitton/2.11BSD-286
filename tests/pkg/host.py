@@ -465,6 +465,28 @@ def main():
     code, out = pkg('check', '-s')
     check(code == 0, 'check after upgrading', out)
 
+    # a release candidate, 1.0~rc1, is before its release, 1.0
+    news = 'usr/local/share/rc/NEWS'
+    build('rc', '1.0~rc1', {news: b'The candidate.\n'})
+    index()
+    pkg('update')
+    code, out = pkg('install', '-y', 'rc')
+    check(code == 0 and 'candidate' in open(os.path.join(ROOT, news)).read(),
+          'a package whose version has a ~ is fetched and installed', out)
+    build('rc', '1.0', {news: b'The release.\n'})
+    index()
+    pkg('update')
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and '[1/1] Upgrading rc from 1.0~rc1 to 1.0...\n' in out and
+          'release' in open(os.path.join(ROOT, news)).read(),
+          'upgrade takes 1.0 over 1.0~rc1', out)
+    pkg('delete', '-y', 'rc')
+    for f in os.listdir(os.path.join(REPO, 'All')):
+        if f.startswith('rc-'):
+            os.remove(os.path.join(REPO, 'All', f))
+    index()
+    pkg('update')
+
     # deleting
     code, out = pkg('delete', '-n', 'hello')
     check(code == 0 and 'Installed packages to be REMOVED:\n\thello: 1.1\n' in out and

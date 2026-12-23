@@ -31,7 +31,8 @@ The steps:
      packages, as if pkg had installed them from its server.
    The system's packages, for the VERSION without its v, are made from the
    build's root and the sources, into obj/release/packages
-   (tools/pkg-base.py).  A package whose files are the same as in its
+   (tools/pkg-base.py).  A release candidate's packages, for v1.0-rc1,
+   have the version 1.0~rc1.  A package whose files are the same as in its
    newest version on pkg's server is that newest version, unchanged.  Each
    of the files the release's root changes must be one the packages leave
    to the system to change (a config file), or pkg check would find it
@@ -180,8 +181,11 @@ def release_files(made):
 
 def pkg_version(version):
     """The system's packages' version for the release VERSION: v0.6 is
-    0.6."""
-    return version[1:] if re.match(r"v[0-9]", version) else version
+    0.6.  A release candidate's, v1.0-rc1, is 1.0~rc1, because pkg puts
+    1.0~rc1 before 1.0, and both 1.0-rc1 and 1.0rc1 after it."""
+    if not re.match(r"v[0-9]", version):
+        return version
+    return re.sub(r"-rc(?=[0-9])", "~rc", version[1:])
 
 
 def made_version(name):

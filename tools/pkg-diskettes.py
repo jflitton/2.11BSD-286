@@ -115,7 +115,7 @@ def tool(*args):
 def make(version, boot, keyfile, outdir, paths):
     """Make the diskettes.  Returns their names in OUTDIR, the 1.2 MB ones
     first."""
-    if not re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*$", version):
+    if not re.match(r"[A-Za-z0-9][A-Za-z0-9._+~-]*$", version):
         die("%s: not a version" % version)
     boot = open(boot, "rb").read()
     if len(boot) != 512 or boot[510:] != b"\x55\xaa":
