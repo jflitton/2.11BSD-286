@@ -1,0 +1,162 @@
+.\" Public Domain.
+.\"
+.\"	@(#)ne.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH NE 4 "December 22, 2026"
+.UC 2
+.SH NAME
+ne \- NE1000 and NE2000 Ethernet cards
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NNE  'u +\w'\fIne_cards\fP  'u
+	NNE	\fIne_cards\fP	# NE1000/NE2000 Ethernet
+.fi
+.DT
+.ft R
+.SH DESCRIPTION
+The
+.I ne
+interface provides access to a 10 Mb/s Ethernet network through a Novell
+NE1000 or NE2000 card, or one of the many cards made to be compatible
+with them.
+The card can be for an 8-bit or a 16-bit slot.
+.PP
+The driver looks for a card when the system starts, at I/O ports 0x300,
+0x280, 0x320, 0x340 and 0x360, in that order.
+A card uses 32 ports, from the one it is set to.
+It passes over ports that the driver of another card has claimed.
+.PP
+The driver tests what a card does instead of trusting its name.
+It finds out whether the card moves 8 or 16 bits at a time and how much
+memory it has, 8K, 16K or 32K.
+It finds the card's interrupt request (IRQ) line by making the card
+interrupt.
+A card that is set to IRQ 2 is on IRQ 9, which is the same line.
+.PP
+The network is set up with
+.IR netsetup (8),
+which writes the interface's name,
+.IR ne0 ,
+and its address in
+.IR /etc/rc.conf .
+.IR Ifconfig (8)
+shows and changes them while the system runs.
+.PP
+The interface finds the Ethernet address of another machine from the
+machine's Internet address with the protocol that
+.IR arp (4)
+describes.
+.SS "A card the driver gets wrong"
+If the card is at another port, the port has to be put into the
+driver's list,
+.BR neport .
+It is changed in the kernel's file, with
+.IR adb (1),
+and is used from the next time the system starts.
+This has the driver look at port 0x2C0 first:
+.PP
+.nf
+.RS
+# cp /unix /unix.old
+# adb \-w /unix
+_neport?w 0x2c0
+$q
+.RE
+.fi
+.PP
+If the new kernel does not start, type
+.B unix.old
+at the prompt of
+.IR boot (8).
+.PP
+If the driver does not find the card's IRQ, the IRQ can be given in
+.BR neirq ,
+at the start of the driver's source code,
+.IR /usr/src/sys/i286if/if_ne.c :
+.PP
+.nf
+.RS
+char	neirq[NNE] = { 5 };
+.RE
+.fi
+.PP
+The kernel then has to be built again, as the comment at the start of
+.I /sys/conf/PC
+says.
+.SH "SEE ALSO"
+arp(4),
+ec(4),
+ep(4),
+inet(4),
+intro(4),
+networking(4),
+rc.conf(5),
+ifconfig(8),
+netsetup(8)
+.SH DIAGNOSTICS
+In these messages %d stands for a number, %x for a hexadecimal number
+and %s for the card's Ethernet address or for a word.
+.PP
+\fBne%d at 0x%x irq %d: %s, %dK, 16-bit\fR.
+The card was found, with the port, the IRQ, the Ethernet address and the
+amount of memory shown.
+The last word is
+.B 8-bit
+for a card that moves 8 bits at a time, or
+.B "8-bit, by a loop"
+for one that does not work with the 286's fast input and output
+instructions.
+.PP
+\fBne%d at 0x%x irq %d (not found): %s, %dK, %s\fR.
+The card did not interrupt when the driver asked it to, and the driver
+uses IRQ 3.
+If the network does not work, set the card to an IRQ that nothing else
+uses, or name its IRQ as shown above.
+.PP
+\fBne at 0x%x: station address %s\fR.
+There is a card, but its Ethernet address is not one a card can have, so
+the card is not used.
+Look for another card at the same ports.
+.PP
+\fBne at 0x%x: no buffer memory found\fR.
+There is a card, but none of the ways the driver knows to reach its
+memory worked, so the card is not used.
+.PP
+\fBne%d: irq %d is taken\fR.
+Another driver has the card's IRQ, and the card is not used.
+Set the card to another one.
+.PP
+\fBne%d: interrupts lost: is irq %d right?\fR.
+The card has something to report but its interrupts do not arrive.
+The driver goes on without them, but slowly.
+The card's IRQ and the one shown are not the same, or another card is
+using it.
+.PP
+\fBne%d: transmit failed\fR.
+.br
+\fBne%d: transmit timed out\fR.
+The card did not send a frame, and the driver starts the card again.
+Check that the card is connected to the network.
+.PP
+\fBne%d: can't handle af%d\fR.
+A program sent a packet whose address is not an Internet address, and
+the packet was dropped.
+.PP
+\fBno Ethernet card found\fR.
+No driver found a card.
+Check that the card is at one of the ports above.
+A card that is set by a program, not by jumpers, may have to be set once
+under DOS.
+.SH BUGS
+The card receives only frames sent to its own address and to all
+machines, because the driver does not support multicast addresses.
+.PP
+A card on IRQ 3 takes the IRQ of COM2, which then cannot be opened; see
+.IR com (4).
+.PP
+A card at port 0x320 also uses ports 0x330 and 0x334, which are two of
+those that an Adaptec AHA-1540 or 1542 can use; see
+.IR aha (4).
+The two cards cannot be in the machine together at those settings.

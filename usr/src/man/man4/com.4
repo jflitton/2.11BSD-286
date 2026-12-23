@@ -1,0 +1,127 @@
+.\" Public Domain.
+.\"
+.\"	@(#)com.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH COM 4 "December 22, 2026"
+.UC 2
+.SH NAME
+com \- PC serial ports
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NCOM  'u +\w'\fIcom_ports\fP  'u
+	NCOM	\fIcom_ports\fP	# serial ports, COM1 and COM2: at most 2
+.DT
+
+major device number(s):
+	raw: 10
+minor device encoding:
+	the port: 0 for COM1, 1 for COM2
+.fi
+.ft R
+.SH DESCRIPTION
+The
+.I com
+driver runs a PC's first two serial ports.
+Each is an 8250, 16450 or 16550 chip, or the same circuit inside another
+chip:
+.PP
+.nf
+.ta .5i +\w'/dev/tty00  'u +\w'COM1  'u +\w'I/O port 0x3F8  'u
+	/dev/tty00	COM1	I/O port 0x3F8	IRQ 4
+	/dev/tty01	COM2	I/O port 0x2F8	IRQ 3
+.DT
+.fi
+.PP
+A terminal, a modem, a serial mouse or another computer can be
+connected.
+Each port behaves as described in
+.IR tty (4),
+and may be set to any speed listed there up to 19200 (EXTA) and 38400
+(EXTB) bits a second.
+A port is at 9600 when it is first opened.
+The port always sends and receives eight bits to a character, with no
+parity bit and one stop bit.
+If even or odd parity is asked for, the driver puts it in the eighth bit
+itself, so that a device set to seven bits and that parity understands
+it.
+.PP
+The kernel writes its messages on COM1 as well as on the display, at
+9600, and so does
+.IR boot (8).
+A terminal on COM1 can therefore be used for everything, from the choice
+of the kernel to the logins, on a machine with no display and no
+keyboard; see
+.IR cons (4).
+A printer or another device that should not get the kernel's messages is
+better on COM2.
+.PP
+.I /etc/ttys
+says which of the ports people log in on.
+As the system is supplied, there is a login on COM1 and none on COM2.
+A port that a program such as
+.IR tip (1),
+.IR slattach (8)
+or
+.IR moused (8)
+uses must be off in
+.IR /etc/ttys .
+.PP
+The driver does not look at the signals by which a modem says that it
+has a connection.
+It takes every port to be connected for as long as it is open.
+It turns on DTR and RTS, the signals which say that the computer is
+ready, when the system starts and when a port is opened.
+It turns them off at the last close if ``hang up on last close'' has
+been set, with
+.B "stty hup"
+or TIOCHPCL.
+.PP
+A port's IRQ is taken when the port is first opened.
+COM2's IRQ 3 is a common setting for network cards too.
+If a network card has it, COM2 cannot be opened until one of them is
+set to another IRQ or the network card is removed.
+.SH FILES
+.ta \w'/dev/tty00  'u
+/dev/tty00	COM1
+.br
+/dev/tty01	COM2
+.br
+/etc/ttys	which ports have logins
+.DT
+.SH "SEE ALSO"
+stty(1),
+tip(1),
+cons(4),
+tty(4),
+ttys(5),
+boot(8),
+moused(8),
+slattach(8)
+.SH DIAGNOSTICS
+The driver prints nothing.
+An
+.I open
+fails with
+.TP 15
+[ENXIO]
+if the machine has no such port, or the port is turned off in the
+machine's setup program or by a jumper.
+.TP 15
+[EBUSY]
+if another card, such as a network card, is using the port's IRQ, or if
+another program has the port open for its exclusive use (TIOCEXCL).
+.SH BUGS
+COM3 and COM4 are not supported.
+.PP
+The 16-character buffer of a 16550 is not used.
+Above 9600 bits a second a slow machine can lose characters that arrive
+while it is busy.
+.PP
+There is no flow control by RTS and CTS; use ^S and ^Q
+.RB ( "stty tandem" ).
+.PP
+The driver cannot send a break, and the ioctls that turn DTR on and off
+(TIOCSBRK, TIOCCBRK, TIOCSDTR and TIOCCDTR) fail with ENOTTY.
+A speed of 0 does not hang up.

@@ -1,0 +1,177 @@
+.\" Public Domain.
+.\"
+.\"	@(#)aha.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH AHA 4 "December 22, 2026"
+.UC 2
+.SH NAME
+aha \- Adaptec AHA-1540 and AHA-1542 SCSI host adapter
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NSD  'u +\w'\fIst_drives\fP  'u
+	NSD	\fIsd_drives\fP	# SCSI disks, on an Adaptec 1540 or 1542
+	NST	\fIst_drives\fP	# SCSI tapes, on the same Adaptec
+.fi
+.DT
+.ft R
+.SH DESCRIPTION
+The
+.I aha
+driver runs the Adaptec AHA-1540 and AHA-1542 SCSI host adapters, models
+B, C, CF and CP, for the drivers of the SCSI disks,
+.IR sd (4),
+and the SCSI tapes,
+.IR st (4).
+It is in the kernel if NSD or NST is not 0.
+It has no special file of its own.
+The diskette controller on a 1542 is not part of it: that is an ordinary
+PC diskette controller, and
+.IR fl (4)
+runs it.
+.PP
+The driver looks for one adapter, when the system starts, at I/O ports
+0x330, 0x334, 0x230, 0x234, 0x130 and 0x134, in that order.
+At each it first reads the adapter's status, and it goes on to reset
+what is there only if that could be an adapter's, so other cards' ports
+are left alone.
+The driver asks the adapter which interrupt request (IRQ) and DMA
+channel it is set to.
+IRQ 9, 10, 11, 12, 14 and 15 and DMA channels 0, 5, 6 and 7 are
+possible.
+Nothing about the adapter has to be set in the kernel, but no other card
+may use the same ports, IRQ or DMA channel.
+.PP
+The adapter moves data to and from memory by itself, without the
+processor.
+A disk and a tape can each have a command out at the same time.
+.SS "Settings"
+Three of the adapter's settings can be read and changed with
+.IR sysctl (8)
+while the system runs:
+.TP 8
+.B machdep.aha_buson
+how long the adapter holds the machine's bus at a time, from 2 to 15
+microseconds.
+It is 11 when the system starts.
+.TP
+.B machdep.aha_busoff
+how long the adapter then leaves the bus to the processor, from 1 to 64
+microseconds.
+It is 4 when the system starts.
+.TP
+.B machdep.aha_speed
+how fast the adapter moves data over the machine's bus, in tenths of a
+megabyte a second: 50, 57, 67, 80 or 100.
+The driver leaves it as the adapter's own switches or setup program set
+it.
+.PP
+For example,
+.PP
+.nf
+.RS
+# sysctl machdep.aha_buson
+# sysctl \-w machdep.aha_buson=7
+.RE
+.fi
+.PP
+A longer time on the bus reads and writes the disks faster.
+But the processor is kept waiting for as long: with 15 and 1 it has the
+bus for only a sixteenth of the time while a transfer lasts, and a
+serial port can lose characters.
+.PP
+\fBA speed that the machine's memory cannot keep up with damages the
+data that is read and written, the file systems included.\fR
+Before you raise the speed, save the files you want to keep on another
+disk or a tape.
+.PP
+A setting lasts until the system stops.
+To have it made at each start, put the
+.I sysctl
+command in
+.IR /etc/rc.local .
+.SH "SEE ALSO"
+fl(4),
+sd(4),
+st(4),
+sysctl(8)
+.SH DIAGNOSTICS
+\fBaha: AHA-1542%s at 0x%x irq %d dma %d id %d, bus on %d off %d us,
+%d.%d MB/s\fR.
+The adapter was found.
+The message gives its model, C, CF or CP, or nothing for a B, its first
+port, its IRQ, its DMA channel, its own SCSI ID, and the three settings
+above.
+Two rates, as in 5.0/5.7, are for reading memory and for writing it.
+An AHA-1540 is called by the name of the matching 1542, which differs
+only in having a diskette controller.
+.PP
+If no such message is printed when the system starts, the driver did not
+find an adapter.
+Check that the adapter's switches set one of the six ports above, and
+that no other card uses that port.
+.PP
+\fBaha: at 0x%x: no irq or dma set\fR.
+The adapter is set to no IRQ, or to no DMA channel, and is not used.
+Set both, with its jumpers or in its setup program.
+.PP
+\fBaha: at 0x%x: no configuration (%d)\fR.
+.br
+\fBaha: at 0x%x: mailbox init failed (%d)\fR.
+.br
+\fBaha: mailbox unlock failed (%d)\fR.
+The adapter refused one of the commands that make it ready.
+After either of the first two it is not used.
+Look for another card at the same port.
+.PP
+\fBaha: lost interrupt (irq %d shared?)\fR.
+A command had finished but the adapter's interrupt did not arrive.
+The driver goes on.
+Set the adapter, or the other card that uses the same IRQ, to another
+one.
+.PP
+\fBaha: timeout after %d s, resetting adapter and bus\fR.
+A device did not finish a command, in 30 seconds for a disk.
+The driver resets everything on the SCSI bus and gives the disks'
+commands again.
+Check the cable, the terminators at both ends of the bus, and the
+devices' power.
+.PP
+\fBaha: reset failed\fR.
+The adapter did not come back.
+Nothing on it can be used until the machine is restarted.
+.PP
+\fBaha: SCSI bus reset\fR.
+Something other than the driver reset the bus.
+The commands that were out are given again.
+.PP
+\fBaha: not ready\fR.
+.br
+\fBaha: stray completion %d for %X\fR.
+The adapter did something that the driver did not expect.
+If this happens often, the adapter or its DMA channel is not working
+well.
+.SH ERRORS
+Setting one of the
+.I sysctl
+values fails with
+.TP 15
+[EBUSY]
+if the adapter is working at that moment.
+Try again.
+.TP 15
+[EINVAL]
+if the value is not one the adapter allows.
+.TP 15
+[EIO]
+if the adapter refused it.
+.TP 15
+[ENXIO]
+if there is no adapter.
+.SH BUGS
+Only one adapter is supported.
+.PP
+An AHA-1542CP is used with the settings on its switches; the driver
+does not set it up through Plug and Play.
+No AHA-1542CP has been tried in a real machine.

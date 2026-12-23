@@ -2,65 +2,143 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)ec.4	6.5 (2.11BSD) 2026/9/26
+.\"	@(#)ec.4	6.6 (2.11BSD) 2026/12/22
 .\"
-.TH EC 4 "August 20, 1987"
+.\" 80286: the 3C503, in place of the PDP-11's 3Com card of the same name.
+.TH EC 4 "December 22, 2026"
 .UC 2
 .SH NAME
-ec \- 3Com 10 Mb/s Ethernet interface
+ec \- 3Com EtherLink II (3C503) Ethernet cards
 .SH SYNOPSIS
 .ft B
 .nf
-/sys/conf/SYSTEM:
-	NEC	\fIec_controllers\fP	# 3Com Ethernet
+/sys/conf/PC:
+.ta .5i +\w'NEC  'u +\w'\fIec_cards\fP  'u
+	NEC	\fIec_cards\fP	# 3Com 3C503 Ethernet
 .fi
+.DT
 .ft R
 .SH DESCRIPTION
 The
 .I ec
-interface provides access to a 10 Mb/s Ethernet network through
-a 3com controller.
+interface provides access to a 10 Mb/s Ethernet network through a 3Com
+3C503 card, the EtherLink II.
 .PP
-The hardware has 32 kilobytes of dual-ported memory on the UNIBUS. 
-This memory
-is used for internal buffering by the board, and the interface code reads
-the buffer contents directly through the UNIBUS.
-The address of this memory is given in the \fIflags\fP field
-in the configuration file.
-The first interface normally has its memory at Unibus address 0.
+The driver looks for a card when the system starts, at the eight I/O
+ports that the card's jumpers can choose: 0x300, 0x310, 0x330, 0x350,
+0x250, 0x280, 0x2A0 and 0x2E0.
+The card uses 16 ports there and 16 more that begin 0x400 above.
 .PP
-Each of the host's network addresses
-is specified at boot time with an SIOCSIFADDR
-ioctl.  The
+The card has memory of its own, for the frames it sends and receives,
+which appears in the machine's memory at address 0xDC000, 0xD8000,
+0xCC000 or 0xC8000, as other jumpers choose.
+Those jumpers can also turn the memory off.
+They must not: the driver uses the card only through the memory.
+Nothing else, such as another card's BIOS, may be at the same address.
+.PP
+The card's interrupt request (IRQ) line is not set by jumpers.
+The driver takes the first of IRQ 5, 9, 3 and 4 that no other driver
+has.
+IRQ 9 is the line called 2 on an 8-bit card.
+.PP
+The network is set up with
+.IR netsetup (8),
+which writes the interface's name,
+.IR ec0 ,
+and its address in
+.IR /etc/rc.conf .
+.IR Ifconfig (8)
+shows and changes them while the system runs.
+.PP
+The
 .I ec
 interface employs the address resolution protocol described in
 .IR arp (4)
 to dynamically map between Internet and Ethernet addresses on the local
 network.
+.SS "The connector and the IRQ"
+The driver uses the card's BNC connector, for thin coaxial cable.
+Two variables at the start of the driver's source code,
+.IR /usr/src/sys/i286if/if_ec.c ,
+have it use the card's 15-pin AUI connector, and name the IRQ, which can
+be 2, 3, 4 or 5:
 .PP
-The interface software implements an exponential backoff algorithm
-when notified of a collision.
+.nf
+.RS
+char	ecirq[NEC] = { 3 };
+char	ecaui[NEC] = { 1 };
+.RE
+.fi
+.PP
+The kernel then has to be built again, as the comment at the start of
+.I /sys/conf/PC
+says.
+.SH "SEE ALSO"
+arp(4),
+ep(4),
+inet(4),
+intro(4),
+ne(4),
+networking(4),
+rc.conf(5),
+ifconfig(8),
+netsetup(8)
 .SH DIAGNOSTICS
-.BR "ec%d: send error" .
-After 16 retransmissions using the
-exponential backoff algorithm described above, the packet
-was dropped.
+In these messages %d stands for a number, %x and %lx for a hexadecimal
+number and %s for the card's Ethernet address or for a word.
 .PP
-.BR "ec%d: input error (offset=%d)" .
-The hardware indicated an error
-in reading a packet off the cable or an illegally sized packet.
-The buffer offset value is printed for debugging purposes.
+\fBec%d at 0x%x irq %d: %s, 8K at 0x%lx, %s\fR.
+The card was found, with the port, the IRQ, the Ethernet address and the
+address of the card's memory shown.
+The last word is the connector the driver uses, BNC or AUI.
+.PP
+\fBec at 0x%x: shared memory off\fR.
+There is a card, but its jumpers turn its memory off, so it is not used.
+Set the jumpers to one of the four addresses above.
+.PP
+\fBec at 0x%x: no memory at 0x%lx\fR.
+The card's memory does not hold what is written to it, so the card is
+not used.
+Something else is at the same address.
+Set the jumpers to another one.
+.PP
+\fBec%d at 0x%x: no free irq\fR.
+Other drivers have all of the card's IRQs, or the one that
+.B ecirq
+names, and the card is not used.
+Move another card to an IRQ that the 3C503 cannot use.
+.PP
+\fBec%d: interrupts lost: is irq %d right?\fR.
+The card has something to report but its interrupts do not arrive.
+The driver goes on without them, but slowly.
+A card that has no driver in the kernel, such as a sound card, may be
+using the same IRQ.
+.PP
+\fBec%d: transmit failed\fR.
+.br
+\fBec%d: transmit timed out\fR.
+The card did not send a frame, and the driver starts the card again.
+Check that the card is connected to the network, and by the connector
+that the driver uses.
 .PP
 .BR "ec%d: can't handle af%d" .
 The interface was handed
 a message with addresses formatted in an unsuitable address
 family; the packet was dropped.
-.SH SEE ALSO
-intro(4), inet(4), arp(4)
-.SH BUGS
-The hardware is not capable of talking to itself.  The software
-implements local sending and broadcast by sending such packets to the
-loop interface.  This is a kludge.
 .PP
-Backoff delays are done in a software busy loop.  This can degrade the
-system if the network experiences frequent collisions.
+\fBno Ethernet card found\fR.
+No driver found a card.
+Check that the card's jumpers set one of the ports above.
+.SH BUGS
+No 3C503 has been tried in a real machine.
+The driver has been run only in an emulator.
+.PP
+The 16-bit 3C503, which has 16K of memory, is used as the 8-bit card is,
+with 8K.
+.PP
+The card receives only frames sent to its own address and to all
+machines, because the driver does not support multicast addresses.
+.PP
+If the driver takes IRQ 3 or 4, the serial port that uses it cannot be
+opened; see
+.IR com (4).

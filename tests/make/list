@@ -1943,22 +1943,40 @@
 /usr/man/cat3f/wait.0 f 444 0.10
 /usr/man/cat3f/xor.0 f 444 0.10 = /usr/man/cat3f/and.0
 /usr/man/cat4 d 755 0.0
+/usr/man/cat4/aha.0 f 444 0.10
 /usr/man/cat4/arp.0 f 444 0.10
-/usr/man/cat4/cons.0 f 444 0.10
+/usr/man/cat4/com.0 f 444 0.10
+/usr/man/cat4/cons.0 f 444 0.10 = /usr/man/cat4/cons.0
+/usr/man/cat4/ec.0 f 444 0.10
+/usr/man/cat4/ep.0 f 444 0.10
+/usr/man/cat4/fd.0 f 444 0.10 = /usr/man/cat4/fd.0
 /usr/man/cat4/fl.0 f 444 0.10
 /usr/man/cat4/icmp.0 f 444 0.10
 /usr/man/cat4/inet.0 f 444 0.10
+/usr/man/cat4/intro.0 f 444 0.10
 /usr/man/cat4/ip.0 f 444 0.10
+/usr/man/cat4/kbd.0 f 444 0.10 = /usr/man/cat4/cons.0
+/usr/man/cat4/kmem.0 f 444 0.10 = /usr/man/cat4/kmem.0
 /usr/man/cat4/lo.0 f 444 0.10
 /usr/man/cat4/lp.0 f 444 0.10
+/usr/man/cat4/mem.0 f 444 0.10 = /usr/man/cat4/kmem.0
+/usr/man/cat4/mtio.0 f 444 0.10
+/usr/man/cat4/ne.0 f 444 0.10
 /usr/man/cat4/networking.0 f 444 0.10
+/usr/man/cat4/npx.0 f 444 0.10
 /usr/man/cat4/null.0 f 444 0.10
 /usr/man/cat4/psm.0 f 444 0.10
 /usr/man/cat4/pty.0 f 444 0.10
+/usr/man/cat4/rd.0 f 444 0.10
+/usr/man/cat4/sd.0 f 444 0.10
 /usr/man/cat4/st.0 f 444 0.10
+/usr/man/cat4/stderr.0 f 444 0.10 = /usr/man/cat4/fd.0
+/usr/man/cat4/stdin.0 f 444 0.10 = /usr/man/cat4/fd.0
+/usr/man/cat4/stdout.0 f 444 0.10 = /usr/man/cat4/fd.0
 /usr/man/cat4/tcp.0 f 444 0.10
 /usr/man/cat4/tty.0 f 444 0.10
 /usr/man/cat4/udp.0 f 444 0.10
+/usr/man/cat4/wd.0 f 444 0.10
 /usr/man/cat5 d 755 0.0
 /usr/man/cat5/L-devices.0 f 444 0.10
 /usr/man/cat5/L-dialcodes.0 f 444 0.10

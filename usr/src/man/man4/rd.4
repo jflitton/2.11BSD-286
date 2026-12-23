@@ -1,0 +1,88 @@
+.\" Public Domain.
+.\"
+.\"	@(#)rd.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH RD 4 "December 22, 2026"
+.UC 2
+.SH NAME
+rd \- RAM disks
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NRD  'u +\w'2  'u
+	NRD	2	# RAM disks: 2, or 0 for none
+.DT
+
+major device number(s):
+	raw: 7
+	block: 0
+minor device encoding:
+	the RAM disk: 0 for the root, 1 for the swap area
+.fi
+.ft R
+.SH DESCRIPTION
+The
+.I rd
+driver keeps two disks in the machine's memory.
+They let the system run from a diskette, as it does to install itself:
+a diskette is too small and too slow to hold a root file system and a
+swap area that are in use.
+.PP
+.I /dev/rd0
+is a root file system that
+.IR boot (8)
+loaded.
+When
+.I /boot
+loads a kernel from a diskette and there is a file
+.I miniroot
+beside the kernel,
+.I /boot
+copies that file into the memory above 1 megabyte, and the kernel uses
+it as the root.
+It can be read and written, but it is a copy:
+nothing written there goes back to the diskette, and all of it is gone
+when the machine is restarted.
+.PP
+.I /dev/rd1
+is 256 kilobytes of memory that the kernel uses as the swap area when
+its root is
+.IR /dev/rd0 .
+At any other time there is no such disk, and its memory is free for
+programs.
+.PP
+A RAM disk has no partitions and no label.
+.SH FILES
+.ta \w'/dev/rd0  'u
+/dev/rd0	the root file system that /boot loaded
+.br
+/dev/rd1	the swap area
+.DT
+.SH "SEE ALSO"
+fl(4),
+boot(8),
+makedev(8)
+.SH DIAGNOSTICS
+The driver prints nothing.
+.I /boot
+says when it loads a
+.IR miniroot ,
+and what stopped it if it could not; see
+.IR boot (8).
+.PP
+Opening
+.I /dev/rd0
+or
+.I /dev/rd1
+fails with ENXIO on a system that was not started with a
+.IR miniroot .
+.SH BUGS
+.I /dev/rd0
+takes its memory from programs for as long as the system runs.
+.PP
+A system running from
+.I /dev/rd0
+cannot save a dump of its memory after a crash.
+.PP
+The driver has a raw device, but no special file is made for it.
