@@ -294,9 +294,9 @@ samefiles(const char *a, const char *b)
 	return same;
 }
 
-/* File path's BLAKE2s hash, in d: -1 if it can't be read */
+/* File path's BLAKE2s hash, in d, and its size: -1 if it can't be read */
 static int
-hashfile(const char *path, unsigned char *d)
+hashfile(const char *path, unsigned char *d, long *size)
 {
 	static unsigned char buf[1024];
 	blake2s_ctx c;
@@ -306,8 +306,11 @@ hashfile(const char *path, unsigned char *d)
 	if (fd < 0)
 		return -1;
 	blake2s_init(&c);
-	while ((n = read(fd, buf, sizeof(buf))) > 0)
+	*size = 0;
+	while ((n = read(fd, buf, sizeof(buf))) > 0) {
 		blake2s_update(&c, buf, n);
+		*size += n;
+	}
 	close(fd);
 	if (n < 0)
 		return -1;
@@ -353,7 +356,7 @@ getlist(struct source *s, struct server *was, int force, struct server *now)
 		ret = 0;
 		goto out;
 	}
-	if (hashfile(tmp, d) < 0) {
+	if (hashfile(tmp, d, &size) < 0) {
 		warn("can't read %s: %s", tmp, strerror(errno));
 		goto out;
 	}
@@ -425,7 +428,8 @@ readservers(struct index *ix)
 		struct server *s;
 		char *f[4];
 
-		if (splittab(line, f, 4) != 4 || !validname(f[0]) || strncmp(f[1], "http://", 7)) {
+		if (splittab(line, f, 4) != 4 || !validname(f[0]) ||
+		    (strncmp(f[1], "http://", 7) && !filepath(f[1]))) {
 			warn("%s is damaged; type `pkg update' to replace it", path);
 			ret = -1;
 			break;
@@ -598,20 +602,54 @@ findavail(struct index *ix, const char *name, struct server *s)
 	return best;
 }
 
+/* Whether a file of this size and hash is the one the list gives for a */
+static int
+aslisted(struct avail *a, long size, const unsigned char *d)
+{
+	char sum[65];
+
+	hex(d, 32, sum);
+	return size == a->size && !strcmp(sum, a->hash);
+}
+
+/* fetch_package from a file:/// repository: the file is used where it is */
+static int
+check_package_file(struct avail *a, const char *url, char **path)
+{
+	const char *p = filepath(url);
+	unsigned char d[32];
+	long size;
+
+	if (hashfile(p, d, &size) < 0)
+		warn("can't read %s: %s", p, strerror(errno));
+	else if (!aslisted(a, size, d))
+		warn("%s does not match the package list.\n"
+			"The file is damaged, or has changed since the last `pkg update'.", p);
+	else {
+		*path = xstrdup(p);
+		return 1;
+	}
+	return -1;
+}
+
 int
 fetch_package(struct avail *a, const char *prefix, char **path)
 {
-	char *dir = rootpath(PKGDIR "/download"), *url, *part, *label;
+	char *dir, *url = xsprintf("%s%s", a->s->url, a->file), *part, *label;
 	unsigned char d[32];
-	char sum[65];
 	blake2s_ctx hash;
 	long size;
 	int fd, r;
 
+	if (filepath(url)) {
+		r = check_package_file(a, url, path);
+		free(url);
+		return r;
+	}
+	dir = rootpath(PKGDIR "/download");
 	mkdirs(dir, 0755, NULL, NULL);
 	*path = xsprintf("%s/%s-%s.pkg", dir, a->m.name, a->m.version);
 	part = xsprintf("%s.part", *path);
-	url = xsprintf("%s%s", a->s->url, a->file);
 	label = xsprintf("%sFetching %s-%s.pkg", prefix, a->m.name, a->m.version);
 	free(dir);
 	if ((fd = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
@@ -627,8 +665,7 @@ fetch_package(struct avail *a, const char *prefix, char **path)
 	}
 	if (r == 0) {
 		blake2s_final(&hash, d);
-		hex(d, 32, sum);
-		if (size != a->size || strcmp(sum, a->hash)) {
+		if (!aslisted(a, size, d)) {
 			warn("%s does not match the package list.\n"
 				"The download was damaged, or the server has changed since the last\n"
 				"`pkg update'.", url);

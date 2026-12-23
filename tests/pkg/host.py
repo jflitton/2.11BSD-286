@@ -641,6 +641,53 @@ def main():
     conf('server https://example.com/', 'key %s' % pub)
     code, out = pkg('update')
     check(code == 1 and "can't use HTTPS" in out, 'https:// refused', out)
+
+    # a repository in a directory of this system's
+    here = os.path.join(WORK, 'here')
+    shutil.copytree(REPO, here)
+    conf('server file://%s' % here, 'key %s' % pub)
+    code, out = pkg('update')
+    check(code == 0 and 'main repository update completed' in out, 'update from file:///', out)
+    code, out = pkg('update')
+    check(code == 0 and 'main repository is up to date.\n' in out, '...when nothing has changed',
+          out)
+    code, out = pkg('install', '-fy', 'hello')
+    check(code == 0 and 'Reinstalling hello-1.1' in out and 'to be downloaded' not in out and
+          '\nfrom file://%s/All/hello-1.1.pkg\n' % here in record('hello'),
+          '...installs a package, with nothing to download', out + record('hello'))
+    check(os.path.exists(os.path.join(here, 'All', 'hello-1.1.pkg')) and not temporaries() and
+          not os.listdir(os.path.join(DB, 'download')),
+          '...from where it is, and leaves it there', os.listdir(os.path.join(DB, 'download')))
+    pkg('delete', '-y', 'hello')
+    with open(os.path.join(here, 'All', 'hello-1.1.pkg'), 'r+b') as f:
+        f.seek(100)
+        f.write(b'\0\0\0\0')
+    code, out = pkg('install', '-Uy', 'hello')
+    check(code == 1 and 'does not match the package list' in out and
+          'The file is damaged' in out and not record('hello'), '...but not a damaged one', out)
+    os.unlink(os.path.join(here, 'All', 'hello-1.1.pkg'))
+    code, out = pkg('install', '-Uy', 'hello')
+    check(code == 1 and "can't read %s/All/hello-1.1.pkg" % here in out and
+          not record('hello'), '...nor one that is not there', out)
+    with open(os.path.join(here, 'index'), 'a') as f:
+        f.write('# changed\n')
+    code, out = pkg('update')
+    check(code == 1 and 'is not signed by a trusted key' in out, '...nor a changed list', out)
+    os.unlink(os.path.join(here, 'index.sig'))
+    code, out = pkg('update')
+    check(code == 1 and 'is not signed by a trusted key' in out, '...nor one with no signature',
+          out)
+    shutil.rmtree(here)
+    code, out = pkg('update')
+    check(code == 1 and "can't read %s/index" % here in out and
+          'using the old package list from main' in out, 'no such directory', out)
+    conf('server file://localhost/', 'key %s' % pub)
+    code, out = pkg('update')
+    check(code == 1 and 'not an http:// or file:/// address' in out,
+          'a file: address with a host refused', out)
+    conf('server %s' % url, 'key %s' % pub)
+    code, out = pkg('install', '-y', 'hello')
+    check(code == 0 and record('hello'), 'the server again after a file:/// repository', out)
     conf('server %s' % url, 'key %s' % pub)
     pkg('update')
 
