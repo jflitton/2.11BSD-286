@@ -1,0 +1,299 @@
+.\" Public Domain.  After ra.4, for the hard disks of a PC.
+.\"
+.\"	@(#)wd.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH WD 4 "December 22, 2026"
+.UC 2
+.SH NAME
+wd \- IDE, MFM and RLL hard disks
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NWD  'u +\w'\fIwd_drives\fP  'u
+	NWD	\fIwd_drives\fP	# IDE, MFM or RLL disks: at most 4
+.DT
+
+major device number(s):
+	raw: 8
+	block: 1
+minor device encoding:
+	bits 0007 specify the partition of the drive
+	bits 0070 specify the drive
+.fi
+.ft R
+.SH DESCRIPTION
+The
+.I wd
+driver runs the hard disks of a PC that are not SCSI disks:
+.IP \(bu 3
+two drives on the disk controller of a PC/AT, at I/O ports 0x1F0 to
+0x1F7 and 0x3F6, with interrupt request (IRQ) 14.
+They are IDE drives, or MFM or RLL drives on a controller such as the
+Western Digital WD1003 or WD1006.
+.IP \(bu 3
+two IDE drives on one 8-bit card for a PC's IDE disks: an XT-IDE card of
+revision 1 or 2, an XT-CF card, or a Lo-tech 8-bit IDE adapter.
+The card may be in the machine with an AT's controller or instead of
+one.
+.PP
+The driver looks for the drives once, when the system starts.
+The drives are numbered from 0 in the order the BIOS numbers them, those
+on the AT's controller first.
+So the first drive on a card is
+.I wd0
+if the AT's controller has no drives, and
+.I wd2
+if it has two.
+.PP
+A drive is divided into partitions, named by the letters
+.I a
+to
+.IR h .
+The name of a disk's file is ``wd'', the number of the drive and the
+letter of the partition, so that
+.I /dev/wd0a
+is the first partition of the first drive.
+In the minor device number, the number by which the kernel knows the
+file, the partitions are 0 to 7, and each drive's numbers begin 8 after
+those of the drive before.
+.PP
+The block files access the disk through the system's normal buffering
+mechanism and may be read and written without regard to physical disk
+records.
+There is also a `raw' interface, which transfers directly between the
+disk and the user's read or write buffer.
+The names of the raw files begin with an extra `r', as in
+.IR /dev/rwd0a .
+In raw I/O the counts and the
+.I seek
+offsets must be multiples of 512 bytes, the size of a disk sector.
+.SH "DISK SUPPORT"
+An IDE drive tells the driver its size and geometry.
+An MFM or RLL drive cannot.
+The driver uses the BIOS's table for the drive type that was chosen in
+the machine's setup program, so the type set there must be the right
+one.
+A drive whose type is 0, or not set, is taken to be absent.
+An IDE drive that is too old to identify itself is treated in the same
+way as an MFM drive.
+.PP
+Sectors are addressed by number (LBA) if the drive allows it, and
+otherwise by cylinder, head and sector (CHS).
+By number, the driver can reach the first 128 gigabytes of a drive.
+.PP
+The first sector of a PC's disk can hold a table that divides the disk
+between operating systems.
+If the table has an entry of type 0xB9, 2.11BSD's, the driver uses only
+that part of the disk.
+If there is no table, or no such entry, the driver uses the whole disk.
+The partitions
+.I a
+to
+.I h
+are inside the system's part.
+They are described by the disk label, in the second sector of the
+system's part, which
+.IR disklabel (8)
+reads and writes.
+A disk with no label has one partition,
+.IR a ,
+which is all of the system's part.
+.PP
+Partition
+.I a
+of the first drive normally holds the root file system, and partition
+.I b
+is its swap area.
+Partition
+.I c
+is by convention all of the system's part of the disk.
+.IR Partition (8)
+divides a disk in this way.
+.SS "The 8-bit cards"
+The driver looks for a card at port 0x300, then every 0x10 from there up
+to 0x3A0, at 0x3E0, and then every 0x10 from 0x200 to 0x2E0.
+It passes over ports that another driver has already claimed.
+The card uses no interrupt: the driver waits for the drive, and the
+processor moves all the data.
+.PP
+The driver finds the kind of card by itself.
+If it does not, two of the driver's variables say where the card is and
+what it is:
+.TP 12
+.B wdxtport
+the ports to look at, in order.
+.TP
+.B wdxttype
+the kind of card: 1 for an XT-IDE card of revision 1, 2 for revision 2,
+or for revision 1 with address lines A0 and A3 exchanged, 3 for an
+XT-CF card, 4 for a Lo-tech adapter, and 5 for one of the last two.
+0, the value in the kernel as it is supplied, has the driver find out.
+With any other value the card must be at the first port in
+.BR wdxtport .
+.PP
+They are changed in the kernel's file, with
+.IR adb (1),
+and are used from the next time the system starts.
+This says that there is an XT-CF card at port 0x320:
+.PP
+.nf
+.RS
+# cp /unix /unix.old
+# adb \-w /unix
+_wdxttype?w 3
+_wdxtport?w 0x320
+$q
+.RE
+.fi
+.PP
+If the new kernel does not start, type
+.B unix.old
+at the prompt of
+.IR boot (8).
+.SH FILES
+.ta \w'/dev/rwd[0-3][a-h]  'u
+/dev/wd[0-3][a-h]	block files
+.br
+/dev/rwd[0-3][a-h]	raw files
+.br
+/dev/MAKEDEV	script to create special files
+.DT
+.PP
+The system is supplied with the files for
+.I wd0
+and
+.IR wd1 .
+For the others, type
+.B "cd /dev; sh MAKEDEV wd2 wd3"
+as the super-user.
+.SH "SEE ALSO"
+sd(4),
+disklabel(5),
+fstab(5),
+badsect(8),
+boot(8),
+disklabel(8),
+fsck(8),
+makedev(8),
+newfs(8),
+partition(8)
+.SH DIAGNOSTICS
+In these messages, and in those of the disk label that follow them, %d
+and %D stand for numbers, %x for a hexadecimal number and %c for the
+letter of a partition.
+.PP
+The first four are printed as the drives are found.
+If nothing is printed for a drive, the driver did not find the drive.
+Check the cables, the drive's master and slave jumpers and, for an MFM
+or RLL drive, the drive type in the machine's setup program.
+.PP
+\fBwd: %s at 0x%x\fR.
+A card for 8-bit slots was found, at the port shown.
+The name is XT-IDE rev 1, XT-IDE rev 2, XT-CF or 8-bit IDE adapter.
+.PP
+\fBwd%d: %s, %D MB: %d cylinders, %d heads, %d sectors\fR.
+An IDE drive was found, with the model name shown.
+.PP
+\fBwd%d: BIOS type %d, %D MB: %d cylinders, %d heads, %d sectors\fR.
+An MFM or RLL drive was found, or an IDE drive that does not identify
+itself, and this is its geometry in the BIOS's table.
+If it is not the drive's own geometry, choose another type in the
+machine's setup program before anything is written on the drive.
+.PP
+\fBwd%d: %s addressing, %d-sector transfers\fR.
+How sectors are addressed, LBA or CHS, and how many the drive transfers
+at each interrupt.
+.PP
+\fBwd%d: sector %D: error=%b, recalibrating\fR.
+A transfer failed.
+The driver has the drive move its heads to cylinder 0 and find its place
+again, and then tries again.
+One such message now and then does no harm.
+Many are a sign of a failing drive or a bad cable.
+.PP
+\fBwd%d%c: hard error sn%D (sector %D of the drive) status=%b
+error=%b\fR.
+A transfer failed four times, or found a sector that was marked bad when
+the drive was formatted.
+The program that asked for the transfer gets the error EIO.
+The first number is the sector's place in the partition and the second
+its place on the drive.
+The controller's status and error registers are printed with the names
+of the bits that are on: among the errors,
+.I ecc
+is data that could not be read correctly,
+.I noid
+a sector that could not be found, and
+.I badblock
+a sector marked bad.
+Save what you can from the disk.
+.IR Badsect (8)
+can keep a file system from using a bad sector.
+.PP
+\fBwd%d: lost interrupt\fR.
+The drive had finished, but its interrupt did not arrive.
+The driver goes on, and prints this only once.
+Look for another card that uses IRQ 14.
+.PP
+\fBwd%d: timeout after %d s, resetting\fR.
+The drive did not answer.
+The driver resets the controller and tries again.
+.PP
+\fBwd: reset failed\fR.
+The controller did not come back after a reset.
+Every later transfer to its drives fails, until the machine is
+restarted.
+Check the cables and the power to the drive.
+.PP
+\fBwd%d: cache not written\fR.
+As the system stopped, the drive did not confirm that what it held in
+its cache was on the disk.
+Let
+.IR fsck (8)
+check the file systems when the system next starts.
+.PP
+\fBwd%d: parked\fR.
+As the system halted, the heads of an MFM or RLL drive were moved to
+where they do no harm if the machine is moved.
+.PP
+The next messages are about the disk label.
+The driver for SCSI disks,
+.IR sd (4),
+prints them too.
+.PP
+\fBwd%da is entire disk: %s\fR.
+The disk has no usable label, for the reason given, and partition
+.I a
+is all of the system's part of the disk.
+The reason is
+.IR "no disk label" ,
+as on a new disk,
+.IR "disk label corrupted" ,
+.I "I/O error"
+or
+.IR "label does not fit" ,
+when the label has a partition that goes past the end of the system's
+part.
+A disk whose label was good before has to be labeled again, with
+.IR disklabel (8),
+from a record of its partitions.
+.PP
+\fBwd%d%c: overlaps open part (%c)\fR.
+A partition was opened that shares sectors with another that is already
+open.
+Writing on both would damage one of them.
+.SH BUGS
+Of the 8-bit cards, only an XT-IDE card has been tried in a real
+machine.
+The driver has been run with an XT-CF card and a Lo-tech adapter only in
+an emulator.
+.PP
+The driver does nothing about bad sectors except to report them.
+.PP
+There is no file for the whole of a disk that is shared with another
+system, so the table that divides the disk cannot be changed from
+2.11BSD.
+.PP
+Only one 8-bit card is supported, and the second and third controllers
+of an AT, at ports 0x170 and 0x1E8, are not.

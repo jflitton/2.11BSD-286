@@ -2,67 +2,40 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)mtio.4	6.3 (2.11BSD) 1995/12/22
+.\"	@(#)mtio.4	6.4 (2.11BSD) 2026/12/22
 .\"
-.TH MTIO 4 "December 22, 1995"
+.TH MTIO 4 "December 22, 2026"
 .UC 2
 .SH NAME
 mtio \- UNIX magtape interface
 .SH DESCRIPTION
+.\" 80286: the SCSI tapes' files, in place of the PDP-11 drives'.
 The files
-.I "mt0, ..., mt15"
-refer to the UNIX magtape drives,
-which may be on the MASSBUS using the TM03 formatter
-.IR ht (4),
-or on the UNIBUS using either the TM11 or TS11 formatters
-.IR tm (4)
-or
-.IR ts (4).
-The following description applies to any of the transport/controller pairs.
-
+.I "rmt0, ..., rmt3"
+refer to the tape drives, which are SCSI drives,
+.IR st (4).
+They are rewound when closed.
 The files
-.I "mt0, ..., mt7"
-are 800bpi (or the transport's lowest density), 
-.I "mt8, ..., mt15"
-are 1600bpi (or the transport's second density), and
-.I "mt16, ..., mt23"
-are 6250bpi (or the transport's third density).
-(But note that only 1600 bpi is available with the TS11.)
+.I "nrmt0, ..., nrmt3"
+refer to the same drives and are not rewound;
+.I "rmt4, ..., rmt7"
+are other names for them.
 The files
-.IR "mt0, ..., mt3" ,
-.IR "mt8, ..., mt11" ,
+.I "rmt8, ..., rmt15"
 and
-.I "mt16, ..., mt19"
-are rewound when closed; the others are not.
-When a file open for writing is closed, two end-of-files are written.
+.I "nrmt8, ..., nrmt11"
+are the same drives again.
+On machines whose drives have a choice of densities, they are for the
+second density.
+.PP
+There is only the `raw' interface to a tape, with no buffering by the
+system, so there are no files named
+.IR mt0 .
+When a file open for writing is closed, an end-of-file is written.
 If the tape is not to be rewound
-it is positioned with the head between the two
-tapemarks.
+it is positioned after the end-of-file.
 .PP
-A standard tape consists of a
-series of 1024 byte records terminated by an
-end-of-file.
-To the extent possible, the system makes
-it possible, if inefficient, to treat
-the tape like any other file.
-Seeks have their usual meaning and it is possible
-to read or write a byte at a time.
-Writing in very small units is inadvisable,
-however, because it uses most of the tape in record
-gaps.
-.PP
-The
-.I mt
-files discussed above are useful
-when it is desired to access the tape in a way
-compatible with ordinary files.
-When foreign tapes are to be dealt with, and especially
-when long records are to be read or written, the
-`raw' interface is appropriate.
-The associated files are named
-.I "rmt0, ..., rmt23,"
-but the same minor-device considerations as for the regular files still apply.
-A number of other ioctl operations are available
+A number of ioctl operations are available
 on raw magnetic tape.
 The following definitions are from
 .RI < sys/mtio.h >:
@@ -89,6 +62,7 @@ struct	mtop	{
 #define MTNOP	7	/* no operation, sets status only */
 #define MTCACHE	8	/* enable controller cache */
 #define MTNOCACHE	9	/* disable controller cache */
+#define	MTFLUSH	10	/* flush cache */
 
 /* structure for MTIOCGET - mag tape get status command */
 
@@ -117,15 +91,28 @@ struct	mtget	{
 #define	MT_ISCPC	0x06		/* SUN */
 #define	MT_ISAR		0x07		/* SUN */
 #define	MT_ISTMSCP	0x08		/* DEC TMSCP protocol (TU81, TK50) */
+#define	MT_ISST		0x09		/* SCSI tape on the 286 (st) */
+
+/*
+ * At present only the TMSCP driver reports this information in the
+ * high byte of the 'drive status' word.  Other drives will (hopefully)
+ * be updated in the future.
+*/
+#define	MTF_BOM		0x01		/* At beginning of media */
+#define	MTF_EOM		0x02		/* At the end of media */
+#define	MTF_OFFLINE	0x04		/* Drive is offline */
+#define	MTF_WRTLCK	0x08		/* Drive is write protected */
+#define	MTF_WRITTEN	0x10		/* Tape has been written */
 
 /* mag tape io control commands */
-#define	MTIOCTOP	_IOW(m, 1, struct mtop)		/* do a mag tape op */
-#define	MTIOCGET	_IOR(m, 2, struct mtget)	/* get tape status */
-#define MTIOCIEOT	_IO(m, 3)			/* ignore EOT error */
-#define MTIOCEEOT	_IO(m, 4)			/* enable EOT error */
+#define	MTIOCTOP	_IOW('m', 1, struct mtop)	/* do a mag tape op */
+#define	MTIOCGET	_IOR('m', 2, struct mtget)	/* get tape status */
+#define MTIOCIEOT	_IO('m', 3)			/* ignore EOT error */
+#define MTIOCEEOT	_IO('m', 4)			/* enable EOT error */
 
 #ifndef KERNEL
-#define	DEFTAPE	"/dev/rmt12"
+#define	DEFTAPE	"/dev/rmt8"
+#define	MT_DEF	"/dev/nrmt8"
 #endif
 .fi
 .ft R
@@ -149,17 +136,18 @@ new tape file.
 The MTCACHE and MTNOCACHE commands do not apply to all tape drivers.  At
 present only the TMSCP driver supports those commands and then only for
 drives such as the TU81+.
+.\" 80286: st has no such commands, and says these two bits.
+The SCSI tape driver does not support them.
+Of the MTF_ bits it reports MTF_EOM, MTF_WRTLCK and MTF_WRITTEN.
 .SH FILES
-/dev/mt?
-.br
 /dev/rmt?
+.br
+/dev/nrmt?
 .SH "SEE ALSO"
 mt(1),
 tar(1),
 tp(1),
-ht(4),
-tm(4),
-ts(4)
+st(4)
 .SH BUGS
 The status should be returned in a device independent format.
 .PP

@@ -1,72 +1,182 @@
 .\" Public domain.  May 24, 1996.
 .\"
-.\"	@(#)reboot.8	1.1 (2.11BSD) 2026/10/23
+.\"	@(#)boot.8	1.2 (2.11BSD) 2026/12/22
 .\"
-.TH BOOT 8 "May 24, 1996"
+.\" 80286: a PC's boot programs, in place of the PDP-11's.
+.TH BOOT 8 "December 22, 2026"
 .UC 2
 .SH NAME
-boot \- 2.11BSD bootstrap proceedure
+boot \- start the system, or another one
+.SH SYNOPSIS
+.nf
+\fBBoot from wd(0,0)
+:\fR [ \fIdevice\fB(\fIdrive\fB,\fIpartition\fB)\fR ] [ \fIfile\fR ]
+.br
+\fB:\fR \fIdevice\fB(\fIdrive\fB)\fR
+.fi
 .SH DESCRIPTION
+.I /boot
+is the program that loads the kernel from a disk and starts it.
+It runs before the system does, whenever the machine is switched on or
+restarted.
+It prints the two lines above, with a `:' for a prompt.
+If nothing is typed within five seconds,
+.I /boot
+loads the kernel
+.I /unix
+and starts it, and nothing else has to be done to start the system.
+Once a key has been pressed it waits for the rest of the line, however
+long that takes.
+Backspace erases the last character, and Enter ends the line.
 .PP
-The 2.11BSD system is started by a two-stage process.  The first is a
-primary bootstrap (limited to 512 bytes) which is able to read in 
-relatively small stand-alone
-programs; the second (called
-.IR boot )
-is used to read in the system itself.
+The answer can be:
+.TP 12
+nothing
+Enter alone loads
+.IR /unix ,
+without waiting.
+.TP
+.I file
+The name of another file to load, such as
+.B unix.old
+for a kernel that was kept, or
+.B memtest
+for the program that tests the machine's memory; see
+.IR memtest (8).
+The name is counted from the root directory of the disk, with or without
+a `/' at its beginning.
+.TP
+.I device(drive,partition)file
+The file, and the disk that the kernel is to use as its root.
+.I Device
+is
+.B wd
+for a disk that
+.IR wd (4)
+runs, IDE, MFM or RLL, or
+.B sd
+for a SCSI disk,
+.IR sd (4).
+The drive and the partition are numbers counted from 0, so partition
+.I a
+is 0 and partition
+.I d
+is 3.
+.B wd(0,0)unix
+is the kernel on partition
+.I a
+of the first IDE disk, which is
+.IR /dev/wd0a .
+The swap area is always partition
+.I b
+of the same drive.
+If the root is not on partition
+.IR a ,
+the line for / in
+.I /etc/fstab
+on that root must name its partition.
+.TP
+.I device(drive)
+Another disk to start, as the machine would start it if it were the
+first.
+.B wd(1)
+or
+.B sd(1)
+starts whatever system is on the second disk, such as DOS.
+The drive is the BIOS's number, counted from 0 over all the hard disks
+that the BIOS knows, and it does not matter which of the two names is
+typed.
 .PP
-The primary bootstrap must reside in block zero of the
-boot device (the disklabel resides in block one).  It can be read 
-in and started by standard ROM cold boot
-routines or, if necessary, by keying in a small startup routine.  The
-primary bootstrap is capable of loading \fBonly\fP type 0407 executable 
-files (impure
-(non-shared), non-separate I&D.)
-Copies of the block zero bootstraps are kept in the directory
+Then
+.I /boot
+prints the name of what it loads and the size in bytes of each piece of
+it, as in
+.PP
+.nf
+.RS
+wd(0,0)unix: 64316+23002+57230+41288
+.RE
+.fi
+.PP
+and the kernel starts and prints its own messages.
+.PP
+The display and the keyboard are used, and so is the first serial port
+if there is one, at 9600 bits a second with eight data bits and no
+parity.
+A terminal on that port shows the same text and can type the answer.
+.SS "Which disk"
+.I /boot
+and the kernel are read from the disk that the BIOS started.
+The name of the disk in the prompt is a guess at what the kernel will
+call that disk.
+It is
+.B sd
+if the disk's label says that it is a SCSI disk and
+.B wd
+if not, and its number is the BIOS's.
+The guess is wrong if the machine has both SCSI disks and others, and
+the BIOS starts one that is not the first of its kind.
+The kernel then finds no swap area or no root file system, and stops
+with the message
+.BR "panic: swsiz" ,
+.B "panic: swtyp"
+or
+.BR "panic: iinit" .
+The machine restarts by itself; type the right name at the prompt.
+.PP
+From a hard disk, the partition typed is also the one that the kernel's
+file is read from.
+.SS "From a diskette"
+.I /boot
+on a diskette with a file system loads the kernel from that diskette.
+The kernel then uses the first hard disk as its root, unless another
+disk is typed, as in
+.BR sd(0,0)unix .
+If the diskette has a file
+.I miniroot
+in its root directory,
+.I /boot
+also loads that file, into the memory above 1 megabyte, and the kernel
+uses it as its root; see
+.IR rd (4).
+The diskette that installs the system works in this way.
+.SS "How /boot is started"
+The BIOS loads only the first sector of a disk.
+On a disk that belongs to 2.11BSD alone, and on a diskette, that sector
+is a boot block, a program that finds
+.I /boot
+in the root directory of the file system on partition
+.I a
+and starts it.
+On a disk that is shared with other systems, the first sector instead
+has the table that divides the disk, and a program that starts the part
+marked active in that table.
+The boot block is then the first sector of 2.11BSD's part.
+.PP
+Copies of the boot blocks are in
 .IR /mdec .
-.IR Disklabel (8)
-is normally used to place a copy of the appropriate bootstrap in block zero of
-new file systems.
 .PP
-The primary bootstrap loads
-.I boot
-from the file system that starts at block 0 of the drive specified to
-the boot ROM.  Normally the boot device is automatically used as the root
-filesystem.  This action can be overriden by specifying the \fB\-R\fP command
-to \fIboot\fP.
-If
-.I boot
-is not found the system will hang as the primary boot spins in an endless
-loop trying to find \fIboot\fP.
-No diagnostic message results if the file cannot
-be found.
-.IP \(bu
-.BR "In an emergency" ,
-the bootstrap methods described in the paper
-.I "Installing and Operating 2.11BSD"
-can be used to boot from a distribution tape.
+.nf
+.RS
+# disklabel \-B wd0
+.RE
+.fi
 .PP
-The secondary boot program, called
-.IR boot ,
-actually brings in the system.  When read into location 0 and executed,
-.I boot
-sets up memory management, relocates itself into high memory, and types its
-name and a `:' on the console.  If this is an automatic, unattended reboot,
-.I boot
-will use a default file specification for the installation, typing the
-file's name after the prompt.  Otherwise, it reads a file specification
-from the console.  Normal line editing characters can be used to make
-corrections while typing this (see below for file specification format).
-If only a carriage return is typed, a default name (/unix) will be used.
-.I Boot
-finds the [specified] file and loads it into memory location zero, sets up
-memory management as required, and calls the program by executing a `trap'
-instruction.
+writes the boot block on a hard disk that has a label; see
+.IR disklabel (8).
 .PP
+.nf
+.RS
+# dd if=/mdec/fluboot of=/dev/rfl0 count=1
+.RE
+.fi
+.PP
+writes it on a diskette.
+.SS "After the kernel has started"
 For the system to boot,
 .I /etc/init
-must exist and be executable; if it is not, the kernel will print a message
-to that effect and loop.  Further, for a single user boot, the files
+must exist and be executable.
+Further, for a single user boot, the files
 .I /bin/sh
 and
 .I /dev/console
@@ -81,150 +191,126 @@ must exist (if missing,
 .I init
 will attempt single user operation).
 .PP
-.I Init
-runs the
-.IR autoconfig (8)
-program to probe for and initialize devices.
-.I Autoconfig
-only knows to look in \fI/unix\fP, thus if an alternate kernel name was
-specified none of the devices except \fI/dev/console\fP and the boot disk
-will be known.
-.PP
-If \fIautoconfig\fP problems are suspected (or if  you are simply 
-voyeuristic) the \fBdebug\fP flag can be turned on by specifying 
-\fB\-D\fP to \fIboot\fP (see below).
-.PP
 When the system is running in single user mode, it starts a single user
 shell on the console which types a `#' prompt.  After doing any file system
 checks and setting the date
 .RI ( date (1))
 a multi-user system can be brought up by typing an EOT (control-d) in
 response to the `#' prompt.
-.PP
-.B "Boot file specification format:"
-The file specifications used with
-.I boot
-are of the form:
-.IP
-.I device(ctlr,unit,part)path [-aRrDs]
-.LP
-or
-.IP
-.I \-bootcommand
-.LP
-where
-.TP
-.I device
-is the type of the device to be searched;
-.TP
-.I ctlr
-is the controller number of the disk
-.TP
-.I unit
-is the unit number of the disk or tape;
-.TP
-.I part
-is the partition number of a filesystem on the specified disk
-or the tape file number if the device is a tape.
-The underlying
-device driver \fBmust\fP support disklabels and a valid disklabel must be 
-present if \fIpart\fP is anything except 0.
-.TP
-.I path
-is the path name of a disk file to be loaded with all mount prefixes
-stripped off
-.RI ( path
-must be omitted for tape files.)  Tape files are separated by single tape
-marks.
-.PP
-Flags to \fIboot\fP may be specified in either of two places.  At the 
-\fB:\fP prompt and after the \fIfile\fP name.  The options are:
-.TP
-.B \-a
-Ask for a kernel name.  This is present for symmetry only because in order
-to specify this option you already have to be at the \fB:\fP prompt.
-.TP
-.B \-D
-Turn on the 
-.I autoconfig
-debug flag.
-.TP
-.B \-R
-force the kernel to use its compiled in root device rather than adapting
-to the boot device.
-.TP
-.B \-s
-tell 
-.I init
-to enter single user state rather than bringing the system all the way
-up to multi-user mode.
-.B \-r
-mount the root filesystem read-only.  This is not currently supported by
-the kernel mostly because pipes are implemented in the filesystem.
-.LP
-Commands (\fI\-bootcommand\fP) to \fIboot\fP are:
-.TP 20
-.B \-bootflags N
-where N is a decimal number.
-.TP 20
-.B \-bootflags flag
-where \fBflag\fP is from the list above.
-.TP 20
-.B \-bootdebug N
-where N is a decimal number.  This is a general purpose flag word used
-by \fIboot\fP and is not passed to the loaded program or kernel.
-.PP
-.I Device
-is one of the following
-.PP
-.nf
-.ne 10
-	xp	RM02/03/05, RP04/05/06, DIVA, SI Eagle, CDC 9766, Fuji 160
-	rk	RK05
-	hk	RK06/7
-	rl	RL01/2
-	si	RM05, CDC 9766
-	ra	RA60/80/81, RX50, RD51/52/53, RC25
-	ht	TU/TE16
-	tm	TU/TE10
-	ts	TS-11
-.fi
-.PP
-The stand alone tape drive unit number is specially encoded to specify
-both unit number and tape density (BPI).  Most tape subsystems either
-automatically adjust to tape density or have switches on the drives to
-force the density to a particular setting, but for those which don't the
-following density select mechanisms may be necessary.  The \fBts\fP only
-operates at 1600BPI, so there is no special unit density encoding.  The
-\fBht\fP will operate at either 800BPI or 1600BPI.  Units 0 through 3
-correspond to 800BPI, and 4 through 7 to 1600BPI on drives 0 through 3
-respectively.  The standard DEC \fBtm\fP only supports 800BPI (and hence
-can't be used with the standard \*(2B distribution tape), but several
-widely used \fBtm\fP emulators support 1600BPI and even 6250BPI.  Units 0
-through 3 correspond to 800BPI, 4 through 7 to 1600BPI, and 8 through 11
-to 6250BPI on drives 0 through 3 respectively.
-.PP
-For example, to boot a system from unit 0 on an RK07,
-type \*(lqhk(0,0)unix\*(rq to the boot prompt.  The specification
-\*(lqra(1,0)unix\*(rq indicates an MSCP disk, unit 1.  The specification
-\*(lqra(1,0,0)unix\*(rq indicates an MSCP disk, unit 0 but on controller
-1.
-And finally the specification
-\*(lqts(0,3)\*(rq would cause the fourth file on a tape threaded on `ts'
-tape drive 0 to be loaded and executed.
 .SH FILES
-.ta \w'/mdec/xxuboot   'u
+.ta \w'/mdec/wduboot   'u
 /unix	system code
 .br
 /boot	system bootstrap
 .br
+/memtest	memory test
+.br
 /etc/init	system process dispatcher
 .br
-/mdec/xxuboot	sector 0 boot blocks, xx is disk type
+/mdec/wduboot	boot block for a wd disk
+.br
+/mdec/sduboot	boot block for an sd disk, the same file
+.br
+/mdec/fluboot	boot block for a diskette
+.DT
 .SH "SEE ALSO"
-crash(8),
-autoconfig(8),
 reboot(2),
+fl(4),
+rd(4),
+sd(4),
+wd(4),
+crash(8),
 disklabel(8),
 fsck(8),
-init(8)
+init(8),
+memtest(8),
+reboot(8)
+.SH DIAGNOSTICS
+The boot block prints one of these, and stops.
+.PP
+\fBboot: no /boot\fR.
+The disk has a boot block, but there is no
+.I /boot
+in the root directory of its partition
+.IR a .
+.PP
+\fBboot: cannot read the disk\fR.
+.br
+\fBboot: cannot read the diskette\fR.
+The BIOS could not read a sector.
+.PP
+.I /boot
+prints these.
+After all but the first it asks again.
+.PP
+\fBboot: cannot read drive %x\fR.
+.I /boot
+could not read the disk it was started from.
+The number is the BIOS's: 80 is the first hard disk and 0 the first
+diskette drive.
+.PP
+\fBno such file\fR.
+.br
+\fBnot a file\fR.
+There is nothing of that name on the disk, or it is a directory or a
+special file.
+.PP
+\fBnot a kernel\fR.
+The file is not one that
+.I /boot
+can start.
+.PP
+\fBtoo big for the %dK of memory below 640K\fR.
+The kernel does not fit in the memory that the BIOS reports.
+Build a smaller kernel, or give the machine 640K.
+.PP
+\fBno such partition\fR.
+.br
+\fBno disk label: use partition 0\fR.
+The disk that was started has no such partition.
+.PP
+\fBsector %ld: beyond what the BIOS can read\fR.
+The file, or part of it, is past the disk's cylinder 1023, where the
+BIOS cannot read.
+Keep the root file system wholly before that cylinder.
+.PP
+\fBsector %ld: BIOS error %x\fR.
+The BIOS could not read a sector, after three tries.
+Error 4 is a sector that is not found, 10 is one with bad data, and 80
+is a drive that does not answer.
+.PP
+\fBdrive %d: not found by the BIOS\fR.
+.br
+\fBdrive %d: BIOS error %x\fR.
+.br
+\fBdrive %d: not bootable\fR.
+The other disk was not started: the BIOS does not know it, or cannot
+read it, or its first sector has no boot program.
+.PP
+\fBwd(%d) is drive %x, swapped with 80\fR.
+The other disk is started.
+As most systems start only from the BIOS's drive 80, the BIOS's numbers
+of the two disks are exchanged until the machine is restarted.
+.PP
+\fBminiroot %ldK: not enough memory above 1M\fR.
+.br
+\fBminiroot %ldK: not loaded\fR.
+The machine has too little memory for the diskette's
+.IR miniroot ,
+or the diskette could not be read.
+The kernel starts without it, and looks for its root on the hard disk.
+.PP
+\fBtype a name such as wd(0,0)unix, or wd(1) to start the second disk\fR.
+The answer was not in one of the forms above.
+.SH BUGS
+There are no flags.
+The system always starts for many users if the file systems are in
+order, and the options of
+.IR reboot (8)
+that ask for something else have no effect.
+To get to single user mode, use
+.IR shutdown (8)
+once the system has started.
+.PP
+.I /boot
+cannot load a kernel from any disk but the one it was started from.

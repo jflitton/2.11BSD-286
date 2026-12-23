@@ -1,0 +1,147 @@
+.\" Public Domain.
+.\"
+.\"	@(#)bench.1	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH BENCH 1 "December 22, 2026"
+.UC 2
+.SH NAME
+bench \- time what the system does most
+.SH SYNOPSIS
+.B /usr/local/bench
+[
+.B \-m
+] [
+.B \-s
+.I scale
+] [
+.B \-u
+.I users
+] [
+.B \-l
+.I account
+] [ test ... ]
+.SH DESCRIPTION
+.I Bench
+measures how fast the machine and the system are.
+Each of its 18 tests does a fixed amount of one kind of work and prints
+a line with how long it took.
+As the work is always the same, two machines, or one machine before and
+after a change, can be compared.
+.PP
+With no
+.I test
+named, all are run, in this order:
+.PP
+.nf
+.ta \w'fswrite  'u +\w'20000  'u
+sieve	40	find the primes below 16384
+long	20000	32-bit multiply, divide and remainder
+getpid	20000	the least system call
+write	10000	write a byte to /dev/null
+stat	2000	look up a file three directories deep
+pipe	500	send a byte to another process and back
+pipeio	2048	kilobytes through a pipe
+fork	300	make a process, which exits
+exec	100	make a process, which runs a program
+shell	10	sh \-c "ls /bin | wc \-l"
+creat	100	create a file and remove it
+fswrite	1024	kilobytes written to a file
+fsread	1024	kilobytes read from a file
+pty	16	kilobytes through a pseudo terminal
+tcp	256	kilobytes over TCP to this machine
+tcprr	500	send a byte over TCP and one back
+telkey	5	lines typed by each user on telnet
+telcmd	10	commands by each user on telnet
+.DT
+.fi
+.PP
+The number is how much of the work is done.
+.PP
+The columns of the output are the test, the time that passed, the
+processor time spent in programs and in the system, all three in
+seconds, how much was done, and the result.
+The result is the microseconds for each piece of work
+.RB ( us ,
+less is faster) or the kilobytes in a second
+.RB ( K/s ,
+more is faster).
+.PP
+The options are:
+.TP
+.BI \-s " scale"
+Do
+.I scale
+times as much work.
+The clock ticks 60 times a second, so a test that takes well under a
+second on a fast machine is not measured well.
+.TP
+.BI \-u " users"
+The number of users in
+.B telkey
+and
+.BR telcmd ,
+1 to 8.
+It is 4 if not given.
+.TP
+.BI \-l " account"
+The account that these users log in to.
+It is
+.B root
+if not given.
+.TP
+.B \-m
+Write
+.B @@
+at the start and at the end of each test, for a program outside the
+machine that times it.
+.PP
+.B Telkey
+and
+.B telcmd
+act as users who work over the network at the same time.
+They connect to this machine's own telnet server, so
+.IR inetd (8)
+must be running.
+The account must have no password and have
+.IR sh (1)
+as its shell.
+.SH FILES
+.ta \w'/tmp/bench*  'u
+/tmp/bench*	the file of a test, removed after it
+.DT
+.SH "SEE ALSO"
+prof(1),
+time(1),
+vmstat(1),
+inetd(8)
+.SH DIAGNOSTICS
+The exit status is 1 if a test failed and 2 if the arguments were wrong.
+A wrong argument also lists the tests.
+.PP
+\fBbench: %s: %s: %s\fR.
+The test could not do what the message names, for the reason at the end.
+The other tests are still run.
+.PP
+\fBbench: %s: no telnet server\fR.
+.I Inetd
+is not running, or does not answer telnet; see
+.IR /etc/inetd.conf .
+.PP
+\fBbench: %s: the account has a password: see \-l\fR.
+.br
+\fBbench: %s: the account cannot log in: see \-l\fR.
+Name an account that has no password.
+.PP
+\fBbench: sieve: found %d primes\fR.
+The processor or the memory gave a wrong result.
+.SH BUGS
+Anything else that runs at the same time makes the results worse, so
+run
+.I bench
+on a machine with no one else on it.
+.PP
+.B Telkey
+and
+.B telcmd
+also measure the work of the users' side, which on a real network other
+machines would do.

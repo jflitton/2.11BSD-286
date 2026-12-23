@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)intro.8	6.4 (2.11BSD) 2026/9/27
+.\"	@(#)intro.8	6.5 (2.11BSD) 2026/12/22
 .\"
-.TH INTRO 8 "September 27, 2026"
+.TH INTRO 8 "December 22, 2026"
 .UC 2
 .SH NAME
 intro \- introduction to system maintenance and operation commands
@@ -22,8 +22,18 @@ maintain system backups,
 .BR rdump ,
 recover files when disks die an untimely death,
 .BR restor ,
-start system services,
+add user accounts,
+.BR adduser ,
+boot the kernel and start system services,
+.BR boot ,
 .BR rc ,
+.\" 80286: this port's own.
+divide a disk into partitions,
+.BR partition ,
+set the machine's network address,
+.BR netsetup ,
+test the memory,
+.BR memtest ,
 file bug reports,
 .BR bugfiler ,
 guidlines for analyzing kernel crashes,
@@ -34,10 +44,14 @@ manage the printing subsystem,
 .BR lpc ,
 .BR lpd ,
 .BR pac ,
+create the device name to major/minor database,
+.BR makedev ,
 generate encryption keys,
 .BR makekey ,
 send/receive mail,
 .BR sendmail ,
+persistent text and append-only directories,
+.BR sticky ,
 synchronize buffer cache to disk,
 .BR sync ,
 maintain system time,

@@ -1,14 +1,19 @@
 .\" Public Domain.  After rx.4, for the diskettes of a PC.
 .\"
-.\"	@(#)fl.4	1.3 (2.11BSD) 2026/12/16
+.\"	@(#)fl.4	1.4 (2.11BSD) 2026/12/22
 .\"
-.TH FL 4 "December 16, 2026"
+.TH FL 4 "December 22, 2026"
 .UC 2
 .SH NAME
 fl \- PC diskettes
 .SH SYNOPSIS
 .ft B
 .nf
+/sys/conf/PC:
+.ta .5i +\w'NFL  'u +\w'\fIfl_drives\fP  'u
+	NFL	\fIfl_drives\fP	# diskette drives: at most 2
+.DT
+
 major device number(s):
 	raw: 11
 	block: 3
@@ -24,6 +29,7 @@ diskette controller (an NEC 765 at port 0x3F0, with interrupt request 6
 and DMA channel 2).
 A drive is 3.5-inch or 5.25-inch, as the machine's setup program
 recorded it in the clock chip's memory.
+A 2.88 megabyte drive is used as a 1.44 megabyte one.
 Diskettes are double-sided with sectors of 512 bytes, and have 80
 cylinders, or 40 in a 5.25-inch double density drive.
 .PP
@@ -137,11 +143,16 @@ kilobytes, or with 0, as the largest.
 /mdec/fluboot	boot block
 .DT
 .SH "SEE ALSO"
+tar(1),
+rd(4),
 disktab(5),
+boot(8),
+dump(8),
 flformat(8),
+makedev(8),
 newfs(8)
 .SH DIAGNOSTICS
-\fBfl%d: hard error sn%d (sector %d) st0=%b st1=%b\fR.  An unrecoverable
+\fBfl%d: hard error sn%D (sector %d) st0=%b st1=%b\fR.  An unrecoverable
 error occurred during transfer of the specified sector of the specified
 diskette.  The contents of the controller's first two status registers
 are also printed symbolically with bits decoded.

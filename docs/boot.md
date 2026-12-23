@@ -4,6 +4,8 @@ This page explains how the kernel gets into memory and into protected
 mode, from a diskette or a hard disk. Read it before you change the boot
 programs or the code that starts the kernel. `tests/pm`, `tests/kernel`
 and every test that boots the system run the code this page describes.
+What can be typed at `/boot`'s prompt is in
+[boot(8)](../usr/src/man/man8/boot.8).
 
 The boot programs are in `sys/i286stand`.
 `make -C usr/src/sys/i286stand` builds them with the system's own

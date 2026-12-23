@@ -1,0 +1,116 @@
+.\" Public Domain.
+.\"
+.\"	@(#)ep.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH EP 4 "December 22, 2026"
+.UC 2
+.SH NAME
+ep \- 3Com EtherLink III (3C509) Ethernet cards
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NEP  'u +\w'\fIep_cards\fP  'u
+	NEP	\fIep_cards\fP	# 3Com 3C509 Ethernet
+.fi
+.DT
+.ft R
+.SH DESCRIPTION
+The
+.I ep
+interface provides access to a 10 Mb/s Ethernet network through a 3Com
+3C509 or 3C509B card.
+The card can be in a 16-bit or an 8-bit slot.
+.PP
+The card has no jumpers.
+Its I/O port, its interrupt request (IRQ) line and the connector it uses
+are kept in a memory on the card, and 3Com's configuration program,
+which runs under DOS, sets them.
+The driver uses the card as that program left it.
+When the system starts, the driver wakes every 3C509 in the machine
+through port 0x110, reads what each is set to, and has each answer at
+its own port.
+No list of ports has to be searched, and nothing about the card has to
+be set in the kernel.
+A 3C509B that is set for Plug and Play is found in the same way.
+.PP
+A card that is set to IRQ 2 is on IRQ 9, which is the same line.
+.PP
+The network is set up with
+.IR netsetup (8),
+which writes the interface's name,
+.IR ep0 ,
+and its address in
+.IR /etc/rc.conf .
+.IR Ifconfig (8)
+shows and changes them while the system runs.
+.PP
+The interface finds the Ethernet address of another machine from the
+machine's Internet address with the protocol that
+.IR arp (4)
+describes.
+.SH "SEE ALSO"
+arp(4),
+ec(4),
+inet(4),
+intro(4),
+ne(4),
+networking(4),
+rc.conf(5),
+ifconfig(8),
+netsetup(8)
+.SH DIAGNOSTICS
+In these messages %d stands for a number, %x for a hexadecimal number
+and %s for the card's Ethernet address or for a word.
+.PP
+\fBep%d at 0x%x irq %d: %s, %s\fR.
+The card was found, with the port, the IRQ and the Ethernet address
+shown.
+The last word is the connector it is set to use: 10baseT, AUI or BNC.
+If it is not the one the network's cable is in, choose another with
+3Com's configuration program.
+.PP
+\fBep at 0x%x: port taken\fR.
+The card is set to ports that the driver of another card uses, and is
+not used.
+Set the card to other ones.
+.PP
+\fBep at 0x%x: not answering\fR.
+The card did not answer at the port it is set to, and is not used.
+Look for another card at that port.
+.PP
+\fBep at %s: EISA mode\fR.
+The card with this Ethernet address is set to be used in an EISA
+machine, and is not used.
+Set it to an I/O port.
+.PP
+\fBep%d: irq %d is taken\fR.
+Another driver has the card's IRQ, and the card is not used.
+Set the card to another one.
+.PP
+\fBep%d: interrupts lost: is irq %d right?\fR.
+The card has something to report but its interrupts do not arrive.
+The driver goes on without them, but slowly.
+Look for another card that uses the same IRQ.
+.PP
+\fBep%d: adapter failure\fR.
+The card reported an error of its own, and the driver starts the card
+again.
+.PP
+\fBep%d: transmit timed out\fR.
+The card did not send a frame, and the driver starts the card again.
+Check that the card is connected to the network, and by the connector
+that it is set to use.
+.PP
+\fBep%d: can't handle af%d\fR.
+A program sent a packet whose address is not an Internet address, and
+the packet was dropped.
+.PP
+\fBno Ethernet card found\fR.
+No driver found a card.
+.SH BUGS
+The card receives only frames sent to its own address and to all
+machines, because the driver does not support multicast addresses.
+.PP
+A card on IRQ 3 takes the IRQ of COM2, which then cannot be opened; see
+.IR com (4).

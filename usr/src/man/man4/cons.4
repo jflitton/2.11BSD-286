@@ -2,12 +2,12 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cons.4	6.6 (2.11BSD) 2026/12/13
+.\"	@(#)cons.4	6.7 (2.11BSD) 2026/12/22
 .\"
-.TH CONS 4 "December 13, 2026"
+.TH CONS 4 "December 22, 2026"
 .UC 2
 .SH NAME
-cons \- the display and keyboard
+cons, kbd \- the display and keyboard
 .SH SYNOPSIS
 .ft B
 .nf
@@ -238,16 +238,16 @@ for, and returns how many it took.
 .fi
 .SH "SEE ALSO"
 stty(1),
+com(4),
 psm(4),
 tty(4),
+rc.conf(5),
 termcap(5),
 ttys(5),
 moused(8),
 sysctl(8)
 .SH BUGS
 The only layout is the US one.
-Ctrl-Alt-Del does not restart the machine: it sends what Alt-Delete
-sends.
 .PP
 There is no scrollback, no other font, and no more than 25 lines.
 .PP

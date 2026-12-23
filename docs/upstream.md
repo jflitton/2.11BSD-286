@@ -51,6 +51,11 @@ versions of the code that looks up host names, the one for `/etc/hosts`
 `/etc/hosts` version, so `mkhosts` does not link, and nothing would read
 the database it makes.
 
+The manual leaves out the pages for what is not on the system, such as
+`ra(4)`, a PDP-11 disk controller. Their sources stay in `usr/src/man`
+unchanged, and the Makefile in each section's directory lists only the
+pages to install ([the manual](../usr/src/man/README.286)).
+
 ## Where it came from
 
 The `upstream` branch comes from the patch level 500 install tape ("35th

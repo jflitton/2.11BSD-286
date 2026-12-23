@@ -1,0 +1,108 @@
+.\" Public Domain.
+.\"
+.\"	@(#)npx.4	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH NPX 4 "December 22, 2026"
+.UC 2
+.SH NAME
+npx \- 80287 math coprocessor, and its emulator
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'FPSIM  'u +\w'YES  'u
+	NNPX	1	# the 287: 1, or 0 to use the emulator even with one
+	FPSIM	YES	# the emulator: YES or NO
+.fi
+.DT
+.ft R
+.SH DESCRIPTION
+The 80287, or 287, is a separate chip that does the 286's floating point
+arithmetic.
+Many machines have only an empty socket for it.
+Programs that use
+.B float
+or
+.B double
+variables run with or without a 287.
+The
+.I npx
+driver looks for a 287 when the system starts.
+If there is one, the driver shares it among the processes, saving one
+process's registers when another uses the 287.
+If there is none, the kernel emulates it: each 287 instruction in a
+program causes a trap, and the kernel does what the 287 would have done.
+.PP
+The emulator gives a 287's results, but takes much longer.
+Programs that do not use floating point run at the same speed with and
+without a 287.
+.PP
+The value
+.B hw.floatingpoint
+of
+.IR sysctl (8)
+is 1 if there is a 287 and 0 if there is none, whether it is emulated or
+not.
+No special file goes with the driver.
+.PP
+The 287 is used as a PC/AT wires it: I/O port 0xF0 ends its busy state,
+port 0xF1 resets it, and it reports errors with interrupt request (IRQ)
+13.
+.PP
+A process starts with all the 287's exceptions masked, so an operation
+with no proper result, such as a division by zero, gives an infinity or
+a NaN and the program goes on.
+A program can unmask an exception with the 287's
+.B fldcw
+instruction.
+When that exception then happens, the process gets the signal SIGFPE,
+with the code 16 (T_FPUERR in
+.IR <machine/trap.h> ).
+.SS "Leaving out the driver or the emulator"
+The emulator is about 16 kilobytes of the kernel's code.
+On a machine with a 287 it is never used, and a kernel built with FPSIM
+set to NO has that memory free.
+Without a 287, such a kernel sends SIGFPE to a program at its first
+floating point instruction.
+.PP
+A kernel built with NNPX set to 0 uses the emulator even if there is a
+287, which is a way to tell whether a 287 is giving wrong results.
+.PP
+To build such a kernel, copy
+.I /sys/conf/PC
+to a file with another name and change the lines above; the comment at
+the start of
+.I /sys/conf/PC
+says what to type after that.
+.SH "SEE ALSO"
+adb(1),
+sigaction(2),
+sysctl(8)
+.SH DIAGNOSTICS
+One of these is printed when the system starts.
+.PP
+\fBnpx0: at 0xf0 irq 13\fR.
+The machine has a 287, and it is used.
+.PP
+\fBnpx0: not found, emulated\fR.
+There is no 287, and the kernel emulates it.
+If the machine does have a 287, check that it is seated properly in its
+socket, and that the switch or the setup program that tells the machine
+about the 287 is set.
+.PP
+\fBnpx0: not found, no emulator\fR.
+There is no 287 and the kernel was built with FPSIM set to NO, so every
+program that uses floating point stops with SIGFPE.
+Start another kernel, by typing its name at the prompt of
+.IR boot (8).
+.SH BUGS
+The emulator differs from a 287 in these ways.
+A denormal or unnormal operand is normalized first, as a 387 does it, so
+a result can be more exact than a 287's.
+When an exception that is not masked happens, the registers are left as
+they were before the instruction.
+.B Fptan
+leaves 1 in ST(0) and the tangent in ST(1), as a 387 does; a 287 only
+promises that the first divided into the second is the tangent.
+The transcendental instructions work for operands outside the 287's
+ranges.

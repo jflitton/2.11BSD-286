@@ -10,22 +10,27 @@ LDFLAGS= -i
 PROGRAM= adduser
 SRCS=	adduser.c
 OBJS=	adduser.o
+MAN=	adduser.0
 
-all:	${PROGRAM}
+all:	${PROGRAM} ${MAN}
 
 ${PROGRAM}: ${OBJS}
 	${CC} ${LDFLAGS} ${CFLAGS} -o $@ ${OBJS}
 
-install: ${PROGRAM}
+install: ${PROGRAM} ${MAN}
 	install -c -s -m 755 ${PROGRAM} ${BINDIR}
+	install -c -m 444 -o root -g staff ${MAN} /usr/local/man/cat8
 	-mkdir -p /usr/skel
 	install -c -m 644 dot.cshrc /usr/skel/.cshrc
 	install -c -m 644 dot.exrc /usr/skel/.exrc
 	install -c -m 644 dot.login /usr/skel/.login
 	install -c -m 644 dot.profile /usr/skel/.profile
 
+${MAN}: adduser.8
+	/usr/man/manroff adduser.8 > ${MAN}
+
 clean:
-	rm -f a.out core *.o ${PROGRAM}
+	rm -f a.out core *.o ${MAN} ${PROGRAM}
 
 depend:
 	mkdep ${CFLAGS} ${SRCS}

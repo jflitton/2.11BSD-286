@@ -1,0 +1,186 @@
+.\" Public Domain.
+.\"
+.\"	@(#)rc.conf.5	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH RC.CONF 5 "December 22, 2026"
+.UC 2
+.SH NAME
+rc.conf \- settings for starting the system
+.SH DESCRIPTION
+The file
+.I /etc/rc.conf
+says what
+.IR rc (8)
+is to do when the system starts: the machine's name and network address,
+which daemons to run, and a few other things.
+The settings are used the next time the system starts.
+.PP
+Each line has the form
+.IB name = value
+with no spaces on either side of the `='.
+A value with spaces in it is put in double quotes.
+A line that starts with `#' is a comment, and a setting that is a
+comment has no value.
+The file is read by
+.IR sh (1).
+.PP
+The network, which
+.IR netsetup (8)
+can set:
+.TP 14
+.B hostname
+The machine's name.
+.TP
+.B interface
+The Ethernet card:
+.B ep0
+for a 3C509,
+.B ec0
+for a 3C503, or
+.B ne0
+for an NE1000 or NE2000.
+.TP
+.B address
+The machine's Internet address, or
+.B dhcp
+to have
+.IR dhclient (8)
+get it from the network.
+With no value the card is not used.
+.TP
+.B netmask
+The part of the address that the machines on the network have in common.
+.TP
+.B gateway
+The router, which passes packets on to other networks.
+.PP
+With
+.BR address=dhcp ,
+.B netmask
+and
+.B gateway
+are not used.
+.PP
+A SLIP line to one other machine; see
+.IR slattach (8):
+.TP 14
+.B sladdress
+This machine's address on the line.
+With no value there is no SLIP line.
+.TP
+.B sldest
+The address of the machine at the other end.
+.TP
+.B slline
+The serial port, such as
+.BR tty01 .
+It must be off in
+.IR ttys (5).
+.TP
+.B slspeed
+The speed of the line.
+.PP
+These daemons run if the value is
+.BR YES :
+.TP 14
+.B lpd
+The printer spooler,
+.IR lpd (8).
+.TP
+.B named
+The name server,
+.IR named (8).
+.TP
+.B ntpd
+Keeps the clock right with the servers in
+.IR /etc/ntp.conf ;
+see
+.IR ntpd (8).
+.TP
+.B routed
+Exchanges routes with other routers, with the options in
+.BR routedflags ;
+see
+.IR routed (8).
+.TP
+.B rwhod
+Tells other machines who is logged in; see
+.IR rwhod (8).
+.TP
+.B sendmail
+Accepts mail from other machines; see
+.IR sendmail (8).
+Mail can be sent without it.
+.TP
+.B timed
+Keeps the clocks of a network's machines the same, with the options in
+.BR timedflags ;
+see
+.IR timed (8).
+.PP
+.IR Inetd (8),
+which answers telnet and ftp, always runs.
+Some of these daemons are in packages of their own, and have to be
+installed first with
+.IR pkg (8).
+.PP
+The rest:
+.TP 14
+.B ntpdate
+.B YES
+sets the clock from the Internet once, as the system starts.
+.TP
+.B ntpdatehosts
+The servers to ask for the time.
+The first that answers is used.
+.TP
+.B accounting
+.B YES
+records each command that is run in
+.IR /usr/adm/acct ;
+see
+.IR accton (8).
+.TP
+.B screen_off
+The seconds without a key after which the screen goes off.
+0 leaves it on.
+.TP
+.B mouse
+The mouse for
+.IR moused (8):
+.B psm0
+for a PS/2 mouse, or
+.B tty00
+or
+.B tty01
+for a serial one.
+.B NO
+runs no
+.IR moused .
+With no value, a PS/2 mouse is used if there is one.
+.TP
+.B mouseflags
+Options for
+.IR moused .
+.SH FILES
+/etc/rc.conf
+.SH EXAMPLE
+A machine that gets its address from the network, sets its clock from
+the Internet and has a serial mouse on COM1:
+.PP
+.nf
+.RS
+hostname=pc286.example.com
+interface=ne0
+address=dhcp
+ntpdate=YES
+mouse=tty00
+.RE
+.fi
+.SH "SEE ALSO"
+ttys(5),
+netsetup(8),
+rc(8)
+.SH BUGS
+A name that is misspelled is not reported.
+The setting then has no effect.
