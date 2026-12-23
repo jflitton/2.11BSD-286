@@ -69,3 +69,13 @@ repo extra http://example.com/pkg/ 64-HEX-DIGITS
 To install a package from a repository you added, give the repository's
 name, as in `pkg install -r extra NAME`. After that, the package is only
 ever upgraded from the same repository.
+
+A repository can also be a directory on your own disk, or on a disk or
+diskette you have mounted. Write its address as `file://` and the
+directory's whole path:
+
+```
+server file:///mnt/packages/
+```
+
+`pkg` checks the packages there as it checks a server's.

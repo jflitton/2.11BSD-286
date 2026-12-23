@@ -9,11 +9,13 @@ emulators, or on a real 286. Pick the method that matches your machine:
 | QEMU | [In QEMU](#in-qemu) |
 | Adaptec AHA-1540/1542 with a SCSI disk, ZuluSCSI or BlueSCSI | [On a SCSI disk](#on-a-scsi-disk) |
 | NE1000/NE2000, 3C503 or 3C509 network card, any disk | [Over the network](#over-the-network) |
+| No network card, any disk | [From diskettes](#from-diskettes) |
 
 The files for all of them are on the [Releases](../../../releases) page.
-86Box and a SCSI disk use the zip. QEMU and the network method use one of
-the install diskette images. In the file names below, `VERSION` stands
-for the release's number.
+86Box and a SCSI disk use the zip. The other methods use one of the
+install diskette images, and installing from diskettes also uses the four
+base diskette images. In the file names below, `VERSION` stands for the
+release's number.
 
 ## In 86Box
 
@@ -106,6 +108,9 @@ router's).
 2. Boot from the install diskette, and type `install` at the `#` prompt.
 3. Answer `install`'s questions. Press Enter to take the default, which
    is shown in brackets.
+   - Press Enter at the first question to install from the network. If
+     `install` says `No Ethernet card found` instead, check that the card
+     is one of those above and is seated properly, then start again.
    - If your router gives out addresses by DHCP, press Enter at the DHCP
      question. Answer `n` to type the three addresses instead. If no DHCP
      server answers within 30 seconds, `install` stops. Type `install`
@@ -177,6 +182,93 @@ Then run `restor rf /dev/rfl0 /dev/rwd0a`, followed by the last three
 commands (`fsck`, `disklabel` and `reboot`). Once the new system is up,
 run `netsetup`.
 
+## From diskettes
+
+Use this method if the machine has no network card, or has one that
+2.11BSD doesn't support. The whole system comes from five diskettes: the
+install diskette, which starts the machine, and four base diskettes.
+
+Requires:
+
+- a diskette drive for 1.44 MB or 1.2 MB diskettes, as drive A.
+- at least 2 MB of RAM.
+
+The install takes up to an hour. You change diskettes for the first five
+minutes or so, and after that it needs nothing from you until the end.
+
+1. Make the five diskettes. For 1.44 MB diskettes the images are
+   `2.11BSD-286-VERSION-install-1.44.img`, and
+   `2.11BSD-286-VERSION-base1-1.44.img` to `base4-1.44.img`. For 1.2 MB
+   diskettes, the names end in `1.2.img` instead.
+   - For real diskettes, write each image to a diskette of its own with a
+     raw image writer, such as `dd` or RawWrite. Label the diskettes, as
+     `install` asks for them by number.
+   - For a Gotek, copy the five images to the Gotek's USB stick. When
+     `install` asks for a diskette, select its image on the Gotek.
+   - A PicoMEM can't be used for this method, because 2.11BSD can't read
+     its diskette images once the system has started. The PicoMEM is also
+     a network card, so install [over the network](#over-the-network).
+2. Boot from the install diskette, and type `install` at the `#` prompt.
+3. Answer `install`'s questions. Press Enter to take the default, which
+   is shown in brackets.
+   - If the machine has a network card, `install` first asks where to
+     install from. Type `d` for diskettes. With no network card it
+     doesn't ask.
+   - The hostname is the machine's name. Any short name will do.
+   - The questions about the mouse, the disk and its partitions are the
+     same as when you install [over the network](#over-the-network).
+   - Nothing is erased until you answer `y` to `Write label`.
+4. When `install` asks for base diskette 1, take the install diskette out
+   of the drive, put base diskette 1 in, and press Enter. `install`
+   copies the diskette to the hard disk, and then asks for the next one.
+   If you put in the wrong diskette, or it can't be read, `install` says
+   so and asks for it again.
+5. At the end, `install` asks for a password for root. Type the password
+   twice. It does not show on the screen.
+6. When `install` prints `Installation complete`, remove the diskette
+   and type `reboot`.
+7. Continue with [After installing](#after-installing).
+
+If `install` stops with an error, type `install` again. It asks for the
+base diskettes again from the first. If the install still fails, or the
+new system doesn't start, [report the problem](reporting.md).
+
+This method leaves out the system's source code, which would need many
+more diskettes, and the optional packages, such as `games` and the editor
+`ve`. The one optional package it does install is `mtools`, which reads
+MS-DOS diskettes. You can use `mtools` to add the others, as the next
+section explains.
+
+If you put a network card in the machine later, run `netsetup` and then
+`reboot`. After that, `pkg` can install everything that was left out,
+including the source code (`pkg install src`).
+
+### Adding a package from a diskette
+
+A machine with no network can get more software on an MS-DOS diskette.
+This example adds `ve`.
+
+1. On a computer with Internet access, open the list of packages in a web
+   browser: <http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/index>.
+   Each line starts with a package's name and version. It ends with the
+   name of the package's file, such as `All/ve-0.12p2.pkg`, and what the
+   package is.
+2. Download the file. Its address is the list's address with the file's
+   name in place of `index`, such as
+   `http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/All/ve-0.12p2.pkg`.
+3. Copy the file to an MS-DOS diskette, under a name that MS-DOS allows,
+   such as `VE.PKG`.
+4. Put the diskette in drive A of the 286, log in as `root`, and type:
+
+   ```
+   mcopy a:ve.pkg /tmp                       # copy it from the diskette
+   pkg add /tmp/ve.pkg                       # install it
+   rm /tmp/ve.pkg                            # remove the copy
+   ```
+
+`pkg add` can't check who made a package file, so only use files from the
+project's server.
+
 ## Partitioning a disk
 
 `partition` divides a disk into partitions and records them in the disk's
@@ -234,10 +326,13 @@ is the whole disk. For other layouts, use `disklabel`
    the account can run commands as root with `sudo` and `su`. The
    account's shell is tcsh, which has command history, completion and
    arrow keys.
-4. Install updates with `pkg upgrade` ([pkg](pkg.md)).
-5. If you installed over the network or in QEMU, the system has none of
-   its optional parts, such as `games`, `news`, `wget` and the editor `ve`.
-   `pkg search` lists them, and `pkg install ve` adds one.
+4. If the machine has a network, install updates with `pkg upgrade`
+   ([pkg](pkg.md)).
+5. If you installed in QEMU, over the network or from diskettes, the
+   system has none of its optional parts, such as `games`, `news`, `wget`
+   and the editor `ve`. `pkg search` lists them, and `pkg install ve` adds
+   one. Without a network, you can
+   [add them from a diskette](#adding-a-package-from-a-diskette).
 6. Before you power off, run `halt` and wait for `halting`. To restart
    without logging in, press Ctrl-Alt-Del.
 

@@ -1,33 +1,73 @@
 #!/bin/sh
 #
-# install: install the system over the network onto one of this
-# machine's disks.  buildmini puts it on the install diskette as
-# /sbin/install.  It asks for the machine's name and network settings
+# install: install the system onto one of this machine's disks, over the
+# network or from the base diskettes.  buildmini puts it on the install
+# diskette as /sbin/install.  If the machine has an Ethernet card, it
+# asks which of the two to install from.
+#
+# For the network it asks for the machine's name and network settings
 # (netsetup), and gets the addresses from the network's DHCP server
 # (dhclient) unless they are typed.  It asks whether to install the
-# sources, which serial port a mouse is on, if one is, and which disk
-# and how to divide it (partition).
-# A PS/2 mouse needs no answer: /etc/rc starts moused for it.  Then,
-# asking nothing more, it swaps on the disk's swap partition (swapon),
-# makes the file systems, checks that the package server answers,
-# installs the system's packages there (pkg), makes the devices
+# sources.  For diskettes it asks for the machine's name alone, and
+# leaves the sources out, as they would take many more diskettes.
+#
+# It asks which serial port a mouse is on, if one is, and which disk to
+# install on and how to divide it (partition).  A PS/2 mouse needs no
+# answer: /etc/rc starts moused for it.  Then it swaps on the disk's swap
+# partition (swapon) and makes the file systems.
+#
+# Next, it checks that the package server answers.  Or it asks for each
+# base diskette in turn, and copies its packages to the new disk's
+# /distrib, which pkg then uses as its server.  From here on it asks
+# nothing.  It installs the system's packages (pkg), makes the devices
 # (MAKEDEV), writes the settings and /etc/fstab, and gives the disk the
 # boot block (disklabel -B).  Last, it asks for root's password (passwd).
+#
 # docs/install.md has the steps around it.  A server other than the
-# project's can be named in /etc/pkg.conf here, and the new system gets
-# the same file.
+# project's, or the key of base diskettes other than the project's, can
+# be named in /etc/pkg.conf here, and the new system gets the same file.
+# tools/pkg-diskettes.py makes the base diskettes.
 #
 PATH=/bin:/sbin:/usr/local
 export PATH
 umask 022
-net=/tmp/net
 
-echo "2.11BSD for the 286: installation over the network"
+echo "2.11BSD for the 286: installation"
 echo ""
 echo "Press Enter to take the answer in brackets.  Your disk is not changed"
 echo "until you say so."
 echo ""
+from=d
+for i in ep0 ec0 ne0
+do
+	if ifconfig $i > /dev/null 2>&1
+	then
+		from=n
+	fi
+done
+if test $from = d
+then
+	echo "No Ethernet card found: installing from the base diskettes."
+fi
+while test $from = n
+do
+	echo -n "Install from the network or from diskettes (n or d)? [n] "
+	read from || exit 1
+	case "$from" in
+	n|network|"")	from=n; break ;;
+	d|diskettes)	from=d; break ;;
+	esac
+	echo "Please answer n or d."
+	from=n
+done
 # The answers are kept in $net, so that install run again offers them.
+# The name given for diskettes has its own place: what an earlier run left
+# in /tmp/net would have the new system wait for a network as it starts.
+net=/tmp/net
+if test $from = d
+then
+	net=/tmp/name
+fi
 if test ! -d $net
 then
 	mkdir $net $net/etc || exit 1
@@ -37,15 +77,23 @@ if test -f $net/etc/rc.conf
 then
 	oldgateway=`sed -n 's/^gateway=//p' $net/etc/rc.conf`
 fi
-netsetup $net || exit 1
 interface=
-. $net/etc/rc.conf
-test -n "$interface" || exit 1
+if test $from = d
+then
+	netsetup -h $net || exit 1
+else
+	netsetup $net || exit 1
+	. $net/etc/rc.conf
+	test -n "$interface" || exit 1
+fi
 if test -n "$oldgateway"
 then
 	route delete default $oldgateway > /dev/null 2>&1
 fi
-if test "$address" = dhcp
+if test $from = d
+then
+	:
+elif test "$address" = dhcp
 then
 	# The DHCP server gives the address, the router and the name
 	# server.  dhclient stays, to renew the lease while the system
@@ -71,12 +119,20 @@ else
 fi
 
 echo ""
-echo -n "Install the system's source code (35 MB)? [n] "
-read src || exit 1
-case "$src" in
-y|yes)	sets="base src"; srcsize=64 ;;
-*)	sets=base; srcsize=0 ;;
-esac
+sets=base
+srcsize=0
+if test $from = d
+then
+	# mtools reads MS-DOS diskettes, which is how more software gets
+	# to a machine without a network.
+	sets="base mtools"
+else
+	echo -n "Install the system's source code (35 MB)? [n] "
+	read src || exit 1
+	case "$src" in
+	y|yes)	sets="base src"; srcsize=64 ;;
+	esac
+fi
 while :
 do
 	echo -n "Serial mouse port (com1, com2 or none)? [none] "
@@ -138,6 +194,7 @@ echo "Installing the system.  This takes up to an hour."
 # kind, wd0 or sd0: the disk it will start from.
 kind=`expr $disk : '\(..\)'`
 # From a run that stopped part way.
+umount /dev/fl0 > /dev/null 2>&1
 umount /dev/${disk}d > /dev/null 2>&1
 umount /dev/${disk}a > /dev/null 2>&1
 # The diskette's swap is 256K of memory, too little for pkg on a machine
@@ -164,19 +221,105 @@ then
 	mkdir /mnt/etc || exit 1
 	cp /etc/pkg.conf /mnt/etc/pkg.conf || exit 1
 fi
+if test $from = d
+then
+	# Copy the base diskettes to the new disk, where together they are
+	# a package server's directory.
+	fd=/mnt/distrib/fd
+	mkdir /mnt/distrib /mnt/distrib/All $fd || exit 1
+	echo ""
+	n=1
+	count=
+	release=
+	while test -z "$count" || test $n -le $count
+	do
+		echo -n "Insert base diskette $n in drive A and press Enter: "
+		read answer || exit 1
+		# The second sector says which diskette it is.  It is read
+		# before mounting, as the kernel mounts any diskette, whatever
+		# is on it.
+		dd if=/dev/rfl0 of=/tmp/label bs=512 skip=1 count=1 2> /dev/null
+		if test $? != 0
+		then
+			echo "The diskette can't be read.  Check that it is in the drive.  If it"
+			echo "is, make it again from its image, on another diskette."
+			continue
+		fi
+		set x `sed -n '/^2\.11BSD-286 [^ ]* base diskette [0-9]* of [0-9]*$/p' /tmp/label`
+		if test -z "$6"
+		then
+			echo "That is not a base diskette."
+			continue
+		fi
+		if test -n "$count" && test "$3" != "$release"
+		then
+			echo "That diskette is from release $3, and base diskette 1 is from"
+			echo "release $release."
+			continue
+		fi
+		if test $6 != $n
+		then
+			echo "That is base diskette $6."
+			continue
+		fi
+		echo "Copying base diskette $n of $8."
+		copied=n
+		if mount -r /dev/fl0 $fd
+		then
+			# The kernel says what it can't read or write, and the
+			# miniroot has not the file of error messages cp needs.
+			if cp $fd/index $fd/index.sig /mnt/distrib 2> /dev/null &&
+			    cp $fd/All/* /mnt/distrib/All 2> /dev/null
+			then
+				copied=y
+			fi
+			umount /dev/fl0 || exit 1
+		fi
+		if test $copied = n
+		then
+			echo "Base diskette $n can't be read.  Try it again.  If it still can't be"
+			echo "read, make it again from its image, on another diskette."
+			continue
+		fi
+		release=$3
+		count=$8
+		n=`expr $n + 1`
+	done
+	echo "That was the last diskette.  You can take it out."
+	echo ""
+	test -d /mnt/etc || mkdir /mnt/etc || exit 1
+	echo "server file:///mnt/distrib/" >> /mnt/etc/pkg.conf || exit 1
+	echo -n "Checking the list of packages... "
+	again="Make the base diskettes again from their images"
+else
+	echo -n "Contacting the package server... "
+	again="Check the network cable and your answers"
+fi
 # The package lists go on the new disk: the miniroot has no room.
-echo -n "Contacting the package server... "
 if pkg -r /mnt update > /tmp/update 2>&1
 then
 	echo "done."
 else
 	echo "failed."
 	cat /tmp/update
-	echo "Check the network cable and your answers, then type \`install' to"
+	echo "$again, then type \`install' to"
 	echo "try again."
 	exit 1
 fi
 pkg -r /mnt install -U -y $sets || exit 1
+if test $from = d
+then
+	# The new system gets its packages from the server.  pkg asks for
+	# its list again once the old one is gone.
+	rm -rf /mnt/distrib /mnt/var/db/pkg/servers /mnt/var/db/pkg/lists/* ||
+	    exit 1
+	if test -f /etc/pkg.conf
+	then
+		cp /etc/pkg.conf /mnt/etc/pkg.conf || exit 1
+	else
+		rm -f /mnt/etc/pkg.conf
+	fi
+fi
 echo ""
 echo "Creating device files."
 # The new system's MAKEDEV, run there: it needs that system's awk.
@@ -219,4 +362,9 @@ echo ""
 echo "Installation complete.  Remove the diskette and type \`reboot'."
 echo ""
 echo "When the system is up, log in as root.  Type \`adduser' to add an"
-echo "account for yourself, and \`pkg search' to list more software."
+if test $from = d
+then
+	echo "account for yourself."
+else
+	echo "account for yourself, and \`pkg search' to list more software."
+fi

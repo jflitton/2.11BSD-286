@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# netsetup [ -f from ] [ root ]
+# netsetup [ -f from ] [ -h ] [ root ]
 #
 # Set this machine's name and network address.  It asks for each, with
 # the value it has now in brackets, and writes them to /etc/rc.conf,
@@ -14,14 +14,25 @@
 # each time it starts, and writes ntpdate=YES or NO, for /etc/rc.
 # With -f, it asks nothing and copies the settings of the system at
 # from: the install diskette's install uses it.
+# With -h, it asks for the hostname alone and leaves the rest as it is.
+# install uses that when it installs from diskettes: the system then has
+# a name and no address, until someone runs netsetup.
 #
 PATH=/bin:/sbin:/usr/bin
 export PATH
 from=
+ask="hostname dhcp address netmask gateway nameserver ntpdate"
+put="hostname interface address netmask gateway ntpdate"
 if test "$1" = -f
 then
 	from=$2
 	shift
+	shift
+fi
+if test "$1" = -h
+then
+	ask=hostname
+	put=hostname
 	shift
 fi
 root=${1-/}
@@ -79,7 +90,11 @@ dhcp=n
 case "$address" in
 dhcp)	dhcp=y
 	address= ;;
-"")	if test -z "$from"
+"")	if test -n "$from"
+	then
+		# No address: the machine is on no network.
+		put="hostname interface"
+	elif test "$ask" != hostname
 	then
 		dhcp=y
 	fi ;;
@@ -115,14 +130,14 @@ do
 		break
 	fi
 done
-if test -z "$interface"
+if test -z "$interface" && expr "$put" : '.*address' > /dev/null
 then
 	echo "netsetup: no Ethernet card found" >&2
 fi
 
 if test -z "$from"
 then
-	for q in hostname dhcp address netmask gateway nameserver ntpdate
+	for q in $ask
 	do
 		# The DHCP server gives the addresses.
 		if test $dhcp = y
@@ -220,7 +235,7 @@ if test ! -f $f
 then
 	cp /dev/null $f
 fi
-for k in hostname interface address netmask gateway ntpdate
+for k in $put
 do
 	eval v=\$$k
 	if test -z "$v"
@@ -245,16 +260,16 @@ done
 
 # hosts: one line for this machine, by its full name and its short one.
 # With DHCP the line has 127.0.0.1 until dhclient has the address and
-# puts it there.  The line the machine had goes: the one with its old
-# address, or with DHCP the one with its old name, which is all that
+# puts it there.  With no address it has 127.0.0.1 too.  The line the
+# machine had goes: the one with its old address, or the one with its old
+# name if the address was or is now one of those, as the name is all that
 # says whose it is.  localhost's own line always stays.
 f=${root}etc/hosts
 short=`expr "$hostname" : '\([^.]*\)'`
 hostaddr=$address
-if test $dhcp = y
-then
-	hostaddr=127.0.0.1
-fi
+case "$address" in
+""|dhcp)	hostaddr=127.0.0.1 ;;
+esac
 if test -f $f
 then
 	sed -e "/^$address[ 	]/d" $f > $t || exit 1
@@ -264,7 +279,8 @@ then
 	fi
 	for n in $oldhostname $hostname
 	do
-		if test "$oldaddress" = dhcp || test $dhcp = y
+		if test "$oldaddress" = dhcp || test -z "$oldaddress" ||
+		    test $hostaddr = 127.0.0.1
 		then
 			sed -e '/[ 	]localhost/b' -e "/[ 	]$n[ 	]/d" \
 			    -e "/[ 	]$n\$/d" $t > $t.2 && mv $t.2 $t
@@ -283,7 +299,7 @@ cp $t $f || exit 1
 
 # resolv.conf: the DNS server, and the domain the name is in, if any.
 # With DHCP dhclient writes it, from what the DHCP server says.
-if test $dhcp = n
+if test $dhcp = n && expr "$put" : '.*address' > /dev/null
 then
 	f=${root}etc/resolv.conf
 	if test -f $f
@@ -304,7 +320,7 @@ rm -f $t
 
 if test -z "$from" && test "$root" = /
 then
-	if test $dhcp = y
+	if test $dhcp = y || test "$ask" = hostname
 	then
 		echo "Settings written to /etc/rc.conf and /etc/hosts."
 	else

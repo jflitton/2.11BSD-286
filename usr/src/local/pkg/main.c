@@ -1,5 +1,6 @@
 /* pkg: installs software on 2.11BSD, from repositories or from package files */
 #include "pkg.h"
+#include "http.h"
 
 const char *root = "";
 
@@ -300,7 +301,8 @@ showplan(struct job *j, int n, int tags)
 			free(tag);
 			if (p->a) {
 				space += p->a->m.flatsize;
-				down += p->a->size;
+				if (!filepath(p->a->s->url))
+					down += p->a->size;
 			}
 			space -= p->oldsize;
 		}
@@ -321,16 +323,17 @@ static int
 install_avail(struct avail *a, const char *prefix)
 {
 	char *path, *url;
-	int r;
+	int r, own;
 
 	if (!a->s->key)
 		warn("the package list from %s is not signed: installing %s unchecked", a->s->name,
 			a->m.name);
-	if (fetch_package(a, prefix, &path) < 0)
+	if ((own = fetch_package(a, prefix, &path)) < 0)
 		return -1;
 	url = xsprintf("%s%s", a->s->url, a->file);
 	r = install_file(path, url, a->s->name, a->m.name, prefix, 1);
-	unlink(path);
+	if (!own)
+		unlink(path);
 	free(path);
 	free(url);
 	return r;

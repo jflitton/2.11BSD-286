@@ -13,7 +13,8 @@ usage: runtest.py NAME SOURCE...
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
                    --display AFTER STATE | --poke AFTER ADDRESS:BYTES |
-                   --point AFTER MOVES | --cells AFTER LABEL]...
+                   --point AFTER MOVES | --cells AFTER LABEL |
+                   --diskette AFTER IMAGE]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -85,7 +86,9 @@ for one of 368640, or as SIZE says (one of those three sizes).  The
 PS/2's CMOS memory is set to match.  The other
 machines' CMOS memory has drive A a 1.44 MB diskette and no drive B, so
 they take only --fda, with a 1.44 MB diskette.  With --fda there is no
-EXECUTABLE: the machine boots from that diskette, if it can.
+EXECUTABLE: the machine boots from that diskette, if it can.  An IMAGE of
+"none", which needs SIZE, leaves the drive empty at first, for
+--diskette, and the machine boots from its hard disk.
 
 With --until the run does not end at the "@exit" line, but when the
 program has written TEXT after it.  A system has to bring its disks up to
@@ -129,6 +132,14 @@ DX,DY,BUTTONS,MS: the mouse moves DX counts right and DY down with
 BUTTONS held (1 left, 2 right, 4 middle, added), and the machine runs for
 MS milliseconds, 100 if not given, before the next.  The mouse sends a
 large move over several packets.  86Box with the automation socket only.
+
+--diskette waits until AFTER has been written to the serial port since
+the last --type, then takes the diskette out of drive A and puts IMAGE
+in, as someone at the machine would.  "none" leaves the drive empty.  A
+--type after it can wait for the same AFTER.  IMAGE is of the size of the
+drive that --fda gives, or an ImageDisk file, .imd, which can have
+sectors that do not read.  What is written to the diskette changes IMAGE.
+86Box with the automation socket only.
 
 --cells waits for AFTER as --key does, then writes a line to cells.txt:
 "cells", LABEL, and how many cells of the screen have a background that
@@ -396,7 +407,8 @@ class Typist:
 
     def kind(self):
         """What the next step types on: "serial", "key", "telnet", or
-        None.  Or "display", for a --display, or "poke", for a --poke."""
+        None.  Or "display", for a --display, "poke", for a --poke, or
+        "diskette", for a --diskette."""
         return self.todo[0][0] if self.todo else None
 
     def nextnet(self, text):
@@ -451,6 +463,14 @@ class Typist:
         """ADDRESS:BYTES to write to memory now that the screen is ROWS, or
         None."""
         if self.kind() != "poke" or not any(self.todo[0][1] in r for r in rows):
+            return None
+        return self.todo.pop(0)[2]
+
+    def nextdiskette(self, text):
+        """The image to put in drive A now that TEXT has been written, or
+        None.  A --diskette does not move the point that AFTER is looked
+        for from, so a --type can wait for the same one."""
+        if self.kind() != "diskette" or self.todo[0][1] not in text[self.since:]:
             return None
         return self.todo.pop(0)[2]
 
@@ -838,8 +858,8 @@ MFMTYPES = {1: (306, 4), 2: (615, 4), 3: (615, 6), 4: (940, 8), 5: (940, 6),
             17: (977, 5)}
 TAPES = []              # --tape: (image, drive, id, write protected)
 TAPETYPES = {"viper": 1, "python": 3}   # 86Box's numbers for them
-FD = [None, None]       # --fda, --fdb: (image, 86Box's name for the drive,
-                        #   the BIOS's number for it)
+FD = [None, None]       # --fda, --fdb: (image or None, 86Box's name for the
+                        #   drive, the BIOS's number for it)
 FDTYPES = {1474560: ("35_2hd", 4), 1228800: ("525_2hd", 2),
            368640: ("525_2dd", 1)}
 
@@ -1329,6 +1349,12 @@ def run_86box_socket(box, img, out):
                 back = mirror.take(bytes.fromhex(r["data"]))
                 if back:
                     auto.ask("serial write 2 %s" % back.hex())
+            image = typist.nextdiskette(raw.decode("latin-1"))
+            if image is not None:
+                auto.ask("fdd eject 0")
+                advance(1000)
+                if image != "none":
+                    auto.ask("fdd load 0 " + os.path.abspath(image))
             # Type a character at a time, as a slow typist would: the
             # program reading it may echo each one through the BIOS.
             for c in typist.next(raw.decode("latin-1")) or b"":
@@ -1603,11 +1629,12 @@ def main():
     for i, opt in enumerate(("--fda", "--fdb")):
         if len(sys.argv) > 2 and sys.argv[1] == opt:
             image, _, drive = sys.argv[2].partition(",")
-            size = int(drive or os.path.getsize(image))
-            if size not in FDTYPES or emu == "qemu" and drive:
+            size = int(drive or image != "none" and os.path.getsize(image))
+            if size not in FDTYPES or emu == "qemu" and drive or \
+                    image == "none" and opt == "--fdb":
                 sys.exit("%s: needs an image, or in 86Box a drive, of "
                          "1474560, 1228800 or 368640 bytes" % opt)
-            FD[i] = (image,) + FDTYPES[size]
+            FD[i] = (None if image == "none" else image,) + FDTYPES[size]
             del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--until":
         UNTIL = sys.argv[2]
@@ -1678,25 +1705,28 @@ def main():
         sys.exit("--mark and --profile: need 86Box")
     kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
              "--display": "display", "--poke": "poke", "--point": "mouse",
-             "--cells": "cells"}
+             "--cells": "cells", "--diskette": "diskette"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")
         if emu == "qemu" and sys.argv[1] not in ("--type", "--telnet"):
             sys.exit(sys.argv[1] + ": needs 86Box")
+        if sys.argv[1] == "--diskette" and not (
+                FD[0] and (sys.argv[3] == "none" or os.path.isfile(sys.argv[3]))):
+            sys.exit("--diskette: needs --fda, and the image there")
         TYPE.append([kinds[sys.argv[1]]] + sys.argv[2:4])
         del sys.argv[1:4]
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     if sys.argv[1] == "--boot":
         if len(sys.argv) not in (4, 5) and not (
-                len(sys.argv) == 3 and (HD or FD[0])) or \
+                len(sys.argv) == 3 and (HD or FD[0] and FD[0][0])) or \
                 len(sys.argv) > 3 and FD[0]:
             sys.exit(__doc__)
         name = sys.argv[2]
         out = os.path.join(TOP, "obj", "tests", name)
         os.makedirs(out, exist_ok=True)
-        img = os.path.abspath(FD[0][0]) if FD[0] else None
+        img = os.path.abspath(FD[0][0]) if FD[0] and FD[0][0] else None
         if len(sys.argv) > 3:
             img = os.path.join(out, name + ".img")
             mkfd(sys.argv[3], img, out,

@@ -89,7 +89,9 @@ A repository is a directory that holds packages, a list of them called
 `index`, and `index.sig`, which signs `index`.
 `tools/pkg-repo.py index DIR KEY` writes `index` and `index.sig` for the
 packages under `DIR`, and `DIR` can then be copied to the server as it
-is. This is an `index` with one package:
+is. `pkg` 0.19 and later can also use such a directory where it is,
+through a `file:///` address, which is how FreeBSD's `pkg` names one. This
+is an `index` with one package:
 
 ```
 pkg-index 2
@@ -140,7 +142,8 @@ function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes.
 - `lists/NAME` is a repository's list, and `servers` says which server
   each list came from, its key and its date.
 - `download` is where packages are fetched to. They are removed once
-  installed.
+  installed. A package from a `file:///` repository is not copied here. It
+  is checked and installed from where it is, and left there.
 - `lock` exists while a `pkg` changes things.
 
 ## pkg itself
@@ -365,15 +368,43 @@ hard links was made under a temporary name and renamed, every string
 `pkg` formatted was formatted twice, and gunzip took its CRC a byte at a
 time.
 
+## The base diskettes
+
+A machine with no network card installs the system from the base
+diskettes ([installing](install.md#from-diskettes)). Together they are a
+repository, divided so that each part fits on a diskette.
+`tools/pkg-diskettes.py` makes them from the `base-` packages, `pkg` and
+`mtools`. There are 1.44 MB and 1.2 MB images. A diskette holds the same
+packages in both sizes.
+
+A base diskette is a 2.11BSD file system, which `tools/mkfs.py` writes
+with each file's blocks in order, so the system reads them quickly. It
+holds `index` and `index.sig`, which cover the packages of all the
+diskettes, and its own packages in `All`. The first 1K of a file system
+belongs to no file. There, the first sector has the boot block, so that a
+machine started from the diskette by mistake says `boot: no /boot`. The
+second sector says in a line of text which diskette it is, such as
+`2.11BSD-286 1.0 base diskette 2 of 4`.
+
+`install` reads that line before it mounts the diskette, because the
+kernel mounts any diskette as if it held a file system. `install` copies
+each diskette's files to `/distrib` on the new disk, sets `pkg`'s server
+to `file:///mnt/distrib/`, and installs the packages with `pkg`, so their
+signature and hashes are checked as a server's are. Then it removes
+`/distrib` and the package list, and the new system's `pkg` uses the
+project's server. The disk has to hold the packages and the system
+installed from them at the same time. They fit in the 18 MB root that
+`partition` insists on.
+
 ## Tests
 
 `tests/pkg` builds `pkg` for the host, the machine that builds the
 system, and runs it against repositories made by the tools and served on
 the host. It makes over 200 checks of every command, the formats, the
-signatures and old lists, servers that misbehave, files in the way,
-login shells, hard links, config files, kernels, and dropping a package
-from a server's list. Then the test makes
-the system's packages from the build's root and the sources, installs
+signatures and old lists, servers that misbehave, a repository in a
+directory (`file:///`), files in the way, login shells, hard links,
+config files, kernels, and dropping a package from a server's list. Then
+the test makes the system's packages from the build's root and the sources, installs
 them all, checks that they give back the root and the sources, file for
 file, and upgrades them with a fix. `tests/programs` has `pkg` install,
 upgrade, check and remove packages on the 286, a file of 64K among them,
@@ -389,3 +420,8 @@ install also fetches a second repository's list, longer than 64K, and
 wrong with it, and must hold what the build's root has, except for
 `pkg`'s records. The machine is then started from that disk alone, and
 `pkg check -a` must find every file as it was installed.
+
+`tests/flinstall` does the same with base diskettes in place of the
+network, on a machine with no network card and a 20 MB disk. It puts wrong
+and damaged diskettes in the drive first, which `install` must refuse. At
+the end it adds a package from an MS-DOS diskette.

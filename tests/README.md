@@ -66,6 +66,7 @@ These suites have the system build or install itself:
 | `tests/floppy/run.sh` | The system can format diskettes, and make 1.44 MB and 1.2 MB ones that start the machine. It also uses a 720K diskette for `tar` and for a file system |
 | `tests/install/run.sh` | The system can make the install diskette. A machine with an empty hard disk boots that diskette, restores a dump of the root, and starts from its hard disk |
 | `tests/netinstall/run.sh` | The same diskette can install the system's packages over the network, from a server on the host. The machine gets its address by DHCP, or has its addresses typed with `ADDRESS=typed`. Its root must match the build's, and it must start from its hard disk and get its address by DHCP again |
+| `tests/flinstall/run.sh` | A machine with no network card can be installed from the install diskette and the base diskettes. `install` must refuse a wrong, missing or damaged diskette and ask again. The machine must start from its hard disk, and take a package from an MS-DOS diskette. `SIZE=1.2` uses 1.2 MB diskettes instead of 1.44 MB ones, `NETCARD=ne2k8` gives the machine a card that `install` must be told not to use, and `DISKETTES=PREFIX` tests diskettes that are already made |
 | `tests/disk/run.sh` | The system can set up a second hard disk the way upstream's documents do, with a label, a dump of the root restored, the boot block, and the sources. The second disk must hold what the first one has. It must start the system both by itself and from the first disk's `/boot` (`wd(1)`) |
 
 These suites use the installed system, booted to multi-user:
@@ -95,9 +96,9 @@ Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/slip`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
 `tests/libc`, `tests/disk`, `tests/floppy`, `tests/install`,
-`tests/netinstall`, `tests/qemu`, `tests/self`, and `tests/ccom` with
-`self.sh`. These can boot either of two builds of the system
-(`tests/harness/system.sh`):
+`tests/netinstall`, `tests/flinstall`, `tests/qemu`, `tests/self`, and
+`tests/ccom` with `self.sh`. These can boot either of two builds of the
+system (`tests/harness/system.sh`):
 
 - `TOOLS=cross` boots the build made with the cross compiler.
 - `TOOLS=native` boots the build made throughout by the system's own
@@ -737,7 +738,8 @@ boots the system there.
 `runtest.py` changes the PS/2's CMOS memory to match the diskettes
 given with `--fda` and `--fdb`. The other machines' CMOS memory has a
 1.44 MB drive A and no drive B, so they take only `--fda`, with a 1.44
-MB diskette.
+MB diskette. A `--diskette` step changes the diskette in drive A while the
+machine runs, as someone at the machine would.
 
 With `MEM` in the environment, in K, the PS/2 has that much memory in
 place of 4 MB. Its CMOS memory says so too, because otherwise the BIOS
@@ -748,9 +750,10 @@ disk, since 64 buffers keep no file data, and `tests/programs` passes with
 of `tests/programs`' checks exist for 1 MB, and pass without swapping when
 the machine has more. `compress-many` runs the largest program, the
 16-bit `compress`, while 18 other processes wait, and `toobig` asks for
-memory until it is refused. `tests/netinstall` passes with `MEM=2048`, but
-cannot work with 1 MB, because the install diskette's root takes 800K of
-memory above 1M, and a 1 MB machine has only 384K there.
+memory until it is refused. `tests/netinstall` and `tests/flinstall` pass
+with `MEM=2048`, but cannot work with 1 MB, because the install diskette's
+root takes 800K of memory above 1M, and a 1 MB machine has only 384K
+there.
 
 With `FPU=none` in the environment, the PS/2 has no 287, and the kernel
 emulates one (`tests/fpu`). The CMOS memory says that there is no 287,

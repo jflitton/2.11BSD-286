@@ -255,7 +255,8 @@ system found. It writes the machine's name to `/etc/hosts` and the name
 server to `/etc/resolv.conf`
 ([installing](install.md#after-installing)). It also asks whether to set
 the clock from the Internet as the system starts ([the
-clock](#the-clock)). The install diskette's `install` uses the same
+clock](#the-clock)). With `-h` it asks for the machine's name alone, for
+an install from diskettes. The install diskette's `install` uses the same
 interface. As shipped, `/etc/rc.conf` has no address, and only the
 loopback interface runs.
 

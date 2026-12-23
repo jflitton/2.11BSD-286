@@ -1,6 +1,6 @@
 .\"	pkg.8: the 286 port's own
 .\"
-.TH PKG 8 "December 13, 2026"
+.TH PKG 8 "December 22, 2026"
 .UC 4
 .SH NAME
 pkg \- install software from packages
@@ -22,8 +22,9 @@ pkg \- install software from packages
 .I Pkg
 installs, upgrades and removes packages:
 programs and their files, made to be installed together.
-It gets them from repositories, servers on the network whose signed
-lists say what they have, or from package files.
+It gets them from repositories, whose signed lists say what they have,
+or from package files.
+A repository is a server on the network, or a directory on this system.
 It records what each package installed, so it can remove it again
 and check that nothing has changed.
 Its commands and what they print follow FreeBSD's
@@ -219,6 +220,21 @@ Take main's list unsigned.
 Another repository, with the keys trusted to sign its list.
 .PP
 A # starts a comment.
+.PP
+A
+.I url
+starts with
+.BR http:// ,
+or for a repository in a directory of this system's, with
+.BR file:/// :
+.B file:///mnt/packages/
+is the repository in
+.IR /mnt/packages .
+The directory is the running system's, even with
+.BR \-r .
+.I Pkg
+checks such a repository's list and packages as it does a server's,
+and installs its packages from where they are.
 .I Pkg
 uses plain HTTP: the lists are signed, and the list gives
 each package's hash.
