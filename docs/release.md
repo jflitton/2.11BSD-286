@@ -122,7 +122,7 @@ which 86Box opens as a machine:
 | `HD0_2.11BSD-286.hda` | a 128 MB SCSI disk: the root on `sd0a` (48 MB), swap on `sd0b` (16 MB), and the sources on `sd0d` (64 MB), mounted on `/usr/src` |
 | `86box.cfg` | the machine (below) |
 | `nvr/gw286ct.nvr` | the machine's CMOS memory, as the BIOS's setup left it; without it the BIOS stops and asks for its setup |
-| `README.txt` | what the release holds, and a link to [Installing](install.md); the release's notes say the same |
+| `README.txt` | what the release holds, and links to [Installing](install.md) and [Reporting a problem](reporting.md); the release's notes say the same |
 
 A release also has these files beside the zip:
 
