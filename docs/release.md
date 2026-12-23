@@ -26,9 +26,10 @@ throughout.
    ```
 
 3. Make the release with `tools/release.py v0.6`. It writes the zip, the
-   two diskettes, their checksums, the system's packages (in
+   install and base diskettes, their checksums, the system's packages (in
    `packages/`) and the release's notes, `2.11BSD-286-v0.6.notes.md`, to
-   `obj/release`.
+   `obj/release`. It signs the base diskettes' list of packages with [the
+   signing key](#the-signing-key), so `.env` must be there.
 4. At the top of the notes, list what changed since the last release,
    under `Changes since v0.5`, each item on one line.
 5. Publish the system's packages. `pkg-publish.py` skips the ones that
@@ -48,6 +49,7 @@ throughout.
        obj/release/2.11BSD-286-v0.6.zip \
        obj/release/2.11BSD-286-v0.6-install-1.44.img \
        obj/release/2.11BSD-286-v0.6-install-1.2.img \
+       obj/release/2.11BSD-286-v0.6-base*.img \
        obj/release/2.11BSD-286-v0.6.sha256 \
        --title "2.11BSD for the 286, v0.6" \
        --notes-file obj/release/2.11BSD-286-v0.6.notes.md
@@ -87,7 +89,12 @@ changes. If you want to try the script out, run
    `buildmini`. The diskettes must check clean, begin with the boot block
    and hold the `memtest` that was built. The miniroot on each diskette,
    which is the small system that runs the install, must check clean too.
-6. It writes the zip, the diskettes, the checksums and the notes. The
+6. It makes the base diskettes from this version's packages
+   (`tools/pkg-diskettes.py`), in both sizes. Then it runs
+   `tests/flinstall` with the release's own diskettes, once for each size.
+   A machine with no network card installs the system from them, starts
+   from its hard disk, and checks every file.
+7. It writes the zip, the diskettes, the checksums and the notes. The
    notes are `README.txt` with each paragraph on one line, because
    GitHub breaks a release's notes where the text breaks.
 
@@ -128,8 +135,10 @@ A release also has these files beside the zip:
 
 | File | What it is |
 |---|---|
-| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that installs the system over the network ([Installing](install.md#over-the-network)); `memtest` at its `:` prompt tests the memory ([Installing](install.md#testing-the-memory)) |
+| `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that starts a machine and installs the system, over the network ([Installing](install.md#over-the-network)) or from the base diskettes; `memtest` at its `:` prompt tests the memory ([Installing](install.md#testing-the-memory)) |
 | `2.11BSD-286-VERSION-install-1.2.img` | the same, for a 5.25 inch drive |
+| `2.11BSD-286-VERSION-base1-1.44.img` and those after it | 1.44 MB diskettes that hold the system's packages, for a machine with no network card ([Installing](install.md#from-diskettes)). The install diskette starts the machine, and asks for these |
+| `2.11BSD-286-VERSION-base1-1.2.img` and those after it | the same, for a 5.25 inch drive |
 | `2.11BSD-286-VERSION.sha256` | the SHA-256 of the zip and of each diskette, for `shasum -a 256 -c` |
 
 The system's files are also packages on `pkg`'s server

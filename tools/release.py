@@ -52,12 +52,20 @@ The steps:
    have the system format each diskette and make it an install diskette
    with buildmini.  Both diskettes must check clean and begin with the
    boot block, and so must the miniroot on each.
-5. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
+5. Make the base diskettes, from which the install diskette installs the
+   system on a machine with no network card: the packages of step 2, and
+   pkg's own, divided among 1.2 MB and 1.44 MB diskettes
+   (tools/pkg-diskettes.py).  Their list of packages is signed with the
+   key in .env, which must therefore be there.  Then have a machine with
+   no network card install the system from each size's diskettes, start
+   from its hard disk, and check every file (tests/flinstall).
+6. Write obj/release/2.11BSD-286-VERSION.zip.  It holds one directory,
    2.11BSD-286-VERSION, which 86Box opens as a machine: 86box.cfg, the
    machine's CMOS memory in nvr/, the disk image as it was before step 3,
    and README.txt.  The diskettes are
-   obj/release/2.11BSD-286-VERSION-install-1.2.img and -1.44.img.  The
-   SHA-256 of the zip and of each diskette go in
+   obj/release/2.11BSD-286-VERSION-install-1.2.img and -1.44.img, and
+   -base1-1.2.img, -base1-1.44.img and the rest.  The SHA-256 of the zip
+   and of each diskette go in
    obj/release/2.11BSD-286-VERSION.sha256, which shasum -a 256 -c
    checks.  The release's notes,
    obj/release/2.11BSD-286-VERSION.notes.md, are README.txt with each
@@ -91,6 +99,8 @@ card = load("card", os.path.join(TOP, "tools", "card.py"))
 card.say = lambda text: print("release: " + text, flush=True)
 runtest = load("runtest", os.path.join(TOP, "tests", "harness", "runtest.py"))
 pkg_base = load("pkg_base", os.path.join(TOP, "tools", "pkg-base.py"))
+pkg_diskettes = load("pkg_diskettes",
+                     os.path.join(TOP, "tools", "pkg-diskettes.py"))
 
 OUT = os.path.join(TOP, "obj", "release")
 WORK = os.path.join(OUT, "work")
@@ -104,6 +114,7 @@ DOMAIN, DNS = "home.arpa", "10.0.2.3"   # SLiRP's name server
 CPU = "at"                              # runtest.py's machine
 DISKETTES = (("1.2", 1228800), ("1.44", 1474560))   # the install diskettes
 NVR = "gw286ct.nvr"                     # that machine's CMOS memory
+KEY = os.path.join(TOP, ".env")         # signs the base diskettes' list
 
 
 def check_tree(version):
@@ -378,6 +389,34 @@ def diskettes(image):
     return made
 
 
+def base_diskettes(version):
+    """Make the base diskettes in WORK, from the packages in OUT/packages
+    and pkg's own.  Returns their names there."""
+    card.say("making the base diskettes")
+    own = os.path.join(WORK, "pkg")
+    os.makedirs(own)
+    card.run(card.PY + [card.tool("pkg-self.py"), "package",
+                        os.path.join(TOP, "obj", "nbuild", "dest"), own],
+             stdout=subprocess.DEVNULL)
+    paths = [os.path.join(d, f) for d in (os.path.join(OUT, "packages"), own)
+             for f in sorted(os.listdir(d)) if f.endswith(".pkg")]
+    names = pkg_diskettes.make(pkg_version(version),
+                               os.path.join(card.STAND, "flboot.bin"), KEY,
+                               WORK, paths)
+    return [os.path.join(WORK, n) for n in names]
+
+
+def install():
+    """Have a machine with no network card install the system from the
+    diskettes in WORK, of each size (tests/flinstall)."""
+    for size, _ in DISKETTES:
+        card.say("installing the system from the %s MB diskettes" % size)
+        card.run(["sh", os.path.join(TOP, "tests", "flinstall", "run.sh")],
+                 env=dict(os.environ, TOOLS="native", BUILT="native",
+                          SIZE=size, DISKETTES=WORK + os.sep),
+                 cwd=TOP)
+
+
 def machine(version):
     """The 86Box configuration the release ships, as text."""
     runtest.HD = (DISK,) + GEOMETRY + (SCSI,)
@@ -399,6 +438,7 @@ def machine(version):
     return head + cfg[cfg.index("\n[") + 1:]
 
 
+NUMBERS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 README = """\
 2.11BSD for the 286, {version}
 {rule}
@@ -416,10 +456,14 @@ What is here
 
 Beside the zip:
 
-- `{mini144}` and `{mini12}`: diskettes, of 1.44 MB and 1.2 MB, that
-  install the system over the network on a machine with nothing on its
-  disk. Typed at their `:` prompt, `memtest` tests the machine's memory
+- `{mini144}` and `{mini12}`: the install
+  diskette, of 1.44 MB and of 1.2 MB. It starts a machine with nothing on
+  its disk, and installs the system over the network or from the base
+  diskettes. Typed at its `:` prompt, `memtest` tests the machine's memory
   instead.
+- `{base144}` to `{last144}`, and the same with `1.2`: the {bases} base
+  diskettes, of 1.44 MB and of 1.2 MB. They hold the system, for a machine
+  with no network card.
 - `{sums}`: the SHA-256 of the zip and of each diskette, for
   `shasum -a 256 -c`.
 
@@ -427,7 +471,8 @@ Installing
 ----------
 
 How to run it in 86Box, put it on a SCSI disk or a ZuluSCSI or
-BlueSCSI card, or install it over the network, and what to do after:
+BlueSCSI card, or install it over the network or from diskettes, and what
+to do after:
 
 {install}
 
@@ -477,11 +522,14 @@ def package(version, image, disks):
     os.replace(image, os.path.join(d, DISK))
     title = "2.11BSD for the 286, " + version
     install = "%s/blob/%s/docs/install.md" % (web(), version)
+    bases = sorted(m for m in minis if re.match(r"base\d+-1\.44", m))
     readme = README.format(version=version, rule="=" * len(title),
                            disk=DISK, install=install,
                            sums=name + ".sha256",
                            mini144=minis["install-1.44.img"],
-                           mini12=minis["install-1.2.img"])
+                           mini12=minis["install-1.2.img"],
+                           base144=minis[bases[0]], last144=bases[-1],
+                           bases=NUMBERS.get(len(bases), len(bases)))
     with open(os.path.join(d, "README.txt"), "w") as f:
         f.write(readme)
     with open(os.path.join(OUT, name + ".notes.md"), "w") as f:
@@ -535,6 +583,9 @@ def main():
     if len(args) != 1 or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", args[0]):
         sys.exit(__doc__)
     version = args[0]
+    if "--packages" not in flags and not os.path.exists(KEY):
+        card.fail("there is no .env with the key that signs the base "
+                  "diskettes' list (docs/release.md)")
     if "--snapshot" not in flags:
         check_tree(version)
     card.take_lock()
@@ -547,7 +598,8 @@ def main():
         image = os.path.join(OUT, DISK)
         make_image(image, version)
         boot(image)
-        disks = diskettes(image)
+        disks = diskettes(image) + base_diskettes(version)
+        install()
         z = package(version, image, disks)
     finally:
         shutil.rmtree(card.LOCK, ignore_errors=True)
