@@ -52,6 +52,20 @@ ADDRESS	alloc(nbytes)
 VOID	addblok(reqd)
 	POS		reqd;
 {
+	REG STKPTR	top=STK(bloktop);
+	REG POS		need;
+
+	/* 80286: Before anything below is linked to it, get the memory
+	 * for the block and for the text on the stack, which moves above
+	 * it.  If the end is past 64K, its address wraps round.
+	 */
+	reqd += brkincr; reqd &= ~(brkincr-1);
+	need=reqd+4*BYTESPERWORD;
+	IF stakbas!=staktop
+	THEN	top=staktop; need += staktop-stakbot;
+	FI
+	IF top+need<top THEN error(nospace) FI
+	needstak(top+need);
 	IF stakbas!=staktop
 	THEN	REG STKPTR	rndstak;
 		REG BLKPTR	blokstak;
@@ -63,13 +77,12 @@ VOID	addblok(reqd)
 		bloktop->word=BLK(Rcheat(rndstak)|BUSY);
 		bloktop=BLK(rndstak);
 	FI
-	reqd += brkincr; reqd &= ~(brkincr-1);
 	blokp=bloktop;
 	bloktop=bloktop->word=BLK(Rcheat(bloktop)+reqd);
 	bloktop->word=BLK(ADR(arena)+1);
 	BEGIN
 	   REG STKPTR stakadr=STK(bloktop+2);
-	   staktop=movstr(stakbot,stakadr);
+	   staktop=movstak(stakbot,stakadr);
 	   stakbas=stakbot=stakadr;
 	END
 }

@@ -31,17 +31,17 @@ word()
 
 	IF !eofmeta(c)
 	THEN	REP	IF c==LITERAL
-			THEN	*argp++=(DQUOTE);
+			THEN	needstak(argp); *argp++=(DQUOTE);
 				WHILE (c=readc()) ANDF c!=LITERAL
-				DO *argp++=(c|QUOTE); chkpr(c) OD
-				*argp++=(DQUOTE);
+				DO needstak(argp); *argp++=(c|QUOTE); chkpr(c) OD
+				needstak(argp); *argp++=(DQUOTE);
 
-			ELSE	*argp++=(c);
+			ELSE	needstak(argp); *argp++=(c);
 				IF c=='=' THEN wdset |= alpha FI
 				IF !alphanum(c) THEN alpha=0 FI
 				IF qotchar(c)
 				THEN	d=c;
-					WHILE (*argp++=(c=nextc(d))) ANDF c!=d
+					WHILE (c=nextc(d), needstak(argp), *argp++=c) ANDF c!=d
 					DO chkpr(c) OD
 				FI
 			FI

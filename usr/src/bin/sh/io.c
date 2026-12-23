@@ -122,8 +122,8 @@ copy(ioparg)
 		cline=locstak();
 
 		LOOP	clinep=cline; chkpr(NL);
-			WHILE (c = (nosubst ? readc() :  nextc(*ends)),  !eolchar(c)) DO *clinep++ = c OD
-			*clinep=0;
+			WHILE (c = (nosubst ? readc() :  nextc(*ends)),  !eolchar(c)) DO needstak(clinep); *clinep++ = c OD
+			needstak(clinep); *clinep=0;
 			IF eof ORF eq(cline,ends) THEN break FI
 			*clinep++=NL;
 			write(fd,cline,clinep-cline);

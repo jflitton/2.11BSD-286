@@ -263,9 +263,9 @@ LOCAL STRING	staknam(n)
 {
 	REG STRING	p;
 
-	p=movstr(n->namid,staktop);
-	p=movstr("=",p);
-	p=movstr(n->namval,p);
+	p=movstak(n->namid,staktop);
+	p=movstak("=",p);
+	p=movstak(n->namval,p);
 	return(getstak(p+1-ADR(stakbot)));
 }
 
