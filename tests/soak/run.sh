@@ -11,7 +11,8 @@
 # in the small and the large model, copy a tree with tar and compare it,
 # write a file big enough to need double indirect blocks, sort, edit,
 # compress, format two manual pages, do floating point and long
-# arithmetic, make hundreds of processes, and fetch files from a web
+# arithmetic, make hundreds of processes, start a program hundreds of
+# times and check the arguments it gets, and fetch files from a web
 # server on the host (tests/network/httpd.py), from the system's own
 # ftpd, and through inetd.  Each check must write exactly what the file
 # says, every time.  Beside them four processes take three quarters of

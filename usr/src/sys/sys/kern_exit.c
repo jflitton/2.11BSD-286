@@ -50,6 +50,7 @@ exit(rv)
 	register int i;
 	register struct proc *p;
 	struct	proc **pp;
+	int cpu;
 
 	p = u.u_procp;
 	p->p_flag &= ~(P_TRACED|SULOCK);
@@ -121,6 +122,7 @@ done:
 	 * Overwrite p_alive substructure of proc - better not be anything
 	 * important left!
 	 */
+	cpu = p->p_cpu & 0377;		/* 80286: for the parent, below */
 	p->p_xstat = rv;
 	p->p_ru = u.u_ru;
 	ruadd(&p->p_ru, &u.u_cru);
@@ -149,6 +151,29 @@ again:
 			goto again;
 		}
 	}
+	/*
+	 * 80286: the parent takes on this process's count of processor
+	 * time, if that is more than its own.  A new process starts
+	 * with its parent's count (newproc), so the count of a parent
+	 * and the short programs it runs one after another rises as one
+	 * process's would, and a shell that runs them in a loop no
+	 * longer has the best priority all the time.  4.4BSD adds the
+	 * child's count to the parent's, which counts the parent's own
+	 * time again for each child and soon gives such a shell the
+	 * worst priority there is.
+	 *
+	 * A parent that has slept more than a second is left alone: the
+	 * child ran long enough to have paid for its own time.  Without
+	 * this inetd took on the count of an ftpd that had sent a file,
+	 * and was slow to answer the next connection.  This comes
+	 * before the wakeup, which sets p_slptime to zero.  init is
+	 * left out too.  It must get back to its wait at once to
+	 * collect the processes whose parents ended before them, and
+	 * their time is not its doing.
+	 */
+	if (p->p_pptr != &proc[1] && p->p_pptr->p_slptime <= 1 &&
+	    (p->p_pptr->p_cpu & 0377) < cpu)
+		p->p_pptr->p_cpu = cpu;
 	psignal(p->p_pptr, SIGCHLD);
 	wakeup((caddr_t)p->p_pptr);
 	swtch();
