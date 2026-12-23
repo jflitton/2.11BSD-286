@@ -248,10 +248,10 @@ to it. Speeds are set with `stty`, from 50 to 9600, and 19200 and 38400
 are called `exta` and `extb`. A port always sends eight bits with no
 parity. The tty layer generates parity in software when asked for it, as
 upstream's does. The driver does not watch the port's modem lines, and
-assumes that an open port has a terminal on it. Closing a port with
-`hupcl` set drops DTR. The driver moves one character at a time, and
-does not use a 16550's FIFO. `com.c`'s comments say why the driver
-writes a speed's divisor only when the speed changes.
+assumes that an open port has a terminal on it. Closing a port that has
+`hup` set (`stty hup`) drops DTR. The driver moves one character at a
+time, and does not use a 16550's FIFO. `com.c`'s comments say why the
+driver writes a speed's divisor only when the speed changes.
 
 ## The parallel port
 
