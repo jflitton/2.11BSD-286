@@ -203,3 +203,6 @@ is the whole disk. For other layouts, use `disklabel`
    minutes with 4 MB and about 12 minutes with 14 MB.
 4. Look for errors on the screen. memtest lists each one with its
    address. Press Esc to restart the machine.
+
+[memtest(8)](../usr/src/man/man8/memtest.8), or `man memtest` on a
+running system, explains the messages.

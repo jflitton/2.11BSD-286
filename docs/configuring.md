@@ -218,7 +218,9 @@ notes](../usr/src/local/wget/README.286) say more.
 The system works with an NE1000, NE2000 or clone (`ne0`), a 3Com 3C503
 (`ec0`) or a 3Com 3C509 (`ep0`). `netsetup` finds the card the machine
 has and names the card's driver in `/etc/rc.conf`. On a 3C503, turn on
-the shared memory with the card's jumpers.
+the shared memory with the card's jumpers. If `netsetup` finds no card,
+`man ne`, `man ec` and `man ep` list the ports and interrupts each card
+can be set to.
 
 `netsetup` also asks whether the machine gets its address by DHCP, from
 the network's router. If you answer `y`, `netsetup` puts `address=dhcp`

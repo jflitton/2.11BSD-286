@@ -4,7 +4,10 @@ This page explains how the kernel sees a disk on a PC, and what each of
 the disk, diskette and tape drivers does. Read it before you change one
 of those drivers. `tests/kernel` runs the disk drivers, booting from a
 hard disk that holds the root and the swap area, and `tests/tape` runs
-the tape driver.
+the tape driver. The manual pages [wd(4)](../usr/src/man/man4/wd.4),
+[sd(4)](../usr/src/man/man4/sd.4) and
+[aha(4)](../usr/src/man/man4/aha.4) say what someone using the disks
+needs to know, and what each driver's messages mean.
 
 ## Devices
 

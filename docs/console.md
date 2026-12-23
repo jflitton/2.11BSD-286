@@ -3,8 +3,9 @@
 This page explains what the console, keyboard, mouse, serial and printer
 drivers do, and why, for anyone changing one of them. To set up a
 terminal, see [configuring](configuring.md#terminals). What the screens,
-the keyboard, the mouse and the printer port do for a user is in their
+the keyboard, the mouse and the ports do for a user is in their
 manual pages, [cons(4)](../usr/src/man/man4/cons.4),
+[com(4)](../usr/src/man/man4/com.4),
 [psm(4)](../usr/src/man/man4/psm.4),
 [moused(8)](../usr/src/usr.sbin/moused/moused.8) and
 [lp(4)](../usr/src/man/man4/lp.4).
