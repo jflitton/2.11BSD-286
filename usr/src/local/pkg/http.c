@@ -2,6 +2,8 @@
  * HTTP/1.1 GET, plain HTTP only, one request per connection. Names are looked up by the
  * C library, in /etc/hosts and with the servers in /etc/resolv.conf. Every wait for the
  * server has a timeout, so a dead server or network can't leave pkg hanging.
+ *
+ * A file:///PATH address, as FreeBSD's pkg has, is read from this system's own disk.
  */
 #include "pkg.h"
 #include "http.h"
@@ -273,7 +275,7 @@ parseurl(const char *url, char *host, int hostmax, unsigned *port, const char **
 		return -1;
 	}
 	if (strncmp(url, "http://", 7)) {
-		warn("%s: not an http:// address", url);
+		warn("%s: not an http:// or file:/// address", url);
 		return -1;
 	}
 	h = url + 7;
@@ -298,12 +300,45 @@ parseurl(const char *url, char *host, int hostmax, unsigned *port, const char **
 	return 0;
 }
 
+const char *
+filepath(const char *url)
+{
+	return strncmp(url, "file:///", 8) ? NULL : url + 7;
+}
+
+/* get, for a file on this system */
+static int
+getfile(const char *path, struct sink *s, int quiet_404)
+{
+	static unsigned char buf[1024];
+	ssize_t n = 0;
+	int fd = open(path, O_RDONLY), ret = 0;
+
+	if (fd < 0) {
+		if (errno == ENOENT && quiet_404)
+			return -2;
+		warn("can't read %s: %s", path, strerror(errno));
+		return -1;
+	}
+	while (ret == 0 && (n = read(fd, buf, sizeof(buf))) > 0)
+		ret = put(s, buf, n);
+	if (n < 0) {
+		warn("can't read %s: %s", path, strerror(errno));
+		ret = -1;
+	}
+	close(fd);
+	return ret;
+}
+
 static int
 get(const char *url, struct sink *s, int quiet_404)
 {
-	char host[256], line[1024], answer[64], *where = NULL, *cur = xstrdup(url);
+	char host[256], line[1024], answer[64], *where = NULL, *cur;
 	int redirects, ret = -1;
 
+	if (filepath(url))
+		return getfile(filepath(url), s, quiet_404);
+	cur = xstrdup(url);
 	for (redirects = 0; redirects < 5; redirects++) {
 		static struct conn c;
 		const char *path;

@@ -42,14 +42,15 @@ only make sense on a PDP-11 are left out.
 
 You can also use a network card (an NE1000/NE2000 or compatible, a 3Com
 3C503 or a 3Com 3C509), a SCSI tape drive, a PS/2 or serial mouse for
-copying and pasting text, and a 287 math coprocessor.
+copying and pasting text, and a 287 math coprocessor. You don't need a
+network card to install the system, because it also comes on diskettes.
 
 ## Getting it
 
 Download a [release](../../releases). Releases include an 86Box machine
-configuration, a disk image for a SCSI disk, and a diskette that installs
-over the network. [Installing](docs/install.md) explains how to use each
-one.
+configuration, a disk image for a SCSI disk, and diskettes that install
+the system over the network or with no network at all.
+[Installing](docs/install.md) explains how to use each one.
 
 ## Building it
 

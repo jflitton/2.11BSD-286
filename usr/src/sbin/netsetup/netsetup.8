@@ -12,6 +12,8 @@ netsetup \- set this machine's name and network address
 .B \-f
 .I from
 ] [
+.B \-h
+] [
 .I root
 ]
 .SH DESCRIPTION
@@ -102,12 +104,23 @@ The machine's own line.
 With DHCP it has the address 127.0.0.1 until
 .I dhclient
 has the real one.
+A machine with no address has 127.0.0.1 there too, so that it can find
+its own name.
 .TP
 .I /etc/resolv.conf
 The name server and the domain.
 With DHCP the file is not changed, as
 .I dhclient
 writes it.
+.PP
+With
+.BR \-h ,
+.I netsetup
+asks only for the hostname, and changes only the hostname in
+.I /etc/rc.conf
+and the machine's line in
+.IR /etc/hosts .
+This is for a machine that is not on a network.
 .PP
 .I Root
 is the directory that holds the system to set up, if it is not the
@@ -117,8 +130,11 @@ With
 .I netsetup
 asks nothing and copies the settings of the system whose root is
 .IR from .
-The program that installs the system uses both, to give the new system
-the settings that were typed for the diskette's.
+If that system has no address, only the hostname and the interface are
+set.
+The program that installs the system uses all three.
+It gives the new system the settings that were typed for the diskette's,
+and asks for the hostname alone when it installs from diskettes.
 .SH FILES
 /etc/rc.conf
 .br

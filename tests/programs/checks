@@ -1830,6 +1830,18 @@ sed 's/[ 	][ 	]*/ /g' etc/hosts
 grep '^address=' etc/rc.conf
 grep '^ntpdate=' etc/rc.conf
 sed 's/[ 	][ 	]*/ /g' etc/hosts
+echo sea.home.lan | netsetup -h . > /dev/null; echo $?
+grep '^address=' etc/rc.conf
+sed 's/[ 	][ 	]*/ /g' etc/hosts
+mkdir n n/etc s s/etc
+cp /etc/hosts s/etc/hosts
+echo attic | netsetup -h n > /dev/null; echo $?
+netsetup -f n s; echo $?
+cat s/etc/rc.conf
+grep attic s/etc/hosts | sed 's/[ 	][ 	]*/ /g'
+ls s/etc
+(echo; echo n; echo 192.168.1.63; echo; echo; echo; echo n) | netsetup s > /dev/null; echo $?
+grep attic s/etc/hosts | sed 's/[ 	][ 	]*/ /g'
 --
 netsetup: no Ethernet card found
 0
@@ -1874,6 +1886,19 @@ address=192.168.1.62
 ntpdate=NO
 127.0.0.1 localhost
 192.168.1.62 box.home.lan box
+0
+address=192.168.1.62
+127.0.0.1 localhost
+192.168.1.62 sea.home.lan sea
+0
+0
+hostname=attic
+127.0.0.1 attic
+hosts
+rc.conf
+netsetup: no Ethernet card found
+0
+192.168.1.63 attic
 == badsect
 mkdir m
 mount /dev/wd1e /tmp/w/m

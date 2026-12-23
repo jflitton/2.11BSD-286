@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.18"
+#define PKG_VERSION	"0.19"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -162,6 +162,8 @@ int loadindex(struct index *ix);
 struct server *findserver(struct index *ix, const char *name);
 /* The highest version of name on s, or if s is NULL, on the first server that has it */
 struct avail *findavail(struct index *ix, const char *name, struct server *s);
+/* Gets a's package into *path, checked: 1 if that is the repository's own file (file:///),
+   0 if it is a download, for the caller to remove; -1 having said why. */
 int fetch_package(struct avail *a, const char *prefix, char **path);
 
 #endif

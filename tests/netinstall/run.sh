@@ -23,10 +23,11 @@
 # where the host is 10.0.2.2.  In the miniroot's shell, the test puts
 # the server's address and the key in /etc/pkg.conf, and runs install
 # as docs/install.md says, answering its questions, including a serial
-# mouse on COM2.  The addresses come by DHCP, from SLiRP's DHCP server,
-# as install offers.  With ADDRESS=typed in the environment the test
-# answers n to DHCP instead and types the addresses, for install's
-# other way.  install sets up the network, labels new.img, makes a
+# mouse on COM2.  install finds the card, so it must ask whether to
+# install from the network or from diskettes, and offer the network.  The
+# addresses come by DHCP, from SLiRP's DHCP server, as install offers.
+# With ADDRESS=typed in the environment the test answers n to DHCP
+# instead and types the addresses, for install's other way.  install sets up the network, labels new.img, makes a
 # file system on it, installs the system there with pkg -r, makes the
 # devices, writes the settings, writes the boot block, and asks for
 # root's password.  The test types the password at the keyboard,
@@ -219,6 +220,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "none) [64]: " "" \
     --type "LOST. [n] " "n" \
     --type "netinstall: src" 'date; install; echo "netinstall: in""stall $?"; date' \
+    --type "(n or d)? [n] " "" \
     "$@" \
     --type "35 MB)? [n] " "" \
     --type "[none] " "com2" \

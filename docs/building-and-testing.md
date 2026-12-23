@@ -188,7 +188,7 @@ the automation socket.
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
 | `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
 | `ntp`, or `/etc/rc` setting the clock with it | `ONLY=ntpset` of `tests/network` | ¾ minute, 8 when the build rebuilds every program |
-| an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
+| an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses; `ONLY=netsetup` of `tests/programs` for the files `netsetup` writes | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 7 minutes when the build rebuilds every program |
@@ -198,6 +198,7 @@ the automation socket.
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
 | the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
+| `install`, the base diskettes (`tools/pkg-diskettes.py`), or `pkg`'s `file:///` repositories | `tests/flinstall`, and again with `SIZE=1.2` for the diskettes; `tests/netinstall` for the rest of `install` | 2½ minutes each; 6½ minutes |
 | `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
 
 The host build makes the same files that the system makes from the same
