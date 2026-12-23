@@ -420,9 +420,10 @@ disk's swap partition.
 
 ## Which process runs
 
-The scheduler is 2.11BSD's (`sys/kern_synch.c`), with two faults in it
-fixed. Each kept a process waiting while others ran, and each was in
-what the kernel does for a process that has slept more than a second.
+The scheduler is 2.11BSD's (`sys/kern_synch.c`), with three faults in
+it fixed. Each kept a process waiting while others ran. Two were in
+what the kernel does for a process that has slept more than a second,
+and the third in what a new process starts with.
 
 A sleeping process has the priority it went to sleep with, such as 30
 while it waits for a child to end. That is better than the priority of
@@ -448,8 +449,38 @@ the count only rose, the process got the worst priority, and it stopped
 running whenever two others had work to do. `setrun` sets the time
 slept to zero now, as 4.4BSD's does.
 
-`tests/programs` checks both, with `wake-priority` and `sleep-spin`.
-`tests/soak` is the load that showed them.
+A process's priority is worked out from that count: the more time a
+process has had, the worse its priority. In 2.11BSD a new process
+starts with a count of zero, which is the best priority a program can
+have. A process that kept starting short programs, as a shell does in a
+loop, so kept every process that computes from running for as long as
+the loop went on. A process computing beside such a loop got under 2%
+of the processor. Now a new process starts with its parent's count
+(`newproc`), and when a process ends its parent takes on its count, if
+that is more than the parent's own (`exit`). The count of a shell and
+the short programs it runs one after another then rises as one
+process's would. 4.4BSD does the first half the same way. For the
+second it adds the child's count to the parent's, which counts the
+parent's own time again for each child and soon gives a shell in a loop
+the worst priority.
+
+Two parents take on no count. One is a parent that has slept more than
+a second when the child ends: a child that ran that long has paid for
+its own time. Without this rule `inetd` took on the count of an `ftpd`
+that had sent a file, and was slow to answer the next connection. The
+other is `init`, which has to get back to its `wait` at once, and
+collects processes that are not its doing.
+
+When two processes have the same priority, the one made ready last
+still runs first, as in 2.11BSD. Giving the tie to the process that had
+waited longest was tried and is worse. A process that has just been
+woken then waits behind the others once it is back in its program: a
+process doing 33 ms of work at a time waited up to a second, where it
+never waits now, and the telnet tests of `bench` ran 8% slower.
+
+`tests/programs` checks the three fixes, with `wake-priority`,
+`sleep-spin` and `fair-share`. `tests/soak` is the load that showed
+them.
 
 ## Interrupts and their priority
 

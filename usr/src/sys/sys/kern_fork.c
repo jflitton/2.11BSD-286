@@ -214,7 +214,16 @@ again:
 	rpp->p_ppid = rip->p_pid;
 	rpp->p_pptr = rip;
 	rpp->p_time = 0;
-	rpp->p_cpu = 0;
+	/*
+	 * 80286: a new process starts with its parent's count of
+	 * processor time, as in 4.4BSD, and not with none.  With none,
+	 * each new process had the best priority a program can have.  A
+	 * process that kept starting short programs, as a shell does in
+	 * a loop, then kept every process that computes from running,
+	 * for as long as the loop went on.  exit passes the count back
+	 * to the parent.
+	 */
+	rpp->p_cpu = rip->p_cpu;
 	rpp->p_sigmask = rip->p_sigmask;
 	rpp->p_sigcatch = rip->p_sigcatch;
 	rpp->p_sigignore = rip->p_sigignore;

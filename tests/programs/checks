@@ -704,6 +704,89 @@ cc -O -o orphan /mnt/d/orphan.c
 ./orphan
 --
 30
+=file share.c
+/*
+ * A process that computes must get its share of the processor while
+ * another process keeps starting short programs.
+ *
+ * The first child computes for ten seconds.  Meanwhile this process
+ * makes one child after another, each of which computes for a sixth of
+ * a second and ends.  It makes them with vfork, so that making them
+ * costs it next to nothing: all the processor time is the children's.
+ * Then it prints what part of the time the first child got: "share ok"
+ * for a quarter or more, and otherwise the part.  Two processes that
+ * both compute get half each.
+ *
+ * Both stop by the time of day.  A first child that waited for a
+ * signal to stop would never get the processor to take the signal in,
+ * on a kernel that gives it no share.
+ */
+#include <sys/types.h>
+#include <sys/times.h>
+#include <stdio.h>
+
+long	time();
+
+/* The processor time this process has had, in clock ticks. */
+long
+ticks()
+{
+	struct tms t;
+
+	times(&t);
+	return (t.tms_utime + t.tms_stime);
+}
+
+main()
+{
+	struct tms t;
+	int first, pid, w, status, fd[2], over;
+	register int i;
+	long got, all, end;
+
+	pipe(fd);
+	end = time((long *)0) + 10;
+	first = fork();
+	if (first == 0) {
+		do
+			for (i = 0; i < 1000; i++)
+				;
+		while (time((long *)0) < end);
+		got = ticks();
+		write(fd[1], (char *)&got, sizeof (got));
+		_exit(0);
+	}
+	over = 0;
+	while (time((long *)0) < end) {
+		pid = vfork();
+		if (pid == 0) {
+			do
+				for (i = 0; i < 1000; i++)
+					;
+			while (ticks() < 10);
+			_exit(0);
+		}
+		while ((w = wait(&status)) != pid)
+			if (w == first)
+				over = 1;
+	}
+	if (!over)
+		while (wait(&status) != first)
+			;
+	read(fd[0], (char *)&got, sizeof (got));
+	times(&t);
+	all = t.tms_utime + t.tms_stime + t.tms_cutime + t.tms_cstime;
+	if (got * 4 >= all)
+		printf("share ok\n");
+	else
+		printf("share %ld of %ld\n", got, all);
+	exit(0);
+}
+== fair-share
+cc -O -o share /mnt/d/share.c
+./share
+--
+share ok
 == leave
 leave +0100 >o
 awk '{ print $1, $2, $3 }' o
