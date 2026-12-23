@@ -1,8 +1,9 @@
 # Contributing
 
 Pull requests are welcome. This page has the rules for them, and links to
-the documents that have the details. In issues and reviews, be civil and
-criticise the code, not the person.
+the documents that have the details. To report a problem, or a machine
+the system works on, see [reporting a problem](docs/reporting.md). In
+issues and reviews, be civil and criticise the code, not the person.
 
 ## What goes where
 
