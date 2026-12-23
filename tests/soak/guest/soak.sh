@@ -38,8 +38,8 @@ cp /etc/syserrlst /home/ftp/etc
 cp /unix /home/ftp/pub/unix
 chmod 644 /home/ftp/pub/unix
 
-# The work file system, where the checks write, and the four programs
-# the cycles use.
+# The work file system, where the checks write, and the programs the
+# cycles use.
 mkdir /work
 if mount /dev/wd0e /work
 then :
@@ -48,7 +48,7 @@ else
 	exit 1
 fi
 mkdir /work/bin
-for p in clock hog forks slots
+for p in clock hog forks slots args
 do
 	if cc -O -o /work/bin/$p /mnt/d/$p.c
 	then :
@@ -57,6 +57,12 @@ do
 		exit 1
 	fi
 done
+if cc -ml -O -o /work/bin/argl /mnt/d/args.c
+then :
+else
+	echo "soak: cannot build argl"
+	exit 1
+fi
 
 # The hogs together take three quarters of the memory that is free
 # now, with only the daemons running.  The checks need more than the

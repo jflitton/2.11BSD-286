@@ -489,11 +489,12 @@ above cover the rest.
   ([performance](../docs/performance.md)).
 - `tests/soak` boots the system with an Ethernet card and loads it for
   eight hours of the emulated machine's time, which take 50 minutes
-  (`HOURS`). The load comes in cycles of about 49 minutes. In each cycle
+  (`HOURS`). The load comes in cycles of about 52 minutes. In each cycle
   two shells run the checks in `tests/soak/checks`, one in the opposite
   order to the other. The checks compile a program in both models, copy
   a tree and compare it, sort, edit, compress, format manual pages, do
-  arithmetic, make hundreds of processes, and fetch files over the
+  arithmetic, make hundreds of processes, start a program hundreds of
+  times and check the arguments it gets, and fetch files over the
   network. Each must write exactly what its entry says, every time. Four
   more processes take three quarters of the free memory meanwhile and
   check that it holds what they wrote, so the system swaps all through
