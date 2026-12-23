@@ -113,7 +113,7 @@ itself occupies. memtest moves itself after each pass, so that the next
 pass tests the memory it occupied before. Esc restarts the machine.
 
 The miniroot is an 800K root file system with the programs that install
-the system ([installing](install.md#over-the-network)).
+the system, over the network or from diskettes ([installing](install.md)).
 `sys/i286stand/buildmini` makes it, as 4.3BSD makes its miniroot.
 2.11BSD installed itself with standalone programs from tape, which had
 drivers of their own (`sys/pdpstand`). The miniroot has the system's own
