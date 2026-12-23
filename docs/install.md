@@ -184,6 +184,10 @@ minutes or so, and after that it needs nothing from you until the end.
    and type `reboot`.
 7. Continue with [After installing](#after-installing).
 
+If `install` stops with an error, type `install` again. It asks for the
+base diskettes again from the first. If the install still fails, or the
+new system doesn't start, [report the problem](reporting.md).
+
 This method leaves out the system's source code, which would need many
 more diskettes, and the optional packages, such as `games` and the editor
 `ve`. The one optional package it does install is `mtools`, which reads
