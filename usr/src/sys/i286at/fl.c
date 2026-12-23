@@ -39,6 +39,9 @@
 #define	FL_DATA		0x3F5	/* commands in, results out */
 #define	FL_RATE		0x3F7	/* write: the data rate */
 
+#define	IO_DELAY	0x80	/* the BIOS's POST code port: a read takes
+				   about 1 us and does nothing */
+
 #define	FLD_RUN		0x04	/* without it the controller is reset */
 #define	FLD_DMA		0x08	/* enable interrupts and DMA requests */
 #define	FLD_MOTOR	0x10	/* drive 0's motor */
@@ -433,8 +436,14 @@ flgo()
 		if (flx.x_reset) {
 			outb(DMA_MASK, DMA_SHUT);
 			outb(FL_DOR, 0);
-			for (i = 0; i < 10; i++)	/* held a while */
-				(void) inb(FL_STATUS);
+			/*
+			 * Hold the reset for at least 4 us.  The delay reads a
+			 * port that no device uses, not the controller's
+			 * status: in QEMU, reading the status ends the reset,
+			 * and then no interrupt comes.
+			 */
+			for (i = 0; i < 10; i++)
+				(void) inb(IO_DELAY);
 			flmotor = -1;
 			flcyl[0] = flcyl[1] = -1;
 			flx.x_state = FL_RESET;
