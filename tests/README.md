@@ -87,6 +87,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/fortran/run.sh` | `f77`, `ratfor`, `struct` and `efl` |
 | `tests/pascal/run.sh` | `pi`, `px`, `pix` and `pxp` |
 | `tests/prof/run.sh` | `cc -p`, `f77 -p` and `prof` |
+| `tests/qemu/run.sh` | The system starts in QEMU, on its machines `pc` and `isapc`, and its network, `telnet` and diskettes work there. Skipped if QEMU is not installed |
 | `tests/bench/run.sh` | How fast the system is. It fails only if the measuring does |
 
 Some tests boot the system as a real machine would have it: `tests/system`,
@@ -94,8 +95,9 @@ Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/slip`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
 `tests/libc`, `tests/disk`, `tests/floppy`, `tests/install`,
-`tests/netinstall`, `tests/self`, and `tests/ccom` with `self.sh`. These
-can boot either of two builds of the system (`tests/harness/system.sh`):
+`tests/netinstall`, `tests/qemu`, `tests/self`, and `tests/ccom` with
+`self.sh`. These can boot either of two builds of the system
+(`tests/harness/system.sh`):
 
 - `TOOLS=cross` boots the build made with the cross compiler.
 - `TOOLS=native` boots the build made throughout by the system's own
@@ -674,11 +676,25 @@ twice, and the compiler twice as well. With the faster processor,
 
 The emulator is [86Box](https://github.com/86Box/86Box), set up as an
 AT-compatible 286 with a 287 and one wait state (`tests/harness/86box.cfg`).
-It emulates a real 286, which faults on anything a 286 lacks. `EMU=qemu`
-uses `qemu-system-i386` instead, which proves less, because it runs 386
-instructions and does not enforce segment limits or the write protection
-of code segments. `tests/pm` checks all three, so it refuses to run under
-QEMU.
+It emulates a real 286, which faults on anything a 286 lacks.
+
+`EMU=qemu` uses `qemu-system-i386` instead, which proves less, because it
+runs 386 instructions and does not enforce segment limits or the write
+protection of code segments. A program that goes past the end of a
+segment gets a fault on a 286. In QEMU the program reads or changes
+whatever memory is there, and carries on. `tests/pm` checks all three, so
+it refuses to run under QEMU, and the suites that boot the system need
+86Box too.
+
+`tests/qemu` is the exception. It checks that the system runs in QEMU, as
+[Installing](../docs/install.md#in-qemu) says it does. It types at the
+serial port, so it does not check QEMU's screen or keyboard. In QEMU the
+harness takes only some of its options, which `runtest.py` lists under
+`EMU`. The system's disk has to be on the first IDE channel, where
+`-drive file=disk.img,format=raw` puts it. A disk added with
+`-device ide-hd` and no `bus=ide.0` goes on the second channel, which the
+system does not use ([the AT disk
+controller](../docs/disks.md#the-at-disk-controller-sysi286atwdc)).
 
 Variables in the environment change the machine that the harness sets up.
 With `CPU=486`, the same machine has IBM's 486SLC3 at 100 MHz in place of
