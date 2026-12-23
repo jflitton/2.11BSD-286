@@ -119,6 +119,19 @@ tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
 - `pkg` compares versions as Debian does, so
   `0.6` < `0.6p1` < `0.6p10` < `0.7`.
 
+## A release candidate
+
+A release candidate is a release that people try before the release it
+leads to. Its tag ends in `-rc` and a number, such as `v1.0-rc1`. You
+make and publish it as you do any release, with two differences:
+
+- `release.py` gives its packages the version `1.0~rc1`, not `1.0-rc1`.
+  `pkg` puts `1.0~rc1` before `1.0`, so a system that has the
+  candidate's packages gets the release's with `pkg upgrade`. Without
+  the `~` the candidate would count as newer than the release.
+- Give `gh release create` the option `--prerelease`, so that GitHub
+  does not show the candidate as the latest release.
+
 ## What a release holds
 
 `2.11BSD-286-VERSION.zip` holds one directory, `2.11BSD-286-VERSION`,
