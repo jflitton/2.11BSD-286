@@ -188,10 +188,15 @@ checkfilesys(filesys)
 	}
 	/*
 	 * 80286: fsck -p is silent until it is done, and on a 286 a large
-	 * file system takes minutes.  Say what fsck is doing.
+	 * file system takes minutes.  Say what fsck is doing.  With -f
+	 * the file system may be one that was unmounted cleanly (setup),
+	 * and then the message does not say that it was not.
 	 */
 	if (preen) {
-		pwarn("not unmounted cleanly; checking it takes minutes on a large disk\n");
+		pwarn("%schecking it takes minutes on a large disk\n",
+		    (sblock.fs_flags & MNT_CLEAN) ||
+		    (hotroot && (sblock.fs_flags & MNT_WASCLEAN)) ? "" :
+		    "not unmounted cleanly; ");
 		fflush(stdout);
 	}
 
