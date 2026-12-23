@@ -2,7 +2,7 @@
 """A small HTTP server on the host for tests/network's checks of wget,
 which the system reaches at 10.0.2.2, port 8286.
 
-usage: httpd.py DIR
+usage: httpd.py DIR [PORT]
        httpd.py -w FILE
 
 It listens on every interface, as nntpd.py does, and answers HTTP/1.0,
@@ -19,6 +19,8 @@ closing each connection.  It serves:
 As a proxy, it answers a request for http://secure.test/proxied.txt,
 an absolute URL, as wget sends it to a proxy.  Anything else is 404.
 It appends each request line to DIR/requests.  It runs until killed.
+PORT is the port to listen on in place of 8286, for a suite that may run
+while tests/network does (tests/soak).
 With -w it writes /big.bin's bytes to FILE, for the system to compare.
 """
 import http.server
@@ -93,5 +95,7 @@ if sys.argv[1:2] == ["-w"]:
         f.write(big())
     sys.exit(0)
 out = sys.argv[1]
+if len(sys.argv) > 2:
+    PORT = int(sys.argv[2])
 http.server.ThreadingHTTPServer.allow_reuse_address = True
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

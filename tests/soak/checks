@@ -1,0 +1,696 @@
+# The work tests/soak/run.sh has the system repeat for hours.
+#
+# The format is tests/harness/checks.py's.  "=file NAME" begins a data
+# file, /mnt/d/NAME on the system.  "== NAME" begins a check: sh runs
+# its lines up to "--" in an empty directory on the work file system,
+# and they must write exactly the lines after "--".
+#
+# Every check here can be run any number of times, and by two shells at
+# once, each in its own directory.  So a check leaves nothing behind
+# outside its directory, uses no fixed name in /tmp, and looks at no
+# list of processes.  What a check writes does not depend on how much
+# memory the machine has or on what else is running.
+#
+# A check runs few processes at once: no more than the procs check's
+# six.  The kernel has room for 52 processes (NPROC), and a soak runs
+# about 30 beside the checks' own.  When the table is full, sh waits ten
+# seconds before it tries again to start a command, and a cycle that
+# should take minutes takes hours.
+#
+# stream.sh runs the checks, hogs.sh runs hog, sample.sh runs slots, and
+# soak.sh builds clock, hog, forks and slots into /work/bin before the
+# first cycle.
+=file clock.c
+/*
+ * The time, for a shell that cannot do arithmetic on one.
+ *
+ *	clock			print the time, in seconds
+ *	clock START		print the seconds since START
+ *	clock START MINUTES	print nothing, and exit 0 until MINUTES
+ *				have passed since START, then 1
+ */
+#include <stdio.h>
+
+long	time(), atol();
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	long now;
+
+	time(&now);
+	if (argc < 2)
+		printf("%ld\n", now);
+	else if (argc < 3)
+		printf("%ld\n", now - atol(argv[1]));
+	else
+		exit(now - atol(argv[1]) < atol(argv[2]) * 60 ? 0 : 1);
+	exit(0);
+}
+=file hog.c
+/*
+ * hog KBYTES ID ROUNDS: take KBYTES of memory in 64K segments, or as
+ * much of it as the system gives.  Each round fills every word with a
+ * value that depends on the round, the segment and the word, sleeps 8,
+ * 10 or 12 seconds, and reads every word back.  While one hog sleeps, the
+ * others fill their memory, so the system has to swap the sleeper out,
+ * and the words it reads back have been to the swap area and returned.
+ *
+ * The last line is "hog ID ok SEGMENTS", or "hog ID BAD" and where the
+ * wrong word was, or "hog ID none" if the system gave no segment.
+ */
+#include <stdio.h>
+#include <segment.h>
+
+#define	PIECE	65536L
+#define	WORDS	32768
+#define	MAXP	28
+
+unsigned __far *piece[MAXP];
+
+fill(q, seed)
+	unsigned __far *q;
+	register unsigned seed;
+{
+	register unsigned i;
+
+	for (i = 0; i < WORDS; i++)
+		q[i] = seed + i;
+}
+
+/* The first word that is wrong, or -1. */
+long
+check(q, seed)
+	unsigned __far *q;
+	register unsigned seed;
+{
+	register unsigned i;
+
+	for (i = 0; i < WORDS; i++)
+		if (q[i] != seed + i)
+			return ((long)i);
+	return (-1L);
+}
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	int want, n, id, rounds, r, i;
+	unsigned seed;
+	long bad;
+	char __far *p;
+
+	if (argc != 4) {
+		fprintf(stderr, "usage: hog kbytes id rounds\n");
+		exit(2);
+	}
+	want = atoi(argv[1]) / 64;
+	id = atoi(argv[2]);
+	rounds = atoi(argv[3]);
+	if (want > MAXP)
+		want = MAXP;
+	for (n = 0; n < want; n++) {
+		p = segalloc(PIECE);
+		if (p == 0)
+			break;
+		piece[n] = (unsigned __far *)p;
+	}
+	if (n == 0) {
+		printf("hog %d none\n", id);
+		exit(0);
+	}
+	seed = id * 257 + getpid();
+	for (r = 0; r < rounds; r++) {
+		for (i = 0; i < n; i++)
+			fill(piece[i], seed + r + i * 31);
+		sleep(8 + 2 * (id % 3));
+		for (i = 0; i < n; i++) {
+			bad = check(piece[i], seed + r + i * 31);
+			if (bad >= 0) {
+				printf("hog %d BAD round %d segment %d word %ld: %u, not %u\n",
+				    id, r, i, bad, piece[i][(unsigned)bad],
+				    seed + r + i * 31 + (unsigned)bad);
+				exit(1);
+			}
+		}
+	}
+	printf("hog %d ok %d\n", id, n);
+	exit(0);
+}
+=file forks.c
+/*
+ * forks N M: make N processes, one after another, and check the status
+ * each ends with.  Then pass a number M times through a pair of pipes to
+ * a child and back, each side adding one, so that the two processes
+ * take turns M times.
+ */
+#include <stdio.h>
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	int n, m, i, pid, w, status, up[2], down[2];
+	long v;
+
+	if (argc != 3) {
+		fprintf(stderr, "usage: forks n m\n");
+		exit(2);
+	}
+	n = atoi(argv[1]);
+	m = atoi(argv[2]);
+	for (i = 0; i < n; i++) {
+		pid = fork();
+		if (pid < 0) {
+			perror("fork");
+			exit(1);
+		}
+		if (pid == 0)
+			_exit(i & 0x7f);
+		while ((w = wait(&status)) != pid)
+			if (w < 0) {
+				perror("wait");
+				exit(1);
+			}
+		if (status != (i & 0x7f) << 8) {
+			printf("child %d ended with status %o\n", i, status);
+			exit(1);
+		}
+	}
+	printf("forks %d\n", n);
+	if (pipe(up) < 0 || pipe(down) < 0) {
+		perror("pipe");
+		exit(1);
+	}
+	pid = fork();
+	if (pid < 0) {
+		perror("fork");
+		exit(1);
+	}
+	if (pid == 0) {
+		close(up[0]);
+		close(down[1]);
+		while (read(down[0], (char *)&v, sizeof v) == sizeof v) {
+			v++;
+			write(up[1], (char *)&v, sizeof v);
+		}
+		_exit(0);
+	}
+	close(up[1]);
+	close(down[0]);
+	v = 0;
+	for (i = 0; i < m; i++) {
+		write(down[1], (char *)&v, sizeof v);
+		if (read(up[0], (char *)&v, sizeof v) != sizeof v) {
+			printf("turn %d: the child did not answer\n", i);
+			exit(1);
+		}
+		v++;
+	}
+	close(down[1]);
+	wait(&status);
+	printf("pipes %ld\n", v);
+	exit(0);
+}
+=file slots.c
+/*
+ * Count the kernel's process slots by the list each one is on: the
+ * free slots, the processes, and the zombies.  A slot on none of the
+ * three is lost: fork can never give it out again, and the kernel says
+ * its process table is full while slots stand empty.  Prints
+ *
+ *	slots: F free, P processes, Z zombies, L lost
+ *
+ * The table and the heads of the lists are read from /dev/kmem, as
+ * pstat reads them.  The heads are read before the table and again
+ * after, and the reading is repeated if a process was made or ended
+ * between the two, which moves a head.
+ *
+ * With an argument, slots runs until it is killed, and reads the
+ * table twenty times a second.  It remembers the processes of the
+ * moment when the fewest slots were free, and when it is killed it
+ * prints them between two lines:
+ *
+ *	@peak F free
+ *	  PID  PPID S M PRI CPU COMMAND
+ *	@endpeak
+ *
+ * S is the state, as ps prints it: S asleep, R ready to run, I being
+ * made, Z a zombie, T stopped.  M is L for a process in memory and W
+ * for one on the swap device.  PRI and CPU are the priority and the
+ * processor time the scheduler has counted against the process, as
+ * ps -l prints them.  This shows what filled the table when the
+ * kernel printed "proc: table full", which ps cannot show: there is
+ * no slot left to start ps in, and the moment is over in less time
+ * than ps takes to start.
+ */
+#include <sys/param.h>
+#include <sys/user.h>
+#include <sys/proc.h>
+#include <sys/time.h>
+#include <signal.h>
+#include <nlist.h>
+#include <stdio.h>
+
+struct nlist nl[] = {
+#define	XPROC	0
+	{ "_proc" },
+#define	XNPROC	1
+	{ "_nproc" },
+#define	XFREE	2
+	{ "_freeproc" },
+#define	XALL	3
+	{ "_allproc" },
+#define	XZOMB	4
+	{ "_zombproc" },
+#define	XSLOTPROC 5
+	{ "_slotproc" },
+#define	XUSLOT	6
+	{ "_uslot" },
+	{ "" }
+};
+
+#define	MAXPROC	200
+#define	NAMELEN	16
+struct proc	table[MAXPROC];
+char	seen[MAXPROC];
+int	kmem, mem;
+unsigned nproc, aproc;
+
+/* A process of the moment when the fewest slots were free. */
+struct kept {
+	short	pid, ppid;
+	char	stat, loaded;
+	short	pri, cpu;
+	char	comm[NAMELEN + 1];
+} kept[MAXPROC];
+int	nkept, fewest = MAXPROC + 1;
+int	done;
+struct user ua;
+
+unsigned
+word(sym)
+	int sym;
+{
+	unsigned w;
+
+	lseek(kmem, (long)(unsigned)nl[sym].n_value, 0);
+	read(kmem, (char *)&w, sizeof w);
+	return (w);
+}
+
+/* How many slots are on the list that starts at the address head. */
+count(head)
+	unsigned head;
+{
+	unsigned i;
+	int n = 0;
+
+	while (head != 0 && n <= nproc) {
+		i = (head - aproc) / sizeof (struct proc);
+		if (i >= nproc || seen[i])
+			break;
+		seen[i] = 1;
+		n++;
+		head = (unsigned)table[i].p_nxt;
+	}
+	return (n);
+}
+
+/*
+ * Put the name of the program that process p runs in comm.  The name
+ * is in the process's user structure, and name finds the structure
+ * as ps does (getu286x in ps.c): in the kernel slot p_slot while the
+ * process at the kernel address kp is the one in that slot, and
+ * otherwise in memory at p_addr.  A zombie has no user structure.  A
+ * process on the swap device gets no name: to read the device, slots
+ * would wait behind the swapping, and miss the moment it is there for.
+ */
+name(p, kp, comm)
+	register struct proc *p;
+	unsigned kp;
+	char *comm;
+{
+	unsigned inslot;
+	int file;
+	long addr;
+
+	comm[0] = 0;
+	if (p->p_stat == SZOMB)
+		return;
+	file = -1;
+	if (nl[XSLOTPROC].n_type && nl[XUSLOT].n_type &&
+	    p->p_slot >= 0 && p->p_slot < 32) {
+		lseek(kmem, (long)(unsigned)nl[XSLOTPROC].n_value +
+		    p->p_slot * sizeof (inslot), 0);
+		if (read(kmem, (char *)&inslot, sizeof (inslot)) ==
+		    sizeof (inslot) && inslot == kp) {
+			file = kmem;
+			addr = (long)(unsigned)nl[XUSLOT].n_value +
+			    (long)p->p_slot * UBYTES;
+		}
+	}
+	if (file < 0) {
+		if ((p->p_flag & SLOAD) == 0)
+			return;
+		file = mem;
+		addr = ctob((long)p->p_addr);
+	}
+	lseek(file, addr, 0);
+	if (read(file, (char *)&ua, sizeof (ua)) == sizeof (ua)) {
+		strncpy(comm, ua.u_comm, NAMELEN);
+		comm[NAMELEN] = 0;
+	}
+}
+
+void
+stop()
+{
+	done = 1;
+}
+
+/*
+ * Read the table until killed, and keep the processes of the moment
+ * when the fewest slots were free.  A free slot has a p_stat of 0
+ * (wait in kern_exit.c), so one read of the table counts them.
+ */
+watch()
+{
+	register struct proc *p;
+	register struct kept *k;
+	struct timeval tv;
+	int i, nfree;
+
+	mem = open("/dev/mem", 0);
+	signal(SIGTERM, stop);
+	while (!done) {
+		lseek(kmem, (long)aproc, 0);
+		read(kmem, (char *)table, nproc * sizeof (struct proc));
+		nfree = 0;
+		for (i = 0; i < nproc; i++)
+			if (table[i].p_stat == 0)
+				nfree++;
+		if (nfree < fewest) {
+			fewest = nfree;
+			nkept = 0;
+			for (i = 0; i < nproc; i++) {
+				p = &table[i];
+				if (p->p_stat == 0)
+					continue;
+				k = &kept[nkept++];
+				k->pid = p->p_pid;
+				k->ppid = p->p_ppid;
+				k->stat = p->p_stat;
+				k->loaded = (p->p_flag & SLOAD) != 0;
+				k->pri = p->p_stat == SZOMB ? 0 : p->p_pri;
+				k->cpu = p->p_stat == SZOMB ? 0 :
+				    p->p_cpu & 0377;
+				name(p, aproc + i * sizeof (struct proc),
+				    k->comm);
+			}
+		}
+		tv.tv_sec = 0;
+		tv.tv_usec = 50000L;
+		select(0, (fd_set *)0, (fd_set *)0, (fd_set *)0, &tv);
+	}
+	printf("@peak %d free\n", fewest);
+	for (k = kept; k < &kept[nkept]; k++)
+		printf("%5d %5d %c %c %3d %3d %s\n", k->pid, k->ppid,
+		    k->stat > 6 ? '?' : "?SWRIZT"[k->stat],
+		    k->stat == SZOMB ? '-' : k->loaded ? 'L' : 'W',
+		    k->pri, k->cpu, k->comm);
+	printf("@endpeak\n");
+	exit(0);
+}
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	unsigned h[3], again[3];
+	int tries, i, n[3], lost;
+
+	nlist("/unix", nl);
+	if (nl[XPROC].n_type == 0 || (kmem = open("/dev/kmem", 0)) < 0) {
+		printf("slots: cannot read the kernel's table\n");
+		exit(1);
+	}
+	nproc = word(XNPROC);
+	aproc = nl[XPROC].n_value;
+	if (nproc > MAXPROC)
+		nproc = MAXPROC;
+	if (argc > 1)
+		watch();
+	for (tries = 0; tries < 20; tries++) {
+		for (i = 0; i < 3; i++)
+			h[i] = word(XFREE + i);
+		lseek(kmem, (long)aproc, 0);
+		read(kmem, (char *)table, nproc * sizeof (struct proc));
+		for (i = 0; i < 3; i++)
+			again[i] = word(XFREE + i);
+		if (h[0] == again[0] && h[1] == again[1] && h[2] == again[2])
+			break;
+	}
+	for (i = 0; i < 3; i++)
+		n[i] = count(h[i]);
+	lost = 0;
+	for (i = 0; i < nproc; i++)
+		if (!seen[i])
+			lost++;
+	printf("slots: %d free, %d processes, %d zombies, %d lost\n",
+	    n[0], n[1], n[2], lost);
+	exit(0);
+}
+=file calc.h
+int	primes();
+long	chain(), mix();
+char	*first(), *last();
+=file main.c
+/*
+ * A program in three files for the cc check: a sieve, a sort, a list
+ * built with malloc and taken apart with free, and long arithmetic.
+ */
+#include <stdio.h>
+#include "calc.h"
+
+struct node {
+	struct node *next;
+	long val;
+};
+
+long
+chain(n)
+	int n;
+{
+	struct node *head = 0, *p;
+	long sum = 0;
+	int i;
+	char *malloc();
+
+	for (i = 0; i < n; i++) {
+		p = (struct node *)malloc(sizeof *p);
+		if (p == 0)
+			return (-1L);
+		p->val = (long)i * i;
+		p->next = head;
+		head = p;
+	}
+	while (head) {
+		p = head;
+		head = p->next;
+		sum += p->val;
+		free((char *)p);
+	}
+	return (sum);
+}
+
+long
+mix(n)
+	int n;
+{
+	long x = 1;
+	int i;
+
+	for (i = 0; i < n; i++)
+		x = (x * 31421 + 6927) % 65521;
+	return (x);
+}
+
+main()
+{
+	printf("primes %d\n", primes(8000));
+	printf("words %s %s\n", first(), last());
+	printf("chain %ld\n", chain(1000));
+	printf("mix %ld\n", mix(20000));
+	exit(0);
+}
+=file sieve.c
+#include "calc.h"
+
+char	flag[8000];
+
+/* How many primes are below n. */
+primes(n)
+	int n;
+{
+	int i, j, count = 0;
+
+	for (i = 2; i < n; i++) {
+		if (flag[i])
+			continue;
+		count++;
+		for (j = i + i; j < n; j += i)
+			flag[j] = 1;
+	}
+	return (count);
+}
+=file words.c
+#include "calc.h"
+
+char	*word[] = {
+	"pear", "apple", "fig", "banana", "cherry", "quince", "date", "kiwi"
+};
+#define	NWORD	(sizeof word / sizeof word[0])
+int	sorted;
+
+static
+cmp(a, b)
+	char **a, **b;
+{
+	return (strcmp(*a, *b));
+}
+
+static
+order()
+{
+	if (!sorted) {
+		qsort((char *)word, NWORD, sizeof word[0], cmp);
+		sorted = 1;
+	}
+}
+
+char *
+first()
+{
+	order();
+	return (word[0]);
+}
+
+char *
+last()
+{
+	order();
+	return (word[NWORD - 1]);
+}
+=file calc.mk
+CFLAGS=	-O
+OBJS=	main.o sieve.o words.o
+
+calc: ${OBJS}
+	cc -o calc ${OBJS}
+
+${OBJS}: calc.h
+=file manroff
+# sh /mnt/d/manroff SOURCE PAGE: check that nroff makes PAGE from
+# SOURCE, as the build did (tests/programs/checks has the same file).
+# The date each page was printed on is ignored, with the spaces or tab
+# after it.
+nroff -man -h $1 | sed 's,^Printed [0-9/]*[ 	]*,Printed ,' > a
+sed 's,^Printed [0-9/]*[ 	]*,Printed ,' $2 | cmp - a && echo $2
+== cc
+cp /mnt/d/calc.h /mnt/d/main.c /mnt/d/sieve.c /mnt/d/words.c .
+cp /mnt/d/calc.mk Makefile
+make 2>&1 | grep -c '^cc '
+./calc
+cc -O -o again main.o sieve.o words.o && cmp calc again && echo same
+cc -O -ml -o calcl main.c sieve.c words.c 2>&1
+./calcl
+--
+4
+primes 1007
+words apple quince
+chain 332833500
+mix 23950
+same
+main.c:
+sieve.c:
+words.c:
+primes 1007
+words apple quince
+chain 332833500
+mix 23950
+== files
+w=`pwd`
+(cd /usr/include && tar cf $w/i.tar .)
+mkdir x
+(cd x && tar xf ../i.tar)
+diff -r /usr/include x | grep -c -v '^Common subdirectories: '
+rm -rf x i.tar
+cat /unix /unix /unix > big
+cat /unix /unix /unix | cmp - big && echo big-same
+rm big
+mkdir d
+for i in 0 1 2 3 4 5 6 7 8 9; do for j in 0 1 2 3 4 5 6 7 8 9; do echo $i$j > d/f$i$j; done; done
+ls d | wc -l | tr -d ' '
+cat d/* | awk '{ s += $1 } END { print s }'
+rm -r d
+--
+0
+big-same
+100
+4950
+== text
+awk 'BEGIN { for (i = 0; i < 6000; i++) print (i * 37) % 6000, "padding to make lines long" }' </dev/null >f
+sort -n f | awk 'NR > 1 && $1 != p + 1 { bad++ } { p = $1 } END { print NR, bad + 0, p }'
+sort f | sort -c; echo $?
+rev /etc/termcap | rev | cmp - /etc/termcap && echo rev-same
+sed 1000q f > g
+(echo '1,$s/padding/PADDING/'; echo w; echo q) | ed - g
+grep -c 'PADDING to make' g
+--
+6000 0 5999
+0
+rev-same
+1000
+== pack
+compress -c /unix | zcat | cmp - /unix && echo compress-same
+/usr/local/gzip -c /unix | /usr/local/gzip -dc | cmp - /unix && echo gzip-same
+/usr/local/gzip -9 -c /etc/termcap | /usr/local/gzip -dc | cmp - /etc/termcap && echo gzip9-same
+--
+compress-same
+gzip-same
+gzip9-same
+== nroff
+sh /mnt/d/manroff /mnt/d/ls.1 /usr/man/cat1/ls.0
+sh /mnt/d/manroff /mnt/d/csh.1 /usr/man/cat1/csh.0
+--
+/usr/man/cat1/ls.0
+/usr/man/cat1/csh.0
+== float
+awk 'BEGIN { for (i = 1; i <= 3000; i++) s += sqrt(i) * log(i) / exp(i / 1000); printf "%.3f\n", s }' </dev/null
+echo '2^200' | bc
+echo 'scale=40; sqrt(2)' | bc
+--
+168682.391
+1606938044258990275541962092341162602522202993782792835301376
+1.4142135623730950488016887242096980785696
+== procs
+/work/bin/forks 200 500
+for i in 0 1 2 3 4 5 6 7 8 9; do for j in 0 1 2 3 4 5 6 7 8 9; do echo $i$j | sed 's/^/x/' | cat; done; done | grep -c '^x[0-9][0-9]$'
+--
+forks 200
+pipes 1000
+100
+== net
+/usr/local/wget -q http://10.0.2.2:8287/big.bin; cmp big.bin /mnt/d/big.bin && echo http-same
+/usr/local/wget -q ftp://localhost/pub/unix; cmp unix /unix && echo ftp-same
+echo date | nc -w 3 localhost 1 | tr -d '\015' | sed 's/^[A-Z][a-z][a-z] .*/a date/'
+nc -w 3 localhost 7 < /etc/services | cmp - /etc/services && echo echo-same
+--
+http-same
+ftp-same
++Go
+a date
+echo-same

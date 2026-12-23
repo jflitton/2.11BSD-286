@@ -418,6 +418,39 @@ so the swap map never joins two devices' space into one piece, and
 install diskette's swap is 256K of memory, and `install` adds the hard
 disk's swap partition.
 
+## Which process runs
+
+The scheduler is 2.11BSD's (`sys/kern_synch.c`), with two faults in it
+fixed. Each kept a process waiting while others ran, and each was in
+what the kernel does for a process that has slept more than a second.
+
+A sleeping process has the priority it went to sleep with, such as 30
+while it waits for a child to end. That is better than the priority of
+any process that is running its own program, which is 50 or more, so a
+process that wakes finishes its work in the kernel before the others go
+on. For a process that had slept more than a second, `updatepri`
+replaced that priority with a program's. The code came from 4.3BSD,
+where a process has a second field for its program's priority, and
+2.11BSD has only the one. When two processes have the same priority,
+the one made ready last runs first (`swtch`). So `init`, woken to
+collect a process whose parent had ended, waited behind every newer
+process. The shell leaves one such process each time it runs a pipeline
+of three commands, and a loop of those pipelines filled the process
+table in a few seconds. `updatepri` now leaves the priority of a
+sleeping process alone.
+
+Once a second the kernel lowers each process's count of the processor
+time it has had, which is what its priority is worked out from. It
+skips a process that has slept more than a second. `wakeup` set the
+time slept back to zero and `setrun` did not. `setrun` is what ends a
+sleep by its timeout, as in `select` and `sleep(3)`. After such a sleep
+the count only rose, the process got the worst priority, and it stopped
+running whenever two others had work to do. `setrun` sets the time
+slept to zero now, as 4.4BSD's does.
+
+`tests/programs` checks both, with `wake-priority` and `sleep-spin`.
+`tests/soak` is the load that showed them.
+
 ## Interrupts and their priority
 
 The 286 has no interrupt priority levels of its own, so the kernel keeps

@@ -216,7 +216,9 @@ tools/mkfd.py, after the boot sector, usr/src/sys/i286stand/fdboot.s,
 and the emulator boots that diskette.
 The boot sector is assembled by NASM, or with TOOLS_BOOT=native in the
 environment by the system's own assembler, with -b (obj/host/ccom/as).
-What the program writes to the serial port is printed.  The program ends
+What the program writes to the serial port is printed.  With the
+automation socket it also goes to serial.txt as the machine writes it,
+so a long run can be read while it goes on.  The program ends
 by writing a line "@exit NN", two hex digits, which become the exit
 status.  start.s writes it with the value main returns.  Everything built
 goes to obj/tests/NAME.
@@ -1251,6 +1253,10 @@ def run_86box_socket(box, img, out):
                         ["--automation", "unix:" + path, "--automation-hold"], env)
     mirror = SlipMirror() if SLIP else None
     raw = b""
+    # serial.txt grows as the machine writes, so that a run of hours
+    # can be read while it goes on.  run_86box writes the whole of it
+    # again at the end.
+    live = open(os.path.join(out, "serial.txt"), "wb")
     seen = None
     tel = None
     try:
@@ -1343,6 +1349,9 @@ def run_86box_socket(box, img, out):
             r = auto.ask("serial read 1 %d" % pos)
             raw += bytes.fromhex(r["data"])
             pos = r["next"]
+            if r["data"]:
+                live.write(bytes.fromhex(r["data"]))
+                live.flush()
             if mirror:
                 r = auto.ask("serial read 2 %d" % slippos)
                 slippos = r["next"]
@@ -1444,6 +1453,7 @@ def run_86box_socket(box, img, out):
             p.kill()
             p.wait()
         shutil.rmtree(tmp, ignore_errors=True)
+        live.close()
     if tel:
         tel.poll()
         tel.close()
