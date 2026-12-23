@@ -85,7 +85,8 @@ router's).
 The system's own messages, such as `lo swap` and `no disk label`, can
 appear among the questions. They are harmless. If `install` stops with
 an error, type `install` again. It offers your earlier answers as the
-defaults.
+defaults. If the install still fails, or the new system doesn't start,
+[report the problem](reporting.md).
 
 ### By hand
 
