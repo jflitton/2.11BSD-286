@@ -88,7 +88,21 @@ updatepri(p)
 	if (a > 255)
 		a = 255;
 	p->p_cpu = a;
-	(void) setpri(p);
+	/*
+	 * 80286: leave the priority of a sleeping process alone, as
+	 * schedcpu does above.  wakeup and setrun call this for a
+	 * process that slept more than a second, and setpri gave that
+	 * process a program's priority in place of the one it went to
+	 * sleep with, which is better than any program's.  4.3BSD's
+	 * setpri sets p_usrpri, which 2.11BSD does not have.  So init,
+	 * woken to collect a process whose parent had ended, waited
+	 * behind every newer process of the same priority (swtch).  A
+	 * shell that ran a pipeline of three commands over and over
+	 * left one such process each time, and they filled the
+	 * process table.
+	 */
+	if (p->p_pri >= PUSER)
+		(void) setpri(p);
 }
 
 /*
@@ -359,6 +373,17 @@ setrun(p)
 	}
 	if (p->p_slptime > 1)
 		updatepri(p);
+	/*
+	 * 80286: clear p_slptime, as wakeup does above and as 4.4BSD's
+	 * setrunnable does.  updatepri leaves it above 1 after a sleep
+	 * of four seconds or more, and schedcpu lowers p_cpu only for
+	 * a process whose p_slptime is 0 or 1.  So a process that a
+	 * timeout made runnable here, as it does at the end of a
+	 * select or a sleep(3), had a p_cpu that only rose for as long
+	 * as the process went on without sleeping.  It kept the worst
+	 * priority, and got no time while two others had work to do.
+	 */
+	p->p_slptime = 0;
 	p->p_stat = SRUN;
 	if (p->p_flag & SLOAD)
 		setrq(p);

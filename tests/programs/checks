@@ -624,6 +624,86 @@ ps ax | grep -c '[s]leep 3000'
 exec kill `ps ax | awk '/[s]leep 3000/ { print $1 }'`
 --
 30
+=file spin.c
+/*
+ * Sleep five seconds, then compute until killed.  The sleep ends by its
+ * timeout, which makes the process runnable through the kernel's setrun
+ * and not through wakeup.
+ */
+main()
+{
+	sleep(5);
+	for (;;)
+		;
+}
+== sleep-spin
+cc -O -o spin /mnt/d/spin.c
+./spin &
+sleep 9
+pstat -p | awk '$12 == '$!' { print $2, $7 }'
+exec kill $!
+--
+3 0
+=file orphan.c
+/*
+ * Print the priority init has when the kernel wakes it to collect a
+ * process whose parent ended first.  A process that sleeps keeps the
+ * priority it went to sleep with until it is back in its program, and
+ * that priority is better than any program's: 30 for a wait.  So init
+ * runs before every process that is in its program, and collects the
+ * dead process at once.
+ *
+ * The child makes a grandchild, which ends at once.  A second later
+ * the child ends without having waited for the grandchild, so the
+ * kernel gives the grandchild to init and wakes init.  The kernel then
+ * wakes this process, which waits for the child, and this process
+ * reads init's entry in the kernel's process table before it sleeps
+ * again.  By then init has slept three seconds, and the kernel works
+ * out a new priority for a process that slept more than one.
+ */
+#include <sys/param.h>
+#include <sys/user.h>
+#include <sys/proc.h>
+#include <nlist.h>
+#include <stdio.h>
+
+struct nlist nl[] = {
+	{ "_proc" },
+	{ "" }
+};
+
+main()
+{
+	struct proc init;
+	int kmem, pid, status;
+
+	nlist("/unix", nl);
+	kmem = open("/dev/kmem", 0);
+	if (nl[0].n_type == 0 || kmem < 0) {
+		printf("cannot read the kernel's process table\n");
+		exit(1);
+	}
+	sleep(3);
+	pid = fork();
+	if (pid == 0) {
+		if (fork() == 0)
+			_exit(0);
+		sleep(1);
+		_exit(0);
+	}
+	while (wait(&status) != pid)
+		;
+	/* init is the second process in the table. */
+	lseek(kmem, (long)(unsigned)nl[0].n_value + sizeof (struct proc), 0);
+	read(kmem, (char *)&init, sizeof (init));
+	printf("%d\n", init.p_pri);
+	exit(0);
+}
+== wake-priority
+cc -O -o orphan /mnt/d/orphan.c
+./orphan
+--
+30
 == leave
 leave +0100 >o
 awk '{ print $1, $2, $3 }' o
@@ -2501,7 +2581,7 @@ fstat -p $! | awk '{ print $1, $2, $4, $NF }'
 fstat /etc/motd | awk 'NR > 1 { print $2, $4, $NF }'
 fstat | awk '$2 == "syslogd" && /\(/ { print $2, $4, $5, $6 }'
 fstat | awk '$2 == "inetd" && /inet stream/ { print $2, $5, $6, $8 }' | sed 1q
-kill $!
+exec kill $!
 --
 USER CMD FD TYPE
 root sleep text reg
