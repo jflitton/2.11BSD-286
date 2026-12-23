@@ -1,0 +1,161 @@
+.\" Public Domain.
+.\"
+.\"	@(#)memtest.8	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH MEMTEST 8 "December 22, 2026"
+.UC 2
+.SH NAME
+memtest \- test the machine's memory
+.SH SYNOPSIS
+.B memtest
+(at the prompt of
+.IR boot (8))
+.SH DESCRIPTION
+.I Memtest
+writes patterns in the machine's memory, reads them back, and lists each
+word that does not read as it was written.
+It runs by itself, without the system: start the machine from its hard
+disk or from the install diskette, and type
+.B memtest
+at the prompt of
+.IR boot (8),
+which is a colon.
+Nothing on the disk is read or changed after that.
+.PP
+.I Memtest
+goes on, pass after pass, until Esc is pressed, which restarts the
+machine.
+One pass tests all of the memory once.
+It takes about 5 minutes on a 10 MHz 80286 with 4 megabytes, and about
+12 minutes with 14.
+Memory that fails only when it is warm, or only now and then, can need
+several passes.
+.PP
+The memory tested is what the BIOS reports: that below 640K, and that
+above 1 megabyte, up to address 16M.
+.I Memtest
+cannot test the memory it is in.
+It moves after each pass, so that the next pass tests that part.
+.PP
+A pass has seven tests:
+.TP 4
+1.
+.I "address, A1-A16"
+.br
+Each word holds its own address.
+A word that reads as another's shares that one's place in the memory: an
+address line is broken, or two are joined.
+.TP
+2.
+.I "address, A8-A23"
+.br
+The same for the high address lines.
+.TP
+3.
+.I "March C-, 0000 and FFFF"
+.br
+Each word is changed from zeros to ones and back, going up through the
+memory and then down.
+This finds bits that are stuck, and bits that change when another is
+written.
+.TP
+4.
+.I "moving inversions"
+.br
+The same kind of test with the patterns 5555, 3333, 0F0F and 00FF, which
+find bits of one word that affect each other.
+.TP
+5.
+.I "random data"
+.TP
+6.
+.I "block moves"
+.br
+Memory is copied as fast as the processor can.
+.TP
+7.
+.I "bit fade"
+.br
+The memory is left alone for 60 seconds with zeros in it, and for 60
+with ones.
+Memory that is not refreshed loses what it holds.
+.PP
+The first line of the screen has the program's name.
+The next shows the pass, the test, how much of the test is done and the
+time since the start.
+The third shows the errors so far: how many, which bits of the words
+were wrong, in which megabytes, and the number of nonmaskable
+interrupts.
+Below them is a list of what was found.
+The list also goes to the first serial port, at 9600 baud, where Esc
+works as well.
+.SH FILES
+.ta \w'/memtest  'u
+/memtest
+.DT
+.SH "SEE ALSO"
+boot(8)
+.SH DIAGNOSTICS
+All addresses and values are in hexadecimal.
+Address 100000 is 1 megabyte, and each megabyte is 100000 more: address
+6A1234 is in the megabyte that starts at 6M, which the screen calls
+MB 6.
+.PP
+\fBmemtest: 000000-09FBFF and 100000-45FFFF\fR.
+The memory that is tested.
+If the machine has more, the BIOS does not report it; look at the
+machine's setup.
+.PP
+\fBtest 4: 6A1234 wanted 5555, read 5575, again 5575\fR.
+The word at address 6A1234 was written with 5555 and read as 5575, and
+as 5575 when it was read a second time.
+If the second read is right, the fault comes and goes.
+The bits that differ, here 0020, tell which chip of a bank is bad: bits
+00FF are one half of the bank and FF00 the other.
+Errors at every address suggest the board or its settings and not a
+chip.
+.PP
+\fBmore errors in this pass are counted, not listed\fR.
+50 have been listed.
+.PP
+\fBpass 3: 0 errors in 0:07:52\fR.
+The end of a pass, and how long it took.
+If there were errors, the bits and the megabytes follow.
+.PP
+\fBNMI: parity error, in the 64K at %x\fR.
+.br
+\fBNMI: I/O channel check, in the 64K at %x\fR.
+The memory's own parity check found an error, while the 64K at that
+address was tested.
+A channel check comes from a card, such as a memory card.
+.PP
+\fBNMI: neither parity nor channel check, port 61h %x, in the 64K at
+%x\fR.
+Something else interrupted the processor.
+.PP
+\fBaddress line 20 (A20) does not switch on: memory above 1M not
+tested\fR.
+The machine did not make its memory above 1 megabyte available.
+Only the memory below 640K is tested.
+.PP
+\fBnot tested (memtest is there, with no room to move): %x-%x\fR.
+The machine has too little memory below 640K for
+.I memtest
+to move.
+.PP
+\fBmemtest: processor exception %d\fR.
+The processor could not go on, and
+.I memtest
+has stopped.
+The memory that
+.I memtest
+is in may be bad.
+.SH BUGS
+A cache can hide errors, because words are then read from it and not
+from the memory.
+Turn it off in the machine's setup, if there is one.
+.PP
+Memory above 16 megabytes is not tested, and expanded memory (EMS) is
+not either.
+.PP
+A machine with no parity memory reports no parity errors.

@@ -1,0 +1,161 @@
+.\" Public Domain.
+.\"
+.\"	@(#)netsetup.8	1.0 (2.11BSD) 2026/12/22
+.\"
+.TH NETSETUP 8 "December 22, 2026"
+.UC 2
+.SH NAME
+netsetup \- set this machine's name and network address
+.SH SYNOPSIS
+.B /sbin/netsetup
+[
+.B \-f
+.I from
+] [
+.I root
+]
+.SH DESCRIPTION
+.I Netsetup
+asks for what the machine needs to be on a network, and writes the
+answers in the files that the system reads when it starts.
+Run it as the super-user, and then type
+.B reboot
+to have the settings used.
+It can be run again at any time to change them.
+.PP
+Each question has an answer in brackets, which is the present setting or
+the most likely one.
+Pressing only Enter accepts it.
+The questions are:
+.TP 4
+.B Hostname
+The machine's name, of letters, digits, `\-' and `.'.
+With a domain, such as
+.BR pc286.example.com ,
+the part after the first `.' becomes the domain in which other
+machines' names are looked up.
+.TP
+.B "Get the address by DHCP (y or n)"
+Answer
+.B y
+if the network's router gives out addresses, as most routers do.
+.IR Dhclient (8)
+then asks the router for the address each time the system starts, and
+the next four questions are not asked.
+Answer
+.B n
+to type an address.
+.TP
+.B "IP address"
+The machine's own Internet address, such as 192.168.1.50.
+No other machine may have it.
+.TP
+.B Netmask
+Which part of the address all the machines on the network have in
+common.
+255.255.255.0 is right for most small networks.
+.TP
+.B "Default router"
+The address of the machine that passes packets on to other networks.
+.TP
+.B "Name server (DNS)"
+The address of the machine that finds the addresses of other machines
+from their names.
+On a small network it is usually the router.
+.TP
+.B "Set the clock from the Internet at start-up (y or n)"
+With
+.BR y ,
+.IR ntp (8)
+sets the clock each time the system starts.
+.PP
+The interface, the name by which the system knows the Ethernet card, is
+not asked for.
+.I Netsetup
+takes the first that the system has of
+.BR ep0 ,
+.B ec0
+and
+.BR ne0 ;
+see
+.IR ep (4),
+.IR ec (4)
+and
+.IR ne (4).
+.PP
+These files are changed:
+.TP 4
+.I /etc/rc.conf
+.BR hostname ,
+.BR interface ,
+.BR address ,
+.BR netmask ,
+.B gateway
+and
+.BR ntpdate ;
+see
+.IR rc.conf (5).
+The other settings stay as they are.
+.TP
+.I /etc/hosts
+The machine's own line.
+With DHCP it has the address 127.0.0.1 until
+.I dhclient
+has the real one.
+.TP
+.I /etc/resolv.conf
+The name server and the domain.
+With DHCP the file is not changed, as
+.I dhclient
+writes it.
+.PP
+.I Root
+is the directory that holds the system to set up, if it is not the
+running one.
+With
+.BR \-f ,
+.I netsetup
+asks nothing and copies the settings of the system whose root is
+.IR from .
+The program that installs the system uses both, to give the new system
+the settings that were typed for the diskette's.
+.SH FILES
+/etc/rc.conf
+.br
+/etc/hosts
+.br
+/etc/resolv.conf
+.SH "SEE ALSO"
+ec(4),
+ep(4),
+ne(4),
+hosts(5),
+rc.conf(5),
+resolver(5),
+dhclient(8),
+ifconfig(8),
+ntp(8),
+rc(8)
+.SH DIAGNOSTICS
+\fBnetsetup: no Ethernet card found\fR.
+The system has no Ethernet card that it can use.
+The questions are asked and the answers are written, but the interface
+is not changed.
+See DIAGNOSTICS in
+.IR ne (4),
+.IR ec (4)
+or
+.IR ep (4).
+.PP
+\fBnetsetup: %setc is not a directory\fR.
+There is no system in the directory
+.IR root .
+.PP
+\fBnetsetup: can't write %s\fR.
+The disk is full, and
+.I rc.conf
+was not changed.
+.SH BUGS
+Only one Ethernet card is set up, and SLIP is not; see
+.IR rc.conf (5)
+for SLIP.

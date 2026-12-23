@@ -41,12 +41,14 @@ system does not have:
   the libraries (Fortran's among them), the file formats and the rest,
   but not those for calls, functions and files the system does not have
   (each Makefile names them). Also the pages in those sections that
-  cron and tcpd keep with their source, this port's segalloc(2) and
-  swapon(2), and the 286's a.out(5), which ld's Makefile installs in
-  place of upstream's;
-- section 4: the pages for the PC's devices, cons, fl, lp, psm and st,
-  and upstream's pages that are not for PDP-11 devices: tty, pty, null,
-  and the network's;
+  cron and tcpd keep with their source, this port's segalloc(2),
+  swapon(2) and rc.conf(5), and the 286's a.out(5), which ld's Makefile
+  installs in place of upstream's;
+- section 4: the pages for the PC's devices, which are aha, com, cons,
+  ec, ep, fl, lp, ne, npx, psm, rd, sd, st and wd, and upstream's pages
+  that are not for PDP-11 devices: intro, fd, mem, mtio, null, pty, tty,
+  and the network's. ec(4) upstream is another 3Com card's page, so
+  its text here is new;
 - section 6: the pages of the games on the system (games,
   usr/src/games/README.286).
 
@@ -73,10 +75,13 @@ Upstream behaviour that is left as it is:
   which makes 19126. Every page here has a date.
 - man -f and man -k run whatis and apropos by name, from the PATH.
 
-Left out: manual pages for programs that are not on the system; and
-upstream's adduser(8), which tells how to add a user by hand. Here
-adduser is this port's own program. adduser, bench, netsetup and
-partition have no page yet.
+Left out: manual pages for programs and devices that are not on the
+system, whose sources are still here; and upstream's adduser(8), which
+tells how to add a user by hand. Here adduser is this port's own
+program, and its page is with its source, as those of bench, netsetup
+and partition are. boot(8) is new, because upstream's describes the
+PDP-11's boot program. memtest(8) is in man8, because
+usr/src/sys/i286stand, which has memtest's source, installs no pages.
 
 tests/programs has the system:
 
