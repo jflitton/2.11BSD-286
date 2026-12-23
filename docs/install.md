@@ -1,18 +1,19 @@
 # Installing
 
-This page explains how to install 2.11BSD in 86Box, a PC emulator, or on
-a real 286. Pick the method that matches your machine:
+This page explains how to install 2.11BSD in 86Box or QEMU, which are PC
+emulators, or on a real 286. Pick the method that matches your machine:
 
 | Machine | Method |
 |---|---|
 | 86Box | [In 86Box](#in-86box) |
+| QEMU | [In QEMU](#in-qemu) |
 | Adaptec AHA-1540/1542 with a SCSI disk, ZuluSCSI or BlueSCSI | [On a SCSI disk](#on-a-scsi-disk) |
 | NE1000/NE2000, 3C503 or 3C509 network card, any disk | [Over the network](#over-the-network) |
 
-The files for all three are on the [Releases](../../../releases) page.
-86Box and a SCSI disk use the zip, and the network method uses one of the
-install diskette images. In the file names below, `VERSION` stands for
-the release's number.
+The files for all of them are on the [Releases](../../../releases) page.
+86Box and a SCSI disk use the zip. QEMU and the network method use one of
+the install diskette images. In the file names below, `VERSION` stands
+for the release's number.
 
 ## In 86Box
 
@@ -22,6 +23,50 @@ the release's number.
 3. Start the machine and log in as `root`. To open a second session from
    your own computer, run `telnet localhost 2323`.
 4. Continue with [After installing](#after-installing).
+
+## In QEMU
+
+In QEMU you start with an empty disk, and the install diskette downloads
+the system onto it. Your computer needs Internet access. The install
+takes a few minutes.
+
+1. Install QEMU. On Debian and Ubuntu the package is `qemu-system-x86`,
+   and in Homebrew it is `qemu`.
+2. Download `2.11BSD-286-VERSION-install-1.44.img`. In a terminal, go to
+   the directory it is in, and make an empty disk of 500 MB:
+
+   ```sh
+   qemu-img create -f raw bsd.img 500M
+   ```
+
+3. Start the machine from the install diskette. Put the release's number
+   in place of `VERSION`:
+
+   ```sh
+   qemu-system-i386 -m 16 -drive file=bsd.img,format=raw -drive file=2.11BSD-286-VERSION-install-1.44.img,format=raw,if=floppy -boot once=a -nic user,model=ne2k_isa
+   ```
+
+4. At the `#` prompt, type `install`. Press Enter at each question to
+   take the default, which is shown in brackets, and answer `y` to
+   `Write label`. Then type a password for root twice. It does not show
+   on the screen.
+5. When `install` prints `Installation complete`, type `reboot`. The
+   machine starts again, this time from its hard disk. Log in as `root`.
+6. Continue with [After installing](#after-installing).
+
+From then on, start the machine with this command:
+
+```sh
+qemu-system-i386 -m 16 -drive file=bsd.img,format=raw -nic user,model=ne2k_isa,hostfwd=tcp:127.0.0.1:2323-:23
+```
+
+To open a second session from your own computer, run
+`telnet localhost 2323`.
+
+When you click in QEMU's window, QEMU takes the mouse. Press Ctrl-Alt-G
+to get the mouse back, or Control-Option-G on a Mac. On Linux and
+Windows, Ctrl-Alt-G also lets QEMU have keys that your desktop would
+otherwise take for itself, such as Alt-F2.
 
 ## On a SCSI disk
 
@@ -190,8 +235,8 @@ is the whole disk. For other layouts, use `disklabel`
    account's shell is tcsh, which has command history, completion and
    arrow keys.
 4. Install updates with `pkg upgrade` ([pkg](pkg.md)).
-5. If you installed over the network, the system has none of its optional
-   parts, such as `games`, `news`, `wget` and the editor `ve`.
+5. If you installed over the network or in QEMU, the system has none of
+   its optional parts, such as `games`, `news`, `wget` and the editor `ve`.
    `pkg search` lists them, and `pkg install ve` adds one.
 6. Before you power off, run `halt` and wait for `halting`. To restart
    without logging in, press Ctrl-Alt-Del.

@@ -28,6 +28,7 @@ body:
       options:
         - A real machine
         - 86Box
+        - QEMU
         - Another emulator
     validations:
       required: true
@@ -36,7 +37,9 @@ body:
     id: emulator
     attributes:
       label: Emulator and version
-      description: Leave this empty for a real machine. 86Box shows its version in its About window.
+      description: >-
+        Leave this empty for a real machine. 86Box shows its version in its About window, and
+        `qemu-system-i386 --version` prints QEMU's.
       placeholder: 86Box 6.0
 
   - type: input

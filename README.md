@@ -24,7 +24,7 @@ Features:
 - Has room for bigger programs. The 286's protected mode lets a program's
   code and data span many 64K segments, up to 2MB per process, which is
   how `gzip`, `wget` and `sudo` fit.
-- Runs in 86Box, a PC emulator, and on real hardware.
+- Runs on real hardware, and in 86Box and QEMU, which are PC emulators.
 
 The programs that come with 2.11BSD are kept as-is, changed only to fix
 bugs and to suit the compiler. New programs, such as `pkg` (a package
@@ -48,8 +48,8 @@ copying and pasting text, and a 287 math coprocessor.
 
 Download a [release](../../releases). Releases include an 86Box machine
 configuration, a disk image for a SCSI disk, and a diskette that installs
-over the network. [Installing](docs/install.md) explains how to use each
-one.
+over the network, on a real PC or in QEMU. [Installing](docs/install.md)
+explains how to use each one.
 
 ## Building it
 
@@ -69,7 +69,11 @@ Your C compiler first builds the system's own compiler, which then builds
 everything else. The last command makes `disk.img`, a bootable 40MB disk.
 To try it, choose a machine in 86Box that can boot from an IDE disk, and
 add `disk.img` to it with 977 cylinders, 5 heads and 17 sectors. Start
-the machine and log in as `root`, which has no password yet.
+the machine and log in as `root`, which has no password yet. In QEMU, run:
+
+```sh
+qemu-system-i386 -m 16 -drive file=disk.img,format=raw -nic user,model=ne2k_isa
+```
 
 [Building and testing](docs/building-and-testing.md) explains how to run
 the tests, which boot the system in 86Box, and how to build with Open

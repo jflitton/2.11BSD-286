@@ -124,7 +124,10 @@ called MFM drives. The WD1006 is the same controller for RLL drives. IDE
 drives respond at the same ports and accept the same commands. The
 driver handles that controller, at 0x1F0 with interrupt request 14, and
 its two drives. The driver also handles the two drives of an 8-bit
-XT-IDE or XT-CF card ([below](#xt-ide-and-xt-cf-cards)).
+XT-IDE or XT-CF card ([below](#xt-ide-and-xt-cf-cards)). It does not look
+for the second IDE channel of a later PC, at 0x170 with interrupt request
+15. If the root's disk is there, the kernel finds no disk to swap on and
+stops with `panic: swsiz`.
 
 - The driver looks for all its drives at start-up, before the network's
   drivers look for their cards, or when the root's drive is opened, if
@@ -468,6 +471,11 @@ kernel buffer that crosses none. If an interrupt has not come within
 three seconds, as happens when there is no diskette in the drive, the
 controller is reset and the transfer fails. The motor is stopped three
 seconds after the last transfer.
+
+The driver holds the controller in reset for ten reads of port 0x80,
+which no device uses for input. It must not read the controller's own
+status register to pass the time. In QEMU, that read ends the reset, and
+the interrupt that the driver waits for never comes.
 
 `mtools` reads and writes MS-DOS diskettes through the raw device
 ([mtools](../usr/src/local/mtools/README.286)). A diskette that holds a

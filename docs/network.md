@@ -239,6 +239,14 @@ reads until it has seen the card's gate array at 0x400 above the card,
 while the NE2000's probe writes to the ports it tries. If no card is
 found the kernel says `no Ethernet card found`.
 
+The NE2000's driver finds the card's interrupt request line itself
+(`ne_findirq` in `if_ne.c`). It has the card make a request, and looks in
+the PC's two interrupt controllers (8259s) for a line that had no request
+before, has one during, and has none afterwards. It does this twice. A
+real 8259 forgets a request when the card lowers its line, but QEMU's
+keeps the request until it is served. So if the one new request is still
+there afterwards, the driver accepts that line on the first try.
+
 `/etc/rc` runs `/etc/netstart`, which sets up the interface that
 `/etc/rc.conf` names, with the address, netmask and gateway that
 `/etc/rc.conf` gives. `netsetup` asks for those settings and writes them

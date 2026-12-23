@@ -187,6 +187,9 @@ The first four are printed as the drives are found.
 If nothing is printed for a drive, the driver did not find the drive.
 Check the cables, the drive's master and slave jumpers and, for an MFM
 or RLL drive, the drive type in the machine's setup program.
+If the drive that is not found is the one the system runs from, the
+system stops with
+.BR "panic: swsiz" .
 .PP
 \fBwd: %s at 0x%x\fR.
 A card for 8-bit slots was found, at the port shown.
