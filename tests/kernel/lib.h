@@ -54,9 +54,16 @@ int	segfree(char __far *);
 
 #define	ENOENT	2
 #define	ENXIO	6
+#define	ENOEXEC	8
 #define	EBADF	9
 #define	ECHILD	10
 #define	EFAULT	14
 #define	ENOMEM	12
 #define	EBUSY	16
 #define	EINVAL	22
+#define	ENOTCONN	57
+
+#define	AF_UNIX		1
+#define	AF_INET		2
+#define	SOCK_STREAM	1
+#define	SOCK_DGRAM	2

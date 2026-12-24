@@ -146,6 +146,10 @@ int	wdtimeout = 30;
  *	16	the second drive is never given IDENTIFY, as when an old
  *		drive alone on its cable gives its own status for a
  *		second drive that is not there.
+ *	32	an interrupt is not handled until the next clock tick, as
+ *		if the drive took that long.  Transfers then queue up
+ *		behind the one that is out, as they do on a real drive
+ *		but not on an emulator.
  * (patchable)
  */
 int	wdtest = 0;
@@ -221,6 +225,8 @@ struct wd {
 	struct	dkdevice wd_dk;
 	struct	wdc *wd_c;	/* its controller */
 	daddr_t	wd_start;	/* start of this system's PC partition */
+	int	wd_queued;	/* its transfers in the controller's queue
+				   (pcdkclose) */
 	struct	pcgeom wd_geom;
 #define	wd_size		wd_geom.pg_size
 #define	wd_cyls		wd_geom.pg_cyls
@@ -837,7 +843,9 @@ wdclose(dev, flag, mode)
 	dev_t dev;
 	int flag, mode;
 {
-	return (pcdkclose(&wd[dkunit(dev)].wd_dk, dev, mode));
+	register struct wd *wp = &wd[dkunit(dev)];
+
+	return (pcdkclose(&wp->wd_dk, dev, mode, &wp->wd_queued));
 }
 
 daddr_t
@@ -963,8 +971,12 @@ wddone(wc, bp)
 	register struct wdc *wc;
 	register struct buf *bp;
 {
+	register struct wd *wp = &wd[dkunit(bp->b_dev)];
+
 	wc->wc_tab.b_active = 0;
 	wc->wc_tab.b_actf = bp->av_forw;
+	if (--wp->wd_queued == 0 && (wp->wd_dk.dk_flags & DKF_CLOSING))
+		wakeup((caddr_t)&wp->wd_queued);
 	bp->b_resid = wc->wc_x.x_left << 9;
 #ifdef UCB_METER
 	if (wd_dkn >= 0)
@@ -1132,6 +1144,7 @@ wdstrategy(bp)
 	    wp->wd_dk.dk_parts[dkpart(bp->b_dev)].p_offset) / wp->wd_spc;
 	wc = wp->wd_c;
 	s = splbio();
+	wp->wd_queued++;
 	disksort(&wc->wc_tab, bp);
 	if (wc->wc_tab.b_active == 0) {
 		wdstart(wc);
@@ -1247,6 +1260,20 @@ wdshutdown(howto)
 }
 
 /*
+ * For wdtest's 32: handle, a clock tick late, the interrupt that wdintr
+ * put off.
+ */
+static
+wdlate(arg)
+	caddr_t arg;
+{
+	register int s = splbio();
+
+	(void) wdintr((int)arg, (caddr_t)0);
+	splx(s);
+}
+
+/*
  * Interrupt from controller arg: the drive has the sectors a read asked
  * for, or has written the ones it was given, or has failed.  wdwatch
  * and wdpoll call this with no tf when they find the same without an
@@ -1267,6 +1294,10 @@ wdintr(arg, tf)
 
 	if ((wdtest & 1) && tf && ++count == 20)
 		return;
+	if ((wdtest & 32) && tf) {
+		timeout(wdlate, (caddr_t)arg, 1);
+		return;
+	}
 	status = inb(WD_STATUS);
 	if (wc->wc_tab.b_active == 0 || bp == NULL || xp->x_out == 0)
 		return;			/* nothing was asked of it */

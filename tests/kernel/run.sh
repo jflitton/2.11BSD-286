@@ -12,6 +12,10 @@
 # reads them, and also sets the suffix added to "kernel" in each case's
 # directory name in obj/tests.
 #
+# ONLY=NAMES in the environment runs only those boots, by the names of
+# the cases below: ONLY=ram,sd.  ram is the first boot, and cards is the
+# three boots of the other 8-bit cards.
+#
 # Run from the top of the repository after `. tools/env.sh`.
 set -e
 if [ "$EMU" = qemu ]; then
@@ -26,6 +30,13 @@ t=kernel$case
 out=$top/obj/tests/$t
 mkdir -p "$out"
 host=$top/obj/host/ccom
+
+want() {
+    case ,$ONLY, in
+    ,, | *,$1,*) return 0 ;;
+    esac
+    return 1
+}
 
 if [ "$TOOLS_KERNEL" = native ]; then
     mk -C "$top/usr/src/sys/PC" TOOLS=native
@@ -101,8 +112,53 @@ python3 -I "$top/tools/kpatch.py" unix rdswap=5000
 # Each boot ends when the kernel halts (--until halting), not when the
 # test program prints its result, because the kernel writes its
 # buffered data to the disk after that.
-python3 -I "$top/tests/harness/runtest.py" --until halting \
-    --boot $t unix root.fs
+if want ram; then
+    python3 -I "$top/tests/harness/runtest.py" --until halting \
+        --boot $t unix root.fs
+fi
+
+# reopen boots from the RAM disk again, with a hard disk beside it that
+# holds nothing the system needs, so that the hard disk is closed
+# whenever the test program does not have it open.  The test program
+# writes blocks to partition d, closes it, and opens the drive again at
+# once (reopen, init.c).  Afterwards the first 100K of the drive, which
+# is before partition d, must be as tools/mkdisk.py made it.
+#
+#       reopen NAME DRIVER BUS "MKDISK OPTIONS" VARIABLE=VALUE ...
+reopen() {
+    name=$1 driver=$2 bus=$3 options=$4
+    shift 4
+    printf $driver > disk
+    cp unix unix.$name
+    if [ $# -gt 0 ]; then
+        python3 -I "$top/tools/kpatch.py" unix.$name "$@"
+    fi
+    (cat "$here/proto"; echo "f /etc/reopen 644 disk") > proto.$name
+    python3 -I "$top/tools/mkfs.py" -s 200 proto.$name root.$name
+    geometry=$(python3 -I "$top/tools/mkdisk.py" $options $name.img \
+        a=root.fs b=swap:1000 d=2000 | tail -1)
+    cp $name.img $name.made
+    python3 -I "$top/tests/harness/runtest.py" \
+        --hd $name.img,$geometry,$bus --until halting \
+        --boot $t-$name unix.$name root.$name
+    cmp -n 102400 $name.img $name.made
+}
+
+# Case reopensd: a SCSI disk.  ahatest=8 makes the driver handle a
+# finished command only at the next clock tick, so the blocks the test
+# program writes are still in the driver's queue when it closes the
+# drive, as they would be with a real disk.
+if want reopensd; then
+    reopen reopensd sd scsi:330:11:5:0:DC000 "-p -g 20,64,32 -t scsi" ahatest=8
+fi
+
+# Case reopenwd: an IDE disk, whose driver keeps its own queue and
+# shares the code that opens and closes a drive.  wdtest=32 makes the
+# driver handle each interrupt only at the next clock tick, for the same
+# reason.
+if want reopenwd; then
+    reopen reopenwd wd ide "-p" wdtest=32
+fi
 
 # diskboot runs the same test from a hard disk.  The hard disk holds the
 # root file system (with room to spare this time), a swap area, and a
@@ -136,6 +192,9 @@ python3 -I "$top/tests/harness/runtest.py" --until halting \
 # drive type on a WD1003, or card:TYPE to put the second drive on an
 # 8-bit card of its own instead (runtest.py).  If the variable biosf1 is
 # set, the test presses F1 when the BIOS stops at a disk it cannot find.
+# If the variable load is set, the test program also runs its forking
+# process (load, init.c).  The variable swap is the size of the swap
+# area in sectors, 6000 if it is not set.
 #
 # The tools that TOOLS_BOOT names build /boot, the boot blocks
 # (usr/src/sys/i286stand), and the boot sector of the diskettes that
@@ -159,6 +218,9 @@ diskboot() {
     cp "$kernel" unix.$name
     python3 -I "$top/tools/kpatch.py" unix.$name extlimit=384 "$@"
     (cat "$here/proto"; echo "f /etc/disk 644 disk") > proto.$name
+    if [ -n "$load" ]; then
+        echo "f /etc/load 644 disk" >> proto.$name
+    fi
     if [ $driver = sd ]; then
         options="$options -t scsi"
     fi
@@ -185,7 +247,7 @@ diskboot() {
     fi
     python3 -I "$top/tools/mkfs.py" -s 2000 proto.$name root.$name
     geometry=$(python3 -I "$top/tools/mkdisk.py" $options $name.img \
-        a=root.$name b=swap:6000 d=2000 | tail -1)
+        a=root.$name b=swap:${swap:-6000} d=2000 | tail -1)
     hd2=
     if [ -n "$disk2" ]; then
         rm -f $name-2.img
@@ -218,19 +280,21 @@ diskboot() {
 # processes get the memory just below 16M, and must swap.  Memory past
 # 16M would be no use to them: a descriptor holds 24 bits of address,
 # so a segment there would be the memory near 0, where the kernel is.
-cp "$kernel" unix.mem64
-python3 -I "$top/tools/kpatch.py" unix.mem64 rdswap=29000
-{
-    echo "f /boot 644 boot"
-    echo "f /unix 644 unix.mem64"
-    echo "f /miniroot 644 root.fs"
-} > mem64.proto
-python3 -I "$top/tools/mkfs.py" -s 1440 mem64.proto mem64.img > /dev/null
-dd if="$stand/flboot.bin" of=mem64.img conv=notrunc 2> /dev/null
-CPU=486dx python3 -I "$top/tests/harness/runtest.py" --fda mem64.img \
-    --until halting --boot $t-mem64
-grep -q ", miniroot 200K" "$top/obj/tests/$t-mem64/serial.txt"
-grep -q "^phys mem  = 16384000" "$top/obj/tests/$t-mem64/serial.txt"
+if want mem64; then
+    cp "$kernel" unix.mem64
+    python3 -I "$top/tools/kpatch.py" unix.mem64 rdswap=29000
+    {
+        echo "f /boot 644 boot"
+        echo "f /unix 644 unix.mem64"
+        echo "f /miniroot 644 root.fs"
+    } > mem64.proto
+    python3 -I "$top/tools/mkfs.py" -s 1440 mem64.proto mem64.img > /dev/null
+    dd if="$stand/flboot.bin" of=mem64.img conv=notrunc 2> /dev/null
+    CPU=486dx python3 -I "$top/tests/harness/runtest.py" --fda mem64.img \
+        --until halting --boot $t-mem64
+    grep -q ", miniroot 200K" "$top/obj/tests/$t-mem64/serial.txt"
+    grep -q "^phys mem  = 16384000" "$top/obj/tests/$t-mem64/serial.txt"
+fi
 
 # Case wd: an IDE drive the size of a PC/AT's, with a PC partition
 # table, which the machine boots from.  The BIOS runs the drive's first
@@ -239,11 +303,13 @@ grep -q "^phys mem  = 16384000" "$top/obj/tests/$t-mem64/serial.txt"
 # addresses sectors by cylinder, head and sector, and moves 16 sectors
 # per interrupt.  A second IDE drive is the slave, which the driver must
 # find ready and identify.
-(
-    disk2=615,4,17
-    diskboot wd wd xtide disk "-p"
-)
-grep -q "^wd1: 86B_HD01, 20 MB" "$top/obj/tests/$t-wd/serial.txt"
+if want wd; then
+    (
+        disk2=615,4,17
+        diskboot wd wd xtide disk "-p"
+    )
+    grep -q "^wd1: 86B_HD01, 20 MB" "$top/obj/tests/$t-wd/serial.txt"
+fi
 
 # Case wdlba: a small drive with no partition table, so the whole drive
 # is the system's.  The drive addresses sectors by number, and moves one
@@ -253,9 +319,11 @@ grep -q "^wd1: 86B_HD01, 20 MB" "$top/obj/tests/$t-wd/serial.txt"
 # new process as it does when memory is too short even for the new
 # process's user structure: the new process goes straight to the swap
 # device, with its user structure built in a buffer.
-diskboot wdlba wd xtide "disk:wd(0,0)sys/unix" "-g 1024,2,17" wdmulti=1 \
-    forkswap=1
-grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
+if want wdlba; then
+    diskboot wdlba wd xtide "disk:wd(0,0)sys/unix" "-g 1024,2,17" wdmulti=1 \
+        forkswap=1
+    grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
+fi
 
 # Case wdbig: a 2.6 GB drive with the system's part at its end, from
 # sector 5000000.  Those sector numbers do not fit in 16 bits, and their
@@ -266,12 +334,14 @@ grep -q "no such file" "$top/obj/tests/$t-wdlba/serial.txt"
 # tell the drive to write its cache when the kernel halts.  No drive in
 # the emulator says it has a cache, but the drive accepts the command,
 # so the driver must not print "cache not written".
-diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000" \
-    wdtest=11 wdtimeout=5
-grep -q "wd0: lost interrupt" "$top/obj/tests/$t-wdbig/serial.txt"
-grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-wdbig/serial.txt"
-if grep -q "cache not written" "$top/obj/tests/$t-wdbig/serial.txt"; then
-    exit 1
+if want wdbig; then
+    diskboot wdbig wd ide diskette "-g 5400,16,63 -p -o 5000000" \
+        wdtest=11 wdtimeout=5
+    grep -q "wd0: lost interrupt" "$top/obj/tests/$t-wdbig/serial.txt"
+    grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-wdbig/serial.txt"
+    if grep -q "cache not written" "$top/obj/tests/$t-wdbig/serial.txt"; then
+        exit 1
+    fi
 fi
 
 # Case mfm: an ST-506 drive on the AT's own disk controller, a WD1003,
@@ -290,23 +360,25 @@ fi
 # again.  When the kernel halts, both drives park their heads, and the
 # driver tells them to write their caches.  A WD1003 refuses that
 # command, and the driver must not report the refusal.
-(
-    CPU=at disk2=615,4,17,2
-    export CPU
-    diskboot mfm wd mfm:9 disk "-p -g 900,15,17" wdtest=15 wdtimeout=5
-)
-serial=$top/obj/tests/$t-mfm/serial.txt
-grep -q "^wd0: BIOS type 9, 112 MB: 900 cylinders, 15 heads, 17 sectors" \
-    "$serial"
-grep -q "^wd1: BIOS type 2, 20 MB: 615 cylinders, 4 heads, 17 sectors" \
-    "$serial"
-grep -q "wd0: lost interrupt" "$serial"
-grep -q "wd0: timeout after 5 s" "$serial"
-grep -q "wd0: sector [0-9]*: error=10<noid>, recalibrating" "$serial"
-grep -q "^wd0: parked" "$serial"
-grep -q "^wd1: parked" "$serial"
-if grep -q "cache not written" "$serial"; then
-    exit 1
+if want mfm; then
+    (
+        CPU=at disk2=615,4,17,2
+        export CPU
+        diskboot mfm wd mfm:9 disk "-p -g 900,15,17" wdtest=15 wdtimeout=5
+    )
+    serial=$top/obj/tests/$t-mfm/serial.txt
+    grep -q "^wd0: BIOS type 9, 112 MB: 900 cylinders, 15 heads, 17 sectors" \
+        "$serial"
+    grep -q "^wd1: BIOS type 2, 20 MB: 615 cylinders, 4 heads, 17 sectors" \
+        "$serial"
+    grep -q "wd0: lost interrupt" "$serial"
+    grep -q "wd0: timeout after 5 s" "$serial"
+    grep -q "wd0: sector [0-9]*: error=10<noid>, recalibrating" "$serial"
+    grep -q "^wd0: parked" "$serial"
+    grep -q "^wd1: parked" "$serial"
+    if grep -q "cache not written" "$serial"; then
+        exit 1
+    fi
 fi
 
 # Case mfm17: an ST-506 drive of type 17.  Every AT BIOS has types 1 to
@@ -317,13 +389,15 @@ fi
 # stops to report the missing drive, and continues when F1 is pressed,
 # but then it can boot only from a diskette, so the kernel is loaded
 # from a diskette.  The driver must find no drive 1 (init.c).
-(
-    CPU=at biosf1=1
-    export CPU
-    diskboot mfm17 wd mfm:17:2 diskette "-p -g 977,5,17"
-)
-grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
-    "$top/obj/tests/$t-mfm17/serial.txt"
+if want mfm17; then
+    (
+        CPU=at biosf1=1
+        export CPU
+        diskboot mfm17 wd mfm:17:2 diskette "-p -g 977,5,17"
+    )
+    grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
+        "$top/obj/tests/$t-mfm17/serial.txt"
+fi
 
 # Case xtide1: an IDE drive on an XT-IDE rev 1 card.  The card is an
 # 8-bit card at 0x300, with no interrupt line, that holds the high byte
@@ -336,39 +410,45 @@ grep -q "^wd0: BIOS type 17, 40 MB: 977 cylinders, 5 heads, 17 sectors" \
 # data a byte at a time.  With the kernel built by the system's own
 # compiler, the boot takes 108 of the 120 seconds a run is allowed by
 # default, so this case is allowed 240.
-(
-    TIMEOUT=${TIMEOUT:-240}
-    export TIMEOUT
-    diskboot xtide1 wd card:rev1 disk "-p"
-)
-grep -q "^wd: XT-IDE rev 1 at 0x300" "$top/obj/tests/$t-xtide1/serial.txt"
+if want xtide1; then
+    (
+        TIMEOUT=${TIMEOUT:-240}
+        export TIMEOUT
+        diskboot xtide1 wd card:rev1 disk "-p"
+    )
+    grep -q "^wd: XT-IDE rev 1 at 0x300" "$top/obj/tests/$t-xtide1/serial.txt"
+fi
 
 # Case xtide380: the same XT-IDE rev 1 card at 0x380, another address
 # its switches can select, with the Universal BIOS set to look there, as
 # the card's owner would set it (runtest.py).  The kernel must find the
 # card at 0x380, past the ports it tries first, and the BIOS gives the
 # kernel no hint of where the card is.
-(
-    TIMEOUT=${TIMEOUT:-240}
-    export TIMEOUT
-    diskboot xtide380 wd card:rev1:380 disk "-p"
-)
-grep -q "^wd: XT-IDE rev 1 at 0x380" "$top/obj/tests/$t-xtide380/serial.txt"
+if want xtide380; then
+    (
+        TIMEOUT=${TIMEOUT:-240}
+        export TIMEOUT
+        diskboot xtide380 wd card:rev1:380 disk "-p"
+    )
+    grep -q "^wd: XT-IDE rev 1 at 0x380" "$top/obj/tests/$t-xtide380/serial.txt"
+fi
 
 # Case mfmxt: both controllers in one machine, the AT clone: an ST-506
 # drive on the WD1003, with the root, and an IDE drive on an XT-IDE rev
 # 1 card.  The kernel must number the card's drive after the WD1003's
 # drive, as the BIOS does.  It must run the WD1003 by its interrupts and
 # poll the card.
-(
-    CPU=at disk2=615,4,17,card:rev1
-    export CPU
-    diskboot mfmxt wd mfm:9 disk "-p -g 900,15,17"
-)
-serial=$top/obj/tests/$t-mfmxt/serial.txt
-grep -q "^wd0: BIOS type 9, 112 MB" "$serial"
-grep -q "^wd: XT-IDE rev 1 at 0x300" "$serial"
-grep -q "^wd1: 86B_HD01, 20 MB" "$serial"
+if want mfmxt; then
+    (
+        CPU=at disk2=615,4,17,card:rev1
+        export CPU
+        diskboot mfmxt wd mfm:9 disk "-p -g 900,15,17"
+    )
+    serial=$top/obj/tests/$t-mfmxt/serial.txt
+    grep -q "^wd0: BIOS type 9, 112 MB" "$serial"
+    grep -q "^wd: XT-IDE rev 1 at 0x300" "$serial"
+    grep -q "^wd1: 86B_HD01, 20 MB" "$serial"
+fi
 
 # Cases xtide2, xtcf and lotech: the other 8-bit cards.  86Box has them
 # only if they were added to it (tests/harness/86box-xtide.patch).  They
@@ -385,26 +465,28 @@ grep -q "^wd1: 86B_HD01, 20 MB" "$serial"
 #	lotech: a Lo-tech 8-bit IDE adapter uses the XT-CF's ports but
 #	    connects all 16 data lines, so its drive must be left in
 #	    16-bit mode.
-cards=$(python3 -I "$top/tests/harness/runtest.py" --cards)
-case $cards in
-*rev2*)
-    diskboot xtide2 wd card:rev2 diskette "-p -g 1024,2,17"
-    grep -q "^wd: XT-IDE rev 2 at 0x300" \
-        "$top/obj/tests/$t-xtide2/serial.txt"
-    (
-        disk2=615,4,17
-        diskboot xtcf wd card:xtcf diskette "-p" wdtest=2 wdtimeout=5
-    )
-    grep -q "^wd: XT-CF at 0x300" "$top/obj/tests/$t-xtcf/serial.txt"
-    grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-xtcf/serial.txt"
-    diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
-    grep -q "^wd: 8-bit IDE adapter at 0x300" \
-        "$top/obj/tests/$t-lotech/serial.txt"
-    boots=seventeen ;;
-*)
-    echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
-    boots=fourteen ;;
-esac
+if want cards; then
+    cards=$(python3 -I "$top/tests/harness/runtest.py" --cards)
+    case $cards in
+    *rev2*)
+        diskboot xtide2 wd card:rev2 diskette "-p -g 1024,2,17"
+        grep -q "^wd: XT-IDE rev 2 at 0x300" \
+            "$top/obj/tests/$t-xtide2/serial.txt"
+        (
+            disk2=615,4,17
+            diskboot xtcf wd card:xtcf diskette "-p" wdtest=2 wdtimeout=5
+        )
+        grep -q "^wd: XT-CF at 0x300" "$top/obj/tests/$t-xtcf/serial.txt"
+        grep -q "wd0: timeout after 5 s" "$top/obj/tests/$t-xtcf/serial.txt"
+        diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
+        grep -q "^wd: 8-bit IDE adapter at 0x300" \
+            "$top/obj/tests/$t-lotech/serial.txt"
+        boots=twenty ;;
+    *)
+        echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
+        boots=seventeen ;;
+    esac
+fi
 
 # Case sd: a SCSI disk on an Adaptec adapter in its default setup, with
 # a PC partition table, booted through the adapter's BIOS.  The disk's
@@ -418,8 +500,24 @@ esac
 # sends several in one command, writes as well as reads, while more
 # arrive.  The emulator's disk answers too quickly for any of that to
 # happen otherwise.
-diskboot sd sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" bufshare=8 ahatest=8
-grep -q "^buffers   = 131072" "$top/obj/tests/$t-sd/serial.txt"
+if want sd; then
+    diskboot sd sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" bufshare=8 ahatest=8
+    grep -q "^buffers   = 131072" "$top/obj/tests/$t-sd/serial.txt"
+fi
+
+# Case sdload: the SCSI disk again, for the test program's forking
+# process (load, init.c).  With 384K above 1M there is room for about
+# four of that process, and it makes thirty at once, so the swap area is
+# larger here.  ahatest=8 makes each write to the swap device take a
+# clock tick or more, as on a real disk, so the process spends most of
+# its time writing its children there.
+if want sdload; then
+    (
+        load=1 swap=16000 TIMEOUT=${TIMEOUT:-600}
+        export TIMEOUT
+        diskboot sdload sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" ahatest=8
+    )
+fi
 
 # Case sdlost: a 2.6 GB SCSI disk with the system's part at its end, at
 # a different SCSI id, on an adapter set up differently, with its BIOS
@@ -430,12 +528,14 @@ grep -q "^buffers   = 131072" "$top/obj/tests/$t-sd/serial.txt"
 # must detect both and carry on.  ahatest=7 also makes the first command
 # that carries several transfers fail every time it is tried, so the
 # driver must then send each of those transfers by itself.
-diskboot sdlost sd scsi:334:10:6:5:0 diskette "-g 2600,64,32 -p -o 5000000" \
-    diskroot=512 ahatest=7 ahatimeout=5
-grep -q "aha: lost interrupt" "$top/obj/tests/$t-sdlost/serial.txt"
-grep -q "aha: timeout after 5 s" "$top/obj/tests/$t-sdlost/serial.txt"
-grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/$t-sdlost/serial.txt"
-grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
+if want sdlost; then
+    diskboot sdlost sd scsi:334:10:6:5:0 diskette "-g 2600,64,32 -p -o 5000000" \
+        diskroot=512 ahatest=7 ahatimeout=5
+    grep -q "aha: lost interrupt" "$top/obj/tests/$t-sdlost/serial.txt"
+    grep -q "aha: timeout after 5 s" "$top/obj/tests/$t-sdlost/serial.txt"
+    grep -q "sd0: [0-9]*-block command failed" "$top/obj/tests/$t-sdlost/serial.txt"
+    grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
+fi
 
 # The last two cases are the probes of the disk drivers, which run before
 # the network starts.  The kernel is loaded with its RAM disk, as on the
@@ -459,20 +559,22 @@ within() {
 # for an answer: several seconds.  The BIOS gives drive 1 no type, so the
 # driver must find no wd1.  The kernel must get to "attaching lo0" in
 # under 1 s.
-cp unix unix.wdghost
-python3 -I "$top/tools/kpatch.py" unix.wdghost wdtest=16
-for f in ghost.img ghost-2.img; do
-    rm -f $f
-    dd if=/dev/zero of=$f bs=512 count=0 seek=41820 2>/dev/null
-done
-python3 -I "$top/tests/harness/runtest.py" --hd ghost.img,615,4,17,ide \
-    --hd2 ghost-2.img,615,4,17 --end "no Ethernet card found" \
-    --mark 0 --boot $t-wdghost unix.wdghost root.fs
-grep -q "^wd0: 86B_HD00, 20 MB" "$top/obj/tests/$t-wdghost/serial.txt"
-if grep -q "^wd1:" "$top/obj/tests/$t-wdghost/serial.txt"; then
-    exit 1
+if want wdghost; then
+    cp unix unix.wdghost
+    python3 -I "$top/tools/kpatch.py" unix.wdghost wdtest=16
+    for f in ghost.img ghost-2.img; do
+        rm -f $f
+        dd if=/dev/zero of=$f bs=512 count=0 seek=41820 2>/dev/null
+    done
+    python3 -I "$top/tests/harness/runtest.py" --hd ghost.img,615,4,17,ide \
+        --hd2 ghost-2.img,615,4,17 --end "no Ethernet card found" \
+        --mark 0 --boot $t-wdghost unix.wdghost root.fs
+    grep -q "^wd0: 86B_HD00, 20 MB" "$top/obj/tests/$t-wdghost/serial.txt"
+    if grep -q "^wd1:" "$top/obj/tests/$t-wdghost/serial.txt"; then
+        exit 1
+    fi
+    within wdghost 1000
 fi
-within wdghost 1000
 
 # Case ahaport: the Adaptec's probe meets ports where something other
 # than an adapter answers, as on a machine whose empty ports do not read
@@ -482,10 +584,16 @@ within wdghost 1000
 # writing a reset there and waiting for an adapter: that wait took 17 s
 # a port on a 25 MHz 286.  The kernel must get to "attaching lo0" in
 # under 2 s.
-cp unix unix.ahaport
-python3 -I "$top/tools/kpatch.py" unix.ahaport ahaports=0x3BC ahaports+2=0x3BD
-python3 -I "$top/tests/harness/runtest.py" --end "no Ethernet card found" \
-    --mark 0 --boot $t-ahaport unix.ahaport root.fs
-within ahaport 2000
+if want ahaport; then
+    cp unix unix.ahaport
+    python3 -I "$top/tools/kpatch.py" unix.ahaport ahaports=0x3BC ahaports+2=0x3BD
+    python3 -I "$top/tests/harness/runtest.py" --end "no Ethernet card found" \
+        --mark 0 --boot $t-ahaport unix.ahaport root.fs
+    within ahaport 2000
+fi
 
-echo "kernel: all $boots boots passed"
+if [ -n "$ONLY" ]; then
+    echo "kernel: the boots asked for passed: $ONLY"
+else
+    echo "kernel: all $boots boots passed"
+fi

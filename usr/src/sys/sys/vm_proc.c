@@ -156,7 +156,17 @@ expand(newsize, seg)
 		sureg();
 		return;
 	}
+	/*
+	 * 80286: malloc sleeps when it writes a text segment to the swap
+	 * device to use its memory (xuncore).  The swapper must leave
+	 * this process alone meanwhile.  The segment already has its new
+	 * size and still has its old memory, so the swapper would write
+	 * and free newsize clicks at a1.  And when the process came back,
+	 * a1 would be memory that had gone to someone else.
+	 */
+	p->p_flag |= SLOCK;
 	a2 = malloc(coremap, newsize);
+	p->p_flag &= ~SLOCK;
 	if (a2 == NULL) {
 		swapout(p, X_FREECORE, seg, n);
 		p->p_flag |= SSWAP;
