@@ -110,9 +110,16 @@ python3 -I "$top/tools/fsck.py" miniroot.fs
 # disk without a label, with its partitions replaced by these three.
 # restor waits for a line of input before it writes, so it is given an
 # empty line.
+#
+# First the test types a command at the console with two wrong
+# characters, and rubs them out with Backspace.  The screen must show
+# the command without them: the miniroot's shell has to set the
+# terminal's CRT modes, or Backspace only moves the cursor back and the
+# second wrong character stays on the screen.
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --hd2 "$out/tape.img",$shape \
     --fda "$out/mini.img" --until halting \
+    --key "# " 'echo abcXY{Backspace}{Backspace}d' \
     --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
     --type "# " "disklabel wd0 | sed '/^[0-9]* partitions:/,\$d' > /tmp/l; echo '3 partitions:' >> /tmp/l" \
     --type "# " "echo ' a: 64000 0 2.11BSD 1024 1024' >> /tmp/l; echo ' b: 8000 64000 swap' >> /tmp/l; echo ' c: $sectors 0 unused 0 0' >> /tmp/l" \
@@ -121,6 +128,11 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "install: restor" 'fsck -y /dev/rwd0a; disklabel -B wd0; echo "install: bo""ot $?"' \
     --type "install: boot" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
+if ! grep -q '^# echo abcd$' "$top/obj/tests/$name-2/screen.txt"; then
+    echo "$name: on the miniroot, Backspace did not take the characters" \
+        "it erased off the screen ($top/obj/tests/$name-2/screen.txt)" >&2
+    exit 1
+fi
 serial=$top/obj/tests/$name-2/serial.txt
 for step in "label 0" "restor 0" "boot 0"; do
     if ! grep -q "^install: $step" "$serial"; then
