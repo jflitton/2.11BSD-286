@@ -11,11 +11,13 @@ can behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a
 changed after signing), /unsigned/ (no index.sig), /future/ (no
 index.sig, and a list in a format pkg doesn't read yet), /damaged/
 (packages changed after the list was made).  /second/ is another
-repository, with its own key.
+repository, with its own key.  The server has no file whose name is in
+MISSING, which is how a test makes one package fail to arrive.
 """
-import contextlib, gzip, http.server, importlib.util, io, os, re, shutil, subprocess, sys
-import tarfile, tempfile
+import contextlib, gzip, http.server, importlib.util, io, os, random, re, shutil, signal
+import subprocess, sys, tarfile, tempfile
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, '..', '..', 'tools')
@@ -29,6 +31,7 @@ KEY2 = os.path.join(WORK, 'key2')
 CONF = os.path.join(ROOT, 'etc', 'pkg.conf')
 DB = os.path.join(ROOT, 'var', 'db', 'pkg')
 META = b'format 1\nname evil\nversion 1\ncomment x\nabi 2.11BSD:1:i286\n'
+MISSING = set()         # files the server answers 404 for
 passed = failed = 0
 date = 1764900000       # each list's date: one later than the last, unless told
 
@@ -165,7 +168,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if mode == 'https':
             return self.send(301, headers=[('Location', 'https://example.com/' + rel)])
         full = os.path.join(REPO2 if mode == 'second' else REPO, rel)
-        if '..' in rel or not os.path.isfile(full):
+        if '..' in rel or not os.path.isfile(full) or os.path.basename(rel) in MISSING:
             return self.send(404, b'not here')
         if mode in ('unsigned', 'future') and rel == 'index.sig':
             return self.send(404)
@@ -189,6 +192,46 @@ def files_under(top):
 
 def temporaries():
     return [f for f in files_under(ROOT) if '.pkg-' in f or f.endswith(('.part', '.new'))]
+
+
+def wait_for(ready, seconds=20):
+    """Whether ready() came true in time"""
+    end = time.time() + seconds
+    while not ready():
+        if time.time() > end:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def stopped_add(path, sig, ready):
+    """Runs pkg add on the package at path and sends pkg the signal sig part of the way
+    through.  pkg reads the package from a FIFO, which gets only its first three fifths,
+    so pkg has installed some files and waits for the rest.  The signal is sent once
+    ready() is true.  Returns whether ready() came true, pkg's exit status and its
+    output."""
+    fifo = os.path.join(WORK, 'fifo.pkg')
+    if os.path.exists(fifo):
+        os.unlink(fifo)
+    os.mkfifo(fifo)
+    data = open(path, 'rb').read()
+    p = subprocess.Popen([PKG, '-r', ROOT, 'add', fifo], stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True)
+    ok = False
+    try:
+        with open(fifo, 'wb') as f:
+            f.write(data[:len(data) * 3 // 5])
+            f.flush()
+            ok = wait_for(ready)
+            p.send_signal(sig if ok else signal.SIGKILL)
+            p.wait()
+    except BrokenPipeError:     # pkg gave up before it had read that much
+        p.wait()
+    # The FIFO is closed first.  If pkg was killed, its gunzip is still reading the
+    # FIFO, and holds pkg's output open until it reaches the end.
+    out = p.stdout.read()
+    os.unlink(fifo)
+    return ok, p.returncode, out
 
 
 def main():
@@ -1175,8 +1218,147 @@ def main():
     check(code == 1 and 'already exists, from package hello' in out and not record('base-x'),
           "nor take a file over from a package that isn't the system's", out)
     os.unlink(os.path.join(REPO, 'All', taker))
-    code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'base-d', 'src-a', 'hello')
-    check(code == 0 and 'Deinstalling base-a-2' in out, 'delete -f takes them', out)
+
+    # An upgrade of the system removes nothing until every package of it is installed.
+    # Here base-b 3 takes bin/roam and etc/roam.conf from base-a, and bin/d from base-d,
+    # which the server drops.  base-a 4 also drops bin/gone, which no package takes.
+    # base-b 3 does not arrive the first time.
+    in_root = lambda rel: os.path.exists(os.path.join(ROOT, rel))
+    system('base-a', '3', {'bin/a': (b'a 3\n', 0o755), 'bin/roam': (b'roam\n', 0o755),
+                           'bin/gone': (b'gone\n', 0o755), 'etc/roam.conf': b'roam\n'},
+           [('config', '/etc/roam.conf')])
+    index()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and in_root('bin/roam') and in_root('bin/gone'), 'base-a 3 installs', out)
+    roam_conf = os.path.join(ROOT, 'etc/roam.conf')
+    with open(roam_conf, 'w') as f:
+        f.write('mine\n')
+    system('base-a', '4', {'bin/a': (b'a 4\n', 0o755)})
+    system('base-b', '3', {'bin/b': (b'b 3\n', 0o755), 'bin/moves': (b'moves\n', 0o755),
+                           'etc/a.conf': b'a\n', 'bin/roam': (b'roam\n', 0o755),
+                           'etc/roam.conf': b'roam\n', 'bin/d': (b'd 1\n', 0o755)},
+           [('config', '/etc/a.conf'), ('config', '/etc/roam.conf')])
+    os.unlink(os.path.join(REPO, 'All', 'base-d-1.pkg'))
+    index()
+    MISSING.add('base-b-3.pkg')
+    code, out = pkg('upgrade', '-y')
+    check(code == 1 and 'Upgrading base-a from 3 to 4' in out and 'version 4' in
+          record('base-a') and 'version 2' in record('base-b'),
+          'an upgrade of the system in which one package does not arrive', out)
+    check(in_root('bin/roam') and open(roam_conf).read() == 'mine\n',
+          '...keeps a file the package that did not arrive was to take over', out)
+    check(in_root('bin/d') and record('base-d') and 'Deinstalling base-d' not in out,
+          '...and does not remove the package the server dropped', out)
+    check("pkg: the upgrade of the system is not finished, so nothing of the system has "
+          "been removed.\nType `pkg upgrade' to finish it.\n" in out and
+          pkg('check', 'base-a', 'base-b', 'base-d')[0] == 0,
+          '...and says so, with every file still as its record has it', out)
+    MISSING.clear()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and 'Upgrading base-b from 2 to 3' in out and 'Deinstalling base-d-1' in
+          out and not record('base-d') and in_root('bin/d') and 'bin/d' in record('base-b'),
+          'the next upgrade finishes it', out)
+    check(in_root('bin/roam') and 'bin/roam' in record('base-b') and 'bin/roam' not in
+          record('base-a') and open(roam_conf).read() == 'mine\n' and
+          not os.path.exists(roam_conf + '.pkgnew') and 'etc/roam.conf' in record('base-b'),
+          '...the files go to the package that takes them, a changed config file as it was',
+          (out, record('base-a')))
+    check(not in_root('bin/gone') and 'bin/gone' not in record('base-a') and
+          not os.path.exists(os.path.join(DB, 'dropped')) and
+          pkg('check', 'base-a', 'base-b')[0] == 0,
+          '...and the file no package took is removed', (out, record('base-a')))
+    # the same when everything arrives: base-a is upgraded first, and a file it gives
+    # up is there all the while, and goes to base-b with the system's changes to it
+    system('base-a', '5', {'bin/a': (b'a 5\n', 0o755), 'etc/back.conf': b'back\n'},
+           [('config', '/etc/back.conf')])
+    index()
+    code, out = pkg('upgrade', '-y')
+    back_conf = os.path.join(ROOT, 'etc/back.conf')
+    with open(back_conf, 'w') as f:
+        f.write('mine\n')
+    system('base-a', '6', {'bin/a': (b'a 6\n', 0o755)})
+    system('base-b', '4', {'bin/b': (b'b 4\n', 0o755), 'bin/moves': (b'moves\n', 0o755),
+                           'etc/a.conf': b'a\n', 'bin/roam': (b'roam\n', 0o755),
+                           'etc/roam.conf': b'roam\n', 'bin/d': (b'd 1\n', 0o755),
+                           'etc/back.conf': b'back\n'},
+           [('config', '/etc/a.conf'), ('config', '/etc/roam.conf'),
+            ('config', '/etc/back.conf')])
+    index()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and out.index('Upgrading base-a from 5 to 6') <
+          out.index('Upgrading base-b from 3 to 4') and open(back_conf).read() == 'mine\n'
+          and not os.path.exists(back_conf + '.pkgnew') and 'etc/back.conf' in
+          record('base-b') and 'etc/back.conf' not in record('base-a') and
+          not os.path.exists(os.path.join(DB, 'dropped')),
+          'a changed config file moves to a package upgraded later, with no .pkgnew', out)
+
+    code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'src-a', 'hello')
+    check(code == 0 and 'Deinstalling base-a-6' in out, 'delete -f takes them', out)
+
+    # Stopping pkg part of the way through an install.  The package has a file for a
+    # directory that is there (etc), which pkg writes under a temporary name, and files
+    # for a directory the install makes (stopdir), which pkg writes straight to their
+    # places.  Its last file is in zuser.
+    noise = random.Random(1)
+    stop = os.path.join(REPO, 'All', build('stop', '1.0', {
+        'etc/stop.one': noise.randbytes(50000), 'stopdir/two': noise.randbytes(50000),
+        'stopdir/zlast': noise.randbytes(400000), 'zuser/file': b'the package\'s\n'}))
+    two = os.path.join(ROOT, 'stopdir/two')
+    part_way = lambda: (os.path.exists(os.path.join(ROOT, 'stopdir/zlast')) and
+                        os.path.getsize(two) == 50000)
+    left = lambda: [f for f in files_under(ROOT) if '.pkg-' in f or 'stop' in f or
+                    f.startswith('zuser') or f.endswith(('/lock', '/installing'))]
+    r = stopped_add(stop, signal.SIGINT, part_way)
+    check(r[0] and r[1] == -signal.SIGINT and not left() and 'interrupted' in r[2],
+          'pkg interrupted during an install undoes it, and leaves nothing', (r, left()))
+    # Killed, as by a reset, pkg can undo nothing.  The next pkg says so, and installing
+    # the package again replaces what the killed one left, but not a file that was there
+    # before it.
+    os.mkdir(os.path.join(ROOT, 'zuser'))
+    with open(os.path.join(ROOT, 'zuser/file'), 'w') as f:
+        f.write('the user\'s\n')
+    time.sleep(1.1)         # the file's time is before the install's, in whole seconds
+    r = stopped_add(stop, signal.SIGKILL, part_way)
+    check(r[0] and any('.pkg-' in f for f in left()) and os.path.exists(two) and
+          not record('stop'), 'pkg killed during an install leaves files', (r, left()))
+    os.makedirs(os.path.join(DB, 'download'), exist_ok=True)
+    with open(os.path.join(DB, 'download', 'old-1.pkg.part'), 'w') as f:
+        f.write('part of a download\n')
+    code, out = pkg('add', stop)
+    check(code == 1 and 'pkg: an install of stop-1.0 was stopped part of the way, and may '
+          'have left files.\nInstalling stop again removes them.\n' in out,
+          'the next pkg says an install was stopped', out)
+    check('/zuser/file already exists, and is not from a package' in out and
+          open(os.path.join(ROOT, 'zuser/file')).read() == 'the user\'s\n',
+          '...and still refuses a file that was there before', out)
+    check(not temporaries(), '...and removes the download and temporaries left',
+          temporaries())
+    os.unlink(os.path.join(ROOT, 'zuser/file'))
+    code, out = pkg('add', stop)
+    check(code == 0 and 'Installing stop-1.0' in out and 'stopped' not in out and
+          'stopdir/zlast' in record('stop') and os.path.getsize(os.path.join(
+              ROOT, 'stopdir/zlast')) == 400000 and pkg('check', 'stop')[0] == 0 and
+          not temporaries() and not os.path.exists(os.path.join(DB, 'stopped')),
+          'installing the package again replaces what the killed pkg left', out)
+    # At the question, pkg has nothing to undo, and an interrupt ends it at once.
+    p = subprocess.Popen([PKG, '-r', ROOT, 'delete', 'stop'], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    asked = b''
+    while not asked.endswith(b'[y/N]: '):
+        c = os.read(p.stdout.fileno(), 1)
+        if not c:
+            break
+        asked += c
+    p.send_signal(signal.SIGINT)
+    p.communicate()
+    check(asked.endswith(b'[y/N]: ') and p.returncode == -signal.SIGINT and record('stop')
+          and not os.path.exists(os.path.join(DB, 'lock')),
+          'an interrupt at the question ends pkg, and removes its lock', (asked, left()))
+    code, out = pkg('delete', '-y', 'stop')
+    check(code == 0 and not record('stop') and not os.path.exists(two), 'and it deletes', out)
+    # the killed pkg made stopdir, so it is no package's, and stays
+    shutil.rmtree(os.path.join(ROOT, 'stopdir'), ignore_errors=True)
+    shutil.rmtree(os.path.join(ROOT, 'zuser'), ignore_errors=True)
 
     check(not temporaries(), 'no temporaries left', temporaries())
     server.shutdown()
