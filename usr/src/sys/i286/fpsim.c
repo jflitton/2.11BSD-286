@@ -2154,6 +2154,14 @@ step()
 }
 
 /*
+ * With fpslow set, fptrap leaves the fast path alone, and the C in this
+ * file runs every instruction.  tests/fpu boots a kernel that way, to
+ * check the C against the same results as the fast path.
+ * (patchable)
+ */
+int	fpslow = 0;
+
+/*
  * Run the 287 instructions at the process's CS:IP, from the one that
  * trapped up to the next instruction that is not the 287's.  Returns 0,
  * or a signal: SIGFPE after an unmasked exception, SIGSEGV for an
@@ -2175,7 +2183,7 @@ fptrap(tf)
 	}
 	f = FP;
 	for (n = 0;; n++) {
-		sig = fpfast(tf, f) ? 0 : step();
+		sig = !fpslow && fpfast(tf, f) ? 0 : step();
 		if (sig < 0) {
 			if (n)
 				return (0);

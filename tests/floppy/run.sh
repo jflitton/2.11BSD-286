@@ -48,7 +48,11 @@
 # The fifth boot is the fourth again, with a second 360K diskette.  The
 # system formats it, and mtools makes it an MS-DOS diskette (mformat,
 # with no geometry given, so it must take the driver's) and copies a
-# file to it (mcopy), then reads the file back (mread).  Read on the
+# file to it (mcopy), then reads the file back (mread).  Then root
+# tries to mount the MS-DOS diskette.  It holds no file system of the
+# system's, so mount must refuse it, and the diskette's first 8K, where
+# its FATs are, must be as it was: mount used to take any diskette, and
+# write its second kilobyte back changed.  Read on the
 # host as MS-DOS would, the diskette's boot sector must describe a 360K
 # diskette, and its root directory must hold the file.
 #
@@ -147,6 +151,22 @@ mcopy /mnt/words.txt b:words.txt || exit 1
 mdir b:
 mread b:words.txt /tmp/words || exit 1
 cmp /mnt/words.txt /tmp/words || exit 1
+mkdir /tmp/f
+dd if=/dev/rfl1 of=/tmp/before bs=1k count=8 2> /dev/null || exit 1
+if mount /dev/fl1 /tmp/f
+then
+	umount /tmp/f
+	echo "floppy: mount took the MS-DOS diskette"
+	exit 1
+fi
+dd if=/dev/rfl1 of=/tmp/after bs=1k count=8 2> /dev/null || exit 1
+if cmp /tmp/before /tmp/after
+then
+	:
+else
+	echo "floppy: mount wrote to the MS-DOS diskette"
+	exit 1
+fi
 EOF
 # words.txt is several clusters long, so that the file's cluster chain
 # in the FAT is checked too.
@@ -334,6 +354,11 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " 'mount /dev/wd0e /mnt; sh /mnt/dos.sh > /tmp/out 2>&1; echo "floppy: d""os $?"' \
     --type "floppy: dos" 'sed "s/^#/:/" /tmp/out; umount /mnt; echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-5
+if grep "^floppy: mount " "$top/obj/tests/$name-5/serial.txt" >&2; then
+    echo "$name: in the fifth boot, mount did not refuse a diskette that" \
+        "holds no file system" >&2
+    exit 1
+fi
 if ! grep -q "^floppy: dos 0" "$top/obj/tests/$name-5/serial.txt"; then
     echo "$name: the fifth boot, from the 1.44 MB diskette, did not come" \
         "up, or dos.sh failed on the 360K MS-DOS diskette" >&2

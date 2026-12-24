@@ -378,6 +378,82 @@ modes
    0000000000000000 0000000000000000 0000000000000000 3ff0000000000000 3ff0000000000001 bff0000000000000 3ff0000000000000
    4000000000000000 2 c000000000000000 -2 4008000000000000 3 8000000000000000 0 0000000000000000 0 41cdcd6500000000 1000000000 c01c000000000000 -7 40d33cc000000000 19699
    20
+special
+00 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 fff8 fff8 fff8 fff8
+   fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+01 fff8 fff8 fff8 fff8 fff0 fff0 fff0 fff0 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+02 7ff0 7ff0 7ff0 7ff0 fff8 fff8 fff8 fff8 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 7ff0 7ff0 0000 0000 0000 0000 7ff0 7ff0 01
+03 7ff0 7ff0 7ff0 7ff0 fff8 fff8 fff8 fff8 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 fff0 fff0 8000 8000 8000 8000 fff0 fff0 01
+04 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 7ff0 7ff0 0000 0000 0000 0000 7ff0 7ff0 00
+05 7ff0 7ff0 7ff0 7ff0 fff0 fff0 fff0 fff0 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 fff0 fff0 8000 8000 8000 8000 fff0 fff0 00
+10 fff8 fff8 fff8 fff8 fff0 fff0 fff0 fff0 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+11 fff0 fff0 fff0 fff0 7ff0 7ff0 7ff0 7ff0 fff8 fff8 fff8 fff8
+   fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+12 fff0 fff0 fff0 fff0 fff8 fff8 fff8 fff8 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 fff0 fff0 8000 8000 8000 8000 fff0 fff0 01
+13 fff0 fff0 fff0 fff0 fff8 fff8 fff8 fff8 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 7ff0 7ff0 0000 0000 0000 0000 7ff0 7ff0 01
+14 fff0 fff0 fff0 fff0 fff0 fff0 fff0 fff0 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 fff0 fff0 8000 8000 8000 8000 fff0 fff0 00
+15 fff0 fff0 fff0 fff0 7ff0 7ff0 7ff0 7ff0 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 7ff0 7ff0 0000 0000 0000 0000 7ff0 7ff0 00
+20 7ff0 7ff0 7ff0 7ff0 fff8 fff8 fff8 fff8 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 0000 0000 7ff0 7ff0 7ff0 7ff0 0000 0000 01
+21 fff0 fff0 fff0 fff0 fff8 fff8 fff8 fff8 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 8000 8000 fff0 fff0 fff0 fff0 8000 8000 01
+22 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+   0000 0000 0000 0000 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+23 0000 0000 0000 0000 8000 8000 8000 8000 0000 0000 8000 8000
+   8000 8000 0000 0000 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+24 3ff8 3ff8 3ff8 3ff8 0000 0000 0000 0000 bff8 bff8 3ff8 3ff8
+   3ff8 3ff8 bff8 bff8 0000 0000 7ff0 7ff0 7ff0 7ff0 0000 0000 04
+25 c000 c000 c000 c000 8000 8000 8000 8000 4000 4000 c000 c000
+   c000 c000 4000 4000 8000 8000 fff0 fff0 fff0 fff0 8000 8000 04
+30 7ff0 7ff0 7ff0 7ff0 fff8 fff8 fff8 fff8 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 8000 8000 fff0 fff0 fff0 fff0 8000 8000 01
+31 fff0 fff0 fff0 fff0 fff8 fff8 fff8 fff8 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 0000 0000 7ff0 7ff0 7ff0 7ff0 0000 0000 01
+32 0000 0000 0000 0000 8000 8000 8000 8000 8000 8000 0000 0000
+   0000 0000 8000 8000 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+33 8000 8000 8000 8000 0000 0000 0000 0000 0000 0000 0000 0000
+   0000 0000 0000 0000 fff8 fff8 fff8 fff8 fff8 fff8 fff8 fff8 01
+34 3ff8 3ff8 3ff8 3ff8 8000 8000 8000 8000 bff8 bff8 3ff8 3ff8
+   3ff8 3ff8 bff8 bff8 8000 8000 fff0 fff0 fff0 fff0 8000 8000 04
+35 c000 c000 c000 c000 0000 0000 0000 0000 4000 4000 c000 c000
+   c000 c000 4000 4000 0000 0000 7ff0 7ff0 7ff0 7ff0 0000 0000 04
+40 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 0000 0000 7ff0 7ff0 7ff0 7ff0 0000 0000 00
+41 fff0 fff0 fff0 fff0 fff0 fff0 fff0 fff0 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 8000 8000 fff0 fff0 fff0 fff0 8000 8000 00
+42 3ff8 3ff8 3ff8 3ff8 0000 0000 0000 0000 3ff8 3ff8 bff8 bff8
+   bff8 bff8 3ff8 3ff8 7ff0 7ff0 0000 0000 0000 0000 7ff0 7ff0 04
+43 3ff8 3ff8 3ff8 3ff8 8000 8000 8000 8000 3ff8 3ff8 bff8 bff8
+   bff8 bff8 3ff8 3ff8 fff0 fff0 8000 8000 8000 8000 fff0 fff0 04
+44 4008 4008 4008 4008 4002 4002 4002 4002 0000 0000 0000 0000
+   0000 0000 0000 0000 3ff0 3ff0 3ff0 3ff0 3ff0 3ff0 3ff0 3ff0 00
+45 bfe0 bfe0 bfe0 bfe0 c008 c008 c008 c008 400c 400c c00c c00c
+   c00c c00c 400c 400c bfe8 bfe8 bff5 bff5 bff5 bff5 bfe8 bfe8 20
+50 7ff0 7ff0 7ff0 7ff0 fff0 fff0 fff0 fff0 fff0 fff0 7ff0 7ff0
+   7ff0 7ff0 fff0 fff0 8000 8000 fff0 fff0 fff0 fff0 8000 8000 00
+51 fff0 fff0 fff0 fff0 7ff0 7ff0 7ff0 7ff0 7ff0 7ff0 fff0 fff0
+   fff0 fff0 7ff0 7ff0 0000 0000 7ff0 7ff0 7ff0 7ff0 0000 0000 00
+52 c000 c000 c000 c000 8000 8000 8000 8000 c000 c000 4000 4000
+   4000 4000 c000 c000 fff0 fff0 8000 8000 8000 8000 fff0 fff0 04
+53 c000 c000 c000 c000 0000 0000 0000 0000 c000 c000 4000 4000
+   4000 4000 c000 c000 7ff0 7ff0 0000 0000 0000 0000 7ff0 7ff0 04
+54 bfe0 bfe0 bfe0 bfe0 c008 c008 c008 c008 c00c c00c 400c 400c
+   400c 400c c00c c00c bff5 bff5 bfe8 bfe8 bfe8 bfe8 bff5 bff5 20
+55 c010 c010 c010 c010 4010 4010 4010 4010 0000 0000 0000 0000
+   0000 0000 0000 0000 3ff0 3ff0 3ff0 3ff0 3ff0 3ff0 3ff0 3ff0 00
+null selector
+0: 1 segmentation violation, nothing stored
+1: 1 segmentation violation, nothing stored
 done
 == awk
 3 1.000000 1e+06
@@ -386,4 +462,6 @@ done
 14 0.250000 4e+06
       32
 8
+== wait
+the system ran on while fpwait did
 == count

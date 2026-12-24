@@ -9,12 +9,12 @@ usage: runtest.py NAME SOURCE...
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
                   [--end TEXT]
                   [--resets N] [--net CARD[:PORT:IRQ]] [--term TYPE:COLSxROWS]
-                  [--slip] [--lpt] [--mouse ps2|serial]
+                  [--slip | --com2] [--lpt] [--mouse ps2|serial]
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
                    --display AFTER STATE | --poke AFTER ADDRESS:BYTES |
                    --point AFTER MOVES | --cells AFTER LABEL |
-                   --diskette AFTER IMAGE]...
+                   --diskette AFTER IMAGE | --type2 AFTER TEXT]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -177,6 +177,13 @@ those of TCP and UDP are sums, which the swap does not change.  The
 number of packets that came back is printed after what the machine wrote,
 under a line "slip:".  86Box with the automation socket only.
 
+With --com2, COM2 is a serial line with a terminal at its far end.
+What the machine writes there goes to serial2.txt in the run's
+directory.  --type2 waits until AFTER has been written to the first
+serial port since the last --type, then types TEXT and a carriage
+return at COM2.  A --type after it can wait for the same AFTER.  86Box
+with the automation socket only.
+
 With --lpt the machine's parallel port has a printer on it: 86Box's
 generic text printer, with pages of 80 columns and 66 lines.  It keeps
 the last character printed at each place on a page, as text.  It prints
@@ -185,8 +192,8 @@ no character.  What it printed is in printed.txt in the run's directory
 when the run ends, with a form feed between pages.  86Box only.
 
 With --mouse the machine has a mouse: "ps2", on the PS/2's mouse port,
-or "serial", a two-button Microsoft mouse on COM2, which --slip also
-wants.  86Box only.
+or "serial", a two-button Microsoft mouse on COM2, which --slip
+and --com2 also want.  86Box only.
 
 With --mark, each time the machine writes TEXT to the serial port, the
 emulated time, to the millisecond, goes to marks.txt as a line: the time
@@ -389,6 +396,7 @@ TYPE = []               # --type, --key, --telnet: [kind, after, text]
 NET = None              # --net: (card, port, irq, the host's port)
 SLIP = False            # --slip: COM2 is a SLIP line that sends packets back
 SLIPSAID = None         # --slip's report of what it did
+COM2 = False            # --com2: COM2 is a line with a terminal on it
 LPT = False             # --lpt: a printer on the parallel port
 MOUSE = None            # --mouse: "ps2" or "serial"
 MICE = {"ps2": "ps2", "serial": "msserial"}     # 86Box's names
@@ -409,8 +417,8 @@ class Typist:
 
     def kind(self):
         """What the next step types on: "serial", "key", "telnet", or
-        None.  Or "display", for a --display, "poke", for a --poke, or
-        "diskette", for a --diskette."""
+        None.  Or "display", for a --display, "poke", for a --poke,
+        "diskette", for a --diskette, or "serial2", for a --type2."""
         return self.todo[0][0] if self.todo else None
 
     def nextnet(self, text):
@@ -475,6 +483,14 @@ class Typist:
         if self.kind() != "diskette" or self.todo[0][1] not in text[self.since:]:
             return None
         return self.todo.pop(0)[2]
+
+    def nextserial2(self, text):
+        """What to type at COM2 now that TEXT has been written to the
+        first serial port, or None.  Like a --diskette, a --type2 does
+        not move the point that AFTER is looked for from."""
+        if self.kind() != "serial2" or self.todo[0][1] not in text[self.since:]:
+            return None
+        return (self.todo.pop(0)[2] + "\r").encode("latin-1")
 
     def nextdisplay(self, text, state):
         """The keys to press now that TEXT has been written and the
@@ -1249,10 +1265,11 @@ def run_86box_socket(box, img, out):
     # Held (--automation-hold), the machine runs only when asked to, and
     # then unpaced.
     p, vm = start_86box(box, img, out, "serial1_device = automation\n"
-                        + ("serial2_device = automation\n" if SLIP else ""),
+                        + ("serial2_device = automation\n" if SLIP or COM2 else ""),
                         ["--automation", "unix:" + path, "--automation-hold"], env)
     mirror = SlipMirror() if SLIP else None
     raw = b""
+    raw2 = b""              # what the machine wrote to COM2, for --com2
     # serial.txt grows as the machine writes, so that a run of hours
     # can be read while it goes on.  run_86box writes the whole of it
     # again at the end.
@@ -1358,6 +1375,13 @@ def run_86box_socket(box, img, out):
                 back = mirror.take(bytes.fromhex(r["data"]))
                 if back:
                     auto.ask("serial write 2 %s" % back.hex())
+            if COM2:
+                r = auto.ask("serial read 2 %d" % slippos)
+                slippos = r["next"]
+                raw2 += bytes.fromhex(r["data"])
+                for c in typist.nextserial2(raw.decode("latin-1")) or b"":
+                    auto.ask("serial write 2 %02x" % c)
+                    advance(20)
             image = typist.nextdiskette(raw.decode("latin-1"))
             if image is not None:
                 auto.ask("fdd eject 0")
@@ -1419,6 +1443,11 @@ def run_86box_socket(box, img, out):
                     seen = "the machine was reset\n" + describe(auto, mark)
             elif late:
                 seen = describe(auto, mark)
+        if COM2:
+            r = auto.ask("serial read 2 %d" % slippos)
+            raw2 += bytes.fromhex(r["data"])
+            with open(os.path.join(out, "serial2.txt"), "wb") as f:
+                f.write(raw2)
         if typist.before is not None:
             keep(screen(auto)[0])
         screens.close()
@@ -1520,6 +1549,8 @@ def run_86box_pty(box, img, out):
 def run_86box(img, out):
     box = find_86box()
     run = run_86box_socket if has_automation(box) else run_86box_pty
+    if COM2 and run is run_86box_pty:
+        sys.exit("--com2: needs 86Box with the automation socket")
     if SLIP and run is run_86box_pty:
         sys.exit("--slip: needs 86Box with the automation socket")
     text, seen, teltext = run(box, img, out)
@@ -1539,7 +1570,7 @@ def run_86box(img, out):
 
 
 def main():
-    global HD, HD2, HD2CARD, CARDPORT, UNTIL, END, RESETS, NET, SLIP, LPT, TERM, MARK
+    global HD, HD2, HD2CARD, CARDPORT, UNTIL, END, RESETS, NET, SLIP, COM2, LPT, TERM, MARK
     global PROFILE
     global TAPES, MOUSE
     emu = os.environ.get("EMU", "86box")
@@ -1676,6 +1707,11 @@ def main():
             sys.exit("--slip: needs 86Box")
         SLIP = True
         del sys.argv[1]
+    if len(sys.argv) > 1 and sys.argv[1] == "--com2":
+        if emu != "86box" or SLIP:
+            sys.exit("--com2: needs 86Box, and COM2 is not also --slip's")
+        COM2 = True
+        del sys.argv[1]
     if len(sys.argv) > 1 and sys.argv[1] == "--lpt":
         if emu != "86box":
             sys.exit("--lpt: needs 86Box")
@@ -1685,8 +1721,8 @@ def main():
         if emu != "86box" or sys.argv[2] not in MICE:
             sys.exit("--mouse: needs 86Box, and one of "
                      + ", ".join(sorted(MICE)))
-        if sys.argv[2] == "serial" and SLIP:
-            sys.exit("--mouse serial: COM2 is --slip's")
+        if sys.argv[2] == "serial" and (SLIP or COM2):
+            sys.exit("--mouse serial: COM2 is --slip's or --com2's")
         MOUSE = sys.argv[2]
         del sys.argv[1:3]
     if len(sys.argv) > 2 and sys.argv[1] == "--term":
@@ -1715,12 +1751,15 @@ def main():
         sys.exit("--mark and --profile: need 86Box")
     kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
              "--display": "display", "--poke": "poke", "--point": "mouse",
-             "--cells": "cells", "--diskette": "diskette"}
+             "--cells": "cells", "--diskette": "diskette",
+             "--type2": "serial2"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")
         if emu == "qemu" and sys.argv[1] not in ("--type", "--telnet"):
             sys.exit(sys.argv[1] + ": needs 86Box")
+        if sys.argv[1] == "--type2" and not COM2:
+            sys.exit("--type2: needs --com2")
         if sys.argv[1] == "--diskette" and not (
                 FD[0] and (sys.argv[3] == "none" or os.path.isfile(sys.argv[3]))):
             sys.exit("--diskette: needs --fda, and the image there")

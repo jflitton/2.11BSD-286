@@ -482,6 +482,37 @@ segments()
 	check(SELOF(q) == SELOF(p) && q[599] == 0,
 	    "a slot is used again, and what is in it is zero");
 	segfree(q);
+
+	/*
+	 * A 386 or a later processor has two more segment registers, FS
+	 * and GS, and each keeps the descriptor it was loaded with until
+	 * it is loaded again.  The kernel must not leave a process one
+	 * that still reaches memory the process has freed.  On a 286,
+	 * loading either register is an illegal instruction, and there
+	 * is nothing to check.
+	 */
+	pid = fork();
+	if (pid == 0) {
+		signal(SIGILL, skip);
+		signal(SIGSEGV, skip);
+		q = segalloc(100L);
+		q[0] = 'F';
+		caught = 0;
+		loadfs(SELOF(q));
+		if (caught == SIGILL)
+			exit(6);
+		loadgs(SELOF(q));
+		segfree(q);
+		caught = 0;
+		peekfs();
+		i = caught;
+		caught = 0;
+		peekgs();
+		exit(i == SIGSEGV && caught == SIGSEGV ? 6 : 7);
+	}
+	wait4(pid, &status, 0, (char *)0);
+	check(status == (6 << 8),
+	    "on a 386, what was freed cannot be reached through FS or GS");
 }
 
 /*
