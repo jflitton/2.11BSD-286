@@ -284,8 +284,8 @@ already has that interrupt, opening the port fails with `EBUSY`.
 
 ## Tests
 
-`tests/vt`, `tests/system`, `tests/lp` and `tests/mouse` test these
-drivers ([what each suite
+`tests/vt`, `tests/system`, `tests/video`, `tests/lp` and `tests/mouse`
+test these drivers ([what each suite
 checks](../tests/README.md#what-each-suite-checks)). The test printer is
 never busy, so no test covers how the driver waits for a printer that is
 busy or off line.

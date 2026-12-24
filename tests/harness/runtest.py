@@ -118,7 +118,9 @@ error.  Each screen a --key waited for is saved in screen.txt, and so is
 the last one when the run ends.
 --display waits until AFTER has been written to the serial port since
 the last --type, and the display is in STATE: "on", or "off" when the
-VGA's picture and sync are both off.  STATE may be followed by a space
+VGA's picture and sync are both off.  With another adapter (VIDEO,
+below), whose registers cannot be read, "off" is a picture that is all
+one colour.  STATE may be followed by a space
 and keys to type then, as for --key.  The steps are taken in the order
 given, whatever their kind.  86Box with the automation socket only.
 
@@ -274,6 +276,7 @@ import sys
 import tempfile
 import termios
 import time
+import zlib
 
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HARNESS = os.path.join(TOP, "tests", "harness")
@@ -532,11 +535,70 @@ def screen(box, attributes=False):
     return (rows, cursor, data[1::2]) if attributes else (rows, cursor)
 
 
-def display(box):
+def blank(path):
+    """Whether the picture in the PNG file PATH is all one colour, as
+    the picture of a display that is off is.  The file is as 86Box
+    writes it: 8 bits a sample, RGB or RGBA, not interlaced."""
+    d = open(path, "rb").read()
+    pos, data = 8, b""
+    while pos < len(d):
+        n, kind = struct.unpack(">I4s", d[pos:pos + 8])
+        if kind == b"IHDR":
+            w, h, depth, colour, _, _, lace = \
+                struct.unpack(">IIBBBBB", d[pos + 8:pos + 8 + n])
+        elif kind == b"IDAT":
+            data += d[pos + 8:pos + 8 + n]
+        pos += n + 12
+    if depth != 8 or colour not in (2, 6) or lace:
+        sys.exit("%s: not a picture as 86Box writes them" % path)
+    size = 3 if colour == 2 else 4
+    data = zlib.decompress(data)
+    line = 1 + w * size
+    zeros = bytes(w * size)
+    above = zeros
+    for y in range(h):
+        kind, row = data[y * line], data[y * line + 1:(y + 1) * line]
+        # PNG's filters: each byte was stored less the byte of the pixel
+        # to its left (1), of the pixel above (2), their mean (3), or
+        # whichever of those two and the pixel above left is nearest to
+        # left + above - above left (4).
+        if kind == 2 and row == zeros:
+            row = above
+        elif kind:
+            row = bytearray(row)
+            for i in range(len(row)):
+                left = row[i - size] if i >= size else 0
+                up = above[i]
+                if kind == 1:
+                    guess = left
+                elif kind == 2:
+                    guess = up
+                elif kind == 3:
+                    guess = (left + up) // 2
+                else:
+                    corner = above[i - size] if i >= size else 0
+                    near = left + up - corner
+                    guess = min((left, up, corner),
+                                key=lambda v: abs(near - v))
+                row[i] = (row[i] + guess) & 0xFF
+            row = bytes(row)
+        if row != row[:size] * w or y and row != above:
+            return False
+        above = row
+    return True
+
+
+def display(box, out):
     """"off" if the VGA's picture and sync are both off, "on" if both
     are on, or "half".  The sequencer's clocking mode register has the
     picture's bit, and the CRT controller's mode control register the
-    sync's.  Each index register is restored, as in screen()."""
+    sync's.  Each index register is restored, as in screen().  With
+    another adapter (VIDEO), "off" if the picture 86Box draws is all one
+    colour, and "on" if not; the picture is display.png in OUT."""
+    if os.environ.get("VIDEO"):
+        shot = os.path.join(out, "display.png")
+        box.ask("screenshot " + shot)
+        return "off" if blank(shot) else "on"
     bits = []
     for port, reg, bit in ((0x3C4, 0x01, 0x20), (0x3D4, 0x17, 0x80)):
         index = box.ask("ior %d 1" % port)["values"][0]
@@ -817,11 +879,24 @@ def free_port():
 CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
         "at": "86box-at.cfg", "486dx": "86box-486dx.cfg"}
 
-# VIDEO in the environment puts IBM's EGA in place of the machine's own
-# VGA: "ega" with IBM's colour monitor (5154), "ega-mono" with its
-# monochrome one (5151).  The value is 86Box's monitor_type.  --display
-# works only with a VGA, because an EGA's registers cannot be read.
-VIDEOS = {"ega": 0x09, "ega-mono": 0x5B}
+# VIDEO in the environment puts another display adapter in place of the
+# machine's own VGA: "ega", IBM's EGA with its colour monitor (5154);
+# "ega-mono", the EGA with IBM's monochrome monitor (5151); "cga", IBM's
+# CGA; "mda", IBM's MDA; or "hercules", a Hercules Graphics Card.  Each
+# value is the card's name in 86Box, the EGA's monitor_type, and the
+# display bits of the AT clone's CMOS equipment byte (0x14): 0x20 for a
+# CGA with 80 columns, 0x30 for a monochrome adapter.  The last three
+# cards are for the AT clone only (CPU=at), whose CMOS memory is set to
+# match.  The other adapters' registers cannot be read, so with VIDEO
+# --display looks at the picture 86Box draws (display()).  86Box's MDA
+# draws its picture even when the adapter's mode register turns the
+# picture off, so --display cannot see an MDA go off.  With VIDEO, each
+# screen saved in screen.txt is also saved as a picture, screen-1.png
+# and so on: what 86Box draws, which is not always what the adapter's
+# memory holds.
+VIDEOS = {"ega": ("ega", 0x09, 0), "ega-mono": ("ega", 0x5B, 0),
+          "cga": ("cga", None, 0x20), "mda": ("mda", None, 0x30),
+          "hercules": ("hercules", None, 0x30)}
 
 # FPU=none in the environment takes the 287 out of the PS/2.  The PS/2's
 # CMOS memory then says so too: the BIOS looks for the 287 and stops at
@@ -926,6 +1001,18 @@ def cmos_disks(nvr, types):
     open(nvr, "wb").write(d)
 
 
+def cmos_video(nvr, bits):
+    """Set the AT clone's CMOS memory to say which display adapter the
+    machine has, as its setup program would: BITS in bits 4 and 5 of the
+    equipment byte at 0x14, and the sum that cmos_disks describes.  The
+    BIOS stops at an error if the adapter is not the one named there."""
+    d = bytearray(open(nvr, "rb").read())
+    d[0x14] = d[0x14] & 0xCF | bits
+    total = sum(d[0x10:0x2E])
+    d[0x2E], d[0x2F] = total >> 8, total & 0xFF
+    open(nvr, "wb").write(d)
+
+
 def machine_config(img, com1, path=os.path.abspath):
     """The harness's machine as an 86Box configuration, as text.  The
     diskette image IMG, if there is one, is in drive A.  COM1 is set up
@@ -948,7 +1035,7 @@ def machine_config(img, com1, path=os.path.abspath):
         if video not in VIDEOS:
             sys.exit("VIDEO must be one of " + ", ".join(sorted(VIDEOS)))
         card = re.search(r"(?m)^gfxcard = .*\n", cfg).group(0)
-        cfg = cfg.replace(card, "gfxcard = ega\n")
+        cfg = cfg.replace(card, "gfxcard = %s\n" % VIDEOS[video][0])
     fpu = os.environ.get("FPU")
     if fpu == "none":
         cfg = re.sub(r"(?m)^fpu_type = .*$", "fpu_type = none", cfg)
@@ -1041,8 +1128,8 @@ def machine_config(img, com1, path=os.path.abspath):
         w("mac = 12:34:56\n\n"
           "[SLiRP Port Forwarding #1]\n0_protocol = tcp\n"
           "0_external = %d\n0_internal = 23\n" % hostport)
-    if video:
-        w("\n[IBM EGA]\nmonitor_type = %d\n" % VIDEOS[video])
+    if video and VIDEOS[video][1]:
+        w("\n[IBM EGA]\nmonitor_type = %d\n" % VIDEOS[video][1])
     if MOUSE == "serial":
         w("\n[Microsoft Serial Mouse]\nport = 1\n")
     return "".join(text)
@@ -1100,6 +1187,12 @@ def start_86box(box, img, out, com1, args=(), env=None):
         types = [int(t) for t in HD[4].split(":")[1:]] + [0]
         cmos_disks(os.path.join(vm, "nvr", nvr),
                    (types[0], HD2[4] if HD2 and not HD2CARD else types[1]))
+    video = VIDEOS.get(os.environ.get("VIDEO"))
+    if video and video[2]:
+        if nvr != "gw286ct.nvr":
+            sys.exit("VIDEO=%s: only on the AT clone (CPU=at)"
+                     % os.environ["VIDEO"])
+        cmos_video(os.path.join(vm, "nvr", nvr), video[2])
     roms = []
     if HD and HD[4] == "card:rev1" and CARDPORT != 0x300:
         xub_rom(os.path.join(vm, "roms"), CARDPORT)
@@ -1297,8 +1390,12 @@ def run_86box_socket(box, img, out):
         typist = Typist()
         screens = open(os.path.join(out, "screen.txt"), "w", encoding="utf-8")
         cells = open(os.path.join(out, "cells.txt"), "w")
+        shots = []
         def keep(rows):
             screens.write("".join(r.rstrip() + "\n" for r in rows) + "=" * 80 + "\n")
+            if os.environ.get("VIDEO"):
+                shots.append(os.path.join(out, "screen-%d.png" % (len(shots) + 1)))
+                auto.ask("screenshot " + shots[-1])
         # Until the boot sector is loaded, the machine runs a slice at a
         # time, because one wait as long as TIMEOUT would outlast the
         # socket's own time limit (Automation).  A --key may answer the
@@ -1417,7 +1514,7 @@ def run_86box_socket(box, img, out):
                     addr, data = poke.split(":")
                     auto.ask("memw 0x%s %s" % (addr, data))
             if typist.kind() == "display":
-                keys = typist.nextdisplay(raw.decode("latin-1"), display(auto))
+                keys = typist.nextdisplay(raw.decode("latin-1"), display(auto, out))
                 if keys:
                     typekeys(auto, keys)
             if typist.kind() == "telnet" and tel is None:

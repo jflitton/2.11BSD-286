@@ -83,6 +83,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/serial/run.sh` | The kernel's messages and a terminal's output on the same serial port, and a serial port that no program has open |
 | `tests/lp/run.sh` | A printer on the parallel port |
 | `tests/mouse/run.sh` | A PS/2 mouse and a serial mouse |
+| `tests/video/run.sh` | The console's four screens on an MDA, a Hercules card, a CGA and an EGA |
 | `tests/fpu/run.sh` | The 287, and the kernel's emulator of the 287 |
 | `tests/tape/run.sh` | SCSI tapes, both QIC and DAT |
 | `tests/uucp/run.sh` | UUCP |
@@ -95,7 +96,8 @@ These suites use the installed system, booted to multi-user:
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
-`tests/slip`, `tests/serial`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`,
+`tests/slip`, `tests/serial`, `tests/lp`, `tests/mouse`, `tests/video`,
+`tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
 `tests/soak`, `tests/libc`, `tests/disk`, `tests/floppy`, `tests/install`,
 `tests/netinstall`, `tests/flinstall`, `tests/qemu`, `tests/self`, and
@@ -457,6 +459,20 @@ above cover the rest.
   reads the report of a click. What these write to COM1 must match
   `expected`, and the PS/2 run must find the mouse ([the
   console](../docs/console.md#the-mouse)).
+- `tests/video` boots the system four times on the AT clone, with IBM's
+  MDA, a Hercules card, IBM's CGA and IBM's EGA in place of its VGA
+  (`VIDEO`, `runtest.py`). `tests/system` covers the VGA. Root logs in on
+  the first, second and fourth screens and writes a line on each. The
+  screens the harness saves must show that each screen has its own text
+  and none of another's, and that the first screen is as it was when it
+  is shown again. The mouse's pointer must be one cell on whichever
+  screen is shown. Then the display must go off after two idle seconds
+  and come on again when Shift is pressed. The harness judges that from
+  the picture 86Box draws, because these adapters' registers cannot be
+  read. 86Box's MDA draws its picture even when it is turned off, so the
+  MDA's run leaves that check out. `ADAPTERS` in the environment names
+  the adapters to test, if not all four ([the
+  console](../docs/console.md#the-screens)).
 - `tests/fpu` shows that a program gets the same results from the kernel's
   emulated 287 as from a real one. It boots the system three times on the
   PS/2: once with 86Box's softfloat 287 (`FPU=softfloat`), which works out
