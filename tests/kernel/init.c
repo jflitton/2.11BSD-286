@@ -315,6 +315,7 @@ main(argc, argv, envp)
 
 	segments();
 	hostile();
+	nosender();
 	hogs();
 	disk();
 	reopen();
@@ -721,6 +722,43 @@ hostile()
 	    "nor with a data segment whose size is negative");
 	unlink("/tmp/copy");
 	sbrk(-COPYMAX);
+}
+
+/*
+ * A program that does not want the sender's address gives recvfrom two
+ * null pointers.  The PDP-11's kernel read the address's length through
+ * the null pointer, because address 0 is in a PDP-11 program's data.
+ * Here a null pointer is in no segment.  The length is needed only when
+ * there is somewhere to put the address.
+ */
+nosender()
+{
+	char got[8], name[32];
+	int sv[2], n, len;
+
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0 ||
+	    write(sv[0], "hello", 5) != 5) {
+		check(0, "a pair of sockets");
+		return;
+	}
+	n = recvfrom(sv[1], got, sizeof (got), 0, name, (int *)0);
+	check(n == -1 && errno == EFAULT,
+	    "recvfrom with an address but no length for it is refused");
+	n = recvfrom(sv[1], got, 2, 0, (char *)0, (int *)0);
+	check(n == 2 && got[0] == 'h' && got[1] == 'e',
+	    "recvfrom takes null pointers for the sender's address");
+	if (n < 0)
+		printf("init: its error was %d\n", errno);
+	len = -1;
+	n = recvfrom(sv[1], got, 1, 0, (char *)0, &len);
+	check(n == 1 && len == -1,
+	    "and with no address leaves the length as it was");
+	len = sizeof (name);
+	n = recvfrom(sv[1], got, 1, 0, name, &len);
+	check(n == 1 && len == 0,
+	    "and gives the length of an address it was asked for");
+	close(sv[0]);
+	close(sv[1]);
 }
 
 /*
