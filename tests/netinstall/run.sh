@@ -27,12 +27,27 @@
 # install from the network or from diskettes, and offer the network.  The
 # addresses come by DHCP, from SLiRP's DHCP server, as install offers.
 # With ADDRESS=typed in the environment the test answers n to DHCP
-# instead and types the addresses, for install's other way.  install sets up the network, labels new.img, makes a
-# file system on it, installs the system there with pkg -r, makes the
+# instead and types the addresses, for install's other way.  install
+# sets up the network, labels new.img, makes a file system on it, installs the system there with pkg -r, makes the
 # devices, writes the settings, writes the boot block, and asks for
 # root's password.  The test types the password at the keyboard,
 # because passwd reads it from the console.  Then the test installs the
-# optional packages on new.img too.  The checks:
+# optional packages on new.img too.
+#
+# install must also ask whether the kernel comes from the network or from
+# the install diskette.  Before the install, the test answers the
+# diskette twice, on install's standard input, which then ends, so that
+# install stops before it changes anything.  With no diskette in the
+# drive, install must say that it takes the kernel from the network.
+# With a blank diskette, it must say that it is not the install diskette
+# and ask again.  In the install itself the test takes the network's
+# kernel, which install offers.  With KERNEL_FROM=diskette in the
+# environment it answers the diskette.  The server then has another
+# kernel and another /boot, each with a line added at its end.  new.img
+# must have the diskette's as /unix and /boot, and the server's kernel as
+# /unix.old.
+#
+# The checks:
 #
 #	pkg installed itself before any other package;
 #	new.img has gunzip, which the installed pkg uses to unpack
@@ -45,12 +60,14 @@
 #	new.img holds what the build's root holds, name for name, except
 #	    pkg's records in /var/db/pkg, /etc/pkg.conf, the password
 #	    files, and the settings install wrote, which must match the
-#	    answers given.
+#	    answers given.  With KERNEL_FROM=diskette it has /unix.old
+#	    besides.
 #
 # The third boot is from new.img alone.  The system must come up named
 # pc286, the name given; root must log in with the password given; and
 # pkg check must find every package installed and every file as
-# installed.  With DHCP, the new system must have got its address as it
+# installed, but for /unix and /boot with KERNEL_FROM=diskette.  With
+# DHCP, the new system must have got its address as it
 # started (/etc/netstart runs dhclient), and dhclient must have put the
 # address on pc286's line of /etc/hosts and SLiRP's name server in
 # /etc/resolv.conf.
@@ -122,7 +139,23 @@ python3 -I "$top/tools/fsck.py" miniroot.fs
 # 10.0.2.2 to the host's own address, 127.0.0.1.
 rm -rf repo fill port key
 mkdir -p repo/All fill/All
-python3 -I "$top/tools/pkg-base.py" packages "$proto" 1 repo/All >/dev/null
+from=${KERNEL_FROM:-network}
+served=$proto
+if [ "$from" = diskette ]; then
+    # The server's own kernel and /boot.  They are never started.
+    for f in unix boot; do
+        python3 -I "$top/tools/fsck.py" -x /$f root.fs > server.$f
+        echo "the server's" >> server.$f
+    done
+    sed "s|^\(f /\(unix\) [^ ]*\) .*|\1 $out/server.\2|
+        s|^\(f /\(boot\) [^ ]*\) .*|\1 $out/server.\2|" "$proto" > served.proto
+    if [ "$(grep -c " $out/server\." served.proto)" != 2 ]; then
+        echo "$name: $proto has no line for /unix or /boot" >&2
+        exit 1
+    fi
+    served=served.proto
+fi
+python3 -I "$top/tools/pkg-base.py" packages "$served" 1 repo/All >/dev/null
 python3 -I "$top/tools/pkg-self.py" package "$(dirname "$proto")/dest" \
     repo/All >/dev/null
 python3 -I -c 'import importlib.util, sys
@@ -197,6 +230,12 @@ else
 /etc/rc.conf:^ntpdate=NO$
 /etc/hosts:^127.0.0.1	pc286$'
 fi
+if [ "$from" = diskette ]; then
+    set -- --type "this diskette (n or d)? [n] " "d" "$@"
+else
+    set -- --type "this diskette (n or d)? [n] " "" "$@"
+fi
+python3 -I -c 'open("blank.img", "wb").write(b"\xe5" * 1474560)'
 dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
 dd if=/dev/zero of=big.img bs=512 count=0 seek=1032192 2>/dev/null
 TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
@@ -219,8 +258,13 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "[16]: " "" \
     --type "none) [64]: " "" \
     --type "LOST. [n] " "n" \
-    --type "netinstall: src" 'date; install; echo "netinstall: in""stall $?"; date' \
-    --type "(n or d)? [n] " "" \
+    --diskette "netinstall: src" none \
+    --type "netinstall: src" '(echo n; echo d) | install; s=$?; echo; echo "netinstall: em""pty $s"' \
+    --diskette "netinstall: empty" blank.img \
+    --type "netinstall: empty" '(echo n; echo d) | install; s=$?; echo; echo "netinstall: bl""ank $s"' \
+    --diskette "netinstall: blank" mini.img \
+    --type "netinstall: blank" 'date; install; echo "netinstall: in""stall $?"; date' \
+    --type "from diskettes (n or d)? [n] " "" \
     "$@" \
     --type "35 MB)? [n] " "" \
     --type "[none] " "com2" \
@@ -237,8 +281,8 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
-for step in "conf 0" "fill 0" "small 2" "root 1" "src 1" "install 0" \
-    "gunzip 0" "search 0" "rest 0" "check 0"; do
+for step in "conf 0" "fill 0" "small 2" "root 1" "src 1" "empty 1" \
+    "blank 1" "install 0" "gunzip 0" "search 0" "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that should print" \
             "\"netinstall: $step\" did not" >&2
@@ -256,6 +300,22 @@ for want in \
         exit 1
     fi
 done
+# What install must say of the diskette, with none in the drive and then
+# with a blank one, after which it must ask again.
+tr -d '\r' < "$serial" > said
+if ! sed -n '/^netinstall: src/,/^netinstall: empty/p' said |
+    grep -q "The diskette can't be read.  The kernel will come from the network"; then
+    echo "$name: with no diskette in the drive, install did not say that it" \
+        "takes the kernel from the network" >&2
+    exit 1
+fi
+sed -n '/^netinstall: empty/,/^netinstall: blank/p' said > said.blank
+if ! grep -q 'That is not the install diskette' said.blank ||
+    [ "$(grep -c 'this diskette (n or d)?' said.blank)" != 2 ]; then
+    echo "$name: with a blank diskette in the drive, install did not say" \
+        "that it is not the install diskette and ask again" >&2
+    exit 1
+fi
 if ! grep -q '^fill599-1 ' "$serial"; then
     echo "$name: pkg did not find fill599, the last package in fill's" \
         "index, which is longer than 64K" >&2
@@ -297,6 +357,25 @@ fi
 pkgs='^/var/db/pkg/\|^/etc/pkg\.conf \|^/etc/rc\.conf \|^/etc/hosts \|^/etc/resolv\.conf '
 pkgs="$pkgs"'\|^/etc/master\.passwd \|^/etc/passwd '
 pkgs="$pkgs"'\|^/etc/passwd\.dir \|^/etc/passwd\.pag '
+# With the diskette's kernel, /unix and /boot must be the diskette's, and
+# /unix.old the server's.  The comparison with the build's root, below,
+# has their modes and owners.
+if [ "$from" = diskette ]; then
+    pkgs="$pkgs"'\|^/unix\.old '
+    for f in unix boot; do
+        python3 -I "$top/tools/fsck.py" -x /$f mini.img > diskette.$f
+        python3 -I "$top/tools/fsck.py" -x /$f new.img > new.$f
+        if cmp -s diskette.$f server.$f || ! cmp -s diskette.$f new.$f; then
+            echo "$name: new.img's /$f is not the install diskette's" >&2
+            exit 1
+        fi
+    done
+    python3 -I "$top/tools/fsck.py" -x /unix.old new.img > new.unix.old
+    if ! cmp -s server.unix new.unix.old; then
+        echo "$name: new.img's /unix.old is not the server's kernel" >&2
+        exit 1
+    fi
+fi
 echo "/etc/rc.conf:^hostname=pc286\$
 /etc/rc.conf:^interface=ne0\$
 /etc/rc.conf:^netmask=255.255.255.0\$
@@ -342,11 +421,22 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "netinstall: net" 'echo "@ex""it 00"; shutdown -h now going down' \
     --boot $name-3
 serial=$top/obj/tests/$name-3/serial.txt
+changed=
+check=0
+if [ "$from" = diskette ]; then
+    changed="/boot /unix "
+    check=1
+fi
 if ! grep -q "UNIX (pc286)" "$serial" ||
-    ! grep -q "^netinstall: check 0" "$serial"; then
+    ! grep -q "^netinstall: check $check" "$serial" ||
+    [ "$(tr -d '\r' < "$serial" |
+        sed -n 's/^base-kernel-1: checksum mismatch for //p' | sort |
+        tr '\n' ' ')" != "$changed" ] ||
+    [ "$(tr -d '\r' < "$serial" | grep -c '^[a-z0-9-]*-1: ')" != \
+        "$(echo $changed | wc -w | tr -d ' ')" ]; then
     echo "$name: the third boot, from new.img, did not come up named" \
         "pc286, root did not log in with the password given, or pkg" \
-        "check found a changed file" >&2
+        "check found other changed files than \"$changed\"" >&2
     exit 1
 fi
 if ! tr -d '\r' < "$serial" | grep -q "^ *$npkg\$"; then

@@ -316,6 +316,14 @@ every config file.
 it replaces as `/unix.old`, as the kernel's Makefile does, and say that
 the new kernel runs once the system is started again.
 
+When `install` is told to use the install diskette's kernel, `pkg` first
+installs `base-kernel` from the server as usual. `install` then keeps
+the server's kernel as `/unix.old`, and copies the diskette's `/unix` and
+`/boot` over the server's. The two go together, because some changes to
+the kernel need a change to `/boot`. `pkg`'s record is still that of the
+server's package, so `pkg check` reports `/unix`, and `/boot` if the two
+differ, and the next version of `base-kernel` replaces both.
+
 ## On the 286
 
 `pkg` is a large-model program ([memory model](memory-model.md)), because
@@ -419,7 +427,9 @@ install also fetches a second repository's list, longer than 64K, and
 `pkg` must find that list's last package. The disk must have nothing
 wrong with it, and must hold what the build's root has, except for
 `pkg`'s records. The machine is then started from that disk alone, and
-`pkg check -a` must find every file as it was installed.
+`pkg check -a` must find every file as it was installed. With
+`KERNEL_FROM=diskette` the server has a kernel and a `/boot` that differ
+from the install diskette's, and the disk must have the diskette's.
 
 `tests/flinstall` does the same with base diskettes in place of the
 network, on a machine with no network card and a 20 MB disk. It puts wrong
