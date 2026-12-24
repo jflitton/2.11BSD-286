@@ -66,10 +66,11 @@ echo "/dev/rd0 / ufs rw 1 1" > etc/fstab
 cp /mdec/wduboot /mdec/fluboot mdec || exit 1
 ln mdec/wduboot mdec/sduboot
 # The screen's Backspace sends ^H (cons(4)), and the kernel's erase
-# character is DEL.  disklabel -e runs EDITOR, or vi, which the miniroot
-# does not have.
+# character is DEL.  crt has an erased character rubbed out on the
+# screen: without it, Backspace only moves the cursor back.  disklabel
+# -e runs EDITOR, or vi, which the miniroot does not have.
 cat > .profile << 'EOF'
-stty erase \^H
+stty crt erase \^H
 PATH=/bin:/sbin:/usr/local
 EDITOR=ed
 export PATH EDITOR
