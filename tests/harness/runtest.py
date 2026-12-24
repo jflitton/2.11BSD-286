@@ -518,7 +518,12 @@ def screen(box, attributes=False):
     register is then restored.  The BIOS's data area, which the text
     request uses, is out of date once a system draws its own screens.
     Only its word at 40:63h, the CRT controller's port, is used: 3B4h
-    for a monochrome display, with its memory at B0000."""
+    for a monochrome display, with its memory at B0000.
+
+    86Box's Hercules card answers a read of the start address with the
+    address it is drawing from at that moment.  Its start address is
+    taken to be 0, where the console leaves it on an adapter with memory
+    for one screen, as that card has (cons.c)."""
     crtc = int.from_bytes(bytes.fromhex(box.ask("memr %d 2" % 0x463)["data"]), "little")
     mem = 0xB0000 if crtc == 0x3B4 else 0xB8000
     crtc = 0x3B4 if crtc == 0x3B4 else 0x3D4
@@ -529,6 +534,8 @@ def screen(box, attributes=False):
         regs.append(box.ask("ior %d 1" % (crtc + 1))["values"][0])
     box.ask("iow %d 1 %d" % (crtc, index))
     start = regs[0] << 8 | regs[1]
+    if os.environ.get("VIDEO") == "hercules":
+        start = 0
     data = bytes.fromhex(box.ask("memr %d %d" % (mem + 2 * start, 25 * 160))["data"])
     rows = [data[i * 160:(i + 1) * 160:2].decode("cp437") for i in range(25)]
     cursor = divmod((regs[2] << 8 | regs[3]) - start, 80)

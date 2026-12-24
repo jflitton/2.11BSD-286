@@ -201,6 +201,7 @@ the automation socket.
 | the serial port driver, where the kernel prints on a terminal's port or a port is closed | `tests/serial` | ¼ minute |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 7 minutes when the build rebuilds every program |
+| the console's screens, how it turns the display off, or how the kernel finds the display adapter | `tests/video` for an MDA, a Hercules card, a CGA and an EGA; `tests/system` for a VGA | 1 minute, 8 minutes when the build rebuilds every program |
 | the 287's driver, the 287 emulator, or floating point in the libraries or `awk` | `tests/fpu` | ½ minute, 7 minutes when the build rebuilds every program |
 | the diskette driver, `flformat`, or booting from a diskette | `tests/floppy` | ½ minute, 7 minutes when the build rebuilds every program |
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |

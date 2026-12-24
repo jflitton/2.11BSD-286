@@ -1,6 +1,7 @@
 #!/bin/sh
 # Test the console on each kind of display adapter (cons(4)): IBM's MDA,
-# a Hercules card, IBM's CGA and IBM's EGA.  tests/system covers a VGA.
+# a Hercules card, IBM's CGA, and IBM's EGA with its colour monitor and
+# with its monochrome one.  tests/system covers a VGA.
 # The machine is the AT clone (CPU=at), because the PS/2's VGA is part
 # of the machine, with an ST-506 disk and a serial mouse on COM2.  One
 # run boots the system with each adapter (tests/harness/runtest.py,
@@ -18,8 +19,18 @@
 #     first screen still does after the other two were shown.
 #
 # An MDA has memory for one screen, and the console keeps the other
-# three elsewhere.  A CGA and an EGA have memory for all four.  86Box's
-# Hercules card has memory for one, as it starts.
+# three screens elsewhere.  A CGA and an EGA have memory for all four
+# screens.  86Box's Hercules card has memory for one, as it starts.
+#
+# Then root fills the second screen with 23 numbered rows, and awk
+# writes 4000 numbered lines on the first screen.  While they scroll,
+# the harness shows the second screen and the first again, eight times.
+# Where the console copies screens, a switch that comes while a screen
+# is being drawn has to wait for the drawing.  A scroll that a switch
+# cut in two would move some of the second screen's rows up a row.  So
+# each time the second screen is shown it must have its 23 rows.  When
+# awk is done, the first screen must show awk's last lines in order
+# with none missing.
 #
 # Back on the first screen root starts moused, and the harness moves
 # the mouse.  The pointer is one cell in reverse video, on whichever
@@ -41,7 +52,7 @@
 # match `expected`.
 #
 # ADAPTERS in the environment names the adapters to test, if not all
-# four: ADAPTERS="mda cga".
+# of them: ADAPTERS="mda cga".  The names are VIDEO's.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -73,7 +84,7 @@ lacks() {
     exit 1
 }
 
-for video in ${ADAPTERS:-mda hercules cga ega}; do
+for video in ${ADAPTERS:-mda hercules cga ega ega-mono}; do
     out=$top/obj/tests/video-$video$case
     mkdir -p "$out"
     cd "$out"
@@ -83,18 +94,9 @@ for video in ${ADAPTERS:-mda hercules cga ega}; do
     geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 900,15,17 \
         -b "$stand/hdboot.bin" -m "$stand/mbr.bin" video.img \
         a=root.fs b=swap:4000 | tail -1)
-    set -- --key "# " 'echo "@ex""it 00" >/dev/tty00' \
-        --boot video-$video$case
-    if [ $video != mda ]; then
-        set -- --key "# " 'sysctl -w machdep.screen_off=2 >/dev/tty00' \
-            --display "screen_off: 600 -> 2" 'off {Shift}' \
-            --display "" on "$@"
-    fi
     # Text the checks look for is split with quotes where it is typed,
     # so that only the command's output shows it whole.
-    CPU=at VIDEO=$video TIMEOUT=${TIMEOUT:-600} \
-        python3 -I "$top/tests/harness/runtest.py" \
-        --hd video.img,$geometry,mfm:9 --mouse serial \
+    set -- --hd video.img,$geometry,mfm:9 --mouse serial \
         --key "login: " root \
         --key "# " 'echo "on-scr""een-one"; echo "scr""een `tty`" >/dev/tty00' \
         --key "# " '{Alt-F2}' \
@@ -104,15 +106,32 @@ for video in ${ADAPTERS:-mda hercules cga ega}; do
         --key "login: " root \
         --key "# " 'echo "on-scr""een-four"; echo "scr""een `tty`" >/dev/tty00' \
         --key "# " '{Alt-F1}' \
-        --key "*on-screen-one" 'clear; moused tty01; (sleep 5; echo mo""ved) &' \
+        --key "*on-screen-one" '{Alt-F2}' \
+        --key "# " "clear; awk 'BEGIN { for (i = 1; i < 24; i++) print \"row\", i }' </dev/null" \
+        --key "# " '{Alt-F1}' \
+        --key "*on-screen-one" "clear; awk 'BEGIN { for (i = 0; i < 4000; i++) print \"line\", i }' </dev/null; echo all-do\"\"ne"
+    for trip in 1 2 3 4 5 6 7 8; do
+        set -- "$@" --key "*line" '{Alt-F2}' --key "# " '{Alt-F1}'
+    done
+    set -- "$@" \
+        --key "*all-done" 'clear; moused tty01; (sleep 5; echo mo""ved) &' \
         --point "# " "-2000,-2000,0,500" \
         --cells "*moved" pointer \
         --key "*moved" '{Alt-F2}' \
         --cells "# " elsewhere \
         --key "# " '{Alt-F1}' \
         --cells "*moved" back \
-        --key "*moved" '' \
-        "$@"
+        --key "*moved" ''
+    if [ $video != mda ]; then
+        set -- "$@" \
+            --key "# " 'sysctl -w machdep.screen_off=2 >/dev/tty00' \
+            --display "screen_off: 600 -> 2" 'off {Shift}' \
+            --display "" on
+    fi
+    CPU=at VIDEO=$video TIMEOUT=${TIMEOUT:-600} \
+        python3 -I "$top/tests/harness/runtest.py" "$@" \
+        --key "# " 'echo "@ex""it 00" >/dev/tty00' \
+        --boot video-$video$case
 
     # The saved screens, each in its own file: screen.1 is the first
     # screen's login prompt, screen.4 the second screen's, screen.6 the
@@ -139,6 +158,40 @@ for video in ${ADAPTERS:-mda hercules cga ega}; do
     lacks 10 'on-screen-two'
     lacks 10 'on-screen-four'
 
+    # The saved screens with a numbered row are the second screen: once
+    # when its rows were written, once for each of the eight times it
+    # was shown while awk wrote on the first screen, and once when it
+    # was shown for the pointer.  The saved screens with one of awk's
+    # lines are the first screen: all but the last of them while awk was
+    # still writing.
+    shown=0
+    for f in $(grep -l '^row ' screen.[0-9]*); do
+        shown=$((shown + 1))
+        if ! awk '$1 == "row" { if ($2 != ++n) bad = 1 }
+            /^line / { bad = 1 }
+            END { exit bad || n != 23 }' $f; then
+            echo "video: with the $video, the second screen lost its rows while the first was written (${f#screen.} of screen.txt)" >&2
+            exit 1
+        fi
+    done
+    if [ $shown != 10 ]; then
+        echo "video: with the $video, the second screen was saved $shown times with its rows, not 10" >&2
+        exit 1
+    fi
+    last=$(grep -l '^all-done' screen.[0-9]* || :)
+    if [ $(echo $last | wc -w) -ne 1 ]; then
+        echo "video: with the $video, awk was done before the last switch, so the switches did not all come while it wrote" >&2
+        exit 1
+    fi
+    if ! awk '/^all-done/ { done = 1; exit }
+        { if ($1 != "line" || NF != 2 || n && $2 != last + 1) bad = 1
+          last = $2; n++ }
+        END { exit !(done && !bad && n >= 20 && last == 3999) }' $last
+    then
+        echo "video: with the $video, the first screen does not end with awk's last lines in order (${last#screen.} of screen.txt)" >&2
+        exit 1
+    fi
+
     # The getty on COM1 wrote "login: " just before the first line.
     tr -d '\r' < serial.txt | sed 's/^login: //' | grep '^screen ' > got || :
     cat cells.txt >> got
@@ -147,4 +200,4 @@ for video in ${ADAPTERS:-mda hercules cga ega}; do
         exit 1
     fi
 done
-echo "video: four screens that each keep their own text, the mouse's pointer on the screen it is on, and a display that goes off and comes on: with ${ADAPTERS:-an MDA, a Hercules card, a CGA and an EGA}"
+echo "video: four screens that each keep their own text, the mouse's pointer on the screen it is on, and a display that goes off and comes on: with ${ADAPTERS:-an MDA, a Hercules card, a CGA, and an EGA with a colour and with a monochrome monitor}"

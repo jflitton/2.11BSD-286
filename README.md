@@ -35,7 +35,8 @@ only make sense on a PDP-11 are left out.
 ## What you need
 
 - An AT-compatible 286 (386 or 486 should work fine as well)
-- An EGA or VGA display and keyboard, a terminal on a serial port, or both.
+- An MDA, Hercules, CGA, EGA or VGA display and keyboard, a terminal on a
+  serial port, or both.
 - 1MB of memory, or at least 2MB if several people will use it at once.
 - A 20MB or larger hard disk. It can be an IDE, MFM or RLL disk, a disk
   on an XT-IDE or XT-CF card, or a SCSI disk on an Adaptec AHA-1540/1542.

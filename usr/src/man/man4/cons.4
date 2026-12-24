@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cons.4	6.7 (2.11BSD) 2026/12/22
+.\"	@(#)cons.4	6.8 (2.11BSD) 2026/12/24
 .\"
-.TH CONS 4 "December 22, 2026"
+.TH CONS 4 "December 24, 2026"
 .UC 2
 .SH NAME
 cons, kbd \- the display and keyboard
@@ -19,8 +19,9 @@ minor device encoding:
 .ft R
 .SH DESCRIPTION
 The console is a PC's display and keyboard, as four terminals.
-Each is a screen of 25 lines of 80 columns on an EGA or a VGA, colour
-or monochrome, in the text mode the BIOS left it in.
+Each is a screen of 25 lines of 80 columns, in the text mode the BIOS
+left the display adapter in.
+The adapter can be an MDA, a Hercules card, a CGA, an EGA or a VGA.
 .I /dev/console
 is the first screen, and
 .I /dev/ttyv1
@@ -68,7 +69,7 @@ A kernel message also turns it on.
 A program's output does not.
 On a VGA, off means no picture and no sync: a monitor that knows VESA
 power saving sleeps, and an older one shows black.
-On an EGA, off means no picture.
+On any other adapter, off means no picture.
 .PP
 The bell is the speaker, for an eighth of a second.
 .SH "THE TERMINAL"
@@ -250,6 +251,9 @@ sysctl(8)
 The only layout is the US one.
 .PP
 There is no scrollback, no other font, and no more than 25 lines.
+.PP
+IBM's own CGA, and a card that copies it exactly, shows snow while the
+screen is written.
 .PP
 A kernel message printed from an interrupt while a program's output to
 the first screen is being drawn can appear in the middle of that
