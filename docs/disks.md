@@ -488,7 +488,11 @@ status register to pass the time. In QEMU, that read ends the reset, and
 the interrupt that the driver waits for never comes.
 
 `mtools` reads and writes MS-DOS diskettes through the raw device
-([mtools](../usr/src/local/mtools/README.286)). A diskette that holds a
+([mtools](../usr/src/local/mtools/README.286)). `mount` refuses such a
+diskette. A hard disk's label says which partitions hold a file system,
+and a diskette has no label, so `mount` checks the superblock itself: it
+takes no device whose superblock has sizes or counts that no file system
+has. A diskette that holds a
 file system with `/boot` and a kernel, and has the boot block
 `/mdec/fluboot` in its first sector, can boot the system
 ([booting](boot.md#from-a-diskette-with-a-file-system)). The root file

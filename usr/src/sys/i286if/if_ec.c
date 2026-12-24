@@ -248,6 +248,11 @@ ecattach()
 		}
 		sc->ds_irq = irq;
 		outb(sc->ds_port + EC_IDCFR, IDCFR_IRQ(irq));
+		/*
+		 * The controller's interrupt goes to the line from here
+		 * on.  The controller asks for none until dp_init.
+		 */
+		outb(sc->ds_port + EC_GACFR, GACFR_ON);
 		printf("ec%d at 0x%x irq %d: %s, 8K at 0x%lx, %s\n", unit,
 		    sc->ds_port, irq, ether_sprintf(sc->ds_addr),
 		    ecmem[ec_memidx(inb(sc->ds_port + EC_PCFR))],
@@ -262,13 +267,9 @@ ecattach()
 	return (unit);
 }
 
-/*
- * The controller's interrupt goes to the line from here on.
- */
 ecinit(unit)
 	int unit;
 {
-	outb(ec_softc[unit].ds_port + EC_GACFR, GACFR_ON);
 	dp_init(&ec_softc[unit]);
 }
 

@@ -6,14 +6,27 @@
  * emulates it can be compared to the bit.  The operands come from a
  * fixed sequence, built from integers, so that the program itself
  * needs no floating point to make them.  fpcw.s sets the control word,
- * for the rounding and precision of the last part.
+ * for the rounding and precision of the modes part, and has the
+ * instructions that the last two parts need one at a time.
  */
 #include <stdio.h>
 #include <math.h>
+#include <signal.h>
 
 double	modf(), frexp(), erf();		/* not in math.h */
 double	rndint();			/* fpcw.s */
 long	fistl();
+double	am0(), ar0(), as0(), ap0(), am1(), ar1(), as1(), ap1();
+double	am4(), ar4(), as4(), ap4(), am5(), ar5(), as5(), ap5();
+double	am6(), ar6(), as6(), ap6(), am7(), ar7(), as7(), ap7();
+
+/* The arithmetic instructions, in each form (fpcw.s). */
+double	(*aop[])() = {
+	am0, ar0, as0, ap0, am1, ar1, as1, ap1,
+	am4, ar4, as4, ap4, am5, ar5, as5, ap5,
+	am6, ar6, as6, ap6, am7, ar7, as7, ap7
+};
+#define	NAOP	(sizeof (aop) / sizeof (aop[0]))
 
 union dbl {
 	double	d;
@@ -68,6 +81,31 @@ px(d)
 	printf(" %04x%04x%04x%04x", u.w[3], u.w[2], u.w[1], u.w[0]);
 }
 
+/* The sign, the exponent and the top four bits of the fraction. */
+ptop(d)
+	double d;
+{
+	union dbl u;
+
+	u.d = d;
+	printf(" %04x", u.w[3]);
+}
+
+int	nsegv;
+
+/*
+ * A segmentation violation in stnull (fpcw.s): count it, and go on
+ * after the three bytes of the instruction.
+ */
+void
+segv(sig, code, scp)
+	int sig, code;
+	struct sigcontext *scp;
+{
+	nsegv++;
+	scp->sc_ip += 3;
+}
+
 main()
 {
 	register int i, m;
@@ -79,6 +117,8 @@ main()
 	static double half[] = {
 		2.5, -2.5, 3.5, -0.5, 0.5, 1000000000.5, -7.25, 0.0
 	};
+	static double spec[6];	/* infinities, zeros and two numbers */
+	union dbl u;
 	static char *text[] = {
 		"3.14159265358979", "1e-300", "6.02214076e23", "-0.000123",
 		"2.5", "-1e10", "0.1", "123456789.123456789", 0
@@ -237,6 +277,54 @@ main()
 		printf("\n   %02x\n", getsw() & 0x3F);
 	}
 	setcw(0x037F);
+
+	/*
+	 * Each arithmetic instruction in each of its forms (fpcw.s), on
+	 * every pair of two infinities, two zeros and two ordinary
+	 * numbers, and the exception flags each pair leaves.  A result
+	 * here is an infinity, a zero, the NaN for an invalid operation,
+	 * or a number that the top word tells from the others.  0x137F is
+	 * the usual control word with affine infinity, where the sign of
+	 * an infinity counts: 86Box's 287 has no other kind.
+	 */
+	printf("special\n");
+	spec[0] = 1.0 / zero;
+	spec[1] = -1.0 / zero;
+	spec[2] = zero;
+	spec[3] = -zero;
+	spec[4] = 1.5;
+	spec[5] = -2.0;
+	setcw(0x137F);
+	for (i = 0; i < 6; i++)
+		for (m = 0; m < 6; m++) {
+			clrex();
+			printf("%d%d", i, m);
+			for (n = 0; n < NAOP; n++) {
+				ptop((*aop[n])(spec[i], spec[m]));
+				if (n == NAOP / 2 - 1)
+					printf("\n  ");
+			}
+			printf(" %02x\n", getsw() & 0x3F);
+		}
+	clrex();
+	setcw(0x037F);
+
+	/*
+	 * A store through the null selector, of a number and of an
+	 * infinity: the emulator has one path for numbers and another for
+	 * the rest.  Neither may store anything.
+	 */
+	printf("null selector\n");
+	signal(SIGSEGV, segv);
+	for (i = 0; i < 2; i++) {
+		u.w[0] = u.w[1] = u.w[2] = u.w[3] = 0x5A5A;
+		nsegv = 0;
+		stnull(i ? spec[0] : spec[4], &u);
+		printf("%d: %d segmentation violation, %s\n", i, nsegv,
+		    u.w[0] == 0x5A5A && u.w[3] == 0x5A5A ? "nothing stored" :
+		    "stored in the data segment");
+	}
+	signal(SIGSEGV, SIG_DFL);
 
 	printf("done\n");
 	exit(0);

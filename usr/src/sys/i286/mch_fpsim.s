@@ -590,7 +590,9 @@ ENTRY fpfast
 .pcs:   mov     dx, [si+TF_CS]
         jmp     short .pnext
 .pss:   mov     dx, [si+TF_SS]
-.pnext: inc     bx
+.pnext: or      dx, dx                  ; a prefix with the null selector:
+        jz      .no0                    ;   0 in dx would mean no prefix
+        inc     bx
         loop    .pfx
 .no0:   jmp     .no
 .op:    cmp     al, 9Bh                 ; WAIT: nothing to wait for

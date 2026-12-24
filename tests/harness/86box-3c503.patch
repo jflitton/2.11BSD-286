@@ -1,0 +1,38 @@
+diff --git a/src/network/net_3c503.c b/src/network/net_3c503.c
+index 3c1f1b041..c55900a8f 100644
+--- a/src/network/net_3c503.c
++++ b/src/network/net_3c503.c
+@@ -86,6 +86,7 @@ typedef struct threec503_t {
+     } regs;
+ 
+     int dma_channel;
++    int nic_irq; /* the DP8390's interrupt request, before the gate array's mask */
+ } threec503_t;
+ 
+ #ifdef ENABLE_3COM503_LOG
+@@ -132,7 +133,10 @@ threec503_interrupt(void *priv, int set)
+             break;
+     }
+ 
+-    if (set)
++    /* The gate array passes the DP8390's request on only while the NIM
++       bit of GACFR is clear. */
++    dev->nic_irq = set;
++    if (set && !(dev->regs.gacfr & 0x80))
+         picint(1 << dev->base_irq);
+     else
+         picintc(1 << dev->base_irq);
+@@ -460,12 +464,8 @@ threec503_nic_hi_write(uint16_t addr, uint8_t val, void *priv)
+                 }
+             }
+ 
+-            if (!(val & 0x80))
+-                threec503_interrupt(dev, 1);
+-            else
+-                threec503_interrupt(dev, 0);
+-
+             dev->regs.gacfr = val;
++            threec503_interrupt(dev, dev->nic_irq);
+             break;
+ 
+         case 0x06:

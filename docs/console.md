@@ -249,9 +249,16 @@ are called `exta` and `extb`. A port always sends eight bits with no
 parity. The tty layer generates parity in software when asked for it, as
 upstream's does. The driver does not watch the port's modem lines, and
 assumes that an open port has a terminal on it. Closing a port that has
-`hup` set (`stty hup`) drops DTR. The driver moves one character at a
+`hup` set (`stty hup`) drops DTR. A port that no program has open takes
+no input: its interrupts are off, and what arrived meanwhile is dropped
+when the port is next opened. The driver moves one character at a
 time, and does not use a 16550's FIFO. `com.c`'s comments say why the
 driver writes a speed's divisor only when the speed changes.
+
+The kernel prints its messages on COM1 too, a character at a time
+without interrupts, whether or not a terminal is using the port. The
+terminal's output waits while a message goes out and carries on after
+it, and neither loses a character (`tests/serial`).
 
 ## The parallel port
 

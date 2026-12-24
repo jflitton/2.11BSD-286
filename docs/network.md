@@ -389,12 +389,18 @@ unless `ecirq` sets the line. The driver uses the BNC connector unless
 
     ec0 at 0x300 irq 5: 02:60:8c:12:34:56, 8K at 0xCC000, BNC
 
+The gate array holds the controller's interrupt back until it is told
+to let it through. The probe has it held back, and `ecattach` lets it
+through once the line has a handler.
+
 86Box's 3C503 requests its interrupt on the line that 86Box's own
 settings give, whatever the driver chose, so `tests/harness/runtest.py`
-sets that line to 5. The driver has run on 86Box's 3C503, the 8-bit
-card, at 0x300 with its window at 0xCC000, through all of
-`tests/network` (`NETCARD=3c503`). The driver has not yet run on a real
-card.
+sets that line to 5. It also requests the interrupt while the gate array
+holds it back, unless 86Box has `tests/harness/86box-3c503.patch` ([the
+emulator](../tests/README.md#the-emulator)). The driver has run on
+86Box's 3C503, the 8-bit card, at 0x300 with its window at 0xCC000,
+through all of `tests/network` (`NETCARD=3c503`), with that patch and
+without it. The driver has not yet run on a real card.
 
 ### The 3C509
 

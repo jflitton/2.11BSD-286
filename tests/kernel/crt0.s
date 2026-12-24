@@ -98,6 +98,38 @@ _rawsigaction:
 _outb:  out     0x80, al
         ret
 
+; loadfs(sel), loadgs(sel): load FS or GS with a selector.  peekfs(),
+; peekgs(): the byte at offset 0 of the segment FS or GS names.  Only a
+; 386 or a later processor has the two registers.  On a 286 each of
+; these instructions is an illegal one.  Each is two bytes long, for
+; init.c's skip, and is given as bytes because this file is assembled
+; for a 286.
+        global  _loadfs, _loadgs, _peekfs, _peekgs
+_loadfs:
+        mov     bx, sp
+        mov     ax, [bx+2]
+        db      0x8E, 0xE0      ; mov fs, ax
+        ret
+_loadgs:
+        mov     bx, sp
+        mov     ax, [bx+2]
+        db      0x8E, 0xE8      ; mov gs, ax
+        ret
+_peekfs:
+        push    si
+        xor     si, si
+        xor     ax, ax
+        db      0x64, 0xAC      ; fs lodsb
+        pop     si
+        ret
+_peekgs:
+        push    si
+        xor     si, si
+        xor     ax, ax
+        db      0x65, 0xAC      ; gs lodsb
+        pop     si
+        ret
+
 ; fpdiv(a, b, cw): a / b by the 287, with control word cw, as an
 ; integer.  With the zero divide exception unmasked, 1 / 0 is an error.
 ; On an AT-compatible machine the error is interrupt request 13, and the

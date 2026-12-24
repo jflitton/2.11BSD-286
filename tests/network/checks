@@ -19,6 +19,16 @@ already, and carry on in the background, where a second dhclient finds
 it.  The check then stops dhclient and removes /etc/resolv.conf, which
 the system did not have, for the checks after it.
 
+The irq check sends the router eight packets a second apart and takes
+their replies.  The card's driver looks at the card once a second even
+with no interrupt from it, and says "interrupts lost" when that look
+has found work five times running.  So with a card whose interrupt
+never comes the replies still arrive, late, and the check is that the
+driver has not said so: a 3C503 whose gate array is left holding the
+controller's interrupt back fails here.  (86Box's 3C503 passes the
+interrupt whatever the gate array is told, unless it has
+tests/harness/86box-3c503.patch.)
+
 The ntpset check sets the clock from an NTP server on the host (ntpd.py),
 which says that the time is an hour later than the system's clock has
 it, and to a system an hour ahead says what its clock had.  ntp -s must
@@ -112,6 +122,12 @@ dhclient: card 10.0.2.15, already running
 dhclient: lo0: not an Ethernet interface
 1
 1
+== irq
+ping -c 8 10.0.2.2 | grep -c "8 packets received"
+dmesg | grep -c "interrupts lost"
+--
+1
+0
 == ntest
 cp /mnt/d/ntest .; chmod +x ntest
 ./ntest; echo "status $?"
