@@ -1,6 +1,6 @@
 .\"	pkg.8: the 286 port's own
 .\"
-.TH PKG 8 "December 22, 2026"
+.TH PKG 8 "December 24, 2026"
 .UC 4
 .SH NAME
 pkg \- install software from packages
@@ -29,6 +29,20 @@ It records what each package installed, so it can remove it again
 and check that nothing has changed.
 Its commands and what they print follow FreeBSD's
 .IR pkg .
+.PP
+An interrupt stops
+.IR pkg .
+If it comes while a package is being installed,
+.I pkg
+first undoes that install,
+or finishes it if the whole package has been read.
+If
+.I pkg
+is killed, or the system is reset, during an install,
+the next
+.I pkg
+says which install was stopped.
+Installing that package again removes what was left of it.
 .PP
 Options before the command are
 .IR pkg 's
@@ -331,6 +345,12 @@ It does the same for the sources installed,
 but installs none that are not.
 .B pkg upgrade
 installs the fixes to them.
+.PP
+Such an upgrade removes nothing until every package of it is installed.
+If one fails to install, the files and packages that were to be removed stay,
+.I pkg
+says that the upgrade is not finished,
+and the same command again finishes it.
 Installing the system installs
 .I pkg
 too, if it is not there.
@@ -351,6 +371,12 @@ its sources.
 /var/db/pkg/download	packages while they are installed
 .br
 /var/db/pkg/lock	while pkg changes things
+.br
+/var/db/pkg/dropped	files an unfinished upgrade has kept
+.br
+/var/db/pkg/installing	the package being installed
+.br
+/var/db/pkg/stopped	installs that were stopped part way
 .br
 /usr/local/gunzip	which unpacks packages
 .SH DIAGNOSTICS

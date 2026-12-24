@@ -204,6 +204,13 @@ def wait_for(ready, seconds=20):
     return True
 
 
+def default_sigint():
+    """For Popen's preexec_fn.  pkg leaves a signal ignored if it starts with that
+    signal ignored, and tests/run.sh runs this test in the background, where the
+    interrupt is ignored."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def stopped_add(path, sig, ready):
     """Runs pkg add on the package at path and sends pkg the signal sig part of the way
     through.  pkg reads the package from a FIFO, which gets only its first three fifths,
@@ -216,7 +223,7 @@ def stopped_add(path, sig, ready):
     os.mkfifo(fifo)
     data = open(path, 'rb').read()
     p = subprocess.Popen([PKG, '-r', ROOT, 'add', fifo], stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, text=True)
+                         stderr=subprocess.STDOUT, text=True, preexec_fn=default_sigint)
     ok = False
     try:
         with open(fifo, 'wb') as f:
@@ -224,7 +231,12 @@ def stopped_add(path, sig, ready):
             f.flush()
             ok = wait_for(ready)
             p.send_signal(sig if ok else signal.SIGKILL)
-            p.wait()
+            try:
+                p.wait(20)
+            except subprocess.TimeoutExpired:   # the signal did not end it
+                ok = False
+                p.kill()
+                p.wait()
     except BrokenPipeError:     # pkg gave up before it had read that much
         p.wait()
     # The FIFO is closed first.  If pkg was killed, its gunzip is still reading the
@@ -1249,10 +1261,11 @@ def main():
           '...keeps a file the package that did not arrive was to take over', out)
     check(in_root('bin/d') and record('base-d') and 'Deinstalling base-d' not in out,
           '...and does not remove the package the server dropped', out)
+    checked = pkg('check', 'base-a', 'base-b', 'base-d')
     check("pkg: the upgrade of the system is not finished, so nothing of the system has "
-          "been removed.\nType `pkg upgrade' to finish it.\n" in out and
-          pkg('check', 'base-a', 'base-b', 'base-d')[0] == 0,
-          '...and says so, with every file still as its record has it', out)
+          "been removed.\nType the same command again to finish it.\n" in out and
+          checked[0] == 0,
+          '...and says so, with every file still as its record has it', (checked, out))
     MISSING.clear()
     code, out = pkg('upgrade', '-y')
     check(code == 0 and 'Upgrading base-b from 2 to 3' in out and 'Deinstalling base-d-1' in
@@ -1342,7 +1355,8 @@ def main():
           'installing the package again replaces what the killed pkg left', out)
     # At the question, pkg has nothing to undo, and an interrupt ends it at once.
     p = subprocess.Popen([PKG, '-r', ROOT, 'delete', 'stop'], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         preexec_fn=default_sigint)
     asked = b''
     while not asked.endswith(b'[y/N]: '):
         c = os.read(p.stdout.fileno(), 1)
@@ -1350,7 +1364,11 @@ def main():
             break
         asked += c
     p.send_signal(signal.SIGINT)
-    p.communicate()
+    try:
+        p.communicate(timeout=20)
+    except subprocess.TimeoutExpired:   # the signal did not end it
+        p.kill()
+        p.communicate()
     check(asked.endswith(b'[y/N]: ') and p.returncode == -signal.SIGINT and record('stop')
           and not os.path.exists(os.path.join(DB, 'lock')),
           'an interrupt at the question ends pkg, and removes its lock', (asked, left()))

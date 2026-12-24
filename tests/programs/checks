@@ -896,6 +896,11 @@ wc -c <r/usr/local/share/hello/big | tr -d ' '
 $P delete -y hello
 ls r
 $P add /mnt/d/pdp11-1.pkg; echo $?
+mkdir r/usr r/usr/local r/usr/local/slow
+($P add /mnt/d/slow-1.pkg >out 2>&1 & sleep 3; kill -15 $!; wait) 2>/dev/null
+grep -c interrupted out
+ls -a r/usr/local/slow | wc -l | tr -d ' '
+ls r/var/db/pkg
 --
 0
 	/usr/local/man/cat8/pkg.0
@@ -930,6 +935,9 @@ The operation will free 68 KiB.
 var
 pkg: can't install /mnt/d/pdp11-1.pkg: built for 2.11BSD:1:pdp11, not 2.11BSD:1:i286
 1
+1
+2
+installed
 == printenv
 HOME=/x printenv HOME
 printenv | grep -c '^PATH='

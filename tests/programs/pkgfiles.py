@@ -5,7 +5,9 @@ usage: pkgfiles.py DIR
 
 DIR gets hello-1.0.pkg and hello-1.1.pkg, a script and its files, and
 pdp11.pkg, a package for another system.  hello-1.1 has a file of more
-than 64K, which pkg 0.7 could not install.
+than 64K, which pkg 0.7 could not install.  slow-1.pkg has 300 small
+files, so that it takes the 286 long enough to install that the check can
+stop pkg part of the way.
 """
 import os
 import subprocess
@@ -44,6 +46,8 @@ def main():
             "usr/local/share/hello/big": (b"x" * 69999 + b"\n", 0o644)})
         build(work, out, "pdp11", "1", {"usr/x": (b"x\n", 0o644)},
               abi="2.11BSD:1:pdp11")
+        build(work, out, "slow", "1", {
+            "usr/local/slow/f%03d" % i: (b"file %d\n" % i, 0o644) for i in range(300)})
 
 
 if __name__ == "__main__":

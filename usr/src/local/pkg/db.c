@@ -170,6 +170,24 @@ addentry(struct record *r, struct entry *e)
 	r->n++;
 }
 
+/* Takes m's "config /path" line out, if it has one: the record no longer has path */
+static void
+unconfig(struct meta *m, const char *path)
+{
+	char *s = m->extra, *e;
+	size_t n = strlen(path);
+
+	for (; s && (e = strchr(s, '\n')); s = e + 1)
+		if (!strncmp(s, "config /", 8) && (size_t)(e - s) == 8 + n &&
+		    !strncmp(s + 8, path, n)) {
+			/* the rest moves down over the line (2.11BSD has no memmove) */
+			do
+				*s++ = *++e;
+			while (*e);
+			return;
+		}
+}
+
 void
 dropentry(struct record *r, const char *path)
 {
@@ -177,11 +195,31 @@ dropentry(struct record *r, const char *path)
 
 	if (!e)
 		return;
+	unconfig(&r->m, path);
 	free(e->path);
 	free(e->target);
 	for (r->n--; e < r->e + r->n; e++)
 		*e = e[1];
 	free(r->ix);		/* the entries after it have moved */
+	r->ix = NULL;
+	r->ixsize = r->ixn = 0;
+}
+
+void
+dropmarked(struct record *r)
+{
+	int i, n = 0;
+
+	for (i = 0; i < r->n; i++)
+		if (r->e[i].type)
+			r->e[n++] = r->e[i];
+		else {
+			unconfig(&r->m, r->e[i].path);
+			free(r->e[i].path);
+			free(r->e[i].target);
+		}
+	r->n = n;
+	free(r->ix);		/* the entries have moved */
 	r->ix = NULL;
 	r->ixsize = r->ixn = 0;
 }

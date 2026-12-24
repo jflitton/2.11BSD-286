@@ -21,11 +21,29 @@
  * and nothing is done if not; removing the package leaves it. A package's kernel (a
  * "kernel /path" line) keeps the one it replaces as PATH.old, as the kernel's Makefile
  * does, and runs only once the system is started again.
+ *
+ * An upgrade of the system removes nothing until all of it is installed. A file that
+ * moves from one of the system's packages to another would otherwise be gone from when
+ * the first is upgraded until the second is, and for good if the second fails. So while
+ * removals are deferred (defer_removals), the upgrade of one of the system's packages
+ * keeps the files its new version no longer has. They stay in its record, and the file
+ * dropped lists them. The package that now has such a file takes it over as usual. Once
+ * every package of the system is installed, remove_dropped removes the files in the list
+ * that no package took.
+ *
+ * pkg can be stopped part of the way. A signal waits until the install in hand is
+ * finished or undone (hold, release). A reset, or a kill, leaves pkg no chance to undo.
+ * So while pkg installs a package, the file installing names the package, the time and
+ * pkg's process. The next pkg to change things finds that file, says so, and moves its
+ * line to the file stopped (recover). When the same package is installed again, pkg
+ * removes the stopped install's temporaries from each directory it comes to, and replaces
+ * a file in the way that no package has, if the file is as new as the stopped install.
  */
 #include "pkg.h"
 #include "tar.h"
 
 #define METAMAX	4096
+#define NDEAD	4		/* the stopped installs of one package that pkg tidies up after */
 
 /*
  * A file read, to be put in place once the whole package has been read. There is one for
@@ -68,6 +86,10 @@ struct inst {
 	int cfgtook;
 	char **took, **whose;	/* the paths taken over, and the package each was in */
 	int ntook, captook;
+	int noted;		/* the file installing names this install */
+	int dead[NDEAD];	/* the processes of this package's installs that were stopped, */
+	int ndead;		/* how many, */
+	long since;		/* and when the first of them began */
 	char err[600];
 };
 
@@ -102,6 +124,35 @@ made(const char *path, void *arg)
 	addentry(&s->new, &e);
 }
 
+struct sweep {
+	struct inst *s;
+	const char *dir;
+};
+
+/* listdir's: removes name from the directory if it is a temporary of a stopped install */
+static int
+sweeptmp(const char *name, void *arg)
+{
+	struct sweep *w = arg;
+	char *end, *p;
+	long pid;
+	int i;
+
+	if (strncmp(name, ".pkg-", 5))
+		return 0;
+	pid = strtol(name + 5, &end, 10);
+	if (end == name + 5 || *end != '-')
+		return 0;
+	for (i = 0; i < w->s->ndead; i++)
+		if (w->s->dead[i] == pid) {
+			p = pathjoin(w->dir, name);
+			unlink(p);
+			free(p);
+			break;
+		}
+	return 0;
+}
+
 /* make path's parent directories, recording those made */
 static int
 parents(struct inst *s, const char *target)
@@ -127,6 +178,13 @@ parents(struct inst *s, const char *target)
 				if (!strcmp(s->made[r], dir))
 					break;
 			s->lastmade = r >= 0;
+			if (s->ndead && !s->lastmade) {
+				struct sweep w;
+
+				w.s = s;
+				w.dir = dir;
+				listdir(dir, sweeptmp, &w);
+			}
 			return 0;
 		}
 	}
@@ -242,7 +300,9 @@ in_the_way(struct inst *s, const char *path, const char *target)
 		}
 		fail(s, "/%s already exists, from package %s", path, who);
 		free(who);
-	} else
+	} else if (s->ndead && st.st_ctime >= s->since)
+		return 0;	/* a stopped install of this package left it */
+	else
 		fail(s, "/%s already exists, and is not from a package", path);
 	return -1;
 }
@@ -325,6 +385,116 @@ tmpof(struct inst *s, struct entry *e)
 			return s->pend[i].how == PUT ? tmpname(s, &s->pend[i]) : NULL;
 	}
 	return NULL;
+}
+
+/* The file installing names the install in hand. It is on the disk before the install
+   makes its first file. */
+static void
+noting(struct inst *s)
+{
+	char *path = rootpath(PKGDIR "/installing"), *line;
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+	if (fd >= 0) {
+		line = xsprintf("%s\t%s\t%ld\t%d\n", s->new.m.name, s->new.m.version,
+			(long)time(NULL), (int)getpid());
+		write(fd, line, strlen(line));
+		free(line);
+		fsync(fd);
+		close(fd);
+		s->noted = 1;
+	}
+	free(path);
+}
+
+/* The installs of this package that were stopped, from the file stopped */
+static void
+stoppedbefore(struct inst *s)
+{
+	char *path = rootpath(PKGDIR "/stopped"), *text = readfile(path, NULL, TEXTMAX);
+	char *p = text, *line, *f[4];
+	long t;
+
+	while (text && (line = nextline(&p)))
+		if (splittab(line, f, 4) == 4 && !strcmp(f[0], s->new.m.name)) {
+			t = strtol(f[2], NULL, 10);
+			if (!s->ndead || t < s->since)
+				s->since = t;
+			if (s->ndead < NDEAD)
+				s->dead[s->ndead++] = (int)strtol(f[3], NULL, 10);
+		}
+	free(text);
+	free(path);
+}
+
+/* Takes name's lines out of the file stopped: it is installed whole, or removed */
+static void
+forget_stopped(const char *name)
+{
+	char *path = rootpath(PKGDIR "/stopped"), *text = readfile(path, NULL, TEXTMAX);
+	char *p = text, *line, *out, *tab;
+	size_t n = 0, l, k = strlen(name);
+
+	if (text) {
+		out = xmalloc(strlen(text) + 2);
+		while ((line = nextline(&p))) {
+			tab = strchr(line, '\t');
+			if (tab && (size_t)(tab - line) == k && !strncmp(line, name, k))
+				continue;
+			l = strlen(line);
+			memcpy(out + n, line, l);
+			out[n + l] = '\n';
+			n += l + 1;
+		}
+		if (n == 0)
+			unlink(path);
+		else
+			writefile(path, out, n);
+		free(out);
+		free(text);
+	}
+	free(path);
+}
+
+/* listdir's: removes name from the directory arg */
+static int
+rmname(const char *name, void *arg)
+{
+	char *p = pathjoin(arg, name);
+
+	unlink(p);
+	free(p);
+	return 0;
+}
+
+void
+recover(void)
+{
+	char *dir = rootpath(PKGDIR "/download"), *path = rootpath(PKGDIR "/installing");
+	char *text = readfile(path, NULL, 512), *list, *old, *new, *line, *p, *f[4];
+
+	/* no pkg is running, so a download here is one a stopped pkg left */
+	listdir(dir, rmname, dir);
+	free(dir);
+	if (text) {
+		list = rootpath(PKGDIR "/stopped");
+		p = new = xstrdup(text);
+		line = nextline(&p);
+		if (line && splittab(line, f, 4) == 4 && validname(f[0]) && validversion(f[1])) {
+			old = readfile(list, NULL, TEXTMAX);
+			p = xsprintf("%s%s", old ? old : "", text);
+			writefile(list, p, strlen(p));
+			free(p);
+			free(old);
+			warn("an install of %s-%s was stopped part of the way, and may have left "
+				"files.\nInstalling %s again removes them.", f[0], f[1], f[0]);
+		}
+		unlink(path);
+		free(new);
+		free(list);
+		free(text);
+	}
+	free(path);
 }
 
 static int
@@ -586,6 +756,8 @@ end(void *arg)
 				return 1;
 			}
 		}
+		stoppedbefore(s);
+		noting(s);
 		announce(s);
 		return 0;
 	}
@@ -669,15 +841,14 @@ as_installed(struct entry *e)
 	return same;
 }
 
-/* Removes the file (not a directory) that e of m's package installed at p, but leaves a
-   config file that has been changed: -1 if it can't */
+/* Removes the file (not a directory) that a package installed at p, as e says, but leaves
+   a config file that has been changed: -1 if it can't */
 static int
-remove_entry(struct meta *m, struct entry *e, const char *p)
+remove_entry(struct entry *e, const char *p, int config)
 {
 	struct stat st;
 
-	if (e->type == 'f' && metahas(m, "config", e->path) && lstat(p, &st) == 0 &&
-	    !as_installed(e)) {
+	if (e->type == 'f' && config && lstat(p, &st) == 0 && !as_installed(e)) {
 		say("Kept /%s, which has been changed\n", e->path);
 		return 0;
 	}
@@ -706,7 +877,7 @@ remove_leftovers(struct inst *s)
 		if (e->type == 'd')
 			dirs[nd++] = p;
 		else {
-			remove_entry(&s->old.m, e, p);
+			remove_entry(e, p, metahas(&s->old.m, "config", e->path));
 			free(p);
 		}
 	}
@@ -714,6 +885,129 @@ remove_leftovers(struct inst *s)
 	for (i = 0; i < nd; i++)
 		free(dirs[i]);
 	free(dirs);
+}
+
+static int deferring;
+
+void
+defer_removals(int on)
+{
+	deferring = on;
+}
+
+/*
+ * What an upgrade of one of the system's packages does in place of remove_leftovers
+ * while removals are deferred. The old version's files that the new one doesn't have stay
+ * on the disk and in the new record, and the file dropped gets a line for each: the
+ * package, the path, and "config" for a config file. A config file also keeps its config
+ * line in the new record, so that check and delete still treat it as one.
+ */
+static void
+keep_dropped(struct inst *s)
+{
+	char *path = rootpath(PKGDIR "/dropped"), *line;
+	int i, n = s->old.n, fd = -1, config;
+
+	for (i = 0; i < n; i++) {
+		struct entry *e = &s->old.e[i];
+
+		if (findentry(&s->new, e->path))
+			continue;
+		if (fd < 0 && (fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644)) < 0) {
+			/* nowhere to list them: removed now, as they were before */
+			remove_leftovers(s);
+			break;
+		}
+		config = e->type == 'f' && metahas(&s->old.m, "config", e->path);
+		line = xsprintf("%s\t%s%s\n", s->new.m.name, e->path, config ? "\tconfig" : "");
+		write(fd, line, strlen(line));
+		free(line);
+		if (config) {
+			line = xsprintf("%sconfig /%s\n", s->new.m.extra ? s->new.m.extra : "",
+				e->path);
+			free(s->new.m.extra);
+			s->new.m.extra = line;
+		}
+		addentry(&s->new, e);
+	}
+	if (fd >= 0)
+		close(fd);
+	free(path);
+}
+
+/* remove_dropped's: r's entries that are marked are removed from its record, and the
+   directories among them from the disk */
+static int
+dropped_done(struct record *r, char **dirs, int nd)
+{
+	int i, ret;
+
+	rmdirs(dirs, nd);
+	for (i = 0; i < nd; i++)
+		free(dirs[i]);
+	free(dirs);
+	dropmarked(r);
+	ret = writerecord(r);
+	freerecord(r);
+	return ret;
+}
+
+/*
+ * Every package of the system is installed, so the files in the list dropped that are
+ * still in their package's record are removed: no other package took them. A package's
+ * lines come together, and its record is read and written once. -1 if a record couldn't
+ * be written.
+ */
+int
+remove_dropped(void)
+{
+	char *path = rootpath(PKGDIR "/dropped"), *line, *cur = NULL, **dirs = NULL, *f[3], *p;
+	struct reader rd;
+	struct record r;
+	struct entry *e;
+	int len, n, nd = 0, have = 0, ret = 0;
+
+	if (openreader(&rd, path) < 0) {
+		free(path);
+		return 0;
+	}
+	hold();
+	line = xmalloc(LINEMAX);
+	for (;;) {
+		len = readline(&rd, line, LINEMAX);
+		n = len > 0 ? splittab(line, f, 3) : 0;
+		if (len == -1 || (n >= 2 && (!cur || strcmp(cur, f[0])))) {
+			if (have && dropped_done(&r, dirs, nd) < 0)
+				ret = -1;
+			free(cur);
+			cur = NULL;
+			have = 0;
+			if (len == -1)
+				break;
+			cur = xstrdup(f[0]);
+			if (validname(cur) && readrecord(cur, &r) == 0) {
+				have = 1;
+				nd = 0;
+				dirs = xmalloc((r.n + 1) * sizeof(char *));
+			}
+		}
+		if (n < 2 || !have || !(e = findentry(&r, f[1])) || !e->type)
+			continue;
+		p = pathjoin(root, e->path);
+		if (e->type == 'd')
+			dirs[nd++] = p;
+		else {
+			remove_entry(e, p, n == 3);
+			free(p);
+		}
+		e->type = 0;
+	}
+	closereader(&rd);
+	unlink(path);
+	free(line);
+	free(path);
+	release();
+	return ret;
 }
 
 /*
@@ -874,7 +1168,8 @@ check_paths(struct inst *s)
 /*
  * Reads package file into t as the system's gunzip decompresses it: 0 if it was all read
  * and gunzip found it whole; -1 if not, with *err saying why when t hasn't; or what a
- * callback of t's returned to stop, gunzip then being stopped too.
+ * callback of t's returned to stop, gunzip then being stopped too. A signal that asks pkg
+ * to stop ends the reading, with -1.
  */
 static int
 unpack(const char *file, struct tar *t, const char **err)
@@ -908,8 +1203,12 @@ unpack(const char *file, struct tar *t, const char **err)
 	}
 	close(in);
 	close(p[1]);
-	while (!r && (n = read(p[0], buf, sizeof(buf))) > 0)
+	while (!r && !interrupted && (n = read(p[0], buf, sizeof(buf))) > 0)
 		r = tar_feed(t, buf, n);
+	if (!r && interrupted) {
+		*err = "interrupted";
+		r = -1;
+	}
 	if (r)
 		kill(pid, SIGTERM);	/* before the pipe closes, which gunzip would report */
 	close(p[0]);
@@ -1016,6 +1315,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 		warn("can't open %s: %s", file, strerror(errno));
 		return -1;
 	}
+	hold();
 	r = unpack(file, &t, &gzerr);
 	if (r == 0 && tar_finish(&t) < 0)
 		r = -1;
@@ -1074,7 +1374,9 @@ install_file(const char *file, const char *from, const char *server, const char 
 				say("Type `reboot' to start the new kernel, %s.  The old one is %s.old.\n",
 					kern[i], kern[i]);
 		freev(kern);
-		if (s->have_old)
+		if (s->have_old && deferring && ofsystem(&s->old.m) && ofsystem(&s->new.m))
+			keep_dropped(s);
+		else if (s->have_old)
 			remove_leftovers(s);
 		s->new.installed = time(NULL);
 		s->new.from = xstrdup(from);
@@ -1092,7 +1394,15 @@ install_file(const char *file, const char *from, const char *server, const char 
 			handover(s);
 			if (!s->have_old)
 				keepmessage(&s->new.m);
+			if (s->ndead)
+				forget_stopped(s->new.m.name);
 		}
+	}
+	if (s->noted) {
+		char *note = rootpath(PKGDIR "/installing");
+
+		unlink(note);
+		free(note);
 	}
 	for (i = 0; i < s->ntook; i++) {
 		free(s->took[i]);
@@ -1111,6 +1421,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 	freerecord(&s->new);
 	if (s->have_old)
 		freerecord(&s->old);
+	release();
 	return ok ? 0 : -1;
 }
 
@@ -1203,6 +1514,7 @@ remove_package(const char *name, const char *prefix)
 		return -1;
 	}
 	say("%sDeinstalling %s-%s...\n", prefix, r.m.name, r.m.version);
+	hold();
 	dirs = xmalloc(r.n * sizeof(char *) + 1);
 	for (i = 0; i < r.n; i++) {
 		struct entry *e = &r.e[i];
@@ -1212,7 +1524,7 @@ remove_package(const char *name, const char *prefix)
 			dirs[nd++] = p;
 			continue;
 		}
-		if (remove_entry(&r.m, e, p) < 0)
+		if (remove_entry(e, p, metahas(&r.m, "config", e->path)) < 0)
 			ret = -1;
 		free(p);
 	}
@@ -1225,9 +1537,11 @@ remove_package(const char *name, const char *prefix)
 		unlink(path);
 		free(path);
 		drop_shells(&r.m, NULL);
+		forget_stopped(name);
 	} else
 		warn("%s is only partly removed; its record is kept", name);
 	freerecord(&r);
+	release();
 	return ret;
 }
 

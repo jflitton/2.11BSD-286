@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.19"
+#define PKG_VERSION	"0.20"
 #define FORMAT		2	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -75,6 +75,17 @@ uint32_t crc32(uint32_t crc, const unsigned char *p, size_t n);	/* gzip's: crc32
 int crcfile(const char *path, uint32_t *crc);
 int lock(void);
 void unlock(void);
+/*
+ * Stopping pkg. Once catch_signals is called, an interrupt, a hang-up or a terminate
+ * signal ends pkg at once: it removes the download in hand and the lock first. Between
+ * hold and release the signal only sets interrupted, and pkg ends at the release, so what
+ * is done there is finished or undone, not left half done.
+ */
+extern volatile int interrupted;	/* the signal that came while pkg held it off, or 0 */
+void catch_signals(void);
+void hold(void);
+void release(void);
+void downloading(const char *path);	/* the download in hand; NULL when there's none */
 char *size_str(long n);			/* as "12 KiB", in a static buffer */
 void datestr(long t, char *out);	/* as "2026-12-05 10:30 UTC": out has 21 bytes */
 int match(const char *re, const char *s);	/* a little regular expression: ^ $ . * */
@@ -124,6 +135,7 @@ void freerecord(struct record *r);
 void addentry(struct record *r, struct entry *e);
 struct entry *findentry(struct record *r, const char *path);
 void dropentry(struct record *r, const char *path);	/* takes path out, if it's there */
+void dropmarked(struct record *r);	/* takes out every entry whose type was set to 0 */
 int listinstalled(char ***names);	/* sorted, NULL-ended; returns how many */
 char *owner(const char *path, int dirs);	/* the installed package that has path (or
 					   made it, if dirs and it's a directory), or NULL */
@@ -134,6 +146,14 @@ int install_file(const char *file, const char *from, const char *server,
 						   that version is installed */
 int remove_package(const char *name, const char *prefix);	/* refuses while a shell
 						   of its is in use */
+/*
+ * An upgrade of the system removes nothing until all of it is installed (install.c).
+ * While removals are deferred, an upgrade of one of the system's packages keeps the files
+ * its new version no longer has. remove_dropped removes those no other package took.
+ */
+void defer_removals(int on);
+int remove_dropped(void);
+void recover(void);		/* once pkg has the lock: what a pkg that was stopped left */
 void showmessages(void);	/* the messages of the packages newly installed, once */
 int check_package(struct record *r);	/* says what has changed; -1 if anything */
 int package_meta(const char *file, struct meta *m);
