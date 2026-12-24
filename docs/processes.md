@@ -681,14 +681,18 @@ traps as floating point simulator faults. A core dump, `ptrace` and
 The emulator gives the 287's results, to the bit. That includes its
 precision and rounding control, its exceptions and their masked
 responses, and its projective infinity. The emulator differs from a 287
-in three ways:
+in four ways:
 
 - A denormal or unnormal operand is normalized first, as a 387 does.
 - An unmasked exception leaves the destination and the stack as they
   were. The process gets `SIGFPE` when the instruction ends, with the
   exception flags cleared, as `npxintr` leaves them.
-- `fptan` leaves 1 in ST(0) and the tangent in ST(1), as a 387 does,
-  and the transcendental instructions take any operand a 387 takes.
+- `fptan` leaves 1 in ST(0) and the tangent in ST(1), as a 387 does.
+- The transcendental instructions take operands outside the 287's limits,
+  as a 387 does. For `fptan` this goes only so far, because the emulator
+  doesn't first subtract multiples of pi from the angle. The 287's limit
+  is pi/4. The emulator's tangent is correct up to about 10 radians, loses
+  precision beyond that, and is wrong above about 20.
 
 The emulator goes back to the process after 256 instructions, or sooner
 if another process is to run, and the next trap carries on. Otherwise a

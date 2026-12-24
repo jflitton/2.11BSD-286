@@ -447,10 +447,18 @@ recvfrom()
 	struct iovec aiov;
 	int len;
 
-	u.u_error = copyin(uap->fromlenaddr, (caddr_t)&len,
-	   sizeof (len));
-	if (u.u_error)
-		return;
+	/*
+	 * 80286: with no place for the address, its length is not read.
+	 * A program may then give a null pointer for the length too.  The
+	 * PDP-11 can read address 0, but here a null pointer is a fault.
+	 */
+	if (uap->from) {
+		u.u_error = copyin(uap->fromlenaddr, (caddr_t)&len,
+		   sizeof (len));
+		if (u.u_error)
+			return;
+	} else
+		len = 0;
 	msg.msg_name = uap->from;
 	msg.msg_namelen = len;
 	msg.msg_iov = &aiov;

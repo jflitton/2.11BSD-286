@@ -23,8 +23,10 @@
  *   were.  The process gets SIGFPE when the instruction ends, with the
  *   exception flags cleared, as npxintr leaves them after a 287's.
  * - FPTAN leaves 1 in ST(0) and the tangent in ST(1), as a 387 does.
- *   A 287 defines only their ratio.  The transcendental instructions
- *   also give results outside the 287's ranges, as a 387's do.
+ *   A 287 defines only their ratio.
+ * - The transcendental instructions also give results outside the 287's
+ *   ranges, as a 387's do.  FPTAN does not reduce its operand, so its
+ *   result loses precision above about 10, and is wrong above about 20.
  */
 #ifdef FPSIM
 #ifdef KERNEL
