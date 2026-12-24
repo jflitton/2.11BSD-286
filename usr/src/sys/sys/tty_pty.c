@@ -418,7 +418,12 @@ again:
 		wakeup((caddr_t)&tp->t_canq);
 		return (0);
 	}
-	while (uio->uio_resid > 0) {
+	/*
+	 * 80286: cc is not 0 here when the writer has waited for space in
+	 * the middle of a piece.  The rest of the last piece was lost
+	 * without the test for it, as nothing is left in uio by then.
+	 */
+	while (uio->uio_resid > 0 || cc > 0) {
 		if (cc == 0) {
 			cc = MIN(uio->uio_resid, BUFSIZ);
 			cp = locbuf;
