@@ -112,7 +112,7 @@ int	forkswap = 0;		/* (patchable) if not 0, every new process
  * newproc --
  *	Create a new process -- the internal version of system call fork.
  *	It returns the new process to the old one, or NULL if the
- *	process table filled while it waited for a buffer.
+ *	process table filled while it waited for memory or a buffer.
  */
 struct proc *
 newproc(isvfork)
@@ -136,17 +136,34 @@ newproc(isvfork)
 	 * the structure written from the buffer (swapout).  Meanwhile
 	 * p_addr is the buffer's data, for anything that reads the
 	 * structure.  Another process may take the last place in the
-	 * process table while this process waits for the buffer.
+	 * process table while this process waits for the memory or the
+	 * buffer: malloc sleeps when it writes a text segment to the swap
+	 * device to use its memory (xuncore).
+	 *
+	 * From here until the new process has its memory, this process
+	 * must stay where it is.  Its segments are copied, or written to
+	 * the swap device, from the addresses they have now, and both
+	 * can sleep.  So the swapper is kept off this process (SLOCK), as
+	 * physio keeps it off.  2.11BSD made the new process the running
+	 * one while it was written, which left this process in a state
+	 * the swapper passes over (SIDL).  Here this process stays the
+	 * running one, and its first sleep ends that state.
 	 */
+	rip = u.u_procp;
+	rip->p_flag |= SLOCK;
 	bp = NULL;
-	if ((forkswap && u.u_procp != &proc[0]) ||
+	if ((forkswap && rip != &proc[0]) ||
 	    (a = malloc(coremap, USIZE)) == NULL) {
 		bp = geteblk();
-		if (freeproc == NULL) {
-			brelse(bp);
-			return (NULL);
-		}
 		a = bftopaddr(bp);
+	}
+	if (freeproc == NULL) {
+		if (bp != NULL)
+			brelse(bp);
+		else
+			mfree(coremap, USIZE, a);
+		rip->p_flag &= ~SLOCK;
+		return (NULL);
 	}
 
 	/*
@@ -336,6 +353,7 @@ again:
 		setrq(rpp);
 		splx(s);
 	}
+	rip->p_flag &= ~SLOCK;
 	rpp->p_flag |= SSWAP;
 	if (isvfork) {
 		/*

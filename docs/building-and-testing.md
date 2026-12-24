@@ -150,6 +150,7 @@ sh tests/run.sh -t both programs network  # the system's own build, then the cro
 sh tests/run.sh -j 3 ccom libc programs   # up to three at once
 sh tests/run.sh 'self/progs.sh new'       # a script with its arguments
 ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
+ONLY=ram,sd sh tests/run.sh kernel        # only some of its boots
 ```
 
 - As each suite ends, `run.sh` prints one line that says PASS or FAIL,
@@ -162,7 +163,9 @@ ONLY=kermit-transfer sh tests/run.sh programs   # only some checks
 - `ONLY` names checks of `tests/programs` or `tests/network`, separated
   by spaces or commas. The suite then runs only those checks, and leaves
   out its steps at a terminal. `tests/network` always runs its `setup`
-  check too, which brings the network up.
+  check too, which brings the network up. For `tests/kernel`, `ONLY`
+  names boots instead, separated by commas: the cases in
+  `tests/kernel/run.sh`.
 - Every run and build in a checkout shares `obj/root/root.fs`, so
   `run.sh` refuses to start while another run or a build is going in the
   same checkout. It also warns you if the sources changed during a run.

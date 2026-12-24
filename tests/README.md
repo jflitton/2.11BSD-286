@@ -210,7 +210,19 @@ above cover the rest.
   that together need more memory than the kernel has available, so that some
   are swapped out and back in.
 
-  The second boot runs the same test on a 486 with 64 MB (`CPU=486dx`),
+  The test program also asks for what the kernel must refuse: a signal
+  trampoline or a `sigreturn` context with the kernel's own segments, the
+  name of a socket that has none, a socket address of 2000 bytes, and
+  program files whose headers give impossible segments. Each of these must
+  end in an error or a signal, and the kernel must carry on.
+
+  The next two boots add a hard disk that holds nothing the system uses,
+  SCSI and then IDE. The test program writes to a partition of that disk,
+  closes it and opens the drive again at once, while the blocks are still
+  waiting in the driver. The blocks must reach their own partition and no
+  other part of the disk ([disks](../docs/disks.md#tested-and-not)).
+
+  The fourth boot runs the same test on a 486 with 64 MB (`CPU=486dx`),
   from a diskette that holds `/boot`, the kernel, and the root as
   `miniroot`, as the install diskette does. `/boot` must load the miniroot,
   and the kernel must use only the memory below 16 MB, which the test's
@@ -219,15 +231,17 @@ above cover the rest.
   and frees the segment, and must then get a fault when it uses either
   ([processes](../docs/processes.md#a-386-or-a-later-processor)).
 
-  The test then boots thirteen more times with the root file system and the
+  The test then boots fourteen more times with the root file system and the
   swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit cards, and
   SCSI ([disks](../docs/disks.md)). On these boots the test also reads and
   writes a partition directly and keeps files of 300K, and afterwards
   `tools/fsck.py` checks what the kernel left on the disk. On one boot every
   new process is made as when no memory at all is free for it, on the swap
-  device ([processes](../docs/processes.md#swapping)).
+  device ([processes](../docs/processes.md#swapping)). On another, a
+  process forks 240 times while the swapper is short of memory, and each
+  child must have its parent's memory as it was at the `fork`.
 
-  Seven of the thirteen boot from the hard disk itself, where the BIOS
+  Eight of the fourteen boot from the hard disk itself, where the BIOS
   starts the boot block, which loads `/boot`, which loads `/unix`
   ([booting](../docs/boot.md)). Three others, loaded from a diskette, need
   cards that 86Box lacks, and are skipped unless the cards were added to
@@ -241,6 +255,9 @@ above cover the rest.
   clock. On the second, the Adaptec's probe first tries two parallel-port
   addresses, which do not read 0xFF as an empty port does, and the probe
   must pass over both within 2 s.
+
+  `ONLY=ram,sd sh tests/run.sh kernel` runs only the boots named. The
+  names are those of the cases in `tests/kernel/run.sh`.
 - `tests/memtest` starts memtest as a user would, by typing its name at
   `/boot`. It starts memtest once from a diskette on the PS/2, with a
   `miniroot` beside it that `/boot` must not load, and once from a SCSI

@@ -69,6 +69,30 @@ _getcs: mov     ax, cs
 _getds: mov     ax, ds
         ret
 
+; rawsigaction(off, sel, sig, sa): the kernel's sigaction with any far
+; address, sel:off, as the trampoline.  The C library's stub always
+; passes the program's own code segment there.  sa is in the data
+; segment.  Nothing is asked about the old action.
+        global  _rawsigaction
+_rawsigaction:
+        push    bp
+        mov     bp, sp
+        xor     ax, ax
+        push    ax
+        push    ax
+        push    ds
+        push    word [bp+10]
+        push    word [bp+8]
+        push    word [bp+6]
+        push    word [bp+4]
+        mov     bx, sp
+        mov     cx, ss
+        mov     ax, 31          ; sigaction
+        int     0x30
+        mov     sp, bp
+        pop     bp
+        ret
+
 ; outb(): an instruction a process may not execute.
         global  _outb
 _outb:  out     0x80, al

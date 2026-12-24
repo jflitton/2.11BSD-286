@@ -165,7 +165,8 @@ noname:
 	MBZAP(nam, 0, MT_SONAME);
 	u.u_error = SOACCEPT(so, nam);
 	if (uap->name) {
-		if (namelen > nam->m_len)
+		/* 80286: unsigned, so that a negative length is too long */
+		if ((u_int)namelen > nam->m_len)
 			namelen = nam->m_len;
 		/* SHOULD COPY OUT A CHAIN HERE */
 		(void) copyout(mtod(nam, caddr_t), uap->name,
@@ -392,6 +393,13 @@ sendit(s, mp, flags)
 		auio.uio_resid += iov->iov_len;
 		}
 	if (mp->msg_name) {
+		/*
+		 * 80286: the name is copied into sabuf, which holds MLEN
+		 * bytes of it.  The length is the process's, and nothing
+		 * had checked it.
+		 */
+		if ((u_int)mp->msg_namelen > MLEN)
+			{ u.u_error = EINVAL; return; }
 		to = (struct mbuf *)sabuf;
 		MBZAP(to, mp->msg_namelen, MT_SONAME);
 		u.u_error =
@@ -403,7 +411,8 @@ sendit(s, mp, flags)
 	if (mp->msg_accrights) {
 		rights = (struct mbuf *)ribuf;
 		MBZAP(rights, mp->msg_accrightslen, MT_RIGHTS);
-		if (mp->msg_accrightslen > MLEN)
+		/* 80286: unsigned, so that a negative length is too long */
+		if ((u_int)mp->msg_accrightslen > MLEN)
 			{ u.u_error = EINVAL; return; }
 		u.u_error = copyin(mp->msg_accrights, mtod(rights, caddr_t),
 				mp->msg_accrightslen);
@@ -686,7 +695,8 @@ getsockname()
 	u.u_error = SOGETNAM(fp->f_socket, m);
 	if (u.u_error)
 		return;
-	if (len > m->m_len)
+	/* 80286: unsigned, so that a negative length is too long */
+	if ((u_int)len > m->m_len)
 		len = m->m_len;
 	u.u_error = copyout(mtod(m, caddr_t), uap->asa, (u_int)len);
 	if (u.u_error)

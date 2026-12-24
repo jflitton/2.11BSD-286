@@ -33,6 +33,8 @@ struct sd {
 	struct	pcgeom sd_geom;
 	u_int	sd_spc;		/* sectors per cylinder */
 	int	sd_target;
+	int	sd_queued;	/* its transfers, queued or in the command
+				   that is out (pcdkclose) */
 } sd[NSD];
 int	nsd;			/* how many were found */
 static char sdlooked;		/* 1 while scanning, 2 when done */
@@ -213,7 +215,9 @@ sdclose(dev, flag, mode)
 	dev_t dev;
 	int flag, mode;
 {
-	return (pcdkclose(&sd[dkunit(dev)].sd_dk, dev, mode));
+	register struct sd *sp = &sd[dkunit(dev)];
+
+	return (pcdkclose(&sp->sd_dk, dev, mode, &sp->sd_queued));
 }
 
 daddr_t
@@ -319,6 +323,7 @@ sdintr(how)
 	register struct buf *bp = sdcur, *np;
 	register struct ccb *cp = &sdccb;
 	register int key;
+	struct sd *sp;
 	static int failed;
 
 	if (bp == NULL || sdtab.b_active == 0)
@@ -380,12 +385,16 @@ sdintr(how)
 		dk_busy &= ~(1 << (sd_dkn + dkunit(bp->b_dev)));
 #endif
 	sdcur = NULL;
+	sp = &sd[dkunit(bp->b_dev)];	/* a command's are all one drive's */
 	while (bp != NULL) {
 		np = bp->av_forw;
 		bp->b_resid = bp->b_flags & B_ERROR ? bp->b_bcount : 0;
 		iodone(bp);
+		sp->sd_queued--;
 		bp = np;
 	}
+	if (sp->sd_queued == 0 && (sp->sd_dk.dk_flags & DKF_CLOSING))
+		wakeup((caddr_t)&sp->sd_queued);
 	if (sdalone)
 		sdalone--;
 	sdtab.b_active = 0;
@@ -474,6 +483,7 @@ sdstrategy(bp)
 	bp->b_cylin = (bp->b_blkno + sp->sd_start +
 	    sp->sd_dk.dk_parts[dkpart(bp->b_dev)].p_offset) / sp->sd_spc;
 	s = splbio();
+	sp->sd_queued++;
 	disksort(&sdtab, bp);
 	if (sdtab.b_active == 0 && bioplug == 0)
 		sdstart();

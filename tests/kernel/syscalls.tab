@@ -36,3 +36,9 @@ rmdir	p
 segalloc	l	null
 segsize	Pl
 segfree	P
+socket	iii
+socketpair	iiip
+getpeername	ipp
+getsockname	ipp
+sendto	ipiipi
+gettimeofday	pp

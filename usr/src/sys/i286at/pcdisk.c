@@ -221,12 +221,29 @@ pcdkopen(dk, dev, mode, strat, name, gp, startp)
 	return (0);
 }
 
-pcdkclose(dk, dev, mode)
+/*
+ * A disk driver's close routine.  When the drive's last open partition
+ * is closed, wait until the drive has no transfer left to do, as
+ * raclose does (pdpuba/ra.c).  The next open reads the label again, and
+ * while it does the drive has no partitions and no PC partition
+ * (pcdklabel).  A block written through the buffers can still be in the
+ * driver's queue when its device is closed.  The driver works out the
+ * block's sector when it starts the transfer, so a block left in the
+ * queue would be written over some other part of the drive.
+ *
+ * *queued is the driver's count of the drive's transfers, queued or
+ * with the drive.  The driver changes it at splbio.  When the count
+ * reaches 0 and DKF_CLOSING is set, the driver wakes up whoever sleeps
+ * on queued.  May sleep.
+ */
+pcdkclose(dk, dev, mode, queued)
 	register struct dkdevice *dk;
 	dev_t dev;
 	int mode;
+	register int *queued;
 {
 	register int mask = 1 << dkpart(dev);
+	int s;
 
 	if (mode == S_IFCHR)
 		dk->dk_copenmask &= ~mask;
@@ -235,6 +252,15 @@ pcdkclose(dk, dev, mode)
 	else
 		return (EINVAL);
 	dk->dk_openmask = dk->dk_bopenmask | dk->dk_copenmask;
+	if (dk->dk_openmask == 0) {
+		dk->dk_flags |= DKF_CLOSING;
+		s = splbio();
+		while (*queued)
+			sleep((caddr_t)queued, PRIBIO);
+		splx(s);
+		dk->dk_flags &= ~DKF_CLOSING;
+		wakeup((caddr_t)dk);
+	}
 	return (0);
 }
 

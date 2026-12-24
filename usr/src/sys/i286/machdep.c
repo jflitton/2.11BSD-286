@@ -1060,6 +1060,17 @@ sendsig(p, sig, mask)
 	int oonstack;
 	uaddr_t n;
 
+	/*
+	 * The trampoline is whatever far address the process gave
+	 * sigaction, and the return to the process loads it into CS.  It
+	 * must be in a code segment of the process's own.  A selector of
+	 * the kernel's code there would make that return one within ring
+	 * 0, to an offset the process chose.
+	 */
+	if (!selok(USEL((uaddr_t)u.u_pcb.pcb_sigc), 1)) {
+		fatalsig(SIGILL);
+		return;
+	}
 	oonstack = u.u_sigstk.ss_flags & SA_ONSTACK;
 	/*
 	 * Allocate space for the signal frame.

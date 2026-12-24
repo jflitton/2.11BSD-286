@@ -58,6 +58,16 @@ drive is first opened, with code they share (`sys/i286at/pcdisk.c`).
 - If there is no table, or no entry for 2.11BSD, the system uses the
   whole disk.
 
+A drive is read this way again each time it is opened after all its
+partitions were closed. So when the last of a drive's partitions is
+closed, the close waits until the driver has done every transfer it
+holds for the drive (`pcdkclose`), as the close of 2.11BSD's `ra`
+driver does. A driver adds a partition's start to a block's number
+when it starts the transfer, and while the table and the label are
+being read the drive has no partitions. A block still waiting then
+would be written at the same number counted from the drive's first
+sector.
+
 Either way, the disk label (`sys/h/disklabel.h`) is the second sector of
 the system's PC partition, and the partitions in the label are counted
 from the start of the PC partition. So the code that reads, checks and
@@ -591,7 +601,7 @@ boot as `sd0`, change `wd0` to `sd0` in the new root's `/etc/fstab`.
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk thirteen times. Seven of
+`tests/kernel` runs the kernel on a hard disk fourteen times. Eight of
 the runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
 read, so those runs load the kernel from a diskette. So does the run
@@ -612,6 +622,7 @@ runs with an 8-bit card that has no ROM.
 | XT-CF | 20 MB, and a second of 20 MB with nothing on it | starts at the second track | both drives in the 8-bit mode; `wdtest` never gives one command, with the time limit set to 5 seconds | a diskette |
 | Lo-tech 8-bit IDE adapter | 17 MB | the whole disk | sectors addressed by number, one at a time | a diskette |
 | SCSI | 20 MB, ID 0 | starts at the second track | adapter at 0x330, interrupt request 11, DMA channel 5 | the disk, through the adapter's BIOS; `/boot` uses its default |
+| SCSI | 20 MB, ID 0, with a swap area of 8 MB | starts at the second track | the same adapter; `ahatest` delays the end of each command, and the test program runs a process that forks 240 times | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 2.6 GB, ID 5 | starts at sector 5,000,000 | adapter at 0x334, interrupt request 10, DMA channel 6, adapter BIOS off; `ahatest` ignores one interrupt, never sends one command, and fails one command for several transfers, with the time limit set to 5 seconds | a diskette, with `diskroot` changed |
 
 In each run the test program:
@@ -656,6 +667,25 @@ disk were slow, because the emulator's own disk answers before a second
 transfer can be queued. Without `ahatest`, no write is ever joined to
 another, and nothing arrives while a command for several transfers is
 outstanding.
+
+The second SCSI boot is for the swap area
+([swapping](processes.md#swapping)). The test program runs a process of
+about 100K that forks 240 times, thirty children at once, on a machine
+with room for about four of them. Each child checks that its memory is
+its parent's as it was at the `fork`. With `ahatest` the parent spends
+much of its time writing a child to the swap area, and the swapper,
+which puts out the process longest in memory, must not put the parent
+out until the child is written.
+
+Two more boots have the root on the RAM disk and a hard disk beside it,
+SCSI on one and IDE on the other, so that nothing has the hard disk open
+but the test program. The test program writes 24K through the buffers to
+a partition, closes it, opens the drive again at once, and reads the
+24K back directly, six times. `ahatest` and `wdtest` delay each
+interrupt to the next clock tick, so the blocks are still in the
+driver's queue at the close. What is read must be what was written, and
+afterwards the first 100K of the drive, which is before that partition,
+must be unchanged.
 
 The emulated PS/2's BIOS, as the tests set it up, does not boot from a
 drive on an IDE controller. So for the IDE boots the emulator also gets
