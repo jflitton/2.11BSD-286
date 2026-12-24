@@ -1,0 +1,6 @@
+screen /dev/console
+screen /dev/ttyv1
+screen /dev/ttyv3
+cells pointer 1
+cells elsewhere 1
+cells back 1

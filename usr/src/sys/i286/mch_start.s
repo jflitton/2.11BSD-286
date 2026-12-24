@@ -24,7 +24,8 @@
         extern  _main, trapret
         extern  _idt:wrt DGROUP
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
-        global  _bootinfo, _basemem, _extmem, _crtcport, _isvga, _biosmouse
+        global  _bootinfo, _basemem, _extmem, _crtcport, _crtmode, _adapter
+        global  _biosmouse
         global  _cpu386
         global  _hdparm
         global  _gdt, _ktss
@@ -42,8 +43,12 @@ _extmem:
 _crtcport:
         resw    1               ; the display's CRT controller: 3B4h for
                                 ;   monochrome, 3D4h for colour
-_isvga:
-        resw    1               ; 1 if the display is a VGA, 0 if not
+_crtmode:
+        resw    1               ; what the BIOS last wrote to the display
+                                ;   adapter's mode register
+_adapter:
+        resw    1               ; the display adapter: 2 a VGA, 1 an EGA,
+                                ;   0 an MDA, a Hercules card or a CGA
 _biosmouse:
         resw    1               ; 1 if the BIOS found a PS/2 mouse
 _cpu386:
@@ -126,29 +131,49 @@ rdheads:
         pop     ds
 
 ; The display.  Every BIOS keeps the CRT controller's port in its data
-; area, at 40:63h.  Only a VGA's BIOS answers INT 10h AX=1A00h.  BL is
-; then the display in use: 7 is a VGA with a monochrome monitor, 8 one
-; with a colour monitor.  The console reads registers back only on a
-; VGA, because an EGA's cannot be read (cons.c).  pusha keeps the
-; registers that some video BIOSes change.
+; area, at 40:63h, and at 40:65h what it last wrote to the mode register
+; of an MDA, a Hercules card or a CGA, which cannot be read.  Only a
+; VGA's BIOS answers INT 10h AX=1A00h.  BL is then the display in use: 7
+; is a VGA with a monochrome monitor, 8 one with a colour monitor, and 1
+; and 2 are an MDA and a CGA that the machine has beside its VGA.  Only
+; an EGA's or a VGA's BIOS answers INT 10h AH=12h BL=10h: any other
+; leaves BL as it was.  Linux asks the same two questions
+; (arch/i386/boot/video.S).  The console reads registers back only on a
+; VGA, because an EGA's cannot be read, and turns each kind of adapter's
+; picture off in its own way (cons.c).  pusha keeps the registers that
+; some video BIOSes change.
         pusha
         push    es
         mov     ax, 0x40
         mov     es, ax
         mov     ax, [es:0x63]
+        mov     bl, [es:0x65]
         pop     es
         mov     [_crtcport], ax
-        mov     word [_isvga], 0
+        xor     bh, bh
+        mov     [_crtmode], bx
+        mov     word [_adapter], 0
         mov     ax, 0x1A00
         int     0x10
         cmp     al, 0x1A
-        jne     .novga
+        jne     .ega
         cmp     bl, 7
         je      .vga
         cmp     bl, 8
-        jne     .novga
-.vga:   mov     word [_isvga], 1
-.novga:
+        je      .vga
+        cmp     bl, 1
+        je      .old
+        cmp     bl, 2
+        je      .old
+.ega:   mov     ah, 0x12
+        mov     bl, 0x10
+        int     0x10
+        cmp     bl, 0x10
+        je      .old
+        mov     word [_adapter], 1
+        jmp     short .old
+.vga:   mov     word [_adapter], 2
+.old:
 ; Whether the BIOS found a mouse on the PS/2 mouse port: bit 2 of the
 ; equipment word (INT 11h), which only a PS/2's BIOS, or one with a
 ; mouse port, sets.  Linux 1.x and 2.0 ask the BIOS the same way

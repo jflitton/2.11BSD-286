@@ -41,28 +41,51 @@ system writes to COM1.
 
 ## The screens
 
-The console driver is `usr/src/sys/i286/cons.c`. The display is an EGA
-or a VGA, colour or monochrome, which the BIOS leaves in its 80 by 25
-text mode. The kernel does not change the mode. Before the kernel leaves
-real mode, its start code (`mch_start.s`) asks the BIOS for the CRT
-controller's port, which says whether the display is monochrome, and
-asks whether the display is a VGA. After that the kernel never calls the
-BIOS.
+The console driver is `usr/src/sys/i286/cons.c`. The display adapter is
+an MDA, a Hercules card, a CGA, an EGA or a VGA, which the BIOS leaves
+in its 80 by 25 text mode. The kernel does not change the mode. Before
+the kernel leaves real mode, its start code (`mch_start.s`) asks the
+BIOS for the CRT controller's port, which says whether the display is
+monochrome. It also asks whether the adapter is a VGA, an EGA or
+neither, with the two BIOS calls that Linux uses (`video.S`). After that
+the kernel never calls the BIOS.
 
 Most of an EGA's registers can only be written. Reading one gives
 nonsense, and writing that back scrambles the display. So the kernel
-reads registers back only on a VGA. The two registers the screens need,
-the CRT controller's start address and cursor location, can be read on
-both.
+reads registers back only on a VGA. The cursor location, which the
+kernel reads once to find where the BIOS left the cursor, can be read on
+every adapter. The start address cannot be read on the oldest adapters,
+and the kernel only writes it.
 
-The text memory, 32K at B8000 (B0000 for monochrome), has room for eight
-screens of 4,000 bytes, and each of the four screens in the table above
-gets one. Choosing which screen is shown takes one write to the CRT
-controller's start address. Nothing is copied, and a screen keeps what is
-on it while another is shown. One of the kernel's segment descriptors
-covers all of the screens. The first screen keeps what the BIOS and the
-boot programs wrote, and the kernel continues below that text. The other
-screens start clear.
+An EGA or a VGA has 32K of text memory at B8000 (B0000 for monochrome),
+and a CGA has 16K. That is room for the four screens in the table above,
+each in a page of 4K. Choosing which screen is shown takes one write to
+the CRT controller's start address. Nothing is copied, and a screen
+keeps what is on it while another is shown. One of the kernel's segment
+descriptors covers all of the screens. The first screen keeps what the
+BIOS and the boot programs wrote, and the kernel continues below that
+text. The other screens start clear.
+
+An MDA has 4K, which is room for one screen, and the same 4K answers at
+every page's address. So when the kernel starts, it writes to each
+page's last cell and sees whether the pages below keep what they had.
+Linux's `mdacon` tells 4K of memory from 8K the same way. The kernel
+does not ask whether the adapter is an MDA or a Hercules card: what the
+memory does decides. 86Box's Hercules card starts with 4K, like an MDA.
+
+On an adapter without four pages, the screen shown is in the adapter's
+memory, and each other screen is in a page of ordinary memory. The
+kernel takes 16K for those pages when it starts. Showing another screen
+copies the screen shown to its page and the other screen from its page
+to the adapter, 4,000 bytes each way. Linux, FreeBSD's syscons and pcvt,
+and NetBSD's `vga` keep every screen in ordinary memory and copy on
+every adapter. This driver copies only where it has to, because a copy
+has to wait. The keyboard interrupt that asks for another screen can
+come while a process is drawing, and the drawing has already worked out
+where its cells are. So on these adapters a switch waits while either
+of the two screens is being drawn, and is made when that drawing ends
+(`cnswitch`, `cnlater`). With pages in the adapter's memory nothing
+moves, and a switch never waits.
 
 A screen draws text as soon as it is written. When there is output, the
 tty layer calls the driver's start routine, which empties the output
@@ -86,7 +109,13 @@ pressed or released and no move of the mouse. cons(4) says what turns
 the display on again. On a VGA the picture and the sync go off, so a
 monitor that supports VESA power saving goes to sleep. On an EGA only
 the picture goes off, through the attribute controller, because the
-registers that hold the other bits cannot be read. The kernel counts the
+registers that hold the other bits cannot be read. On an MDA, a Hercules
+card or a CGA the picture goes off through the adapter's mode register.
+That register cannot be read either, so the kernel writes what the BIOS
+says it last wrote there, with the picture's bit clear, and writes the
+BIOS's value back to turn the picture on. FreeBSD writes fixed values
+instead (`vga_blank_display`), and its value for a CGA also takes the
+colour from a composite monitor. The kernel counts the
 seconds itself, apart from the time of day, so setting the clock does
 not turn the display off. 4.3BSD and 4.4BSD had nothing like this. The
 timer is in the kernel, as in FreeBSD's syscons and OpenBSD's wscons,
@@ -284,8 +313,8 @@ already has that interrupt, opening the port fails with `EBUSY`.
 
 ## Tests
 
-`tests/vt`, `tests/system`, `tests/lp` and `tests/mouse` test these
-drivers ([what each suite
+`tests/vt`, `tests/system`, `tests/video`, `tests/lp` and `tests/mouse`
+test these drivers ([what each suite
 checks](../tests/README.md#what-each-suite-checks)). The test printer is
 never busy, so no test covers how the driver waits for a printer that is
 busy or off line.
@@ -300,6 +329,10 @@ busy or off line.
 - The screens, the keyboard and the display going off have run on a
   real machine, but no test can hear the bell, and no printer has been
   on a real parallel port.
+- An MDA, a Hercules card and a CGA have run only in 86Box, not on a
+  real adapter. 86Box's MDA does not turn its picture off, so that is
+  tested only with the Hercules card, which the kernel turns off the
+  same way.
 - The driver finds the parallel port's interrupt from the port's
   address alone. A port that uses a different interrupt prints one
   character each time the clock checks.

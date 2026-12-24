@@ -201,6 +201,7 @@ startup()
 	slotproc[0] = &proc[0];
 
 	loginit();
+	cnattach();
 #if NLP > 0
 	lpattach();		/* after loginit, so its message is kept */
 #endif
