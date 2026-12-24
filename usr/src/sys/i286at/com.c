@@ -114,6 +114,7 @@ comopen(dev, flag)
 {
 	register struct tty *tp;
 	register int unit = minor(dev), port;
+	int n;
 
 	if (unit >= NCOM || !compresent[unit])
 		return (ENXIO);
@@ -126,6 +127,12 @@ comopen(dev, flag)
 		tp->t_flags = ANYP | ECHO | XTABS | CRMOD;
 		tp->t_ispeed = tp->t_ospeed = B9600;
 		comspeed(unit, B9600);
+		/*
+		 * What arrived while the port was closed is not for
+		 * whoever opens it now.
+		 */
+		for (n = 0; n < 16 && (inb(port + LSR) & LSR_RXRDY); n++)
+			(void) inb(port + DATA);
 	} else if (tp->t_state & TS_XCLUDE && u.u_uid != 0)
 		return (EBUSY);
 	if (!comattached[unit]) {
@@ -146,6 +153,7 @@ comclose(dev, flag)
 	register struct tty *tp = &com_tty[unit];
 
 	(*linesw[tp->t_line].l_close)(tp, flag);
+	outb(comport[unit] + IER, 0);	/* a closed port takes no input */
 	if (tp->t_state & TS_HUPCLS)
 		outb(comport[unit] + MCR, MCR_OUT2);	/* DTR off: hang up */
 	ttyclose(tp);
@@ -196,7 +204,8 @@ comioctl(dev, cmd, addr, flag)
 
 /*
  * Interrupt: take every character that has arrived, and send another
- * if the last one has gone.
+ * if the last one has gone.  A character for a port that is not open
+ * is dropped, as dh.c and dz.c drop it.
  */
 /*ARGSUSED*/
 static
@@ -206,11 +215,14 @@ comintr(unit, tf)
 {
 	register struct tty *tp = &com_tty[unit];
 	register int port = comport[unit], lsr;
+	int c;
 
 	for (;;) {
 		lsr = inb(port + LSR);
 		if (lsr & LSR_RXRDY) {
-			(*linesw[tp->t_line].l_rint)(inb(port + DATA), tp);
+			c = inb(port + DATA);
+			if (tp->t_state & TS_ISOPEN)
+				(*linesw[tp->t_line].l_rint)(c, tp);
 			continue;
 		}
 		if ((lsr & LSR_THRE) && (tp->t_state & TS_BUSY)) {
@@ -235,8 +247,16 @@ comstart(tp)
 	ttyowake(tp);
 	if (tp->t_outq.c_cc == 0)
 		goto out;
-	if ((inb(port + LSR) & LSR_THRE) == 0)
+	/*
+	 * The port may be busy with a character that is not this
+	 * terminal's, but one of the kernel's messages (comcnputc).  The
+	 * interrupt when that character has gone must start the output
+	 * again, and comintr does that only for a terminal that is busy.
+	 */
+	if ((inb(port + LSR) & LSR_THRE) == 0) {
+		tp->t_state |= TS_BUSY;
 		goto out;
+	}
 	c = getc(&tp->t_outq);
 	if (tp->t_flags & (RAW | LITOUT))
 		c &= 0xff;
@@ -252,21 +272,27 @@ out:
 
 /*
  * Print a character on COM1, if there is one.  Waits for the port to be
- * ready, but not for ever.
+ * ready, but not for ever.  Interrupts are off from the look at the
+ * port to the write.  Otherwise comintr could give the port a character
+ * of the terminal's in between, and this one would replace it.
  */
 comcnputc(c)
 	int c;
 {
-	register int timo;
+	register int timo, s;
 
 	if (!compresent[0])
 		return;
 	if (c == '\n')
 		comcnputc('\r');
-	timo = 30000;
-	while ((inb(comport[0] + LSR) & LSR_THRE) == 0)
-		if (--timo == 0)
-			break;
-	outb(comport[0] + DATA, c);
+	for (timo = 30000; ; ) {
+		s = intsoff();
+		if ((inb(comport[0] + LSR) & LSR_THRE) || --timo == 0) {
+			outb(comport[0] + DATA, c);
+			intson(s);
+			return;
+		}
+		intson(s);
+	}
 }
 #endif /* NCOM */

@@ -25,6 +25,7 @@
         extern  _idt:wrt DGROUP
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
         global  _bootinfo, _basemem, _extmem, _crtcport, _isvga, _biosmouse
+        global  _cpu386
         global  _hdparm
         global  _gdt, _ktss
         global  pmode           ; where a process's kernel stack begins.
@@ -45,6 +46,8 @@ _isvga:
         resw    1               ; 1 if the display is a VGA, 0 if not
 _biosmouse:
         resw    1               ; 1 if the BIOS found a PS/2 mouse
+_cpu386:
+        resw    1               ; 1 if the processor is a 386 or later
 _hdparm:
         resb    32              ; the BIOS's tables for the AT disk
                                 ;   controller's two drives (wd.c)
@@ -69,6 +72,27 @@ rdheads:
         mov     cx, BI_SIZE / 2
         rep movsw
         mov     ds, ax
+
+; Is the processor a 386 or a later one?  In real mode a 286 keeps bits
+; 12 to 14 of the flags clear whatever is popped into them, and a 386
+; keeps what is popped.  They are cleared again at once: bit 14 is the
+; nested task flag, which an IRET in protected mode acts on.  A 386 has
+; two segment registers more, which mch_trap.s must see to.
+        pushf
+        pop     ax
+        or      ah, 0x70
+        push    ax
+        popf
+        pushf
+        pop     ax
+        xor     bx, bx
+        test    ah, 0x70
+        jz      .is286
+        inc     bx
+.is286: mov     [_cpu386], bx
+        and     ah, 0x8F
+        push    ax
+        popf
 
         int     0x12            ; the BIOS is not there to ask later
         mov     [_basemem], ax

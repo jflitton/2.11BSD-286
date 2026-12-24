@@ -128,6 +128,25 @@ the process now running has no such segment. `trap` sees that the frame
 is the kernel's, puts the null selector in ES and continues. The
 interrupted code was not using ES, or it would have loaded ES since.
 
+### A 386 or a later processor
+
+The system runs on a 386 or a 486 as it does on a 286, and uses nothing
+that a 286 lacks. Those processors have two more segment registers, FS
+and GS, which a program can load although the compiler never does. A
+segment register keeps the descriptor it was loaded with until it is
+loaded again, whatever happens to the segment meanwhile. The kernel
+reloads DS and ES on the way back to a process, but it does not save FS
+and GS. A process could load one of them, then free the segment or have
+the kernel move it, and still reach the memory where the segment was.
+
+So the start-up code finds out whether the processor is a 386 or later
+(`cpu386`, `mch_start.s`), and on such a processor every entry to the
+kernel loads the null selector into FS and GS. Whatever a process loaded
+there is gone by the time the process goes on. A program can still use
+the two registers between one entry and the next, which is of no use to
+it, since a clock interrupt is an entry too. `tests/kernel` checks this
+on its boot with a 486.
+
 ## System calls
 
 ```
@@ -658,6 +677,16 @@ in three ways:
   exception flags cleared, as `npxintr` leaves them.
 - `fptan` leaves 1 in ST(0) and the tangent in ST(1), as a 387 does,
   and the transcendental instructions take any operand a 387 takes.
+
+The emulator goes back to the process after 256 instructions, or sooner
+if another process is to run, and the next trap carries on. Otherwise a
+program whose 64K code segment holds nothing but 287 instructions would
+keep the kernel for good.
+
+The kernel variable `fpslow` keeps the emulator from the assembly, so
+that the C code runs every instruction. `tests/fpu` sets it with
+`tools/kpatch.py` for one of its boots, to check the C code against the
+same results.
 
 An emulated instruction is slower than the 287's. A loop of floating
 point in `awk` takes about 17 times as long as with a 287, and

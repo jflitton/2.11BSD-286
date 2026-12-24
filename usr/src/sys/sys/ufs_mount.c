@@ -168,6 +168,7 @@ mountfs(dev, flags, ip)
 	int needclose = 0;
 	int chrdev, (*ioctl)();
 	struct	partinfo dpart;
+	struct fs __far *sp;
 
 	error =
 	    (*bdevsw[major(dev)].d_open)(dev, ronly ? FREAD : FREAD|FWRITE, S_IFBLK);
@@ -198,6 +199,23 @@ mountfs(dev, flags, ip)
 	needclose = 1;
 	tp = bread(dev, SBLOCK);
 	if (tp->b_flags & B_ERROR)
+		goto out;
+	/*
+	 * 80286: refuse a block that cannot be a superblock.  The
+	 * diskette driver has no label to say what a diskette holds, so
+	 * the check above lets every diskette through, an MS-DOS one
+	 * too.  A superblock is written back changed as soon as it is
+	 * mounted, and its two counts index the lists of free blocks
+	 * and free inodes.  The sizes are checked as fsck checks them.
+	 */
+	sp = (struct fs __far *)mapin(tp);
+	if ((daddr_t)sp->fs_isize <= SUPERB + 1 ||
+	    (daddr_t)sp->fs_isize >= sp->fs_fsize ||
+	    sp->fs_nfree < 0 || sp->fs_nfree > NICFREE ||
+	    sp->fs_ninode < 0 || sp->fs_ninode > NICINOD)
+		error = EINVAL;
+	mapout(tp);
+	if (error)
 		goto out;
 	for (mp = &mount[0]; mp < &mount[NMOUNT]; mp++)
 		if (mp->m_inodp != 0 && dev == mp->m_dev) {

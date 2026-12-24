@@ -26,7 +26,7 @@
 %include "mch_defs.inc"
 
         extern  _trap, _syscall, _intr, _ast, _spllower
-        extern  _runrun, _cpl, _ipending, _spending, _noproc
+        extern  _runrun, _cpl, _ipending, _spending, _noproc, _cpu386
         global  _idt, trapret, _intnest
         global  _tr_popes, _tr_popds, _tr_iret
 ; Nothing links to these.  They are in the symbol table so that a
@@ -48,6 +48,16 @@ _intnest:
 ; The processor pushes an error code itself for these five exceptions.
 %define HASERR(v) (v = 8 || (v >= 10 && v <= 13))
 
+; A 386 or a later processor has two segment registers more, FS and GS.
+; Each keeps the descriptor it was loaded with until it is loaded again,
+; whatever the kernel does to the segment meanwhile.  A process could
+; load one, free the segment or have it moved, and still reach the
+; memory where the segment was.  The kernel uses neither register and
+; saves neither.  So on those processors (cpu386, mch_start.s) every
+; entry loads both with the null selector, and whatever a process loaded
+; there is gone when the process goes on.  The two instructions are
+; given as bytes because a 286's assembler does not have them.  SAVE is
+; used once under each of three labels, which keeps .nofs apart.
 %macro  SAVE 0
         push    ds
         push    es
@@ -61,7 +71,12 @@ _intnest:
         mov     ax, DGROUP
         mov     ds, ax
         mov     es, ax
-        cld
+        cmp     byte [_cpu386], 0
+        je      .nofs
+        xor     ax, ax
+        db      0x8E, 0xE0      ; mov fs, ax
+        db      0x8E, 0xE8      ; mov gs, ax
+.nofs:  cld
 %endmacro
 
 %assign v 0

@@ -839,7 +839,9 @@ xdivi(x, n)
  * 1 multiply, 4 a - b, 5 b - a, 6 a / b, 7 b / a.  Infinities, zeros
  * and NaNs give what the 287's tables 1-10 and 1-12 give.  The result
  * is rounded by the precision control.  Returns 0, or -1 if the result
- * is not to be stored.
+ * is not to be stored.  r may be a or b: the caller passes a, and for
+ * b - a and b / a the two change places.  So a result's sign is worked
+ * out before anything is stored through r.
  */
 static int
 arith(op, a, b, r)
@@ -847,7 +849,7 @@ arith(op, a, b, r)
 	struct xf *a, *b, *r;
 {
 	struct xf *t;
-	int proj = !(FP->cw & CW_IC);
+	int proj = !(FP->cw & CW_IC), s;
 
 	if (op == 5 || op == 7) {
 		t = a;
@@ -869,10 +871,11 @@ arith(op, a, b, r)
 			return (0);
 		}
 		if (a->c == XINF || b->c == XZERO) {
+			s = a->s;
+			if (a->c == XZERO && a->s != b->s)	/* 0 + -0 */
+				s = (FP->cw & CW_RC) == RC_DOWN;
 			*r = *a;
-			if (a->c == XZERO)	/* 0 + 0 */
-				r->s = a->s == b->s ? a->s :
-				    (FP->cw & CW_RC) == RC_DOWN;
+			r->s = s;
 		} else if (b->c == XINF || a->c == XZERO)
 			*r = *b;
 		else
@@ -890,11 +893,12 @@ arith(op, a, b, r)
 		xmulx(r, a, b);
 		break;
 	case 6:
+		s = a->s ^ b->s;
 		if (a->c == XINF) {
 			if (b->c == XINF)
 				return (invalid(r));
 			*r = *a;
-			r->s = a->s ^ b->s;
+			r->s = s;
 			return (0);
 		}
 		if (b->c == XZERO) {
@@ -903,11 +907,11 @@ arith(op, a, b, r)
 			if (except(ZE))
 				return (-1);
 			r->c = XINF;
-			r->s = a->s ^ b->s;
+			r->s = s;
 			return (0);
 		}
 		if (b->c == XINF) {
-			xzero(r, a->s ^ b->s);
+			xzero(r, s);
 			return (0);
 		}
 		xdivx(r, a, b);
@@ -2059,7 +2063,7 @@ step()
 	register struct trapframe *tf = ftf;
 	register int b;
 	u_short ip = tf->tf_ip, sel = 0, off = 0;
-	int modrm, sig, mod, esc, ss = 0;
+	int modrm, sig, mod, esc, ss = 0, over = 0;
 
 	if ((u_short)(ip - fpibase) + 8 > fpilen) {
 		fpibase = ip;
@@ -2080,6 +2084,7 @@ step()
 			sel = tf->tf_ds;
 		else
 			break;
+		over = 1;
 	}
 	if (b == 0x9B) {			/* WAIT */
 		tf->tf_ip = ip + 1;
@@ -2134,7 +2139,12 @@ step()
 				off += sig | (b << 8);
 			}
 		}
-		if (!sel)
+		/*
+		 * A prefix's selector stands even when it is the null
+		 * selector, which a far pointer of 0 leaves in ES: the
+		 * operand is then out of reach, as it is for a 287.
+		 */
+		if (!over)
 			sel = ss ? tf->tf_ss : tf->tf_ds;
 		fsel = sel;
 		foff = off;
@@ -2168,7 +2178,14 @@ int	fpslow = 0;
  * operand out of reach, SIGILL for an instruction the 287 does not
  * have, and SIGTRAP after one instruction if the process is being
  * stepped.
+ *
+ * A program need never come to such an instruction: a code segment of
+ * 64K can hold nothing but the 287's, and the instruction pointer goes
+ * round it.  So fptrap also returns, for the next trap to carry on,
+ * when another process is to run (runrun), and after FPRUN
+ * instructions, so that a signal for the process is not kept waiting.
  */
+#define	FPRUN	256
 fptrap(tf)
 	struct trapframe *tf;
 {
@@ -2205,6 +2222,8 @@ fptrap(tf)
 		}
 		if (tf->tf_flags & PSL_T)
 			return (SIGTRAP);
+		if (runrun || n >= FPRUN - 1)
+			return (0);
 	}
 }
 #endif

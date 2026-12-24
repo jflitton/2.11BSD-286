@@ -16,7 +16,7 @@ program ends with as the result. The harness can also:
 
 - give the machine a hard disk, and a second one on the same controller;
 - boot from the first hard disk with no diskette;
-- type at the serial port;
+- type at the serial port, and at a second one;
 - type on the keyboard once the screen shows a prompt;
 - let the system restart the machine;
 - give the machine an NE1000, NE2000, 3C503 or 3C509B on a network inside
@@ -63,7 +63,7 @@ These suites have the system build or install itself:
 | `tests/self/progs.sh` | The system can make its compiler, libraries, programs, `share`'s files and manual with `make build` in `/usr/src`, which uses upstream's Makefiles. After it installs them, the root must be as it was before |
 | `tests/self/split.sh` | The same as `tests/self/progs.sh`, a directory at a time, shared between two or three emulators at once |
 | `tests/self/changed.sh` | Only the parts of `tests/self` and `tests/make` that a change calls for. It runs the Makefiles on the host with no emulator, then up to three emulators at once for whatever the changed files are part of |
-| `tests/floppy/run.sh` | The system can format diskettes, and make 1.44 MB and 1.2 MB ones that start the machine. It also uses a 720K diskette for `tar` and for a file system |
+| `tests/floppy/run.sh` | The system can format diskettes, and make 1.44 MB and 1.2 MB ones that start the machine. It also uses a 720K diskette for `tar` and for a file system, and a 360K one, which `mtools` then makes an MS-DOS diskette that `mount` must refuse |
 | `tests/install/run.sh` | The system can make the install diskette. A machine with an empty hard disk boots that diskette, restores a dump of the root, and starts from its hard disk |
 | `tests/netinstall/run.sh` | The same diskette can install the system's packages over the network, from a server on the host. The machine gets its address by DHCP, or has its addresses typed with `ADDRESS=typed`. Its root must match the build's, and it must start from its hard disk and get its address by DHCP again |
 | `tests/flinstall/run.sh` | A machine with no network card can be installed from the install diskette and the base diskettes. `install` must refuse a wrong, missing or damaged diskette and ask again. The machine must start from its hard disk, and take a package from an MS-DOS diskette. `SIZE=1.2` uses 1.2 MB diskettes instead of 1.44 MB ones, `NETCARD=ne2k8` gives the machine a card that `install` must be told not to use, and `DISKETTES=PREFIX` tests diskettes that are already made |
@@ -80,6 +80,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/quota/run.sh` | Disk quotas |
 | `tests/mx/run.sh` | `sendmail.MX` in place of `sendmail` |
 | `tests/slip/run.sh` | SLIP on COM2 |
+| `tests/serial/run.sh` | The kernel's messages and a terminal's output on the same serial port, and a serial port that no program has open |
 | `tests/lp/run.sh` | A printer on the parallel port |
 | `tests/mouse/run.sh` | A PS/2 mouse and a serial mouse |
 | `tests/fpu/run.sh` | The 287, and the kernel's emulator of the 287 |
@@ -94,7 +95,7 @@ These suites use the installed system, booted to multi-user:
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
-`tests/slip`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`,
+`tests/slip`, `tests/serial`, `tests/lp`, `tests/mouse`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
 `tests/soak`, `tests/libc`, `tests/disk`, `tests/floppy`, `tests/install`,
 `tests/netinstall`, `tests/flinstall`, `tests/qemu`, `tests/self`, and
@@ -213,7 +214,10 @@ above cover the rest.
   from a diskette that holds `/boot`, the kernel, and the root as
   `miniroot`, as the install diskette does. `/boot` must load the miniroot,
   and the kernel must use only the memory below 16 MB, which the test's
-  processes then fill.
+  processes then fill. Only this boot has the segment registers FS and GS,
+  which a 286 lacks. A process loads both with the selector of a segment
+  and frees the segment, and must then get a fault when it uses either
+  ([processes](../docs/processes.md#a-386-or-a-later-processor)).
 
   The test then boots thirteen more times with the root file system and the
   swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit cards, and
@@ -344,6 +348,12 @@ above cover the rest.
   password. Root also uses `talk` to talk to a user whom the host has logged
   in with `telnet`, and whom `comsat` tells about a new letter ([the
   network](../docs/network.md#the-networks-programs)).
+
+  The check `irq` pings the router eight times and then looks for the
+  driver's message that the card's interrupt is not arriving. It shows a
+  3C503 whose interrupt the driver left held back in the card's gate
+  array, but only in an 86Box whose 3C503 obeys the gate array ([the
+  emulator](#the-emulator)).
 - `tests/crash` checks that a panic leaves a crash dump that can be read. It
   boots the system from a hard disk whose swap area has room for a dump, with
   `/etc/crash` a link to `/usr/crash`. In its kernel, `tools/kpatch.py` has
@@ -397,6 +407,19 @@ above cover the rest.
   a command there with `rsh`. The output must match `expected`, and neither
   `sl0` nor IP may count an error ([the
   network](../docs/network.md#slip)).
+- `tests/serial` checks the serial port driver where the kernel and a
+  terminal share a port, and where a port is closed. Root is logged in on
+  COM1, which is also where the kernel prints its messages. A program,
+  `kmsg`, writes 150 lines of capital letters to its terminal, and before
+  each line makes a system call that fails. It has set the kernel's
+  `sctrace` ([debugging](../docs/debugging.md)), so the kernel prints a
+  message for each of those calls while the terminal's output is going out
+  of the same port. Every letter must arrive, in order, and every message
+  whole. Then root writes a line to COM2, which opens the port and closes
+  it. The harness types at COM2 while it is closed (`runtest.py --com2`,
+  `--type2`), and root writes a second line there. COM2 must have sent the
+  two lines and nothing else ([the serial
+  ports](../docs/console.md#the-serial-ports)).
 - `tests/lp` checks what a printer on the parallel port receives. It boots
   the system with 86Box's generic text printer there (`runtest.py --lpt`),
   which saves what it prints as text. Root prints more than a page directly
@@ -417,18 +440,26 @@ above cover the rest.
   `expected`, and the PS/2 run must find the mouse ([the
   console](../docs/console.md#the-mouse)).
 - `tests/fpu` shows that a program gets the same results from the kernel's
-  emulated 287 as from a real one. It boots the system twice on the PS/2,
-  once with 86Box's softfloat 287 (`FPU=softfloat`), which works out each
-  result to the bit as a 287 does, and once with no 287 (`FPU=none`), where
-  the kernel emulates it. Root compiles `fpcheck.c` and runs it. `fpcheck`
-  tests arithmetic in `double` and `float`, conversions to and from integers
-  and text, and the math library. It then repeats the arithmetic in each
-  rounding and precision the control word sets, and prints each result as
-  the bits of the double. Then `awk` computes, and makes `/dev/fd` and the
-  ptys as `MAKEDEV` does. What they print must match `expected` on both
-  machines. The kernel must say that it found the 287 on the first and
-  emulates it on the second, and `sysctl hw.floatingpoint` and `vmstat -s`
-  must agree ([processes](../docs/processes.md#the-287)).
+  emulated 287 as from a real one. It boots the system three times on the
+  PS/2: once with 86Box's softfloat 287 (`FPU=softfloat`), which works out
+  each result to the bit as a 287 does, and twice with no 287 (`FPU=none`),
+  where the kernel emulates it. On the third boot the kernel's `fpslow` is
+  set, which keeps the emulator from its fast path in assembly, so that
+  its C code runs every instruction. Root compiles `fpcheck.c` and runs it.
+  `fpcheck` tests arithmetic in `double` and `float`, conversions to and
+  from integers and text, and the math library. It then repeats the
+  arithmetic in each rounding and precision the control word sets, and
+  prints each result as the bits of the double. It runs each arithmetic
+  instruction in each of its forms on infinities and zeros, with affine
+  infinity, which is the only kind 86Box's 287 has. And it tries a store
+  through the null selector, which must be a segmentation violation. Then
+  `awk` computes, and makes `/dev/fd` and the ptys as `MAKEDEV` does. Last,
+  a program whose 64K of code is nothing but 287 instructions runs for
+  three seconds, and the system must carry on meanwhile. What all of this
+  prints must match `expected` on the three boots. The kernel must say that
+  it found the 287 on the first and emulates it on the others, and
+  `sysctl hw.floatingpoint` and `vmstat -s` must agree
+  ([processes](../docs/processes.md#the-287)).
 - `tests/tape` boots the system from a SCSI disk with two of 86Box's tape
   drives on the same Adaptec (`runtest.py --tape`). One is an Archive Viper
   150, a QIC drive with 512-byte blocks, with a blank tape. The other is an
@@ -586,8 +617,6 @@ above cover the rest.
   stack into its heap without a fault ([processes](../docs/processes.md)).
   `tools/stackuse.py` estimates each program's deepest calls from its
   code, but not how deep its recursion goes, which its input decides.
-- When the kernel prints every system call (`sctrace=2`), its printing can
-  stall the serial port's interrupt-driven output, and the terminal stops.
 - Most of this has run only in the emulator. The system has also booted
   on a real machine, been logged in to over the network, and made
   diskettes there (`flformat`, `newfs`, `fsck`).
@@ -810,3 +839,10 @@ adapter instead, for `runtest.py --hd IMAGE,...,card:TYPE`. The patch was
 made against 86Box's master of November 2026. Apply it to 86Box's source
 with `git apply` before building. `tests/kernel` boots from each card that
 the 86Box it runs has (`runtest.py --cards`), and skips the rest.
+
+86Box's 3C503 requests its interrupt whether or not the card's gate
+array is told to hold it back, so a driver that never lets it through
+still works there. `tests/harness/86box-3c503.patch` makes the card obey
+the gate array. It is applied and built in the same way.
+`tests/network`'s check `irq` with `NETCARD=3c503` needs it to prove
+anything, and passes without it.
