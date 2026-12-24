@@ -198,6 +198,8 @@ kmcopyin(km, type)
 
 	if (km == 0)
 		return (0);
+	if ((u_int)km->m_len > MLEN)
+		return (0);
 	m = m_get(M_WAIT, type);
 	if (m == 0)
 		return (0);
@@ -212,9 +214,12 @@ kmcopyout(m, km)
 	register struct mbuf *m;
 	register struct mbuf KSPACE *km;
 {
-	km->m_len = m->m_len;
-	bcopy(mtod(m, caddr_t), (char KSPACE *)km + km->m_off,
-	    (u_int)m->m_len);
+	register u_int len = m->m_len;
+
+	if (len > MLEN)			/* all that the kernel's has room for */
+		len = MLEN;
+	km->m_len = len;
+	bcopy(mtod(m, caddr_t), (char KSPACE *)km + km->m_off, len);
 }
 
 ksobind(so, knam)
@@ -248,7 +253,10 @@ ksoconnect(so, knam)
 /*
  * For accept, and for getting the socket's own name or its peer's.  The
  * protocol fills in the mbuf, which is then copied to the kernel's
- * mbuf.
+ * mbuf.  A protocol with no name to give returns without setting the
+ * length, and a new mbuf's length is whatever its last user left: as
+ * much as 1024, if it had a cluster.  So the length starts at 0, as it
+ * does in the mbuf the PDP-11's kernel passes.
  */
 static
 knameout(so, knam, f)
@@ -261,6 +269,7 @@ knameout(so, knam, f)
 
 	if ((nam = m_getclr(M_WAIT, MT_SONAME)) == 0)
 		return (ENOBUFS);
+	nam->m_len = 0;
 	error = (*f)(so, nam);
 	kmcopyout(nam, knam);
 	m_freem(nam);
@@ -421,7 +430,7 @@ netcopyout(m, to, len)
 	uaddr_t to;
 	int KSPACE *len;
 {
-	if (*len > m->m_len)
+	if ((u_int)*len > m->m_len)	/* a negative length too */
 		*len = m->m_len;
 	return (copyout(mtod(m, caddr_t), to, *len));
 }

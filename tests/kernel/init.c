@@ -48,12 +48,13 @@ waitsec(pid, status, secs)
 	int pid, *status, secs;
 {
 	long tv[2];
+	int n;
 
-	while (secs-- > 0) {
+	for (n = secs * 10; n > 0; n--) {
 		if (wait4(pid, status, WNOHANG, (char *)0) == pid)
 			return (pid);
-		tv[0] = 1;
-		tv[1] = 0;
+		tv[0] = 0;
+		tv[1] = 100000;
 		_select(0, (char *)0, (char *)0, (char *)0, (char *)tv);
 	}
 	kill(pid, SIGKILL);
@@ -313,8 +314,11 @@ main(argc, argv, envp)
 	check(n == 0xFFF, "each computed the right thing and exited with its number");
 
 	segments();
+	hostile();
 	hogs();
 	disk();
+	reopen();
+	load();
 
 	printf("init: %d checks, %d failed\n", checks, failed);
 	printf("@exit %02x\n", failed > 255 ? 255 : failed);
@@ -485,6 +489,210 @@ segments()
 }
 
 /*
+ * Run the size bytes at m as a program, with the byte at off changed to
+ * val.  A child writes them to a file and executes it.  Returns the
+ * child's status: the error number of its execve, in the high byte, if
+ * the kernel refused the file.
+ */
+runcopy(m, size, off, val)
+	char *m;
+	unsigned size, off;
+	int val;
+{
+	static char *av[] = { "copy", 0 };
+	int fd, pid, status;
+	char old;
+
+	old = m[off];
+	m[off] = val;
+	unlink("/tmp/copy");
+	fd = open("/tmp/copy", O_WRONLY | O_CREAT | O_TRUNC, 0755);
+	write(fd, m, size);
+	close(fd);
+	m[off] = old;
+	pid = fork();
+	if (pid == 0) {
+		execve("/tmp/copy", av, environ);
+		exit(errno);
+	}
+	if (waitsec(pid, &status, 10) != pid)
+		return (-1);
+	return (status);
+}
+
+/*
+ * What no program has any business asking for.  Each child here asks
+ * for something that must be refused, and the kernel must carry on
+ * afterwards.  Each of these once let a program write on the kernel's
+ * memory or run the kernel's code:
+ *
+ *	a signal trampoline that is not in the program's own code;
+ *	the name of a socket that has none, asked for just after an
+ *	    interface ioctl, which leaves behind a buffer that says it
+ *	    holds 1024 bytes;
+ *	a socket address longer than an address can be;
+ *	a program file whose header gives a segment a size that is
+ *	    negative as a long.
+ */
+#define	SIOCGIFFLAGS	0xC0206911L	/* _IOWR('i', 17, struct ifreq) */
+#define	KCODE		0x80		/* the kernel's first code segment */
+#define	NTRAMP		4
+#define	COPYMAX		8192
+#define	XSEG(m, n)	(24 + 12 * (((m)[n] & 0377) - 1))  /* its table entry */
+
+hostile()
+{
+	static char *tramp[NTRAMP] = {
+		"a signal trampoline in the kernel's code is an illegal instruction",
+		"so is one there that claims the program's ring",
+		"so is one in no segment",
+		"so is one in the program's data",
+	};
+	struct ksigaction sa;
+	struct sigcontext sc;
+	unsigned sel[NTRAMP], size, dseg, eseg;
+	char ifr[32], name[32], *m;
+	int pid, status, i, n, s, len, sv[2], fd;
+
+	sel[0] = KCODE;
+	sel[1] = KCODE | 3;
+	sel[2] = 0;
+	sel[3] = getds();
+	for (i = 0; i < NTRAMP; i++) {
+		pid = fork();
+		if (pid == 0) {
+			sa.sa_handler = catch;
+			sa.sa_seg = getcs();
+			sa.sa_mask = 0;
+			sa.sa_flags = 0;
+			rawsigaction((unsigned)sigtramp, sel[i], SIGUSR1, &sa);
+			kill(getpid(), SIGUSR1);
+			exit(0);
+		}
+		n = waitsec(pid, &status, 10);
+		check(n == pid && (status & 0x7F) == SIGILL, tramp[i]);
+	}
+
+	/*
+	 * sigreturn with a context whose segments the program could not
+	 * have loaded itself: the kernel's code, data as code, and code as
+	 * the stack.
+	 */
+	pid = fork();
+	if (pid == 0) {
+		n = 0;
+		for (i = 0; i < 3; i++) {
+			sc.sc_onstack = 0;
+			sc.sc_mask = 0;
+			sc.sc_ip = 0;
+			sc.sc_flags = 0x200;
+			sc.sc_sp = getsp();
+			sc.sc_cs = getcs();
+			sc.sc_ss = sc.sc_ds = sc.sc_es = getds();
+			if (i == 0)
+				sc.sc_cs = KCODE;
+			else if (i == 1)
+				sc.sc_cs = getds();
+			else
+				sc.sc_ss = getcs();
+			if (_sigreturn(&sc) == -1 && errno == EINVAL)
+				n |= 1 << i;
+		}
+		exit(n);
+	}
+	n = waitsec(pid, &status, 10);
+	check(n == pid && status == (7 << 8),
+	    "sigreturn refuses segments that are not the program's to use");
+
+	/* Sockets. */
+	for (i = 0; i < sizeof (ifr); i++)
+		ifr[i] = 0;
+	ifr[0] = 'l';
+	ifr[1] = 'o';
+	ifr[2] = '0';
+	pid = fork();
+	if (pid == 0) {
+		if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
+			exit(1);
+		ioctl(s, SIOCGIFFLAGS, ifr);
+		for (i = 0; i < sizeof (name); i++)
+			name[i] = 'n';
+		len = sizeof (name);
+		if (getpeername(s, name, &len) != -1 || errno != ENOTCONN)
+			exit(2);
+		exit(len == sizeof (name) && name[0] == 'n' &&
+		    name[31] == 'n' ? 0 : 3);
+	}
+	n = waitsec(pid, &status, 10);
+	check(n == pid && status == 0,
+	    "a socket that is not connected has no peer's name to give");
+	if (status)
+		printf("init: its status was %x\n", status);
+	pid = fork();
+	if (pid == 0) {
+		if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0 ||
+		    socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0)
+			exit(1);
+		ioctl(s, SIOCGIFFLAGS, ifr);
+		len = sizeof (name);
+		if (getsockname(sv[0], name, &len) != 0)
+			exit(2);
+		exit(len == 0 ? 0 : 3);
+	}
+	n = waitsec(pid, &status, 10);
+	check(n == pid && status == 0,
+	    "a socket that was given no name has a name of no length");
+	if (status)
+		printf("init: its status was %x\n", status);
+	pid = fork();
+	if (pid == 0) {
+		if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
+			exit(1);
+		m = sbrk(2000);
+		exit(sendto(s, "x", 1, 0, m, 2000) == -1 && errno == EINVAL ?
+		    0 : 2);
+	}
+	n = waitsec(pid, &status, 10);
+	check(n == pid && status == 0,
+	    "an address of 2000 bytes to send to is refused");
+	if (status)
+		printf("init: its status was %x\n", status);
+
+	/*
+	 * Program files.  The header is 24 bytes, and then 12 for each
+	 * segment: its type, a word that is 0, its size in the file and
+	 * its size in memory.  The header's words at 6 and 10 number the
+	 * segment the program starts in and its data segment.
+	 */
+	m = sbrk(COPYMAX);
+	fd = open("/bin/child", O_RDONLY, 0);
+	size = read(fd, m, COPYMAX);
+	close(fd);
+	eseg = XSEG(m, 6);
+	dseg = XSEG(m, 10);
+	check(size > 48 && size < COPYMAX && runcopy(m, size, 0, m[0]) == 1 << 8,
+	    "a copy of a program runs");
+	check(runcopy(m, size, 4, 0) == ENOEXEC << 8,
+	    "but not one with no segments");
+	check(runcopy(m, size, 4, 32) == ENOEXEC << 8,
+	    "nor with more than a process has");
+	check(runcopy(m, size, 10, m[6]) == ENOEXEC << 8,
+	    "nor with code for its data segment");
+	check(runcopy(m, size, 14, 0) == ENOEXEC << 8,
+	    "nor with its stack above its data");
+	check(runcopy(m, size, dseg + 6, 1) == ENOEXEC << 8,
+	    "nor with more of a segment in the file than in memory");
+	check(runcopy(m, size, dseg + 10, 1) == ENOEXEC << 8,
+	    "nor with a data segment of more than 64K");
+	check(runcopy(m, size, eseg + 11, 0x80) == ENOEXEC << 8,
+	    "nor with a code segment whose size is negative");
+	check(runcopy(m, size, dseg + 11, 0x80) == ENOEXEC << 8,
+	    "nor with a data segment whose size is negative");
+	unlink("/tmp/copy");
+	sbrk(-COPYMAX);
+}
+
+/*
  * More memory than the machine has: NHOG processes that each grow to
  * most of a full segment, fill it, and wait until all of them have, then
  * check that what they wrote is still there.  run.sh leaves the kernel
@@ -492,7 +700,7 @@ segments()
  * rest in, and back in to finish.
  */
 #define	NHOG	24
-#define	HOGSIZE	56000
+#define	HOGSIZE	52000
 
 hogs()
 {
@@ -515,8 +723,11 @@ hogs()
 				m = segalloc((long)HOGSIZE);
 			else if ((m = sbrk(HOGSIZE)) == (char *)-1)
 				m = 0;
-			if (m == 0)
+			if (m == 0) {
+				/* the parent counts this one too */
+				write(done[1], "x", 1);
 				exit(101);
+			}
 			for (k = 0; k < HOGSIZE; k += 61)
 				m[k] = k + i;
 			write(done[1], "x", 1);
@@ -547,6 +758,174 @@ hogs()
 		printf("init: of %d, those that finished: %lx\n", i, n);
 	close(gate[1]);
 	close(done[0]);
+}
+
+/*
+ * A drive that nothing has open, opened again while blocks for it are
+ * still waiting to be written.  run.sh boots from the RAM disk with a
+ * hard disk beside it, and names the hard disk's driver in
+ * /etc/reopen.  The last close of a drive must wait until the blocks
+ * written through it have reached the drive, because the next open
+ * reads the drive's partition table and label again, and while it does
+ * the driver has no partitions to place a block by.  Blocks that waited
+ * across the open once went to the same block numbers of the whole
+ * drive, over its first sectors.  run.sh checks those afterwards.
+ */
+#define	NREOPEN		6
+#define	REOPENSIZE	24576		/* three commands' worth for sd */
+
+reopen()
+{
+	static char blkd[] = "/dev/XX0d", rawd[] = "/dev/rXX0d";
+	static char rawa[] = "/dev/rXX0a";
+	char two[2], *m;
+	int fd, i, n, bad;
+	unsigned k;
+
+	if ((fd = open("/etc/reopen", O_RDONLY, 0)) < 0)
+		return;
+	read(fd, two, 2);
+	close(fd);
+	blkd[5] = rawd[6] = rawa[6] = two[0];
+	blkd[6] = rawd[7] = rawa[7] = two[1];
+	m = sbrk(REOPENSIZE);
+	bad = 0;
+	for (i = 0; i < NREOPEN; i++) {
+		for (k = 0; k < REOPENSIZE; k++)
+			m[k] = k * 5 + (k >> 9) + i;
+		fd = open(blkd, O_WRONLY, 0);
+		n = write(fd, m, REOPENSIZE);
+		close(fd);			/* the drive's last close */
+		fd = open(rawa, O_RDONLY, 0);	/* reads the label again */
+		close(fd);
+		fd = open(rawd, O_RDONLY, 0);
+		if (n != REOPENSIZE || read(fd, m, REOPENSIZE) != REOPENSIZE) {
+			bad++;
+			printf("init: round %d: wrote %d, descriptor %d, error %d\n",
+			    i, n, fd, errno);
+		}
+		close(fd);
+		for (k = 0; k < REOPENSIZE; k++)
+			if (m[k] != (char)(k * 5 + (k >> 9) + i))
+				break;
+		if (k != REOPENSIZE) {
+			bad++;
+			printf("init: round %d: byte %u is %d\n", i, k, m[k]);
+		}
+	}
+	check(fd >= 0 && bad == 0,
+	    "blocks waiting at a drive's last close are written where they belong");
+	sbrk(-REOPENSIZE);
+}
+
+/*
+ * A process that forks while the swapper wants its memory.  run.sh
+ * asks for this with the file /etc/load, on a machine with room for
+ * about four of this process.  The process marks every 512 bytes of
+ * its memory with a number, forks, and goes on to the next number.
+ * Each child checks that all its memory has the one number it was made
+ * with, then keeps the processor and its memory for a second or two.
+ * More children are made than fit, so some wait on the swap device, the
+ * swapper must put a process out to let each in, and a new child is
+ * written to the swap device from its parent's memory.  The parent is
+ * the process longest in memory, so the swapper picks the parent, some
+ * of the time while the parent is writing a child.  The parent must
+ * stay where it is until the child is written.  It once did not, and
+ * the rest of the child was written from memory that by then held some
+ * other process.
+ *
+ * The swapper puts a process out only for one that has waited two
+ * seconds.  If the children ran for less than a second, memory would
+ * come free before any had waited that long, and the parent would
+ * never be put out.  Without the kernel's fix, about one child in a
+ * hundred is wrong, so 240 are made.
+ */
+#define	NLOAD		240		/* children in all */
+#define	LOADOUT		30		/* at once */
+#define	LOADDATA	24000
+#define	LOADSEG		56000
+
+struct mark {
+	char __far *m_mem;
+	unsigned m_size;
+} mark[2];
+
+marks(g)
+	int g;
+{
+	register int i;
+	unsigned k;
+
+	for (i = 0; i < 2; i++)
+		for (k = 0; k < mark[i].m_size; k += 512)
+			mark[i].m_mem[k] = g;
+}
+
+marked(g)
+	int g;
+{
+	register int i;
+	unsigned k;
+
+	for (i = 0; i < 2; i++)
+		for (k = 0; k < mark[i].m_size; k += 512)
+			if (mark[i].m_mem[k] != (char)g)
+				return (0);
+	return (1);
+}
+
+load()
+{
+	long now[2], then;
+	int fd, pid, status, made, out, bad, g;
+
+	if ((fd = open("/etc/load", O_RDONLY, 0)) < 0)
+		return;
+	close(fd);
+	pid = fork();
+	if (pid == 0) {
+		mark[0].m_mem = FARP(getds(), (unsigned)sbrk(LOADDATA));
+		mark[0].m_size = LOADDATA;
+		mark[1].m_mem = segalloc((long)LOADSEG);
+		mark[1].m_size = LOADSEG;
+		if (mark[1].m_mem == 0)
+			exit(101);
+		made = out = bad = 0;
+		while (made < NLOAD || out) {
+			if (made < NLOAD && out < LOADOUT) {
+				g = made + 1;
+				marks(g);
+				pid = fork();
+				if (pid == 0) {
+					if (!marked(g))
+						exit(1);
+					gettimeofday(now, (char *)0);
+					then = now[0] + 1;
+					while (now[0] <= then)
+						gettimeofday(now, (char *)0);
+					exit(marked(g) ? 0 : 2);
+				}
+				if (pid > 0) {
+					made++;
+					out++;
+				}
+			}
+			while ((pid = wait4(-1, &status, WNOHANG, (char *)0)) > 0) {
+				out--;
+				if (status) {
+					bad++;
+					printf("init: a child of the forking process ended with status %x\n",
+					    status);
+				}
+			}
+		}
+		exit(bad > 100 ? 100 : bad);
+	}
+	fd = waitsec(pid, &status, 400);
+	check(fd == pid && status == 0,
+	    "each child of a process that forks under the swapper has its parent's memory");
+	if (status)
+		printf("init: the forking process ended with status %x\n", status);
 }
 
 /*
@@ -584,6 +963,11 @@ disk()
 	char two[3];
 
 	if ((fd = open("/etc/disk", O_RDONLY, 0)) < 0) {
+		/* reopen's boots have a drive, which must stay closed here */
+		if ((fd = open("/etc/reopen", O_RDONLY, 0)) >= 0) {
+			close(fd);
+			return;
+		}
 		check(open("/dev/rwd0d", O_RDWR, 0) == -1 && errno == ENXIO,
 		    "there is no hard disk");
 		check(open("/dev/rsd0d", O_RDWR, 0) == -1 && errno == ENXIO,

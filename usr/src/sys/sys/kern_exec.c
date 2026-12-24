@@ -583,6 +583,15 @@ getxfile(ip, ep, nargc, uid, gid)
 	for (n = 1; n <= ep->a_nseg; n++) {
 		if (u.u_error = getxseg(ip, n, &xs))
 			return;
+		/*
+		 * 80286: the file's sizes are unsigned, and size is not.
+		 * A size with its top bit set is negative there, and
+		 * passes for small in every test below.
+		 */
+		if (xs.xs_memsz > 0x10000L) {
+			u.u_error = ENOEXEC;
+			return;
+		}
 		size = xs.xs_memsz;
 		if (n == ep->a_dseg) {
 			if (xs.xs_type != XS_DATA)

@@ -204,7 +204,9 @@ program's own needs. The program starts with:
 
 `execve` refuses a program without `A_LOWSTACK` in its header, which was
 made before the stack moved below the data
-([executable format](executable-format.md)).
+([executable format](executable-format.md)). It also refuses a program
+whose header gives a segment more than 64K of memory. The sizes in the
+file are unsigned.
 
 The stack is at offset 0, so no object a program can point at is at
 offset 0, where the object's address would be the same as a null
@@ -394,6 +396,14 @@ room, with the segment at its new size. When there is no memory for the
 child, `fork` writes the child's segments to the swap device directly
 from the parent's, and then the child's user structure.
 
+Getting memory can sleep, and so does writing to the swap device.
+While `fork` makes a child, and while a process waits for the memory to
+grow a segment, the swapper leaves that process where it is (`SLOCK`,
+as during a transfer straight to or from the process's memory). `fork`
+copies or writes the child from the addresses the parent's segments had
+when it began, and a segment that is growing has its new size before it
+has its new memory.
+
 `fork` does not fail for want of memory, as 2.11BSD's does not. In
 2.11BSD, when nothing is free, the parent's user structure and stack are
 written out as the child's. On this system the child's user structure
@@ -578,7 +588,9 @@ kernel cannot, so DOS on the same machine shows universal time.
 
 To deliver a signal, the kernel resumes the process in the trampoline
 code that the process named when it installed the handler. The
-trampoline is the library's, for the process's memory model. The
+trampoline is the library's, for the process's memory model. If the
+address the process named is not in one of its own code segments, the
+process gets `SIGILL` instead (`sendsig`, `sys/i286/machdep.c`). The
 handler's address is in DX:AX. On the process's stack are the signal
 number, a code, the far address of a `struct sigcontext`, and that
 context, which holds all the registers the process had. The trampoline
