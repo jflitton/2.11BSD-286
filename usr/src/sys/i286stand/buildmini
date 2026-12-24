@@ -12,6 +12,7 @@
 # dhclient, pkg and the gunzip pkg runs, swapon, to swap on the disk too,
 # and chroot, to run the installed system's MAKEDEV.  install, from
 # install.sh beside this script, does all of that (docs/install.md).
+# install can also put the diskette's own kernel and /boot on the disk.
 #
 #	buildmini [ device ]
 #
@@ -101,5 +102,9 @@ cp /boot /unix /memtest /tmp/miniroot /mnt || exit 1
 umount /dev/${miniroot} || exit 1
 rm -f /tmp/miniroot
 dd if=/mdec/fluboot of=/dev/r${miniroot} count=1 || exit 1
+# The second sector says which diskette this is.  install reads it before
+# it mounts the diskette.
+echo "2.11BSD-286 install diskette" |
+	dd of=/dev/r${miniroot} bs=512 seek=1 conv=sync || exit 1
 fsck -y /dev/r${miniroot}
 date

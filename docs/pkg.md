@@ -52,6 +52,44 @@ old kernel is kept as `/unix.old`. If the new one fails to start, type
 `wd(0,0)unix.old` at the boot prompt, `:`, or `sd(0,0)unix.old` if you
 start from a SCSI disk.
 
+### Your own kernel
+
+An upgrade can also replace a kernel that didn't come from a package,
+such as one you built yourself, or one that `install` took from the
+install diskette. `pkg` knows only which version of the package
+`base-kernel` it installed. It doesn't look at the kernel itself. When
+the server has a newer `base-kernel`, `pkg upgrade` installs that
+kernel, even if yours is newer still. Your kernel becomes `/unix.old`,
+and the next upgrade of `base-kernel` replaces that too.
+
+To keep your kernel, copy it to a name that `pkg` doesn't use:
+
+```
+cp /unix /unix.mine
+```
+
+To start it, type `wd(0,0)unix.mine` at the boot prompt, or
+`sd(0,0)unix.mine` on a SCSI disk.
+
+If you built the kernel yourself, it is better to build it again after
+the upgrade, so that it has the new version's fixes as well as your
+changes. Keep your settings in a configuration file of your own, such as
+`MINE` ([Configuring the
+kernel](building-and-testing.md#configuring-the-kernel)). Upgrades leave
+that file alone. After an upgrade, type:
+
+```
+cd /usr/src/sys/conf; ./config MINE
+cd ../MINE; make; make install
+```
+
+If you change the kernel's source files, keep a copy of your changes
+outside `/usr/src`. Upgrading the `src-` packages replaces the files you
+changed, and doesn't keep yours.
+
+While the kernel isn't the package's, `pkg check` reports `/unix` as
+changed.
+
 ## Other servers
 
 `pkg` uses the project's server,

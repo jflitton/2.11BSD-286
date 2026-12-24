@@ -301,7 +301,7 @@ while read -r want; do
     fi
     line=$((line + at))
 done < say.want
-if grep -q 'IP address\|DHCP\|source code (' said; then
+if grep -q 'IP address\|DHCP\|source code (\|Install the kernel' said; then
     echo "$name: install asked something that needs a network" >&2
     exit 1
 fi

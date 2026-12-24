@@ -3,7 +3,8 @@
 # install: install the system onto one of this machine's disks, over the
 # network or from the base diskettes.  buildmini puts it on the install
 # diskette as /sbin/install.  If the machine has an Ethernet card, it
-# asks which of the two to install from.
+# asks which of the two to install from.  For the network it also asks
+# whether to install the server's kernel or the install diskette's.
 #
 # For the network it asks for the machine's name and network settings
 # (netsetup), and gets the addresses from the network's DHCP server
@@ -22,6 +23,12 @@
 # nothing.  It installs the system's packages (pkg), makes the devices
 # (MAKEDEV), writes the settings and /etc/fstab, and gives the disk the
 # boot block (disklabel -B).  Last, it asks for root's password (passwd).
+#
+# The install diskette's kernel is one that starts on this machine, and a
+# diskette made to try a fix has a kernel the server does not have.  pkg
+# installs the server's kernel all the same, with the packages.  The
+# diskette's /unix and /boot are then copied over the server's, whose
+# kernel stays as /unix.old.
 #
 # docs/install.md has the steps around it.  A server other than the
 # project's, or the key of base diskettes other than the project's, can
@@ -59,6 +66,36 @@ do
 	esac
 	echo "Please answer n or d."
 	from=n
+done
+kernel=n
+while test $from = n
+do
+	echo -n "Install the kernel from the network or from this diskette (n or d)? [n] "
+	read kernel || exit 1
+	case "$kernel" in
+	n|network|"")	kernel=n; break ;;
+	d|diskette)	;;
+	*)	echo "Please answer n or d."
+		continue ;;
+	esac
+	# The machine started from the diskette through the BIOS.  The
+	# kernel may not be able to read it, as on a PicoMEM.  buildmini
+	# writes the second sector, which is read before the diskette is
+	# mounted, as the kernel mounts any diskette, whatever is on it.
+	dd if=/dev/rfl0 of=/tmp/label bs=512 skip=1 count=1 2> /dev/null
+	if test $? != 0
+	then
+		echo "The diskette can't be read.  The kernel will come from the network."
+		kernel=n
+		break
+	fi
+	label=`sed -n '/^2\.11BSD-286 install diskette$/p' /tmp/label`
+	if test -n "$label"
+	then
+		kernel=d
+		break
+	fi
+	echo "That is not the install diskette."
 done
 # The answers are kept in $net, so that install run again offers them.
 # The name given for diskettes has its own place: what an earlier run left
@@ -221,6 +258,27 @@ then
 	mkdir /mnt/etc || exit 1
 	cp /etc/pkg.conf /mnt/etc/pkg.conf || exit 1
 fi
+if test $kernel = d
+then
+	# Now, while the diskette is still in the drive.  The copies are put
+	# in place once pkg has installed the server's.
+	mkdir /mnt/fd /mnt/kernel || exit 1
+	copied=n
+	if mount -r /dev/fl0 /mnt/fd
+	then
+		if cp /mnt/fd/unix /mnt/fd/boot /mnt/kernel 2> /dev/null
+		then
+			copied=y
+		fi
+		umount /dev/fl0 || exit 1
+	fi
+	if test $copied = n
+	then
+		echo "The diskette's kernel can't be read.  Type \`install' to try again."
+		exit 1
+	fi
+	rm -r /mnt/fd || exit 1
+fi
 if test $from = d
 then
 	# Copy the base diskettes to the new disk, where together they are
@@ -307,6 +365,16 @@ else
 	exit 1
 fi
 pkg -r /mnt install -U -y $sets || exit 1
+if test $kernel = d
+then
+	echo ""
+	echo "Installing the diskette's kernel.  The server's is kept as /unix.old."
+	# Each file keeps its owner and mode, as it is there already.
+	cp /mnt/unix /mnt/unix.old || exit 1
+	cp /mnt/kernel/unix /mnt/unix || exit 1
+	cp /mnt/kernel/boot /mnt/boot || exit 1
+	rm -r /mnt/kernel || exit 1
+fi
 if test $from = d
 then
 	# The new system gets its packages from the server.  pkg asks for

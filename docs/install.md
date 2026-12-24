@@ -111,6 +111,13 @@ router's).
    - Press Enter at the first question to install from the network. If
      `install` says `No Ethernet card found` instead, check that the card
      is one of those above and is seated properly, then start again.
+   - Press Enter at the question about the kernel to install the kernel
+     from the network. Answer `d` to install the kernel on the diskette
+     instead, for example if you were given a diskette with a fix to try.
+     A later upgrade can replace the diskette's kernel
+     ([Your own kernel](pkg.md#your-own-kernel)). From a PicoMEM the
+     kernel always comes from the network, because 2.11BSD can't read the
+     PicoMEM's diskette images once the system has started.
    - If your router gives out addresses by DHCP, press Enter at the DHCP
      question. Answer `n` to type the three addresses instead. If no DHCP
      server answers within 30 seconds, `install` stops. Type `install`

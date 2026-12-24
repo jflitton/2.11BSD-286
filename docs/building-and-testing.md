@@ -208,7 +208,7 @@ the automation socket.
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |
 | the system's packages (`tools/pkg-base.py`), `buildmini`, or the miniroot's programs | `tests/pkg`, then `tests/netinstall` | 2½ minutes; 6½ minutes |
-| `install`, the base diskettes (`tools/pkg-diskettes.py`), or `pkg`'s `file:///` repositories | `tests/flinstall`, and again with `SIZE=1.2` for the diskettes; `tests/netinstall` for the rest of `install` | 2½ minutes each; 6½ minutes |
+| `install`, the base diskettes (`tools/pkg-diskettes.py`), or `pkg`'s `file:///` repositories | `tests/flinstall`, and again with `SIZE=1.2` for the diskettes; `tests/netinstall` for the rest of `install`, and again with `KERNEL_FROM=diskette` for the install diskette's kernel | 2½ minutes each; 6½ minutes |
 | the shell's memory (`usr/src/bin/sh`), the diskette driver, or the NE2000 driver's search for the interrupt line, as QEMU differs from 86Box there | `tests/qemu`, besides the suites above | 1¼ minutes, 7 when the build rebuilds every program |
 | `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
 

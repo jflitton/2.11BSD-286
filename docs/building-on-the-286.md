@@ -74,7 +74,9 @@ The new kernel runs after `reboot`, and the old kernel is kept as
 `/unix.old`. If the new kernel fails to start, type `wd(0,0)unix.old`
 (`sd(0,0)unix.old` on SCSI) at the boot prompt, `:`. To make a kernel of
 your own, see [Configuring the
-kernel](building-and-testing.md#configuring-the-kernel).
+kernel](building-and-testing.md#configuring-the-kernel). `pkg upgrade`
+can replace a kernel you built
+([Your own kernel](pkg.md#your-own-kernel)).
 
 ## How long it takes
 
