@@ -41,4 +41,5 @@ socketpair	iiip
 getpeername	ipp
 getsockname	ipp
 sendto	ipiipi
+recvfrom	ipiipp
 gettimeofday	pp

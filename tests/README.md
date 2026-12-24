@@ -214,7 +214,8 @@ above cover the rest.
   trampoline or a `sigreturn` context with the kernel's own segments, the
   name of a socket that has none, a socket address of 2000 bytes, and
   program files whose headers give impossible segments. Each of these must
-  end in an error or a signal, and the kernel must carry on.
+  end in an error or a signal, and the kernel must carry on. It then calls
+  `recvfrom` with null pointers for the sender's address, which must work.
 
   The next two boots add a hard disk that holds nothing the system uses,
   SCSI and then IDE. The test program writes to a partition of that disk,
