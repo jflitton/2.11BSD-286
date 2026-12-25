@@ -456,20 +456,38 @@ def main():
     with open(readme, 'w') as f:
         f.write('Says hullo.\n')
     code, out = pkg('check', '-s', 'hello')
+    repair = "To put the files back, type `pkg install -f hello'.\n"
     check(code == 1 and out == 'hello-1.0: checksum mismatch for '
-          '/usr/local/share/hello/README\n', 'check finds a change', out)
+          '/usr/local/share/hello/README\n' + repair,
+          'check finds a change, and says how to put the file back', out)
     with open(readme, 'w') as f:
         f.write('Says hello.\n')
     os.chmod(hello, 0o700)
     code, out = pkg('check')
-    check(code == 1 and 'permissions changed for /usr/local/bin/hello' in out,
-          'check finds a mode changed', out)
+    check(code == 1 and 'permissions changed for /usr/local/bin/hello' in out and
+          out.endswith(repair), 'check finds a mode changed', out)
     os.chmod(hello, 0o755)
     os.rename(hello, hello + '.x')
     code, out = pkg('check', '-a')
-    check(code == 1 and 'hello-1.0: missing file /usr/local/bin/hello' in out,
-          'check finds a file gone', out)
-    os.rename(hello + '.x', hello)
+    check(code == 1 and 'hello-1.0: missing file /usr/local/bin/hello' in out and
+          out.endswith(repair), 'check finds a file gone', out)
+    code, out = pkg('install', '-fy', 'hello')
+    code2, out2 = pkg('check', '-a')
+    check(code == 0 and code2 == 0 and out2 == '' and os.path.exists(hello),
+          '...and what check said to type puts it back', (out, out2))
+    os.unlink(hello + '.x')
+    # A package added from a file is in no repository, so check does not say to
+    # install it from one.
+    lonely = os.path.join(WORK, 'lonely')
+    lonely = os.path.join(lonely, 'All', build('lonely', '1', {'lonely/file': b'one\n'},
+                                               repo=lonely))
+    code, out = pkg('add', lonely)
+    with open(os.path.join(ROOT, 'lonely/file'), 'w') as f:
+        f.write('two\n')
+    code, out = pkg('check', 'lonely')
+    check(code == 1 and out == 'lonely-1: checksum mismatch for /lonely/file\n',
+          'check of a changed package that came from a file says only what changed', out)
+    code, out = pkg('delete', '-y', 'lonely')
 
     # files in the way
     before = files_under(ROOT)
@@ -1412,10 +1430,11 @@ def main():
           'only the needed packages that are not installed are added', out)
     code, out = pkg('delete', '-yf', 'deep')
     checked = pkg('check', 'lib-b')
-    check(code == 0 and not record('deep') and checked[0] == 1 and
-          'lib-b-1: needs deep, which is not installed\n' in checked[1],
-          'delete -f takes a needed package, and check then says it is missing',
-          (out, checked))
+    check(code == 0 and not record('deep') and checked[0] == 1 and checked[1] ==
+          'lib-b-1: needs deep, which is not installed\n'
+          "To install what is missing, type `pkg install deep'.\n",
+          'delete -f takes a needed package, and check then says it is missing, and '
+          'how to install it', (out, checked))
     needing('lib-b', '2', 'deep')
     index()
     code, out = pkg('upgrade', '-y')

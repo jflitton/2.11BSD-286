@@ -1214,6 +1214,7 @@ cmd_check(char **args, int n)
 			bad |= check_package(&r) < 0;
 			freerecord(&r);
 		}
+	checkadvice();
 	return bad;
 }
 

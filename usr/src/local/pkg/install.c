@@ -1721,15 +1721,57 @@ remove_package(const char *name, const char *prefix)
 }
 
 /*
+ * What check_package found that a command repairs, each as " NAME NAME": the packages
+ * with something to put back, which installing them again does, and the needed packages
+ * that are not installed.
+ */
+static char *refit, *lack;
+
+/* name at the end of *list, if it is not in it */
+static void
+addname(char **list, const char *name)
+{
+	size_t len = strlen(name);
+	char *p, *t;
+
+	for (p = *list; p && (p = strstr(p, name)); p += len)
+		if (p[-1] == ' ' && (!p[len] || p[len] == ' '))
+			return;
+	t = xsprintf("%s %s", *list ? *list : "", name);
+	free(*list);
+	*list = t;
+}
+
+static void
+advise(const char *lead, const char *cmd, char **names)
+{
+	if (!*names)
+		return;
+	say("%s%c`pkg %s%s'.\n", lead, strlen(lead) + strlen(cmd) + strlen(*names) > 71 ?
+		'\n' : ' ', cmd, *names);
+	free(*names);
+	*names = NULL;
+}
+
+void
+checkadvice(void)
+{
+	advise("To put the files back, type", "install -f", &refit);
+	advise("To install what is missing, type", "install", &lack);
+}
+
+/*
  * Says what has changed. A config file is only looked for: it's the system's to change.
  * Owners are looked at only when root checks, as only root installs files as theirs.
+ * A package from a repository can be installed again to put back what has changed, but
+ * not what only root can read.
  */
 int
 check_package(struct record *r)
 {
 	struct record other;
 	char **sh;
-	int i, bad = 0, root_user = getuid() == 0;
+	int i, bad = 0, fix = 0, root_user = getuid() == 0;
 
 	for (i = 0; i < r->n; i++) {
 		struct entry *e = &r->e[i];
@@ -1771,6 +1813,7 @@ check_package(struct record *r)
 		if (problem) {
 			say("%s-%s: %s /%s\n", r->m.name, r->m.version, problem, e->path);
 			bad++;
+			fix |= strcmp(problem, "can't read");
 		}
 		free(p);
 	}
@@ -1779,14 +1822,18 @@ check_package(struct record *r)
 		if (etcshells(sh[i], 0) != 1) {
 			say("%s-%s: not in /etc/shells: %s\n", r->m.name, r->m.version, sh[i]);
 			bad++;
+			fix = 1;
 		}
 	freev(sh);
+	if (fix && r->server)
+		addname(&refit, r->m.name);
 	sh = metaneeds(&r->m);
 	for (i = 0; sh[i]; i++)
 		if (strcmp(sh[i], r->m.name) && readhead(sh[i], &other) < 0) {
 			say("%s-%s: needs %s, which is not installed\n", r->m.name, r->m.version,
 				sh[i]);
 			bad++;
+			addname(&lack, sh[i]);
 		} else if (strcmp(sh[i], r->m.name))
 			freerecord(&other);
 	freev(sh);
