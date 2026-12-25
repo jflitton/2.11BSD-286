@@ -98,7 +98,8 @@ without `pkg add -f`.
 
 `delete` refuses a package that an installed package needs, and names
 that package. `delete -f` removes it anyway, and `pkg check` then
-reports that the other package needs one that is not installed. To find
+reports that the other package needs one that is not installed, and says
+which `pkg install` command installs it. To find
 the packages that need another, `pkg` reads the first lines of each
 installed package's record. It keeps no list of them.
 
@@ -420,7 +421,10 @@ files and the games' scores. For each such file, an upgrade:
   several packages says these lines again at its end.
 
 `delete` keeps a config file that was changed, and `check` passes over
-every config file.
+every config file. When `check` finds another file changed or missing, it
+ends with the command that puts the files back, `pkg install -f NAME`. It
+leaves out a package that was added from a file, which no repository has
+([`checkadvice`](../usr/src/local/pkg/install.c)).
 
 `base-kernel` has the line `kernel /unix`. It makes `pkg` keep the kernel
 it replaces as `/unix.old`, as the kernel's Makefile does, and say that

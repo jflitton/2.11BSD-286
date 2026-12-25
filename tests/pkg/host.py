@@ -47,10 +47,12 @@ def check(ok, what, detail=''):
                                                   .splitlines())))
 
 
-def pkg(*args, root=True, cwd=None, split=False, input=''):
-    """pkg's exit status and output; split gives stdout and stderr apart"""
+def pkg(*args, root=True, cwd=None, split=False, input='', path=None):
+    """pkg's exit status and output; split gives stdout and stderr apart; path is
+    its PATH"""
+    env = dict(os.environ, PATH=path) if path is not None else None
     p = subprocess.run([PKG] + (['-r', ROOT] if root else []) + list(args), cwd=cwd,
-                       capture_output=True, text=True, input=input)
+                       capture_output=True, text=True, input=input, env=env)
     return (p.returncode, p.stdout, p.stderr) if split else (p.returncode,
                                                              p.stdout + p.stderr)
 
@@ -430,7 +432,8 @@ def main():
     code, out = pkg('info', '-e', 'nope')
     check(code == 1 and out == '', 'info -e of one not installed', out)
     code, out = pkg('info', 'nope')
-    check(code == 1 and "nope: not installed" in out, 'info of one not installed', out)
+    check(code == 1 and out == "pkg: nope: not installed\n",
+          'info of one not installed, which no repository has', out)
     code, out = pkg('which', '/usr/local/bin/hello')
     check(code == 0 and out == '/usr/local/bin/hello was installed by package hello-1.0\n',
           'which', out)
@@ -444,6 +447,25 @@ def main():
           'which of a file no package installed', out)
     code, out = pkg('which', '/etc')
     check(code == 1 and 'not found' in out, "which of a directory it didn't make", out)
+    # A name with no / in it is a command, looked for along PATH
+    along = '/nowhere::bin:/usr/local/bin:/usr/local/share/hello'
+    code, out = pkg('which', 'hello', path=along)
+    check(code == 0 and out == '/usr/local/bin/hello was installed by package hello-1.0\n',
+          'which of a command finds it along PATH', out)
+    code, out = pkg('which', 'README', path=along)
+    check(code == 1 and out == 'README was not found along PATH\n',
+          '...but not a file there that is not a command', out)
+    code, out = pkg('which', 'hello', path='/nowhere')
+    check(code == 1 and out == 'hello was not found along PATH\n',
+          '...and says so of one that is not along PATH', out)
+    stray = os.path.join(ROOT, 'usr/local/bin/stray')
+    with open(stray, 'w') as f:
+        f.write('#!/bin/sh\n')
+    os.chmod(stray, 0o755)
+    code, out = pkg('which', 'stray', path=along)
+    check(code == 1 and out == '/usr/local/bin/stray was not found in the database\n',
+          '...and of a command along PATH that no package installed', out)
+    os.unlink(stray)
     code, out = pkg('version')
     check(code == 0 and re.match(r'hello-1\.0 +=\n$', out), 'version', out)
     code, out = pkg('version', '-v')
@@ -456,20 +478,38 @@ def main():
     with open(readme, 'w') as f:
         f.write('Says hullo.\n')
     code, out = pkg('check', '-s', 'hello')
+    repair = "To put the files back, type `pkg install -f hello'.\n"
     check(code == 1 and out == 'hello-1.0: checksum mismatch for '
-          '/usr/local/share/hello/README\n', 'check finds a change', out)
+          '/usr/local/share/hello/README\n' + repair,
+          'check finds a change, and says how to put the file back', out)
     with open(readme, 'w') as f:
         f.write('Says hello.\n')
     os.chmod(hello, 0o700)
     code, out = pkg('check')
-    check(code == 1 and 'permissions changed for /usr/local/bin/hello' in out,
-          'check finds a mode changed', out)
+    check(code == 1 and 'permissions changed for /usr/local/bin/hello' in out and
+          out.endswith(repair), 'check finds a mode changed', out)
     os.chmod(hello, 0o755)
     os.rename(hello, hello + '.x')
     code, out = pkg('check', '-a')
-    check(code == 1 and 'hello-1.0: missing file /usr/local/bin/hello' in out,
-          'check finds a file gone', out)
-    os.rename(hello + '.x', hello)
+    check(code == 1 and 'hello-1.0: missing file /usr/local/bin/hello' in out and
+          out.endswith(repair), 'check finds a file gone', out)
+    code, out = pkg('install', '-fy', 'hello')
+    code2, out2 = pkg('check', '-a')
+    check(code == 0 and code2 == 0 and out2 == '' and os.path.exists(hello),
+          '...and what check said to type puts it back', (out, out2))
+    os.unlink(hello + '.x')
+    # A package added from a file is in no repository, so check does not say to
+    # install it from one.
+    lonely = os.path.join(WORK, 'lonely')
+    lonely = os.path.join(lonely, 'All', build('lonely', '1', {'lonely/file': b'one\n'},
+                                               repo=lonely))
+    code, out = pkg('add', lonely)
+    with open(os.path.join(ROOT, 'lonely/file'), 'w') as f:
+        f.write('two\n')
+    code, out = pkg('check', 'lonely')
+    check(code == 1 and out == 'lonely-1: checksum mismatch for /lonely/file\n',
+          'check of a changed package that came from a file says only what changed', out)
+    code, out = pkg('delete', '-y', 'lonely')
 
     # files in the way
     before = files_under(ROOT)
@@ -903,7 +943,7 @@ def main():
                          (['-r'], '-r needs a directory'),
                          (['-r', '/no/such/dir', 'info'], "not a directory"),
                          (['search', 'a', 'b'], 'usage: pkg search [-c] [-r repo] [word]\n'),
-                         (['which', 'a', 'b'], 'usage: pkg which /path\n'),
+                         (['which', 'a', 'b'], 'usage: pkg which /path | command\n'),
                          (['info', '-x'], 'pkg info has no -x option'),
                          (['install', '-r'], "-r needs a repository's name"),
                          (['info', '-F'], 'usage: pkg info'),
@@ -1412,10 +1452,11 @@ def main():
           'only the needed packages that are not installed are added', out)
     code, out = pkg('delete', '-yf', 'deep')
     checked = pkg('check', 'lib-b')
-    check(code == 0 and not record('deep') and checked[0] == 1 and
-          'lib-b-1: needs deep, which is not installed\n' in checked[1],
-          'delete -f takes a needed package, and check then says it is missing',
-          (out, checked))
+    check(code == 0 and not record('deep') and checked[0] == 1 and checked[1] ==
+          'lib-b-1: needs deep, which is not installed\n'
+          "To install what is missing, type `pkg install deep'.\n",
+          'delete -f takes a needed package, and check then says it is missing, and '
+          'how to install it', (out, checked))
     needing('lib-b', '2', 'deep')
     index()
     code, out = pkg('upgrade', '-y')
@@ -1480,6 +1521,23 @@ def main():
           '...and nothing when the deleted packages needed none', out)
     for f in ('mid-1', 'shared-1', 'top-1', 'second-1'):
         os.unlink(os.path.join(REPO, 'All', f + '.pkg'))
+
+    # info of a package that is not installed says what a repository has of it
+    build('absent', '1.5', {'absent/file': b'x' * 3000}, comment='Is not installed')
+    index()
+    code, out = pkg('update')
+    code, out = pkg('info', 'absent', 'nope')
+    check(code == 1 and re.fullmatch(
+        r'absent-1\.5: Is not installed\n'
+        r'The main repository has it \(\d+ B to download, 3 KiB installed\)\.\n'
+        r"To install it, type `pkg install absent'\.\n"
+        r'pkg: absent: not installed\n'
+        r'pkg: nope: not installed\n', out),
+        'info of a package that is not installed says what the repository has, and '
+        'how to install it', out)
+    code, out = pkg('info', '-e', 'absent')
+    check(code == 1 and out == '', '...and info -e still says nothing', out)
+    os.unlink(os.path.join(REPO, 'All', 'absent-1.5.pkg'))
 
     # The plan says so when an upgrade is about to replace a kernel that is not the one
     # the package installed, such as one built on the machine.

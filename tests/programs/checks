@@ -878,6 +878,7 @@ q
 /usr/local/pkg info -e pkg; echo $?
 /usr/local/pkg info -l pkg | sed 1d
 /usr/local/pkg which /usr/local/pkg | sed 's/-[^-]*$//'
+(PATH=/nowhere:/usr/local; export PATH; /usr/local/pkg which pkg; /usr/local/pkg which nopkg) | sed 's/-[^-]*$//'
 /usr/local/pkg check -s pkg; echo $?
 mkdir r
 P="/usr/local/pkg -r /tmp/w/r"
@@ -908,6 +909,8 @@ ls r/var/db/pkg
 	/usr/local/man/cat8/pkg.0
 	/usr/local/pkg
 /usr/local/pkg was installed by package pkg
+/usr/local/pkg was installed by package pkg
+nopkg was not found along PATH
 0
 Installing hello-1.0...
 hello-1.0            Prints a greeting

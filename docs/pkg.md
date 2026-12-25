@@ -14,8 +14,10 @@ pkg install less            # install a package
 pkg upgrade                 # bring every installed package up to date
 pkg delete less             # remove a package
 pkg info                    # what is installed
+pkg info less               # what a package is, installed or not
 pkg info -l less            # the files a package installed
-pkg which /usr/local/less   # which package a file came from
+pkg which less              # which package a command came from
+pkg which /etc/ttys         # which package a file came from
 pkg version -v              # installed versions against the server's
 pkg check -s                # check installed files against their checksums
 pkg add hello-1.0.pkg       # install from a package file
@@ -25,6 +27,15 @@ pkg add hello-1.0.pkg       # install from a package file
 doing it. Add `-y` to skip the question, or `-n` to only see what would
 happen. `install` and `upgrade` fetch the server's list of packages
 first.
+
+`pkg check` compares each installed file with what `pkg` recorded when it
+installed the file, and lists the files that have changed or are missing.
+If it finds any, it ends with the command that puts them back:
+
+```
+less-1.0: missing file /usr/local/less
+To put the files back, type `pkg install -f less'.
+```
 
 ## Updating the system
 
@@ -120,7 +131,8 @@ outside `/usr/src`. Upgrading the `src-` packages replaces the files you
 changed, and doesn't keep yours.
 
 While the kernel isn't the package's, `pkg check` reports `/unix` as
-changed.
+changed, and says that `pkg install -f base-kernel` puts it back. That
+command replaces your kernel with the package's.
 
 ## Other servers
 
