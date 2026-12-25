@@ -27,8 +27,8 @@ uploading and leaves obj/pkg/site/ to look at.
 -d drops the package NAME from the list, so that no pkg installs it any more. pkg upgrade
 removes a base- or src- package that the list no longer has, and leaves any other as it is.
 When tools/pkg-base.py stops making a package, because its files moved to another, its old
-line has to go, or new systems would get both. So a new base- package is refused while the
-list has a base- or src- package that pkg-base.py doesn't make, unless -d drops it.
+line has to go, or new systems would get both. So a new package of the system's is refused
+while the list has a base- or src- package that pkg-base.py doesn't make, unless -d drops it.
 
 A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
@@ -178,8 +178,8 @@ def main():
             f.write(data)
         new.append((path, '%s %s' % (meta['name'], meta['version']), meta['name']))
         lines.append(pkg_repo.entry(os.path.join(SITE, path), path))
-    if any(n[2].startswith('base-') for n in new):
-        ours = made()
+    ours = made()
+    if any(n[2] in ours for n in new):
         gone = sorted({e[0] for e in have if e[0].startswith(('base-', 'src-'))} - ours)
         if gone:
             die('the list has packages that pkg-base.py no longer makes: %s. To drop them, '

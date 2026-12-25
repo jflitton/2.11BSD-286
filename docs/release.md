@@ -93,7 +93,8 @@ changes. If you want to try the script out, run
    (`tools/pkg-diskettes.py`), in both sizes. Then it runs
    `tests/flinstall` with the release's own diskettes, once for each size.
    A machine with no network card installs the system from them, starts
-   from its hard disk, and checks every file.
+   from its hard disk, and checks every file. It installs the C compiler
+   from the 1.44 MB diskettes, and leaves it out with the 1.2 MB ones.
 7. It writes the zip, the diskettes, the checksums and the notes. The
    notes are `README.txt` with each paragraph on one line, because
    GitHub breaks a release's notes where the text breaks.
@@ -150,7 +151,7 @@ A release also has these files beside the zip:
 |---|---|
 | `2.11BSD-286-VERSION-install-1.44.img` | a 1.44 MB diskette that starts a machine and installs the system, over the network ([Installing](install.md#over-the-network)) or from the base diskettes; `memtest` at its `:` prompt tests the memory ([Installing](install.md#testing-the-memory)) |
 | `2.11BSD-286-VERSION-install-1.2.img` | the same, for a 5.25 inch drive |
-| `2.11BSD-286-VERSION-base1-1.44.img` and those after it | 1.44 MB diskettes that hold the system's packages, for a machine with no network card ([Installing](install.md#from-diskettes)). The install diskette starts the machine, and asks for these |
+| `2.11BSD-286-VERSION-base1-1.44.img` and those after it | 1.44 MB diskettes that hold the system's packages, for a machine with no network card ([Installing](install.md#from-diskettes)). The install diskette starts the machine, and asks for these. The last one holds the C compiler alone |
 | `2.11BSD-286-VERSION-base1-1.2.img` and those after it | the same, for a 5.25 inch drive |
 | `2.11BSD-286-VERSION.sha256` | the SHA-256 of the zip and of each diskette, for `shasum -a 256 -c` |
 
@@ -257,8 +258,8 @@ but no `pkg` installs it any more. When `tools/pkg-base.py` stops making a
 `base-` or `src-` package, because its files moved to another package, the
 old name has to leave the list in the same publish as the new packages.
 Otherwise a new system would install both. `pkg-publish.py` refuses to
-publish a new `base-` package until you do this, and prints the `-d`
-options to add. They go before `.env`:
+publish a new package of the system's until you do this, and prints the
+`-d` options to add. They go before `.env`:
 
 ```sh
 tools/pkg-publish.py -d base-lp .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \

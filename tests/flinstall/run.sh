@@ -15,7 +15,10 @@
 # So the packages of all the base diskettes and the system installed from
 # them must fit on it together.  In the miniroot's shell, the test puts the
 # key in /etc/pkg.conf and runs install.  install must see that there is no
-# card, and ask for the hostname and for no address.  As it asks for the
+# card, and ask for the hostname and for no address.  It asks whether to
+# install the C compiler and nroff.  The test answers no to nroff, and yes
+# to the compiler, or no with SIZE=1.2.  The last base diskette holds the
+# compiler alone, so with no install must not ask for it.  As it asks for the
 # base diskettes, the test changes the diskette in drive A.  Before the
 # right ones it puts in each of these, which install must refuse, saying
 # why, and then ask again:
@@ -42,14 +45,17 @@
 #
 # The third boot is from new.img alone.  The system must come up with the
 # name given.  Root must log in with the password given.  pkg check must
-# find every file of the base packages and mtools as installed.  The name
+# find every file of the base packages and mtools as installed.  pkg info
+# must list those, and with the compiler cc and the two packages that cc
+# needs, include and clibs, but not text, which has nroff.  The system must
+# have the compiler, a header and a library, or none of them.  The name
 # given and localhost must be found with no name server to ask.  Then the
 # test puts an MS-DOS diskette that holds the package less, as LESS.PKG,
 # in drive A, and adds less as docs/install.md says to, with mcopy and pkg
 # add.
 #
 # SIZE=1.2 in the environment uses 1.2 MB diskettes in a 5.25 inch drive
-# instead of 1.44 MB ones.
+# instead of 1.44 MB ones, and installs without the compiler.
 #
 # NETCARD=ne2k8 in the environment puts an NE2000 in the machine.  install
 # must then ask where to install from, and the test answers diskettes.  The
@@ -76,8 +82,8 @@ if [ "$EMU" = qemu ]; then
 fi
 size=${SIZE:-1.44}
 case $size in
-1.44) bytes=1474560 track=18 ;;
-1.2) bytes=1228800 track=15 ;;
+1.44) bytes=1474560 track=18 cc=y ;;
+1.2) bytes=1228800 track=15 cc=n ;;
 *) echo "tests/flinstall: SIZE is 1.44 or 1.2" >&2; exit 2 ;;
 esac
 top=$(cd "$(dirname "$0")/../.." && pwd)
@@ -225,6 +231,8 @@ if [ -n "$NETCARD" ]; then
 fi
 set -- "$@" \
     --type "Hostname [pc286]: " "attic286" \
+    --type "(3 MB)? [y] " "$cc" \
+    --type "(1 MB)? [y] " "n" \
     --type "[none] " "" \
     --type "[wd0] " "" \
     --type "[2]: " "" \
@@ -245,16 +253,29 @@ set -- "$@" \
     --type "diskette 2$prompt" "" \
     --diskette "diskette 3$prompt" other.img \
     --type "diskette 3$prompt" ""
-count=2
-while [ -f "$base$((count + 1))-$size.img" ]; do
-    count=$((count + 1))
-    set -- "$@" --diskette "diskette $count$prompt" "$base$count-$size.img" \
-        --type "diskette $count$prompt" ""
-done
+# The diskettes install must ask for: all of them, or without the compiler
+# those before the compiler's, as each diskette's second sector says.
+count=$(ls "$base"*-$size.img | wc -l | tr -d ' ')
+system=$(dd if="${base}1-$size.img" bs=512 skip=1 count=1 2>/dev/null | tr -d '\0' |
+    sed -n 's/.* of [0-9]*, \([0-9]*\) without the compiler$/\1/p')
+if [ -z "$system" ] || [ "$system" -ge "$count" ]; then
+    echo "$name: base diskette 1 does not say which diskettes hold the" \
+        "compiler, or none does" >&2
+    exit 1
+fi
+if [ $cc = n ]; then
+    count=$system
+fi
 if [ $count -lt 3 ]; then
     echo "$name: the test needs three base diskettes or more" >&2
     exit 1
 fi
+n=3
+while [ $n -le $count ]; do
+    set -- "$@" --diskette "diskette $n$prompt" "$base$n-$size.img" \
+        --type "diskette $n$prompt" ""
+    n=$((n + 1))
+done
 TIMEOUT=${TIMEOUT:-10800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --fda "$install" \
     --until halting $net --mark "..." \
@@ -367,7 +388,17 @@ if ! grep -q '^127\.0\.0\.1	attic286$' hosts || ! cmp rc.want rc.got; then
         "with the name given" >&2
     exit 1
 fi
+# The base- packages, pkg and mtools; and with the compiler cc, and the
+# include and clibs that cc needs.  has is what the new system must find of
+# them: the compiler, a header and a library, or none of the three.
 npkg=$(($(ls repo/base-*.pkg | wc -l) + 2))
+with="without the C compiler"
+has="test ! -f /bin/cc && test ! -d /usr/include && test ! -f /lib/libc.a"
+if [ $cc = y ]; then
+    npkg=$((npkg + 3))
+    with="with the C compiler"
+    has="test -x /bin/cc && test -f /usr/include/stdio.h && test -f /lib/libc.a"
+fi
 
 # The third boot: from new.img alone.
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
@@ -375,7 +406,8 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --until halting $net --mark "flinstall:" \
     --type "login: " "root" \
     --type "Password:" "Root286x" \
-    --type "# " 'pkg info | wc -l; pkg check -a; echo "flinstall: ch""eck $?"' \
+    --type "# " "pkg info | wc -l; $has; echo \"flinstall: comp\"\"iler \$?\"; test ! -f /usr/bin/nroff; echo \"flinstall: nr\"\"off \$?\"" \
+    --type "flinstall: nroff" 'pkg check -a; echo "flinstall: ch""eck $?"' \
     --type "flinstall: check" 'ping -c 1 attic286 && ping -c 1 localhost; echo "flinstall: na""me $?"' \
     --diskette "flinstall: name" dos.img \
     --type "flinstall: name" 'mcopy a:less.pkg /tmp && pkg add /tmp/less.pkg && pkg check less; echo "flinstall: le""ss $?"' \
@@ -394,12 +426,21 @@ if ! grep -q "^ *$npkg\$" said || ! grep -q "^flinstall: name 0" said; then
         "a name was not found" >&2
     exit 1
 fi
+if ! grep -q "^flinstall: compiler 0" said; then
+    echo "$name: the system was not installed $with" >&2
+    exit 1
+fi
+if ! grep -q "^flinstall: nroff 0" said; then
+    echo "$name: nroff was installed, though the test answered no" >&2
+    exit 1
+fi
 if ! grep -q "^flinstall: less 0" said; then
     echo "$name: the package less was not added from the MS-DOS diskette" >&2
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" new.img
-echo "$name: with no network, the machine installed $npkg packages" \
+echo "$name: with no network, the machine installed $npkg packages," \
+    "$with and without nroff," \
     "from the install diskette and $count base diskettes of $size MB onto" \
     "the blank new.img; new.img then booted, and took the package less" \
     "from an MS-DOS diskette"

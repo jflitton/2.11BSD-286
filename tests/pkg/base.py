@@ -12,9 +12,10 @@ contents and mode, the owner and group each record gives it (pkg runs
 as a user here, and gives no file away), each hard link, each symbolic
 link and each directory, with nothing extra except pkg's own records,
 and nothing missing except what pkg-base.py leaves out.  The records must be the ones
-pkg-base.py writes for an image, and pkg check must pass.  And no program in
-a base- package may name a file or directory that only an optional package
-has, because a system can be without the optional ones.
+pkg-base.py writes for an image, and pkg check must pass.  And no program or
+script may name a file or directory that only another optional package has,
+unless its own package needs that one (NEEDS in pkg-base.py), because a
+system can be without the optional ones.  A base- package needs none.
 
 Then a patch: the same root with a program, a config file and the
 kernel changed.  Only the packages that hold those files are made
@@ -68,9 +69,20 @@ def tool(*args):
 
 
 def install(paths, root=None):
-    """pkg add each package; what went wrong"""
+    """pkg add each package, after the packages it needs, as pkg add refuses
+    it before; what went wrong"""
     bad = []
-    for path in paths:
+    by_name = {os.path.basename(p).rsplit('-', 1)[0]: p for p in paths}
+    order = []
+
+    def place(name):
+        if name in by_name and by_name[name] not in order:
+            for n in pkg_base.NEEDS.get(name, []):
+                place(n)
+            order.append(by_name[name])
+    for name in by_name:
+        place(name)
+    for path in order:
         code, out = pkg('add', path, root=root)
         if code:
             bad.append(out)
@@ -170,32 +182,56 @@ def unreadable(proto):
 
 
 # Directories programs only search, which may be missing: ld's for libraries,
-# and login's for commands
-SEARCHED = ['usr/local/lib', 'usr/games']
+# login's for commands, ex's for tags and the news programs' for their files
+# (/usr/lib), cpp's for headers, and rb's and sb's for a restricted user's files
+SEARCHED = ['usr/local/lib', 'usr/games', 'usr/lib', 'usr/include',
+            'usr/spool/uucppublic']
+
+
+def reach(name):
+    """The packages name's programs can count on besides the base- ones: itself,
+    unless it is a base- package, the packages it needs, and those they need"""
+    out, more = set(), [] if pkg_base.base(name) else [name]
+    while more:
+        n = more.pop()
+        if n not in out:
+            out.add(n)
+            more += pkg_base.NEEDS.get(n, [])
+    return out
 
 
 def needed(proto):
-    """The paths a base- package's programs name that only an optional package
-    has, as lines.  A path not in the proto counts as the nearest directory
-    above it that is: /usr/spool/uucp/LCK.tty00 needs /usr/spool/uucp."""
+    """The paths a package's programs and scripts name that only a package it
+    does not need has, as lines.  A base- package needs no other.  A path not
+    in the proto counts as the nearest directory above it that is:
+    /usr/spool/uucp/LCK.tty00 needs /usr/spool/uucp.  A script may name what
+    it first tests for (test -x /usr/sbin/ac), and its comments don't count."""
     cuts = pkg_base.cut(pkg_base.read_proto(proto))
     home = {}
     for name, ms in cuts.items():
         for m in ms:
-            if pkg_base.base(name) or m.rel not in home:
-                home[m.rel] = name
+            home.setdefault(m.rel, set()).add(name)
     out = set()
     for name, ms in cuts.items():
-        for m in ms if pkg_base.base(name) else []:
-            data = open(m.src, 'rb').read() if m.kind == 'f' else b''
-            if data[:2] != pkg_base.MAGIC:
+        ok = reach(name)
+        for m in ms:
+            if m.kind != 'f' or not m.mode & 0o111:
                 continue
+            data = open(m.src, 'rb').read()
+            tested = []
+            if data[:2] != pkg_base.MAGIC:
+                data = re.sub(rb'(?m)^\s*#.*$', b'', data)
+                tested = re.findall(rb'\btest -[a-z] /([\w./+-]+)', data)
             for path in re.findall(rb'/((?:usr|etc|var|bin|lib|sbin)/[\w./+-]+)', data):
+                if path in tested:
+                    continue
                 path = path.decode()
                 while path and path not in home:
                     path = path.rpartition('/')[0]
-                if path and path not in SEARCHED and not pkg_base.base(home[path]):
-                    out.add('/%s, in %s, names /%s, in %s' % (m.rel, name, path, home[path]))
+                if path and path not in SEARCHED and not home[path] & ok and \
+                        not any(pkg_base.base(n) for n in home[path]):
+                    out.add('/%s, in %s, names /%s, in %s' % (
+                        m.rel, name, path, ' and '.join(sorted(home[path]))))
     return sorted(out)
 
 
@@ -221,7 +257,8 @@ def main():
     made = tool('packages', PROTO, '1', v1).split()
     check(len(made) == len(pkg_base.PACKAGES), 'a package for each of the system\'s', made)
     found = needed(PROTO)
-    check(not found, 'no program in a base- package needs an optional one', '\n'.join(found))
+    check(not found, 'no program needs a package that its own does not name',
+          '\n'.join(found))
     os.makedirs(ROOT)
     found = unknown(PROTO)
     check(not found, 'what the packages\' messages say to set is in /etc/rc.conf',

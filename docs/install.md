@@ -124,6 +124,11 @@ router's).
      again and answer `n`.
    - Press Enter at the clock question to have the system set its clock
      from the Internet each time it starts.
+   - Press Enter at the questions about the C compiler and `nroff` to
+     install them. You need the compiler to build programs, and `nroff`
+     to format documents. Answer `n` to leave one out, which saves the
+     disk space shown. You can add it later with `pkg install cc` or
+     `pkg install text`.
    - If you have a serial mouse, type the port it is plugged into, `com1`
      or `com2`. A PS/2 mouse works by itself, so you can press Enter.
    - Type `wd0` to install on an IDE, MFM or RLL disk, or on a disk or
@@ -161,7 +166,7 @@ swapon /dev/wd0b                             # swap on the disk
 newfs wd0a                                   # make the root file system
 mount /dev/wd0a /mnt                         # attach it at /mnt
 dhclient ne0                                 # the address, from the router
-pkg -r /mnt install base                     # download the system onto it
+pkg -r /mnt install base cc text             # download the system onto it
 chroot /mnt sh -c "cd /dev; sh MAKEDEV all"  # make its device files
 netsetup /mnt                                # its name and addresses
 chroot /mnt passwd root                      # root's password
@@ -171,7 +176,9 @@ disklabel -B wd0                             # make the disk bootable
 reboot
 ```
 
-To add the source code, run `pkg -r /mnt install src` before `umount`.
+`cc` is the C compiler and `text` has `nroff`. Leave either name out if
+you don't want it. To add the source code, run `pkg -r /mnt install src`
+before `umount`.
 
 If your network has no DHCP, type these three lines in place of
 `dhclient`, with your own addresses:
@@ -193,7 +200,9 @@ run `netsetup`.
 
 Use this method if the machine has no network card, or has one that
 2.11BSD doesn't support. The whole system comes from five diskettes: the
-install diskette, which starts the machine, and four base diskettes.
+install diskette, which starts the machine, and four base diskettes. Base
+diskette 4 holds only the C compiler, so you can do without it if you
+don't want the compiler.
 
 Requires:
 
@@ -222,6 +231,10 @@ minutes or so, and after that it needs nothing from you until the end.
      install from. Type `d` for diskettes. With no network card it
      doesn't ask.
    - The hostname is the machine's name. Any short name will do.
+   - Press Enter at the questions about the C compiler and `nroff` to
+     install them. You need the compiler to build programs, and `nroff`
+     to format documents. If you answer `n` to the compiler, `install`
+     doesn't ask for base diskette 4.
    - The questions about the mouse, the disk and its partitions are the
      same as when you install [over the network](#over-the-network).
    - Nothing is erased until you answer `y` to `Write label`.
@@ -242,9 +255,9 @@ new system doesn't start, [report the problem](reporting.md).
 
 This method leaves out the system's source code, which would need many
 more diskettes, and the optional packages, such as `games` and the editor
-`ve`. The one optional package it does install is `mtools`, which reads
-MS-DOS diskettes. You can use `mtools` to add the others, as the next
-section explains.
+`ve`. The optional packages it does install are the C compiler and
+`nroff`, if you took them, and `mtools`, which reads MS-DOS diskettes.
+You can use `mtools` to add the others, as the next section explains.
 
 If you put a network card in the machine later, run `netsetup` and then
 `reboot`. After that, `pkg` can install everything that was left out,
@@ -275,6 +288,11 @@ This example adds `ve`.
 
 `pkg add` can't check who made a package file, so only use files from the
 project's server.
+
+Some packages need others. `games` needs `dict`, for example, and the
+line for `games` in the list ends with `dict`. `pkg add` refuses a
+package until the packages it needs are installed, and names them. Add
+those first, in the same way.
 
 ## Partitioning a disk
 
@@ -336,9 +354,10 @@ is the whole disk. For other layouts, use `disklabel`
 4. If the machine has a network, install updates with `pkg upgrade`
    ([pkg](pkg.md)).
 5. If you installed in QEMU, over the network or from diskettes, the
-   system has none of its optional parts, such as `games`, `news`, `wget`
-   and the editor `ve`. `pkg search` lists them, and `pkg install ve` adds
-   one. Without a network, you can
+   system has the C compiler and `nroff`, if you took them, and none of
+   its other optional parts, such as `games`, `news`, `wget` and the
+   editor `ve`. `pkg search` lists them, and `pkg install ve` adds one.
+   Without a network, you can
    [add them from a diskette](#adding-a-package-from-a-diskette).
 6. Before you power off, run `halt` and wait for `halting`. To restart
    without logging in, press Ctrl-Alt-Del.

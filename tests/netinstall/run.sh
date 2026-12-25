@@ -31,7 +31,9 @@
 # sets up the network, labels new.img, makes a file system on it, installs the system there with pkg -r, makes the
 # devices, writes the settings, writes the boot block, and asks for
 # root's password.  The test types the password at the keyboard,
-# because passwd reads it from the console.  Then the test installs the
+# because passwd reads it from the console.  install asks whether to
+# install the C compiler and nroff: the test answers no to the compiler
+# and takes nroff, which install offers.  Then the test installs the
 # optional packages on new.img too.
 #
 # install must also ask whether the kernel comes from the network or from
@@ -50,6 +52,7 @@
 # The checks:
 #
 #	pkg installed itself before any other package;
+#	after install, new.img has nroff and no compiler, as answered;
 #	new.img has gunzip, which the installed pkg uses to unpack
 #	    packages.  The install used the miniroot's gunzip, so the
 #	    install succeeding proves nothing about new.img's;
@@ -267,6 +270,8 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "from diskettes (n or d)? [n] " "" \
     "$@" \
     --type "35 MB)? [n] " "" \
+    --type "(3 MB)? [y] " "n" \
+    --type "(1 MB)? [y] " "" \
     --type "[none] " "com2" \
     --type "[wd0] " "" \
     --type "[16]: " "4" \
@@ -275,14 +280,15 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --key "New password:" "Root286x" \
     --key "Retype new password:" "Root286x" \
     --type "netinstall: install" 'mount /dev/wd0a /mnt && test -x /mnt/usr/local/gunzip; echo "netinstall: gun""zip $?"' \
-    --type "netinstall: gunzip" 'pkg -r /mnt search -r fill fill599; echo "netinstall: se""arch $?"' \
+    --type "netinstall: gunzip" 'test -x /mnt/usr/bin/nroff && test ! -f /mnt/bin/cc && test ! -d /mnt/usr/include; echo "netinstall: se""ts $?"' \
+    --type "netinstall: sets" 'pkg -r /mnt search -r fill fill599; echo "netinstall: se""arch $?"' \
     --type "netinstall: search" 'pkg -r /mnt install -y -r main -x .; echo "netinstall: re""st $?"' \
     --type "netinstall: rest" 'umount /mnt && fsck -n -f /dev/rwd0a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
     --boot $name-2
 serial=$top/obj/tests/$name-2/serial.txt
 for step in "conf 0" "fill 0" "small 2" "root 1" "src 1" "empty 1" \
-    "blank 1" "install 0" "gunzip 0" "search 0" "rest 0" "check 0"; do
+    "blank 1" "install 0" "gunzip 0" "sets 0" "search 0" "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
         echo "$name: on the miniroot, the step that should print" \
             "\"netinstall: $step\" did not" >&2
