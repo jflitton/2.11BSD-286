@@ -151,6 +151,10 @@ Such a package comes back with the next upgrade of the system.
 A package that an installed package needs is also removed only with
 .BR \-f ,
 or together with the package that needs it.
+The packages that a deleted package needed stay.
+.I Pkg
+names those that no installed package needs any more,
+and says how to remove them.
 A settings file that was changed since it was installed is kept.
 .B remove
 is the same.
@@ -308,7 +312,7 @@ the new version's is written beside it as
 .IB file .pkgnew ,
 and
 .I pkg
-says so.
+says so, and again at the end if it installed several packages.
 A
 .B kernel
 line names a kernel.
@@ -317,6 +321,10 @@ The one it replaces is kept as
 and
 .I pkg
 says that the new one runs once the system is started again.
+If the kernel there is not the one the package installed,
+such as one built on the machine,
+.I pkg
+says so before it asks whether to go ahead.
 .PP
 .I Pkg
 will not install a file where there is one already,

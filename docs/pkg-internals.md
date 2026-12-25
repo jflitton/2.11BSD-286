@@ -102,6 +102,11 @@ reports that the other package needs one that is not installed. To find
 the packages that need another, `pkg` reads the first lines of each
 installed package's record. It keeps no list of them.
 
+`pkg` keeps no mark on a package that came with another, so there is no
+`autoremove`. After a delete, `pkg` names the packages that the deleted
+ones needed and that no installed package needs now, and says how to
+remove them ([`unneeded`](../usr/src/local/pkg/main.c)).
+
 `pkg` 0.20 and earlier refuse a package of format 3, and say to upgrade
 `pkg`.
 
@@ -411,14 +416,19 @@ files and the games' scores. For each such file, an upgrade:
   version has not changed it;
 - otherwise leaves the file, writes the new version's beside it as
   `FILE.pkgnew`, and says so, as in `Kept /etc/rc.conf, which has been
-  changed; the new one is /etc/rc.conf.pkgnew`.
+  changed; the new one is /etc/rc.conf.pkgnew`. A run that installs
+  several packages says these lines again at its end.
 
 `delete` keeps a config file that was changed, and `check` passes over
 every config file.
 
 `base-kernel` has the line `kernel /unix`. It makes `pkg` keep the kernel
 it replaces as `/unix.old`, as the kernel's Makefile does, and say that
-the new kernel runs once the system is started again.
+the new kernel runs once the system is started again. `pkg`'s record of
+the package has the kernel's size and checksum. If the kernel on the disk
+is another, such as one built there, the plan of an upgrade says that it
+is not the kernel the package installed, before `pkg` asks whether to go
+ahead ([`otherkernels`](../usr/src/local/pkg/install.c)).
 
 When `install` is told to use the install diskette's kernel, `pkg` first
 installs `base-kernel` from the server as usual. `install` then keeps
@@ -426,7 +436,8 @@ the server's kernel as `/unix.old`, and copies the diskette's `/unix` and
 `/boot` over the server's. The two go together, because some changes to
 the kernel need a change to `/boot`. `pkg`'s record is still that of the
 server's package, so `pkg check` reports `/unix`, and `/boot` if the two
-differ, and the next version of `base-kernel` replaces both.
+differ. The next version of `base-kernel` replaces both, and its plan says
+that `/unix` is not the package's.
 
 ## When pkg is stopped
 
@@ -574,8 +585,10 @@ signatures and old lists, servers that misbehave, a repository in a
 directory (`file:///`), files in the way, login shells, hard links,
 config files, kernels, dropping a package from a server's list, an
 upgrade of the system in which one package does not arrive, `pkg`
-interrupted and killed part of the way through an install, and packages
-that need others. Then
+interrupted and killed part of the way through an install, packages
+that need others, what `pkg` says after a delete of the packages nothing
+needs now, a kernel that is not the package's, and the changed config
+files said again at the end. Then
 the test makes the system's packages from the build's root and the sources, installs
 them all, checks that they give back the root and the sources, file for
 file, and upgrades them with a fix. `tests/programs` has `pkg` install,

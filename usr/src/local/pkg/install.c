@@ -1379,9 +1379,42 @@ keepkernel(char **kern, const char *target)
 	return r;
 }
 
+/*
+ * Says, of each kernel that the installed package name put in place, if another is there
+ * now, such as one built on the machine: a new version of the package is about to
+ * replace it.
+ */
+void
+otherkernels(const char *name)
+{
+	struct record r;
+	struct stat st;
+	char **kern, *p;
+	int i, k;
+
+	if (readrecord(name, &r) < 0)
+		return;
+	kern = metavalues(&r.m, "kernel");
+	for (k = 0; kern[k]; k++)
+		for (i = 0; i < r.n; i++) {
+			if (r.e[i].type != 'f' || strcmp(r.e[i].path, kern[k] + 1))
+				continue;
+			p = xsprintf("%s%s", root, kern[k]);
+			if (lstat(p, &st) == 0 && !as_installed(&r.e[i]))
+				say("%s is not the kernel that %s installed.\n"
+					"It will be replaced, and kept as %s.old.\n\n", kern[k],
+					name, kern[k]);
+			free(p);
+		}
+	freev(kern);
+	freerecord(&r);
+}
+
 /* What the packages newly installed say in +PKG's message lines, kept to be shown after
-   what pkg says of installing them */
-static char *messages;
+   what pkg says of installing them; and the lines that said a changed config file was
+   kept, which are said again there if several packages were installed (ninstalls) */
+static char *messages, *keptlines;
+static int ninstalls;
 
 static void
 keepmessage(struct meta *m)
@@ -1404,10 +1437,14 @@ keepmessage(struct meta *m)
 void
 showmessages(void)
 {
+	if (keptlines && ninstalls > 1)
+		say("\n%s", keptlines);
 	if (messages)
 		say("%s", messages);
 	free(messages);
-	messages = NULL;
+	free(keptlines);
+	messages = keptlines = NULL;
+	ninstalls = 0;
 }
 
 int
@@ -1488,10 +1525,18 @@ install_file(const char *file, const char *from, const char *server, const char 
 			free(target);
 			if (!ok)
 				break;
-			if (pd->how == PKGNEW)
-				say("Kept /%s, which has been changed; the new one is /%s.pkgnew\n",
-					path, path);
+			if (pd->how == PKGNEW) {
+				char *line = xsprintf("Kept /%s, which has been changed; the new "
+					"one is /%s.pkgnew\n", path, path), *all;
+
+				say("%s", line);
+				all = xsprintf("%s%s", keptlines ? keptlines : "", line);
+				free(line);
+				free(keptlines);
+				keptlines = all;
+			}
 		}
+		ninstalls++;
 		if (ok && kept)
 			for (i = 0; kern[i]; i++)
 				say("Type `reboot' to start the new kernel, %s.  The old one is %s.old.\n",
