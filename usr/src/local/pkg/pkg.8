@@ -168,7 +168,11 @@ when it was installed, from where, the space it takes,
 the packages it needs and the installed packages that need it,
 its description, and the message it showed when it was installed.
 For a package that is not installed, say what the first repository
-that has it says of it, and how to install it.
+that has it says of it, and how to install it;
+the exit status is still 1.
+This uses the package lists that
+.B pkg update
+last fetched.
 .B \-e
 says nothing: the exit status is 0 if the packages are installed.
 .B \-l
@@ -385,7 +389,12 @@ Such an upgrade removes nothing until every package of it is installed.
 If one fails to install, the files and packages that were to be removed stay,
 .I pkg
 says that the upgrade is not finished,
-and the same command again finishes it.
+and
+.B pkg upgrade
+without names finishes it:
+it installs what failed and any package new to the system,
+and then does the removals,
+even if no installed package is out of date by then.
 .B pkg upgrade
 without names does the same when only source packages have changed.
 Installing the system installs

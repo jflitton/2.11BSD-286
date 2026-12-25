@@ -28,7 +28,7 @@ static const struct command {
 		1, -1, 1 },
 	{ "help", "", "[command]", "how to use pkg, or a command", "", 0, 1, 0 },
 	{ "info", "aeFl", "[-a | -e | -l] [package ...] | -F file",
-		"show installed packages, or a package file",
+		"show packages, installed or not, or a package file",
 		"  -a       list all installed packages (the default)\n"
 		"  -e       print nothing; the exit status is 0 if they are installed\n"
 		"  -l       list the files they installed\n"
@@ -399,7 +399,7 @@ run(struct job *j, int n, int tags, const char *question, int system)
 	defer_removals(0);
 	if (system && sysbad)
 		warn("the upgrade of the system is not finished, so nothing of the system has "
-			"been removed.\nType the same command again to finish it.");
+			"been removed.\nType `pkg upgrade' to finish it.");
 	else if (system)
 		bad |= remove_dropped() < 0;
 	showmessages();
@@ -428,22 +428,30 @@ ninstalled(void)
  * they are made by the same build. Removing comes last, once what
  * takes over its files is in place. j has room for every package installed and listed.
  * Whether the jobs are such an upgrade of the system.
+ *
+ * from is NULL, or the server that the installed base- packages follow. Then the system
+ * is brought up to date with it even if no job is for a base- package: an upgrade that
+ * stopped after the last of those may not have installed a package new to the system, or
+ * removed one the server no longer has.
  */
 static int
-unit(struct index *ix, struct job *j, int *nj)
+unit(struct index *ix, struct job *j, int *nj, struct server *from)
 {
 	struct server *s = NULL;
 	struct record r;
 	struct job *p, t;
 	struct avail *a;
 	char **names;
-	int i, k, n, more, before = *nj;
+	int i, k, n, more, forced = 0, before = *nj;
 
 	for (i = 0; i < *nj && !s; i++)
 		if (j[i].a && BASE(j[i].name))
 			s = j[i].a->s;
-	if (!s)
-		return 0;
+	if (!s) {
+		if (!(s = from))
+			return 0;
+		forced = 1;
+	}
 	n = listinstalled(&names);
 	for (i = 0; i < n; i++) {
 		int part = BASE(names[i]) || SRC(names[i]);
@@ -495,10 +503,10 @@ unit(struct index *ix, struct job *j, int *nj)
 				p[0] = p[-1];
 			j[k++] = t;
 		}
-	if (more)
+	if (more && !forced)
 		say("The packages of the system are upgraded together, so the others that are\n"
 			"out of date are included.\n");
-	return 1;
+	return more || !forced;
 }
 
 /*
@@ -728,7 +736,7 @@ cmd_install(char **args, int n)
 	}
 	if (bad || needed(&ix, j, &nj) < 0)
 		return 1;
-	system = unit(&ix, j, &nj);
+	system = unit(&ix, j, &nj, NULL);
 	if (needed(&ix, j, &nj) < 0)	/* what unit added may need more */
 		return 1;
 	order(j, nj, 0);
@@ -782,7 +790,7 @@ static int
 cmd_upgrade(char **args, int n)
 {
 	struct index ix;
-	struct server *only;
+	struct server *only, *from = NULL;
 	struct job *j, *p;
 	char **names = args;
 	int i, nj = 0, bad = 0, stuck = 0, self = -1, all = n == 0, system;
@@ -804,6 +812,8 @@ cmd_upgrade(char **args, int n)
 			continue;
 		}
 		a = only ? findavail(&ix, r.m.name, only) : follows(&ix, &r, &gone);
+		if (all && a && !from && BASE(r.m.name))
+			from = a->s;
 		if (gone) {
 			gonewarn(&r);
 			bad |= !all;
@@ -817,7 +827,7 @@ cmd_upgrade(char **args, int n)
 	}
 	if (needed(&ix, j, &nj) < 0)
 		return 1;
-	system = unit(&ix, j, &nj);
+	system = unit(&ix, j, &nj, from);
 	if (needed(&ix, j, &nj) < 0)	/* what unit added may need more */
 		return 1;
 	order(j, nj, 0);

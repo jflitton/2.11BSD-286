@@ -158,8 +158,9 @@ package's name, version, size, `flatsize`, BLAKE2s-256 hash, path in the
 repository and comment, separated by tabs. A package that needs others
 has an eighth field, the names of those packages with spaces between
 them, so `pkg` knows what to add before it fetches anything. The list's
-format is still 2, because `pkg` 0.20 and earlier ignore the eighth
-field, and have to read the list to upgrade themselves. The list names only the
+format is still 2, because `pkg` 0.20 and earlier take the eighth
+field as part of the comment, and have to read the list to upgrade
+themselves. The list names only the
 newest version of each package, because `pkg` uses only that one, so the
 list grows with the number of packages, not with each new version. Older
 versions stay in the repository, unlisted.
@@ -374,8 +375,18 @@ package was installed, and stayed missing if that install failed.
 
 If one of the system's packages fails to install, `pkg` removes nothing.
 The files in the list stay, and so do the packages that the server
-dropped. `pkg` says that the upgrade is not finished. The same command
-again installs what failed and then does the removals.
+dropped. `pkg` says that the upgrade is not finished, and that
+`pkg upgrade` finishes it. `pkg upgrade` without names installs what
+failed and then does the removals.
+
+The package that failed may be one that is new to the system, or every
+installed `base-` package may be up to date by then, so that no job is
+for a `base-` package. `pkg upgrade` without names therefore gives `unit`
+the server that the installed `base-` packages follow. `unit` then
+installs the `base-` packages that are missing and removes the ones the
+server dropped, whatever the other jobs are. Before 0.25 it did so only
+when a `base-` package had an upgrade, and an upgrade that stopped after
+the last of those was never finished.
 
 `pkg upgrade` without names does the same when no `base-` package has an
 upgrade, such as when only `src-` packages have changed. `unit` adds

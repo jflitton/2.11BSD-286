@@ -54,9 +54,9 @@ The steps:
    with buildmini.  Both diskettes must check clean and begin with the
    boot block, and so must the miniroot on each.
 5. Make the base diskettes, from which the install diskette installs the
-   system on a machine with no network card: the packages of step 2, and
-   pkg's own, divided among 1.2 MB and 1.44 MB diskettes
-   (tools/pkg-diskettes.py).  Their list of packages is signed with the
+   system on a machine with no network card: the base- packages of step 2,
+   pkg's own, mtools, nroff and the compiler, divided among 1.2 MB and
+   1.44 MB diskettes (tools/pkg-diskettes.py).  Their list of packages is signed with the
    key in .env, which must therefore be there.  Then have a machine with
    no network card install the system from each size's diskettes, start
    from its hard disk, and check every file (tests/flinstall).

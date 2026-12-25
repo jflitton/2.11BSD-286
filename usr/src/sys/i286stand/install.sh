@@ -22,8 +22,8 @@
 #
 # Next, it checks that the package server answers.  Or it asks for each
 # base diskette in turn, and copies its packages to the new disk's
-# /distrib, which pkg then uses as its server.  The last base diskettes
-# hold the compiler alone, and install does not ask for them when the
+# /distrib, which pkg then uses as its server.  The last base diskette
+# holds the compiler alone, and install does not ask for it when the
 # compiler is not wanted.  From here on it asks nothing.  It installs the
 # system's packages (pkg), makes the devices (MAKEDEV), writes the
 # settings and /etc/fstab, and gives the disk the boot block (disklabel
@@ -169,24 +169,37 @@ then
 	# to a machine without a network.
 	sets="base mtools"
 else
-	echo -n "Install the system's source code (35 MB)? [n] "
-	read src || exit 1
-	case "$src" in
-	y|yes)	srcsize=64 ;;
-	esac
+	while :
+	do
+		echo -n "Install the system's source code (35 MB)? [n] "
+		read src || exit 1
+		case "$src" in
+		y|yes)		srcsize=64; break ;;
+		n|no|"")	break ;;
+		esac
+		echo "Please answer y or n."
+	done
 fi
-echo -n "Install the C compiler (3 MB)? [y] "
-read cc || exit 1
-case "$cc" in
-n|no)	cc=n ;;
-*)	cc=y; sets="$sets cc" ;;
-esac
-echo -n "Install nroff, which formats documents (1 MB)? [y] "
-read text || exit 1
-case "$text" in
-n|no)	;;
-*)	sets="$sets text" ;;
-esac
+while :
+do
+	echo -n "Install the C compiler (3 MB)? [y] "
+	read cc || exit 1
+	case "$cc" in
+	y|yes|"")	cc=y; sets="$sets cc"; break ;;
+	n|no)		cc=n; break ;;
+	esac
+	echo "Please answer y or n."
+done
+while :
+do
+	echo -n "Install nroff, which formats documents (1 MB)? [y] "
+	read text || exit 1
+	case "$text" in
+	y|yes|"")	sets="$sets text"; break ;;
+	n|no)		break ;;
+	esac
+	echo "Please answer y or n."
+done
 while :
 do
 	echo -n "Serial mouse port (com1, com2 or none)? [none] "

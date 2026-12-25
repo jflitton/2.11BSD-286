@@ -1270,6 +1270,11 @@ def main():
     check('no longer makes: %s. ' % ', '.join(gone) in out and
           out.endswith(' '.join('-d ' + n for n in gone)),
           'pkg-publish names the packages to drop from the list', out)
+    opt = os.path.join(WORK, 'opt')
+    build('cc', '9', {'bin/cc': (b'a compiler\n', 0o755)}, repo=opt)
+    out = publish(*where, os.path.join(opt, 'All', 'cc-9.pkg'))
+    check('no longer makes: %s. ' % ', '.join(gone) in out,
+          '...also when the new package is one of the system\'s that can be left out', out)
     out = publish('-d', 'nope', *where, kernel)
     check('-d nope: the list has no package of that name' in out,
           '...and refuses to drop one that is not in it', out)
@@ -1325,7 +1330,7 @@ def main():
           '...and does not remove the package the server dropped', out)
     checked = pkg('check', 'base-a', 'base-b', 'base-d')
     check("pkg: the upgrade of the system is not finished, so nothing of the system has "
-          "been removed.\nType the same command again to finish it.\n" in out and
+          "been removed.\nType `pkg upgrade' to finish it.\n" in out and
           checked[0] == 0,
           '...and says so, with every file still as its record has it', (checked, out))
     # an upgrade of a source package before that one is finished removes none of it
@@ -1374,6 +1379,39 @@ def main():
           not os.path.exists(os.path.join(DB, 'dropped')),
           'a changed config file moves to a package upgraded later, with no .pkgnew', out)
 
+    # An upgrade that stops once every installed base- package is up to date is not
+    # finished either.  Here the system gets a new package, base-e, which does not
+    # arrive the first time, and the server drops base-f.
+    system('base-a', '7', {'bin/a': (b'a 7\n', 0o755)})
+    system('base-f', '1', {'bin/f': (b'f 1\n', 0o755)})
+    index()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and record('base-f'), 'base-f installs with base-a 7', out)
+    system('base-a', '8', {'bin/a': (b'a 8\n', 0o755)})
+    system('base-e', '1', {'bin/e': (b'e 1\n', 0o755)})
+    os.unlink(os.path.join(REPO, 'All', 'base-f-1.pkg'))
+    index()
+    MISSING.add('base-e-1.pkg')
+    code, out = pkg('upgrade', '-y')
+    check(code == 1 and 'version 8' in record('base-a') and not record('base-e') and
+          record('base-f') and "Type `pkg upgrade' to finish it.\n" in out,
+          'an upgrade of the system in which a new package of it does not arrive', out)
+    MISSING.clear()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and 'Installing base-e-1' in out and 'Deinstalling base-f-1' in out and
+          record('base-e') and not record('base-f') and in_root('bin/e') and
+          not in_root('bin/f'),
+          '...is finished by the next upgrade, though no installed package is out of date',
+          out)
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and 'Your packages are up to date.' in out and 'base-' not in out,
+          '...after which there is nothing to do', out)
+    code, out = pkg('upgrade', '-y', 'hello')
+    check(code == 0 and 'base-' not in out, '...and an upgrade of a named package that '
+          'is not the system\'s leaves the system alone', out)
+    code, out = pkg('delete', '-yf', 'base-e')
+    check(code == 0 and not record('base-e'), 'delete -f takes base-e', out)
+
     # The same for the source packages when none of the base- packages has an upgrade:
     # usr/src/a.c moves from src-a to src-b, and src-b 2 does not arrive the first time.
     MISSING.add('src-b-1.pkg')
@@ -1404,7 +1442,7 @@ def main():
           (out, record('src-a')))
 
     code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'src-a', 'src-b', 'hello')
-    check(code == 0 and 'Deinstalling base-a-6' in out, 'delete -f takes them', out)
+    check(code == 0 and 'Deinstalling base-a-8' in out, 'delete -f takes them', out)
 
     # A package can name the packages it needs.  needy needs lib-a, lib-b and extra-c,
     # on two lines, and lib-b needs deep.
