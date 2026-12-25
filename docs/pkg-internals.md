@@ -298,9 +298,18 @@ package was installed, and stayed missing if that install failed.
 If one of the system's packages fails to install, `pkg` removes nothing.
 The files in the list stay, and so do the packages that the server
 dropped. `pkg` says that the upgrade is not finished. The same command
-again installs what failed and then does the removals. A package
-installed with `pkg add` is not part of such an upgrade, so `pkg add`
-removes an old version's files at once.
+again installs what failed and then does the removals.
+
+`pkg upgrade` without names does the same when no `base-` package has an
+upgrade, such as when only `src-` packages have changed. `unit` adds
+nothing then, but the jobs are still every package that is out of date,
+so a source file that moves between two `src-` packages is never
+missing.
+
+An upgrade of packages given by name, with no `base-` package among
+them, is not an upgrade of the system, and neither is `pkg add`, which
+installs one package file. `pkg` cannot know there that another package
+will take over a file, so it removes an old version's files at once.
 
 When a part of the system leaves the `base-` packages for an optional
 one, as `base-lp` became `lp`, an upgrade removes it from the systems
@@ -369,12 +378,14 @@ temporary files stay, and so do the files that `pkg` wrote straight to
 their places. For that case `pkg` writes `/var/db/pkg/installing` before
 it makes a package's first file, and removes it when the package is
 installed or undone. The file has the package's name and version, the
-time, and the number of `pkg`'s process. The next `pkg` that changes
-things does this once it has the lock
+time, and the number of `pkg`'s process. As the install makes
+directories, `pkg` adds a line for each directory that it makes in a
+directory that was there before. The next `pkg` that changes things does
+this once it has the lock
 ([`recover`](../usr/src/local/pkg/install.c)):
 
 - It removes what is in `download`, because no other `pkg` is running.
-- If `installing` is there, it moves the line to `/var/db/pkg/stopped`.
+- If `installing` is there, it moves the lines to `/var/db/pkg/stopped`.
 - It says which install was stopped, and that installing the package
   again removes what was left.
 
@@ -383,12 +394,15 @@ In each directory it comes to, `pkg` removes the temporary files that
 have the stopped `pkg`'s process number in their names. A file in the
 way that belongs to no package is replaced, if the file's inode was
 changed at or after the time the stopped install began. An older file is
-still refused, because it was there before. The package's line leaves
+still refused, because it was there before. The package's lines leave
 `stopped` once the package is installed or removed.
 
-`pkg` records the directories an install makes only when the install is
-complete. A directory that the stopped install made therefore belongs to
-no package. It stays behind, empty, when the package is removed.
+The directories that the stopped install made are in no record, because
+`pkg` writes a package's record when the install is complete. They are
+the directories that `stopped` lists and the directories inside those.
+When the package is installed again, the ones it has files in become the
+package's ([`claim_left`](../usr/src/local/pkg/install.c)), as if that
+install had made them, and removing the package removes them.
 
 A reset also leaves `lock`. The lock holds the number of `pkg`'s
 process, and after a restart another process may have that number, which

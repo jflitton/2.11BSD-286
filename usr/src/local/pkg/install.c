@@ -34,10 +34,12 @@
  * pkg can be stopped part of the way. A signal waits until the install in hand is
  * finished or undone (hold, release). A reset, or a kill, leaves pkg no chance to undo.
  * So while pkg installs a package, the file installing names the package, the time and
- * pkg's process. The next pkg to change things finds that file, says so, and moves its
- * line to the file stopped (recover). When the same package is installed again, pkg
- * removes the stopped install's temporaries from each directory it comes to, and replaces
- * a file in the way that no package has, if the file is as new as the stopped install.
+ * pkg's process, and then each directory the install makes in one that was there before.
+ * The next pkg to change things finds that file, says so, and moves its lines to the file
+ * stopped (recover). When the same package is installed again, pkg removes the stopped
+ * install's temporaries from each directory it comes to, and replaces a file in the way
+ * that no package has, if the file is as new as the stopped install. The directories the
+ * stopped install made, which are in no record, become the package's (claim_left).
  */
 #include "pkg.h"
 #include "tar.h"
@@ -86,7 +88,12 @@ struct inst {
 	int cfgtook;
 	char **took, **whose;	/* the paths taken over, and the package each was in */
 	int ntook, captook;
-	int noted;		/* the file installing names this install */
+	int noted;		/* the file installing names this install, */
+	int note;		/* and is open here */
+	char **tops;		/* the directories made in one that was there before */
+	int ntops, captops;
+	char **left;		/* those that this package's stopped installs made */
+	int nleft, capleft;
 	int dead[NDEAD];	/* the processes of this package's installs that were stopped, */
 	int ndead;		/* how many, */
 	long since;		/* and when the first of them began */
@@ -105,11 +112,35 @@ fail(struct inst *s, const char *fmt, ...)
 	va_end(ap);
 }
 
+/* Whether path is the directory dir, or is in it */
+static int
+within(const char *dir, const char *path)
+{
+	size_t n = strlen(dir);
+
+	return !strncmp(path, dir, n) && (!path[n] || path[n] == '/');
+}
+
+/* Whether a stopped install of this package made the directory path, which is as a
+   record has it, without the root */
+static int
+wasleft(struct inst *s, const char *path)
+{
+	int i;
+
+	for (i = 0; i < s->nleft; i++)
+		if (within(s->left[i], path))
+			return 1;
+	return 0;
+}
+
 static void
 made(const char *path, void *arg)
 {
 	struct inst *s = arg;
 	struct entry e;
+	char *line;
+	int i;
 
 	if (strlen(path) <= strlen(root))
 		return;		/* root itself */
@@ -122,6 +153,22 @@ made(const char *path, void *arg)
 	e.type = 'd';
 	e.path = (char *)path + strlen(root) + 1;
 	addentry(&s->new, &e);
+	/* The file installing gets a line for the directory, unless it is in a directory
+	   that has one: what is in a directory this install made, this install made. */
+	if (!s->noted)
+		return;
+	for (i = 0; i < s->ntops; i++)
+		if (within(s->tops[i], path))
+			return;
+	if (s->ntops == s->captops) {
+		s->captops = s->captops ? 2 * s->captops : 8;
+		s->tops = xrealloc(s->tops, s->captops * sizeof(char *));
+	}
+	s->tops[s->ntops++] = s->made[s->nmade - 1];
+	line = xsprintf("%s\t%s\n", s->new.m.name, e.path);
+	write(s->note, line, strlen(line));
+	free(line);
+	fsync(s->note);
 }
 
 struct sweep {
@@ -388,7 +435,7 @@ tmpof(struct inst *s, struct entry *e)
 }
 
 /* The file installing names the install in hand. It is on the disk before the install
-   makes its first file. */
+   makes its first file, and stays open for the directories the install makes (made). */
 static void
 noting(struct inst *s)
 {
@@ -401,30 +448,71 @@ noting(struct inst *s)
 		write(fd, line, strlen(line));
 		free(line);
 		fsync(fd);
-		close(fd);
+		s->note = fd;
 		s->noted = 1;
 	}
 	free(path);
 }
 
-/* The installs of this package that were stopped, from the file stopped */
+/* The installs of this package that were stopped, and the directories they made, from
+   the file stopped */
 static void
 stoppedbefore(struct inst *s)
 {
 	char *path = rootpath(PKGDIR "/stopped"), *text = readfile(path, NULL, TEXTMAX);
 	char *p = text, *line, *f[4];
 	long t;
+	int n;
 
-	while (text && (line = nextline(&p)))
-		if (splittab(line, f, 4) == 4 && !strcmp(f[0], s->new.m.name)) {
+	while (text && (line = nextline(&p))) {
+		n = splittab(line, f, 4);
+		if (n < 2 || strcmp(f[0], s->new.m.name))
+			continue;
+		if (n == 4) {
 			t = strtol(f[2], NULL, 10);
 			if (!s->ndead || t < s->since)
 				s->since = t;
 			if (s->ndead < NDEAD)
 				s->dead[s->ndead++] = (int)strtol(f[3], NULL, 10);
+		} else if (n == 2) {
+			if (s->nleft == s->capleft) {
+				s->capleft = s->capleft ? 2 * s->capleft : 8;
+				s->left = xrealloc(s->left, s->capleft * sizeof(char *));
+			}
+			s->left[s->nleft++] = xstrdup(f[1]);
 		}
+	}
 	free(text);
 	free(path);
+}
+
+/*
+ * A stopped install of this package made the directories in left, and the directories in
+ * them, and none of those is in a record. The ones this install has put files in are the
+ * package's now, as if this install had made them.
+ */
+static void
+claim_left(struct inst *s)
+{
+	struct entry d;
+	char *path, *slash;
+	int i, n = s->new.n;
+
+	memset(&d, 0, sizeof(d));
+	d.type = 'd';
+	for (i = 0; i < n; i++) {
+		path = xstrdup(s->new.e[i].path);
+		while ((slash = strrchr(path, '/'))) {
+			*slash = 0;
+			if (!wasleft(s, path))
+				break;
+			if (!findentry(&s->new, path)) {
+				d.path = path;
+				addentry(&s->new, &d);
+			}
+		}
+		free(path);
+	}
 }
 
 /* Takes name's lines out of the file stopped: it is installed whole, or removed */
@@ -471,12 +559,17 @@ void
 recover(void)
 {
 	char *dir = rootpath(PKGDIR "/download"), *path = rootpath(PKGDIR "/installing");
-	char *text = readfile(path, NULL, 512), *list, *old, *new, *line, *p, *f[4];
+	char *text = readfile(path, NULL, TEXTMAX), *list, *old, *new, *line, *p, *f[4];
 
 	/* no pkg is running, so a download here is one a stopped pkg left */
 	listdir(dir, rmname, dir);
 	free(dir);
 	if (text) {
+		/* a last line that a reset cut short is no line */
+		if ((p = strrchr(text, '\n')))
+			p[1] = 0;
+		else
+			text[0] = 0;
 		list = rootpath(PKGDIR "/stopped");
 		p = new = xstrdup(text);
 		line = nextline(&p);
@@ -537,11 +630,12 @@ begin(void *arg, struct tarentry *e)
 		if (lstat(s->target, &st) == 0) {
 			if (!S_ISDIR(st.st_mode))
 				return in_the_way(s, e->name, s->target);
-			/* there already: ours only if the old version made it, or it's empty
-			   and we take it over */
+			/* there already: ours only if the old version made it, a stopped
+			   install of this package did, or it's empty and we take it over */
 			if (findentry(&s->new, e->name))
 				;
-			else if (s->have_old && findentry(&s->old, e->name))
+			else if ((s->have_old && findentry(&s->old, e->name)) ||
+			    wasleft(s, e->name))
 				addentry(&s->new, &s->cur);
 			else if (listdir(s->target, some, NULL) == 0 &&
 			    taken(s, e->name, owner(e->name, 1), NULL))
@@ -1374,6 +1468,8 @@ install_file(const char *file, const char *from, const char *server, const char 
 				say("Type `reboot' to start the new kernel, %s.  The old one is %s.old.\n",
 					kern[i], kern[i]);
 		freev(kern);
+		if (s->nleft)
+			claim_left(s);
 		if (s->have_old && deferring && ofsystem(&s->old.m) && ofsystem(&s->new.m))
 			keep_dropped(s);
 		else if (s->have_old)
@@ -1401,9 +1497,14 @@ install_file(const char *file, const char *from, const char *server, const char 
 	if (s->noted) {
 		char *note = rootpath(PKGDIR "/installing");
 
+		close(s->note);
 		unlink(note);
 		free(note);
 	}
+	free(s->tops);
+	for (i = 0; i < s->nleft; i++)
+		free(s->left[i]);
+	free(s->left);
 	for (i = 0; i < s->ntook; i++) {
 		free(s->took[i]);
 		free(s->whose[i]);

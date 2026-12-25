@@ -346,10 +346,10 @@ install_avail(struct avail *a, const char *prefix)
 
 /*
  * Shows the jobs, and does them if that's agreed: pkg's exit status. system says that the
- * jobs are an upgrade of the system (unit). Such an upgrade removes nothing of the system
- * until every package of the system is installed. If one of them fails, the packages the
- * server dropped stay, and so do the files the upgraded packages no longer have, because
- * the package that failed may be the one that takes them over.
+ * jobs are an upgrade of the system (unit, cmd_upgrade). Such an upgrade removes nothing
+ * of the system until every package of the system is installed. If one of them fails, the
+ * packages the server dropped stay, and so do the files the upgraded packages no longer
+ * have, because the package that failed may be the one that takes them over.
  */
 static int
 run(struct job *j, int n, int tags, const char *question, int system)
@@ -675,6 +675,11 @@ cmd_upgrade(char **args, int n)
 		freerecord(&r);
 	}
 	system = unit(&ix, j, &nj);
+	/* Without names, the jobs are every package that is out of date. If none of them is
+	   a base- package, such as when only source packages have changed, unit has done
+	   nothing, but those of the system among them are an upgrade of the system too. */
+	for (i = 0; all && i < nj; i++)
+		system |= j[i].a && j[i].sys;
 	if (!nj) {
 		if (!bad && !stuck)
 			say("Your packages are up to date.\n");

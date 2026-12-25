@@ -1266,6 +1266,13 @@ def main():
           "been removed.\nType the same command again to finish it.\n" in out and
           checked[0] == 0,
           '...and says so, with every file still as its record has it', (checked, out))
+    # an upgrade of a source package before that one is finished removes none of it
+    system('src-a', '2.1', {'usr/src/a.c': b'a 2\n'})
+    index()
+    code, out = pkg('upgrade', '-y', 'src-a')
+    check(code == 0 and 'version 2.1' in record('src-a') and in_root('bin/roam') and
+          in_root('bin/gone') and 'base-a\tbin/roam' in open(os.path.join(DB, 'dropped')).read(),
+          '...and an upgrade of a source package alone leaves all of that', out)
     MISSING.clear()
     code, out = pkg('upgrade', '-y')
     check(code == 0 and 'Upgrading base-b from 2 to 3' in out and 'Deinstalling base-d-1' in
@@ -1307,6 +1314,12 @@ def main():
 
     # The same for the source packages when none of the base- packages has an upgrade:
     # usr/src/a.c moves from src-a to src-b, and src-b 2 does not arrive the first time.
+    MISSING.add('src-b-1.pkg')
+    code, out = pkg('install', '-y', 'src-b')
+    check(code == 1 and not record('src-b') and 'not finished' not in out,
+          'a source package that fails to install, with nothing kept, is no unfinished '
+          'upgrade', out)
+    MISSING.clear()
     code, out = pkg('install', '-y', 'src-b')
     check(code == 0 and record('src-b'), 'src-b installs', out)
     system('src-a', '3', {'usr/src/a3.c': b'a 3\n'})
