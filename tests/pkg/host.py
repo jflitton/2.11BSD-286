@@ -1305,7 +1305,30 @@ def main():
           not os.path.exists(os.path.join(DB, 'dropped')),
           'a changed config file moves to a package upgraded later, with no .pkgnew', out)
 
-    code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'src-a', 'hello')
+    # The same for the source packages when none of the base- packages has an upgrade:
+    # usr/src/a.c moves from src-a to src-b, and src-b 2 does not arrive the first time.
+    code, out = pkg('install', '-y', 'src-b')
+    check(code == 0 and record('src-b'), 'src-b installs', out)
+    system('src-a', '3', {'usr/src/a3.c': b'a 3\n'})
+    system('src-b', '2', {'usr/src/b.c': b'b 2\n', 'usr/src/a.c': b'a 2\n'})
+    index()
+    MISSING.add('src-b-2.pkg')
+    code, out = pkg('upgrade', '-y')
+    check(code == 1 and 'version 3' in record('src-a') and 'version 1' in record('src-b')
+          and in_root('usr/src/a.c') and 'nothing of the system has been removed' in out and
+          pkg('check', 'src-a', 'src-b')[0] == 0,
+          'an upgrade of source packages alone keeps a file the one that did not arrive '
+          'was to take over', out)
+    MISSING.clear()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and in_root('usr/src/a.c') and 'usr/src/a.c' in record('src-b') and
+          'usr/src/a.c' not in record('src-a') and
+          not os.path.exists(os.path.join(DB, 'dropped')) and
+          pkg('check', 'src-a', 'src-b')[0] == 0,
+          '...and the next upgrade gives the file to the package that takes it',
+          (out, record('src-a')))
+
+    code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'src-a', 'src-b', 'hello')
     check(code == 0 and 'Deinstalling base-a-6' in out, 'delete -f takes them', out)
 
     # Stopping pkg part of the way through an install.  The package has a file for a
@@ -1353,6 +1376,8 @@ def main():
               ROOT, 'stopdir/zlast')) == 400000 and pkg('check', 'stop')[0] == 0 and
           not temporaries() and not os.path.exists(os.path.join(DB, 'stopped')),
           'installing the package again replaces what the killed pkg left', out)
+    check('\nd\tstopdir' in record('stop'),
+          '...and the package has the directory the killed pkg made', record('stop'))
     # At the question, pkg has nothing to undo, and an interrupt ends it at once.
     p = subprocess.Popen([PKG, '-r', ROOT, 'delete', 'stop'], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -1373,8 +1398,8 @@ def main():
           and not os.path.exists(os.path.join(DB, 'lock')),
           'an interrupt at the question ends pkg, and removes its lock', (asked, left()))
     code, out = pkg('delete', '-y', 'stop')
-    check(code == 0 and not record('stop') and not os.path.exists(two), 'and it deletes', out)
-    # the killed pkg made stopdir, so it is no package's, and stays
+    check(code == 0 and not record('stop') and not in_root('stopdir'),
+          'and it deletes, with the directory the killed pkg made', (out, left()))
     shutil.rmtree(os.path.join(ROOT, 'stopdir'), ignore_errors=True)
     shutil.rmtree(os.path.join(ROOT, 'zuser'), ignore_errors=True)
 

@@ -1,4 +1,5 @@
 == dump 0
+pkg's lock is removed
 bounds core.0 unix.0
 1
 unix.0 is /unix

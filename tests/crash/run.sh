@@ -13,6 +13,8 @@
 #   back to the system call;
 # - the panic's message;
 # - the processes that ps finds in the dump, and the tables pstat finds.
+# After the panic, check.sh also shows that /etc/rc removed the lock
+# that a pkg running at the time of the panic would have left.
 # All this must match `expected`.  The test runs once on an IDE disk and
 # once on a SCSI disk on the Adaptec, each driver writing the dump
 # itself.
