@@ -14,8 +14,10 @@ pkg install less            # install a package
 pkg upgrade                 # bring every installed package up to date
 pkg delete less             # remove a package
 pkg info                    # what is installed
+pkg info less               # what a package is, installed or not
 pkg info -l less            # the files a package installed
-pkg which /usr/local/less   # which package a file came from
+pkg which less              # which package a command came from
+pkg which /etc/ttys         # which package a file came from
 pkg version -v              # installed versions against the server's
 pkg check -s                # check installed files against their checksums
 pkg add hello-1.0.pkg       # install from a package file

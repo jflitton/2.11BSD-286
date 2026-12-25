@@ -167,6 +167,8 @@ Otherwise show what is known of each package:
 when it was installed, from where, the space it takes,
 the packages it needs and the installed packages that need it,
 its description, and the message it showed when it was installed.
+For a package that is not installed, say what the first repository
+that has it says of it, and how to install it.
 .B \-e
 says nothing: the exit status is 0 if the packages are installed.
 .B \-l
@@ -206,10 +208,12 @@ version, > if it has only an older one, and ? if it has none.
 .B \-v
 says so in words.
 .TP
-.B which \fIpath\fP
+.B which \fIpath\fP | \fIcommand\fP
 Say which package installed the file
 .IR path ,
 a whole path from / without . or .. in it.
+A name with no / in it is a command, which is looked for along
+.BR PATH .
 .TP
 .B check \fR[\fP\-s\fR] [\fP\-a \fR|\fP \fIpackage \&...\fP\fR]\fP
 Check that the files of the packages named, or of every package,

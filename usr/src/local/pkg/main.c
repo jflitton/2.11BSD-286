@@ -66,8 +66,9 @@ static const struct command {
 		"a newer version, > if only an older one, and ? if none has it.\n"
 		"  -v       print it in words\n",
 		0, 0, 0 },
-	{ "which", "", "/path", "which package installed a file",
-		"The path must start with / and have no . or .. in it.\n", 1, 1, 0 },
+	{ "which", "", "/path | command", "which package installed a file",
+		"A name with no / in it is a command, which is looked for along PATH.  A path\n"
+		"must start with / and have no . or .. in it.\n", 1, 1, 0 },
 };
 #define NCOMMANDS	(int)(sizeof(commands) / sizeof(commands[0]))
 
@@ -1040,6 +1041,37 @@ showmeta(struct meta *m, struct record *r)
 	showlines(m, "message", "Message");
 }
 
+/*
+ * For info of a package that is not installed: what the first repository that has it
+ * says of it, from the lists pkg has, and how to install it.
+ */
+static void
+available(const char *name)
+{
+	static struct index ix;
+	static int loaded;
+	struct avail *a;
+	char *down;
+
+	if (!validname(name))
+		return;
+	if (!loaded)
+		loaded = loadindex(&ix) < 0 ? -1 : 1;
+	if (loaded < 0 || !(a = findavail(&ix, name, NULL)))
+		return;
+	say("%s-%s: %s\n", a->m.name, a->m.version, a->m.comment);
+	if (filepath(a->s->url))
+		say("The %s repository has it (%s installed).\n", a->s->name,
+			size_str(a->m.flatsize));
+	else {
+		down = xstrdup(size_str(a->size));
+		say("The %s repository has it (%s to download, %s installed).\n", a->s->name,
+			down, size_str(a->m.flatsize));
+		free(down);
+	}
+	say("To install it, type `pkg install %s'.\n", a->m.name);
+}
+
 static int
 cmd_info(char **args, int n)
 {
@@ -1075,6 +1107,7 @@ cmd_info(char **args, int n)
 		}
 		if (installed(args[i], &r, !opt['l']) < 0) {
 			bad = 1;
+			available(args[i]);
 			continue;
 		}
 		if (opt['l']) {
@@ -1163,14 +1196,49 @@ cmd_version(void)
 
 /* A path is taken as written, so it has to be whole: from /, without . or .. (which
    pkg can't follow without knowing which directories are symbolic links) */
+/* Where the command name is along PATH, under root: NULL if it's nowhere there */
+static char *
+along(const char *name)
+{
+	const char *s = getenv("PATH"), *e;
+	struct stat st;
+	char *p, *full;
+
+	for (; s && *s; s = *e ? e + 1 : e) {
+		if (!(e = strchr(s, ':')))
+			e = s + strlen(s);
+		if (*s != '/')
+			continue;
+		p = xmalloc((e - s) + strlen(name) + 2);
+		memcpy(p, s, e - s);
+		p[e - s] = '/';
+		strcpy(p + (e - s) + 1, name);
+		full = xsprintf("%s%s", root, p);
+		if (stat(full, &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & 0111)) {
+			free(full);
+			return p;
+		}
+		free(full);
+		free(p);
+	}
+	return NULL;
+}
+
 static int
 cmd_which(const char *arg)
 {
 	struct record r;
-	char *path, *p, *who;
+	char *path, *p, *who, *found = NULL;
 	const char *s, *e;
 	int ret = 0;
 
+	if (!strchr(arg, '/')) {
+		if (!(found = along(arg))) {
+			say("%s was not found along PATH\n", arg);
+			return 1;
+		}
+		arg = found;
+	}
 	if (*arg != '/')
 		return mistake("which: the path must start with /");
 	path = p = xmalloc(strlen(arg) + 1);
@@ -1195,6 +1263,7 @@ cmd_which(const char *arg)
 	}
 	free(who);
 	free(path);
+	free(found);
 	return ret;
 }
 
