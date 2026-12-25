@@ -467,7 +467,8 @@ Beside the zip:
   instead.
 - `{base144}` to `{last144}`, and the same with `1.2`: the {bases} base
   diskettes, of 1.44 MB and of 1.2 MB. They hold the system, for a machine
-  with no network card.
+  with no network card. The last one holds the C compiler alone, so you
+  can do without it if you don't want the compiler.
 - `{sums}`: the SHA-256 of the zip and of each diskette, for
   `shasum -a 256 -c`.
 

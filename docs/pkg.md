@@ -38,14 +38,17 @@ The `base-` packages belong together. Upgrading one of them upgrades the
 rest, and `pkg delete` won't remove them unless you add `-f`.
 
 Parts that a system can do without are in packages of their own, such as
-`games`, `news` and `lp`, the printer spooler. `pkg install games` adds
-the games, and `pkg delete games` removes them. There is
+`cc`, the C compiler, `text`, which has `nroff`, `games`, `news` and
+`lp`, the printer spooler. `pkg install games` adds the games, and
+`pkg delete games` removes them. An upgrade of the `base-` packages also
+upgrades the ones of these that are installed. There is
 [a list of all the packages](pkg-internals.md#the-systems-packages).
 
-A package can need other packages. `pkg install` adds the ones that are
-not installed yet, and tells you which. `pkg delete` won't remove a
-package that an installed package needs, and names that package. Delete
-both, or add `-f`.
+A package can need other packages. `cc` needs `include`, the headers, and
+`clibs`, the libraries, so `pkg install cc` installs all three.
+`pkg install` adds the ones that are not installed yet, and tells you
+which. `pkg delete` won't remove a package that an installed package
+needs, and names that package. Delete both, or add `-f`.
 
 An upgrade never replaces a settings file you have changed, such as
 `/etc/rc.conf`. It puts the new version beside yours, as

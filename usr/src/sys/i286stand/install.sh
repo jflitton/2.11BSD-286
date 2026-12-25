@@ -12,6 +12,9 @@
 # sources.  For diskettes it asks for the machine's name alone, and
 # leaves the sources out, as they would take many more diskettes.
 #
+# It asks whether to install the C compiler and nroff, which are packages
+# a system can do without (cc and text).
+#
 # It asks which serial port a mouse is on, if one is, and which disk to
 # install on and how to divide it (partition).  A PS/2 mouse needs no
 # answer: /etc/rc starts moused for it.  Then it swaps on the disk's swap
@@ -19,10 +22,12 @@
 #
 # Next, it checks that the package server answers.  Or it asks for each
 # base diskette in turn, and copies its packages to the new disk's
-# /distrib, which pkg then uses as its server.  From here on it asks
-# nothing.  It installs the system's packages (pkg), makes the devices
-# (MAKEDEV), writes the settings and /etc/fstab, and gives the disk the
-# boot block (disklabel -B).  Last, it asks for root's password (passwd).
+# /distrib, which pkg then uses as its server.  The last base diskettes
+# hold the compiler alone, and install does not ask for them when the
+# compiler is not wanted.  From here on it asks nothing.  It installs the
+# system's packages (pkg), makes the devices (MAKEDEV), writes the
+# settings and /etc/fstab, and gives the disk the boot block (disklabel
+# -B).  Last, it asks for root's password (passwd).
 #
 # The install diskette's kernel is one that starts on this machine, and a
 # diskette made to try a fix has a kernel the server does not have.  pkg
@@ -167,9 +172,21 @@ else
 	echo -n "Install the system's source code (35 MB)? [n] "
 	read src || exit 1
 	case "$src" in
-	y|yes)	sets="base src"; srcsize=64 ;;
+	y|yes)	srcsize=64 ;;
 	esac
 fi
+echo -n "Install the C compiler (3 MB)? [y] "
+read cc || exit 1
+case "$cc" in
+n|no)	cc=n ;;
+*)	cc=y; sets="$sets cc" ;;
+esac
+echo -n "Install nroff, which formats documents (1 MB)? [y] "
+read text || exit 1
+case "$text" in
+n|no)	;;
+*)	sets="$sets text" ;;
+esac
 while :
 do
 	echo -n "Serial mouse port (com1, com2 or none)? [none] "
@@ -220,10 +237,14 @@ partition $disk $srcsize
 case $? in
 0)	;;
 2)	echo "Installing without the source code."
-	sets=base
+	srcsize=0
 	partition $disk 0 || exit 1 ;;
 *)	exit 1 ;;
 esac
+if test $srcsize != 0
+then
+	sets="$sets src"
+fi
 
 echo ""
 echo "Installing the system.  This takes up to an hour."
@@ -303,24 +324,31 @@ then
 			echo "is, make it again from its image, on another diskette."
 			continue
 		fi
-		set x `sed -n '/^2\.11BSD-286 [^ ]* base diskette [0-9]* of [0-9]*$/p' /tmp/label`
-		if test -z "$6"
+		# The release, which diskette it is, how many there are, and
+		# how many without the compiler's, which are the last.
+		set x `sed -n 's/^2\.11BSD-286 \([^ ]*\) base diskette \([0-9]*\) of \([0-9]*\), \([0-9]*\) without the compiler$/\1 \2 \3 \4/p' /tmp/label`
+		if test -z "$5"
 		then
 			echo "That is not a base diskette."
 			continue
 		fi
-		if test -n "$count" && test "$3" != "$release"
+		if test -n "$count" && test "$2" != "$release"
 		then
-			echo "That diskette is from release $3, and base diskette 1 is from"
+			echo "That diskette is from release $2, and base diskette 1 is from"
 			echo "release $release."
 			continue
 		fi
-		if test $6 != $n
+		if test $3 != $n
 		then
-			echo "That is base diskette $6."
+			echo "That is base diskette $3."
 			continue
 		fi
-		echo "Copying base diskette $n of $8."
+		last=$4
+		if test $cc = n
+		then
+			last=$5
+		fi
+		echo "Copying base diskette $n of $last."
 		copied=n
 		if mount -r /dev/fl0 $fd
 		then
@@ -339,8 +367,8 @@ then
 			echo "read, make it again from its image, on another diskette."
 			continue
 		fi
-		release=$3
-		count=$8
+		release=$2
+		count=$last
 		n=`expr $n + 1`
 	done
 	echo "That was the last diskette.  You can take it out."

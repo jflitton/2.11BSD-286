@@ -12,7 +12,8 @@ and where its contents are.  packages cuts PROTO into the packages
 that PACKAGES below lists, by RULES, and writes each to OUTDIR as
 NAME-VERSION.pkg.  Each package is a part of the system, such as
 base-mail or games: the base- ones are the system itself, which pkg
-upgrades together, and the others can be left out.  Left out of every
+upgrades together, and the others can be left out.  NEEDS says which
+of the others a package needs: pkg installs those with it.  Left out of every
 package are the devices, which MAKEDEV makes; pkg's
 own records, in /var/db/pkg, and pkg's own package, which is a package
 of its own (tools/pkg-self.py); and /lost+found, the file system's.  A
@@ -81,7 +82,7 @@ debcmp = pkg_publish.pkg_repo.debcmp
 
 # The packages, by what they are.  The base- ones are the system: pkg
 # upgrades them together and won't delete one without -f.  The others are
-# made by the same build, but are each installed, upgraded and deleted by
+# made by the same build, but are each installed and deleted by
 # themselves, and nothing in base- needs them (docs/pkg-internals.md).
 PACKAGES = [
     ('base-kernel', 'The kernel, the programs that load it, and memtest'),
@@ -99,15 +100,17 @@ PACKAGES = [
     ('base-mail', 'sendmail, Mail and the rest of the mail system'),
     ('base-cron', 'cron, which runs commands at set times, crontab and at'),
     ('base-syslog', 'syslogd, the system\'s log'),
-    ('base-cc', 'The C compiler, as, ld, make, adb, lex, yacc, lint, and the manual\'s '
-     'sections 2 and 3'),
-    ('base-include', 'The headers, in /usr/include'),
-    ('base-clibs', 'The libraries, for each memory model'),
-    ('base-text', 'nroff, troff, tbl, eqn and their macros'),
     ('base-man', 'The manual, and man'),
-    ('base-utilities', 'sort, find, more, tip, top, window and the rest of the commands'),
+    ('base-utilities', 'sort, find, more, make, tip, top, window and the rest of the '
+     'commands'),
     ('base-gzip', 'gzip and gunzip, with which pkg unpacks packages'),
     ('base-sudo', 'sudo, which runs a command as root or as another user'),
+    ('cc', 'The C compiler, as, ld, adb, lex, yacc, lint, and the manual\'s sections 2 '
+     'and 3'),
+    ('include', 'The headers, in /usr/include'),
+    ('clibs', 'The libraries, for each memory model'),
+    ('text', 'nroff, troff, tbl, eqn and their macros'),
+    ('dict', 'The list of words /usr/dict/words, and look, which searches it'),
     ('rcmds', 'rlogin, rsh, rcp, rdist, rwho and ruptime, and their servers'),
     ('lp', 'The printer spooler: lpr, lpd, lpq, lprm and lpc'),
     ('acct', 'Accounting: accton, sa, ac and lastcomm'),
@@ -142,7 +145,8 @@ PACKAGES = [
 
 
 # What pkg says when one of the packages is first installed: how to start
-# what it holds, since nothing in a package starts by being installed
+# what it holds, since nothing in a package starts by being installed, or
+# for learn, which packages some of its lessons want
 MESSAGES = {
     'rcmds': [
         'To let other machines use rlogin, rsh and rcp to this one, remove the # from',
@@ -158,6 +162,20 @@ MESSAGES = {
     'ntp': [
         'To start ntpd when the system starts, name the machines to take the time from',
         'in /etc/ntp.conf and set ntpd=YES in /etc/rc.conf.'],
+    'learn': [
+        'The lessons on C need the C compiler: pkg install cc.  The lessons on eqn and',
+        'macros need nroff: pkg install text.'],
+}
+
+# The packages a package needs, which pkg installs with it and won't delete
+# while it is installed.  A base- package needs none: the base- packages are
+# always all there.  Only the lessons of learn named in its message need
+# more, so learn has no line here.
+NEEDS = {
+    'cc': ['include', 'clibs'],         # cc reads the headers, ld the libraries
+    'fortran': ['cc'],                  # f77 runs cc, c1, c2, as and ld
+    'writing': ['text'],                # refer is for nroff, and reads its eign
+    'games': ['dict'],                  # hangman, boggle and words read the words
 }
 
 
@@ -177,14 +195,16 @@ def files(d, *names):
 RULES = [
     ('base-kernel', ['unix', 'boot', 'memtest', 'mdec']),
     ('base-csh', ['bin/csh', 'bin/tcsh', 'etc/csh.cshrc', 'etc/tcsh6.00strgs']),
-    ('base-cc', files('bin', 'adb', 'ar', 'as', 'cc', 'ld', 'make', 'nm', 'size', 'strip') +
-     files('lib', 'c0', 'c1', 'c2', 'c2l', 'cpp') +
-     files('usr/bin', 'cb', 'lex', 'lint', 'lorder', 'm4', 'mkdep', 'mkerrlst', 'prof',
+    # but not cpp, which calendar runs, strip, which install -s runs, or make
+    # and m4: they are base-utilities'
+    ('cc', files('bin', 'adb', 'ar', 'as', 'cc', 'ld', 'nm', 'size') +
+     files('lib', 'c0', 'c1', 'c2', 'c2l') +
+     files('usr/bin', 'cb', 'lex', 'lint', 'lorder', 'mkdep', 'mkerrlst', 'prof',
            'ranlib', 'yacc') +
      files('usr/ucb', 'ctags', 'error', 'gcore', 'indent', 'mkstr', 'strings',
            'unifdef', 'xstr') +
      ['usr/libdata', 'usr/share/adb', 'usr/share/misc/yaccpar']),
-    ('base-include', ['usr/include']),
+    ('include', ['usr/include']),
     ('base-mail', files('bin', 'mail', 'rmail') +
      files('etc', 'aliases*', 'Mail.rc', 'sendmail.*') +
      files('usr/ucb', 'biff', 'fmt', 'from', 'Mail', 'msgs', 'sendbug', 'vacation') +
@@ -260,12 +280,15 @@ RULES = [
      files('usr/libexec', 'diction', 'refer', 'spell') +
      files('usr/dict', 'hlist*', 'hstop', 'papers') +
      files('usr/share/misc', 'dict.d', 'explain.d')),
-    ('base-text', files('usr/bin', 'checkeq', 'col', 'deroff', 'eqn', 'neqn', 'nroff',
-                        'ptx', 'tbl', 'tc', 'troff') +
-     files('usr/ucb', 'checknr', 'colcrt', 'soelim', 'ul', 'vgrind') +
+    # but not col, colcrt, deroff or ul, which are base-utilities'
+    ('text', files('usr/bin', 'checkeq', 'eqn', 'neqn', 'nroff', 'ptx', 'tbl', 'tc',
+                   'troff') +
+     files('usr/ucb', 'checknr', 'soelim', 'vgrind') +
      files('usr/share', 'font', 'fontinfo', 'me', 'ms', 'term', 'tmac') +
      files('usr/share/misc', 'eign', 'vgrindefs', 'vlpmacs') +
-     ['usr/libexec/vfontedpr', 'usr/dict', 'usr/pub']),
+     ['usr/libexec/vfontedpr', 'usr/pub']),
+    # what writing has not taken of /usr/dict
+    ('dict', ['usr/bin/look', 'usr/dict']),
     ('learn', ['usr/bin/learn', 'usr/share/learn', 'var/log/learn']),
     ('fortune', ['usr/games/fortune', 'usr/games/lib/fortunes.dat']),
     ('games', ['usr/games']),
@@ -278,7 +301,7 @@ RULES = [
     ('vmstape', files('usr/new', 'ansitape', 'vmsbackup', 'vmsprep')),
     # tip locks a serial line with a file in /usr/spool/uucp, as uucp does
     ('base-utilities', ['usr/new/la', 'etc/phones', 'etc/remote', 'usr/spool/uucp',
-                        'var/db/find.codes']),
+                        'var/db/find.codes', 'bin/make', 'bin/strip', 'lib/cpp']),
 ] + [(name, ['usr/local/' + name, 'usr/local/lib/' + name + '*']) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'less', 'qterm', 've', 'welcome')] + [
     ('base-gzip', ['usr/local/gzip', 'usr/local/gunzip']),
@@ -290,7 +313,7 @@ RULES = [
     ('base-sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
      ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise
-    ('base-clibs', ['lib', 'usr/lib']),
+    ('clibs', ['lib', 'usr/lib']),
     ('base-utilities', ['usr/bin', 'usr/ucb', 'usr/sbin', 'usr/libexec',
                         'usr/share/misc/lib.b', 'usr/share/misc/more.help',
                         'usr/share/misc/units']),
@@ -306,7 +329,7 @@ RULES = [
 MAN = re.compile(r'usr/(new/|local/)?man/cat(\w+)/(.+)\.0$')
 PROGRAM = re.compile(r'(bin|sbin|usr/(bin|ucb|sbin|libexec|games|new|local))/[^/]+$')
 MAN_RULES = [
-    ('base-cc', ['usr/man/cat2', 'usr/man/cat3']),
+    ('cc', ['usr/man/cat2', 'usr/man/cat3']),
     ('fortran', ['usr/man/cat3f']),
 ]
 MAN_AFTER = [
@@ -321,20 +344,21 @@ MAN_AFTER = [
 ]
 
 # The sources, under /usr/src: each package's in src- and its name, as the
-# rules for the root.  pkg's are src-pkg.  base-include has none: the headers
-# are kept in /usr/include itself, or in the kernel's sources.
+# rules for the root.  pkg's are src-pkg.  include has none: the headers
+# are kept in /usr/include itself, or in the kernel's sources.  The words of
+# dict have none either, so src-dict is look's alone.
 SRC_PACKAGES = [('src-' + name.replace('base-', ''), 'The sources of ' + name)
-                for name, comment in PACKAGES if name != 'base-include'] + \
+                for name, comment in PACKAGES if name != 'include'] + \
     [('src-pkg', 'The sources of pkg')]
 SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
-    ('src-cc', files('bin', 'adb', 'ar', 'as', 'ld', 'make', 'nm', 'cc.c', 'size.c',
-                     'strip.c') +
-     files('lib', 'c2', 'ccom', 'cpp', 'Makefile') +
+    ('src-cc', files('bin', 'adb', 'ar', 'as', 'ld', 'nm', 'cc.c', 'size.c') +
+     files('lib', 'c2', 'ccom', 'Makefile') +
      files('ucb', 'ctags.c', 'error', 'gcore.c', 'indent', 'mkstr', 'strings.c',
            'strcompact.c', 'symcompact.c', 'symdump.c', 'symorder.c', 'unifdef.c',
            'xstr.c') +
-     files('usr.bin', 'cb.c', 'lex', 'lint.sh', 'lorder.sh', 'm4', 'mkdep.sh',
+     files('usr.bin', 'cb.c', 'lex', 'lint.sh', 'lorder.sh', 'mkdep.sh',
            'mkerrlst', 'prof', 'ranlib', 'yacc') + ['share/adb']),
+    ('src-dict', ['usr.bin/look.c']),
     ('src-csh', ['bin/csh', 'bin/tcsh']),
     ('src-mail', files('bin', 'mail.c', 'rmail.c') +
      files('ucb', 'biff.c', 'from.c', 'Mail', 'msgs', 'sendbug', 'vacation.c') +
@@ -376,9 +400,9 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-ntp', ['usr.sbin/ntp']),
     ('src-uucp', ['usr.bin/uucp']),
     ('src-writing', ['usr.bin/diction', 'usr.bin/refer', 'usr.bin/spell']),
-    ('src-text', files('usr.bin', 'checkeq.c', 'col.c', 'deroff.c', 'eqn', 'neqn',
-                       'ptx.c', 'roff', 'tbl', 'tc.c') +
-     files('ucb', 'checknr.c', 'colcrt.c', 'soelim.c', 'ul.c', 'vgrind') +
+    ('src-text', files('usr.bin', 'checkeq.c', 'eqn', 'neqn', 'ptx.c', 'roff', 'tbl',
+                       'tc.c') +
+     files('ucb', 'checknr.c', 'soelim.c', 'vgrind') +
      files('share', 'font', 'fontinfo', 'me', 'ms', 'tmac') +
      files('share/misc', 'eign', 'vlpmacs')),
     ('src-learn', ['usr.bin/learn', 'share/learn']),
@@ -394,8 +418,8 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     'welcome', 'wget', 'zmodem')] + [
     ('src-kernel', ['sys']),
     ('src-clibs', ['lib/libc', 'usr.lib']),
-    ('src-utilities', ['ucb', 'usr.bin', 'usr.sbin', 'libexec', 'new',
-                       'share/misc/lib.b', 'share/misc/units']),
+    ('src-utilities', ['ucb', 'usr.bin', 'usr.sbin', 'libexec', 'new', 'bin/make',
+                       'bin/strip.c', 'lib/cpp', 'share/misc/lib.b', 'share/misc/units']),
     ('src-runtime', ['Makefile', 'GNUmakefile', 'bin', 'sbin', 'etc', 'share', 'local']),
 ]]
 
@@ -554,6 +578,8 @@ def with_parents(members, every):
 def meta_lines(name, comment, version, members):
     lines = [('name', name), ('version', version), ('comment', comment),
              ('origin', 'system/' + name)]
+    if name in NEEDS:
+        lines.append(('needs', ' '.join(NEEDS[name])))
     lines += [('message', line) for line in MESSAGES.get(name, [])]
     lines += [('config', '/' + m.rel) for m in members if is_config(m)]
     if name == 'base-kernel':

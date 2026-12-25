@@ -7,9 +7,12 @@ usage: pkg-diskettes.py VERSION BOOTBLOCK KEYFILE OUTDIR PACKAGE...
 The install diskette starts the machine, and its install asks for the base
 diskettes one at a time (usr/src/sys/i286stand/install.sh).  They hold the
 system's packages, every base- one among the PACKAGEs.  They also hold pkg,
-which the system needs to install anything later, and mtools, which reads the
-MS-DOS diskettes that a machine without a network gets more software on.
-Each of those packages must be among the PACKAGEs once.  Others are left out.
+which the system needs to install anything later; mtools, which reads the
+MS-DOS diskettes that a machine without a network gets more software on; and
+text, which has nroff.  The last diskette holds the C compiler: cc, and the
+include and clibs that it needs.  It holds nothing else, so install does not
+ask for it when the compiler is not wanted.  Each of those packages must be
+among the PACKAGEs once.  Others are left out.
 
 OUTDIR gets each diskette twice, as baseN-1.44.img and as baseN-1.2.img.
 The packages are divided so that they fit on 1.2 MB diskettes, and diskette N
@@ -28,9 +31,10 @@ A file system's first 1K belongs to no file.  Its first sector gets
 BOOTBLOCK, flboot.bin, so that a machine started from the diskette by mistake
 says that it can't be started from.  Its second sector is one line of text,
 which install reads before it mounts the diskette, as the kernel would mount
-any diskette, whatever is on it:
+any diskette, whatever is on it.  SYSTEM is how many of the diskettes there
+are without the compiler's:
 
-    2.11BSD-286 VERSION base diskette N of COUNT
+    2.11BSD-286 VERSION base diskette N of COUNT, SYSTEM without the compiler
 """
 import contextlib
 import importlib.util
@@ -45,10 +49,11 @@ import time
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 SIZES = (("1.2", 1228800), ("1.44", 1474560))
-WITH = ("pkg", "mtools")        # beside the base- packages
+WITH = ("pkg", "mtools", "text")         # beside the base- packages
+COMPILER = ("cc", "include", "clibs")   # on a diskette of their own, the last
 BSIZE = 1024
 INODES = 32                     # on each diskette: 16 to a block
-LABEL = "2.11BSD-286 %s base diskette %d of %d\n"
+LABEL = "2.11BSD-286 %s base diskette %d of %d, %d without the compiler\n"
 
 
 def die(msg):
@@ -77,23 +82,24 @@ def choose(paths):
     chosen = {}
     for path in paths:
         name = pkg_repo.package_meta(path)["name"]
-        if not name.startswith("base-") and name not in WITH:
+        if not name.startswith("base-") and name not in WITH + COMPILER:
             continue
         if name in chosen:
             die("two packages of %s: %s and %s" % (name, chosen[name], path))
         chosen[name] = path
-    missing = [n for n in WITH if n not in chosen]
-    if missing or len(chosen) == len(WITH):
+    missing = [n for n in WITH + COMPILER if n not in chosen]
+    if missing or len(chosen) == len(WITH + COMPILER):
         die("no package of " + " or ".join(missing or ["the system's"]))
     return chosen
 
 
-def divide(chosen, room):
-    """The packages CHOSEN in groups that each fit in ROOM blocks: each
-    package, the largest first, goes in the first group that it fits in."""
+def divide(chosen, names, room):
+    """The packages NAMES of CHOSEN in groups that each fit in ROOM blocks:
+    each package, the largest first, goes in the first group that it fits
+    in."""
     groups = []
-    need = {n: blocks(os.path.getsize(p)) for n, p in chosen.items()}
-    for name in sorted(chosen, key=lambda n: (-need[n], n)):
+    need = {n: blocks(os.path.getsize(chosen[n])) for n in names}
+    for name in sorted(names, key=lambda n: (-need[n], n)):
         if need[name] > room:
             die("%s does not fit on a 1.2 MB diskette" % name)
         for g in groups:
@@ -136,7 +142,10 @@ def make(version, boot, keyfile, outdir, paths):
         # inodes, the two directories and the list.
         room = (min(size for name, size in SIZES) // BSIZE - 2 - INODES // 16 - 2
                 - sum(blocks(os.path.getsize(f)) for f in lists))
-        groups = divide(chosen, room)
+        system = divide(chosen, [n for n in chosen if n not in COMPILER], room)
+        groups = system + divide(chosen, COMPILER, room)
+        if len(groups) != len(system) + 1:
+            die("%s do not fit on one 1.2 MB diskette" % ", ".join(COMPILER))
         made = []
         for name, size in SIZES:
             for i, group in enumerate(groups):
@@ -150,7 +159,7 @@ def make(version, boot, keyfile, outdir, paths):
                 image = os.path.join(outdir, "base%d-%s.img" % (i + 1, name))
                 tool("mkfs.py", "-s", str(size // BSIZE), "-i", str(INODES),
                      proto, image)
-                label = LABEL % (version, i + 1, len(groups))
+                label = LABEL % (version, i + 1, len(groups), len(system))
                 with open(image, "r+b") as f:
                     f.write(boot + label.encode("ascii"))
                 tool("fsck.py", image)

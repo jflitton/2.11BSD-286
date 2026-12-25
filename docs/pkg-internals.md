@@ -74,8 +74,8 @@ for it to work. A line can name several, and a package can have several
 lines:
 
 ```
-needs base-cc base-clibs
-needs base-include
+needs cc clibs
+needs include
 ```
 
 A need has no version. Any installed version of the named package
@@ -231,24 +231,27 @@ The `base-` packages are the system:
 | `base-mail` | sendmail, Mail and the rest of the mail system |
 | `base-cron` | cron, which runs commands at set times, crontab and at |
 | `base-syslog` | syslogd, the system's log |
-| `base-cc` | The C compiler, as, ld, make, adb, lex, yacc, lint, and the manual's sections 2 and 3 |
-| `base-include` | The headers, in /usr/include |
-| `base-clibs` | The libraries, for each memory model |
-| `base-text` | nroff, troff, tbl, eqn and their macros |
 | `base-man` | The manual, and man |
-| `base-utilities` | sort, find, more, tip, top, window and the rest of the commands |
+| `base-utilities` | sort, find, more, make, tip, top, window and the rest of the commands |
 | `base-gzip` | gzip and gunzip, with which pkg unpacks packages |
 | `base-sudo` | sudo, which runs a command as root or as another user |
 
 The parts a system can do without are packages of their own. Among them
-are most of the daemons that are off as shipped, and programs for
-hardware or other systems that few people have. Installing a daemon does
+are the C compiler and `nroff`, most of the daemons that are off as
+shipped, and programs for hardware or other systems that few people have.
+`install` offers the compiler and `nroff`, and installs them unless it is
+told not to. Installing a daemon does
 not start it, as on FreeBSD. The release's disk image has every package,
 so its system would otherwise run them all. The package's message says how
 to turn the daemon on instead (`MESSAGES` in `tools/pkg-base.py`):
 
 | package | what it has |
 |---|---|
+| `cc` | The C compiler, as, ld, adb, lex, yacc, lint, and the manual's sections 2 and 3 |
+| `include` | The headers, in /usr/include |
+| `clibs` | The libraries, for each memory model |
+| `text` | nroff, troff, tbl, eqn and their macros |
+| `dict` | The list of words /usr/dict/words, and look, which searches it |
 | `rcmds` | rlogin, rsh, rcp, rdist, rwho and ruptime, and their servers |
 | `lp` | The printer spooler: lpr, lpd, lpq, lprm and lpc |
 | `acct` | Accounting: accton, sa, ac and lastcomm |
@@ -282,14 +285,35 @@ to turn the daemon on instead (`MESSAGES` in `tools/pkg-base.py`):
 
 Each of these packages has another with its sources, named `src-` and
 the name without `base-`, such as `src-runtime` and `src-games`.
-`src-pkg` has `pkg`'s sources. `base-include` has no `src-` package,
-because the headers are their own source.
+`src-pkg` has `pkg`'s sources. `include` has no `src-` package, because
+the headers are their own source. The list of words has no source either,
+so `src-dict` has only `look`'s.
 
-A package can't ask for another, so an optional package may need only
-what is in the `base-` packages. That is why the compiler and `nroff` are
-in base: `fortran` runs `as` and `ld`, and `writing` runs `deroff`. The
-`base-` packages may not need an optional one either. `tests/pkg` checks
-that no program in them names a file that only an optional package has.
+An optional package may use what is in the `base-` packages and in the
+packages it [needs](#packages-that-need-others). Four packages need
+others (`NEEDS` in `tools/pkg-base.py`):
+
+| package | needs | because |
+|---|---|---|
+| `cc` | `include`, `clibs` | `cc` reads the headers, and `ld` reads the libraries |
+| `fortran` | `cc` | `f77` runs `cc`, the compiler's passes, `as` and `ld` |
+| `writing` | `text` | `refer` prepares a document for `nroff`, and reads `nroff`'s list of common words |
+| `games` | `dict` | hangman, boggle and words read `/usr/dict/words` |
+
+`learn` needs no package. Only its lessons on C, on `eqn` and on macros
+use the compiler or `nroff`, and its message says which package each of
+those wants.
+
+A `base-` package needs no optional one. For that reason `cpp`, `strip`,
+`make` and `m4` are in `base-utilities` and not in `cc`: `calendar` runs
+`cpp`, and `install -s` runs `strip`. `col`, `colcrt`, `deroff` and `ul`
+are in `base-utilities` too, and not in `text`. NetBSD's sets divide these
+programs the same way, except that `strip` is in its compiler set.
+
+`tests/pkg` checks that no program or script names a file that only
+another optional package has, unless its own package needs that one. A
+script may name what it first tests for, as `/usr/adm/monthly` does with
+`ac`.
 
 `pkg install base` installs the system, without the optional packages or
 the sources, and `pkg install src` installs the sources. `pkg` stays a
@@ -313,7 +337,11 @@ change in another. So when `install` or `upgrade` installs or upgrades a
 - installs the `base-` packages new on that server;
 - removes those the server no longer has, last;
 - upgrades the `src-` packages installed, and removes those dropped, but
-  installs no new ones.
+  installs no new ones;
+- upgrades the system's optional packages that are installed, such as
+  `cc` and `games`, because the same build makes them. It installs no new
+  ones and removes none. `pkg` knows them by their `origin`, which is
+  `system/NAME`.
 
 `delete` refuses a `base-` package without `-f`. A `base-` package
 deleted with `-f` comes back with the next upgrade of the system, because
@@ -459,9 +487,9 @@ what `pkg` holds of a package grows with the package, and the system's
 packages have hundreds of files. Until a package's files are put in
 place, `pkg` keeps about 80 bytes for each file, which are the entry for
 the file's record and the number of its temporary file. `pkg` makes the
-names again from the entry. `base-cc` had 846 files when the headers were
-still in it, and took `pkg`'s memory from 64K to 133K. No package has
-that many files now. Records and package lists
+names again from the entry. The compiler's package had 846 files when
+the headers were still in it, and took `pkg`'s memory from 64K to 133K.
+No package has that many files now. Records and package lists
 are read a line at a time, and records are written a line at a time, so
 they may be any size. For each package in the lists, `pkg` keeps the
 package's line, about 130 bytes, and an entry of 42 bytes. The entries
@@ -495,11 +523,13 @@ entry of every file's line.
 
 On a 10 MHz 286, `pkg update` takes 5 seconds when the list has changed
 and 0.2 when it has not, and installing a small package takes a second.
-The system's 20 packages install over the network in 12 minutes on the
-emulated 286. Computing the hash is seven tenths of the time it takes to
-fetch a package, and gunzip is most of the time it takes to unpack one.
-When `base-cc` still had the headers, it installed in 89 seconds once
-fetched. With `pkg` 0.12 it took 140 seconds, because each of its 287
+When the compiler, the headers, the libraries and `nroff` were still
+`base-` packages, the system's 20 packages installed over the network in
+12 minutes on the emulated 286. Computing the hash is seven tenths of the
+time it takes to fetch a package, and gunzip is most of the time it takes
+to unpack one. When the compiler's package still had the headers, it
+installed in 89 seconds once fetched. With `pkg` 0.12 it took 140
+seconds, because each of its 287
 hard links was made under a temporary name and renamed, every string
 `pkg` formatted was formatted twice, and gunzip took its CRC a byte at a
 time.
@@ -509,9 +539,10 @@ time.
 A machine with no network card installs the system from the base
 diskettes ([installing](install.md#from-diskettes)). Together they are a
 repository, divided so that each part fits on a diskette.
-`tools/pkg-diskettes.py` makes them from the `base-` packages, `pkg` and
-`mtools`. There are 1.44 MB and 1.2 MB images. A diskette holds the same
-packages in both sizes.
+`tools/pkg-diskettes.py` makes them from the `base-` packages, `pkg`,
+`mtools` and `text`. The last diskette holds the compiler alone, which is
+`cc` with the `include` and `clibs` that `cc` needs. There are 1.44 MB and
+1.2 MB images. A diskette holds the same packages in both sizes.
 
 A base diskette is a 2.11BSD file system, which `tools/mkfs.py` writes
 with each file's blocks in order, so the system reads them quickly. It
@@ -519,11 +550,13 @@ holds `index` and `index.sig`, which cover the packages of all the
 diskettes, and its own packages in `All`. The first 1K of a file system
 belongs to no file. There, the first sector has the boot block, so that a
 machine started from the diskette by mistake says `boot: no /boot`. The
-second sector says in a line of text which diskette it is, such as
-`2.11BSD-286 1.0 base diskette 2 of 4`.
+second sector says in a line of text which diskette it is, and how many
+diskettes there are without the compiler's, such as
+`2.11BSD-286 1.0 base diskette 2 of 4, 3 without the compiler`.
 
 `install` reads that line before it mounts the diskette, because the
-kernel mounts any diskette as if it held a file system. `install` copies
+kernel mounts any diskette as if it held a file system. If the compiler
+is not wanted, `install` does not ask for the last diskette. `install` copies
 each diskette's files to `/distrib` on the new disk, sets `pkg`'s server
 to `file:///mnt/distrib/`, and installs the packages with `pkg`, so their
 signature and hashes are checked as a server's are. Then it removes
@@ -561,11 +594,16 @@ install also fetches a second repository's list, longer than 64K, and
 `pkg` must find that list's last package. The disk must have nothing
 wrong with it, and must hold what the build's root has, except for
 `pkg`'s records. The machine is then started from that disk alone, and
-`pkg check -a` must find every file as it was installed. With
+`pkg check -a` must find every file as it was installed. The test
+answers no to the compiler and takes `nroff`, and the disk must then have
+`nroff` and no compiler, until the test installs the other packages. With
 `KERNEL_FROM=diskette` the server has a kernel and a `/boot` that differ
 from the install diskette's, and the disk must have the diskette's.
 
 `tests/flinstall` does the same with base diskettes in place of the
 network, on a machine with no network card and a 20 MB disk. It puts wrong
-and damaged diskettes in the drive first, which `install` must refuse. At
+and damaged diskettes in the drive first, which `install` must refuse. It
+takes the compiler and leaves `nroff` out, and the new system must have
+`cc`, `include` and `clibs` and no `nroff`. With `SIZE=1.2` it leaves the
+compiler out too, and `install` must not ask for the last diskette. At
 the end it adds a package from an MS-DOS diskette.
