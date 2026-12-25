@@ -40,9 +40,10 @@ cd /mnt || exit 1
 mkdir bin sbin etc dev mdec mnt tmp usr usr/local || exit 1
 chmod 1777 tmp
 # tar is left out.  No step of an install uses tar, and dhclient needs
-# the 29K.  The miniroot cannot grow instead: the miniroot is kept in
-# memory, and at 816K the install hung on a machine with 2 MB.
-for i in sh cat cp dd ed ls ln mkdir mv rm chmod chgrp stty sync df \
+# the 29K.  ln is left out for the same reason: no step uses it, and pkg
+# needs the 8K.  The miniroot cannot grow instead: the miniroot is kept
+# in memory, and at 816K the install hung on a machine with 2 MB.
+for i in sh cat cp dd ed ls mkdir mv rm chmod chgrp stty sync df \
 	expr echo test date sed disklabel
 do
 	cp /bin/$i bin/$i || exit 1
