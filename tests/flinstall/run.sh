@@ -16,7 +16,8 @@
 # them must fit on it together.  In the miniroot's shell, the test puts the
 # key in /etc/pkg.conf and runs install.  install must see that there is no
 # card, and ask for the hostname and for no address.  It asks whether to
-# install the C compiler and nroff.  The test answers no to nroff, and yes
+# install the C compiler and nroff.  The test answers N to nroff, which
+# install must not take for an answer, and then n.  It answers yes
 # to the compiler, or no with SIZE=1.2.  The last base diskette holds the
 # compiler alone, so with no install must not ask for it.  As it asks for the
 # base diskettes, the test changes the diskette in drive A.  Before the
@@ -232,6 +233,7 @@ fi
 set -- "$@" \
     --type "Hostname [pc286]: " "attic286" \
     --type "(3 MB)? [y] " "$cc" \
+    --type "(1 MB)? [y] " "N" \
     --type "(1 MB)? [y] " "n" \
     --type "[none] " "" \
     --type "[wd0] " "" \
