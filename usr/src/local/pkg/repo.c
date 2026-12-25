@@ -531,6 +531,7 @@ update(int force)
 		free(sv.key);
 	}
 	path = rootpath(PKGDIR "/servers");
+	hold();
 	if (writefile(path, text, strlen(text)) < 0) {
 		warn("can't save %s: %s", path, strerror(errno));
 		ret = -1;
@@ -538,6 +539,7 @@ update(int force)
 		listdir(dir, prune, &now);
 		freeservers(&now);
 	}
+	release();
 	if (ret == 0)
 		say("All repositories are up to date.\n");
 	free(path);
@@ -656,6 +658,7 @@ fetch_package(struct avail *a, const char *prefix, char **path)
 		warn("can't make %s: %s", part, strerror(errno));
 		r = -1;
 	} else {
+		downloading(part);
 		blake2s_init(&hash);
 		r = http_file(url, fd, &hash, &size, label);
 		if (close(fd) < 0 && r == 0) {
@@ -675,6 +678,9 @@ fetch_package(struct avail *a, const char *prefix, char **path)
 			r = -1;
 		}
 	}
+	/* a signal now removes the package, until the caller has installed it; and if
+	   the signal comes right here, the next pkg removes what is left (recover) */
+	downloading(r < 0 ? NULL : *path);
 	if (r < 0) {
 		unlink(part);
 		free(*path);

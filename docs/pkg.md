@@ -47,6 +47,13 @@ An upgrade never replaces a settings file you have changed, such as
 `/etc/rc.conf.pkgnew`, and tells you so. Compare the two files and copy
 what you need into yours.
 
+If an upgrade stops part of the way, because the network failed or you
+interrupted it, type `pkg upgrade` again. `pkg` removes nothing of the
+system until all of the upgrade is installed, so a system that is only
+partly upgraded still has all its files. If the machine was reset during
+an upgrade, the next `pkg upgrade` says which package was being
+installed, and tidies up after it.
+
 If an upgrade includes a new kernel, type `reboot` to start using it. The
 old kernel is kept as `/unix.old`. If the new one fails to start, type
 `wd(0,0)unix.old` at the boot prompt, `:`, or `sd(0,0)unix.old` if you

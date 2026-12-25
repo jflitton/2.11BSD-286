@@ -240,6 +240,7 @@ struct job {
 	const char *name;
 	char *old;		/* the version installed, if any */
 	long oldsize;		/* its flatsize */
+	int sys;		/* the package is one of the system's */
 };
 
 static const char *const heads[] = {
@@ -263,6 +264,7 @@ addjob(struct job *j, int *n, const char *name, int kind)
 	memset(&j[*n], 0, sizeof(*j));
 	j[*n].name = name;
 	j[*n].kind = kind;
+	j[*n].sys = BASE(name) || SRC(name);
 	return &j[(*n)++];
 }
 
@@ -271,6 +273,7 @@ setold(struct job *j, struct record *r)
 {
 	j->old = xstrdup(r->m.version);
 	j->oldsize = r->m.flatsize;
+	j->sys |= ofsystem(&r->m);
 }
 
 static void
@@ -332,30 +335,51 @@ install_avail(struct avail *a, const char *prefix)
 		return -1;
 	url = xsprintf("%s%s", a->s->url, a->file);
 	r = install_file(path, url, a->s->name, a->m.name, prefix, 1);
-	if (!own)
+	if (!own) {
 		unlink(path);
+		downloading(NULL);
+	}
 	free(path);
 	free(url);
 	return r;
 }
 
-/* Shows the jobs, and does them if that's agreed: pkg's exit status */
+/*
+ * Shows the jobs, and does them if that's agreed: pkg's exit status. system says that the
+ * jobs are an upgrade of the system (unit, cmd_upgrade). Such an upgrade removes nothing
+ * of the system until every package of the system is installed. If one of them fails, the
+ * packages the server dropped stay, and so do the files the upgraded packages no longer
+ * have, because the package that failed may be the one that takes them over.
+ */
 static int
-run(struct job *j, int n, int tags, const char *question)
+run(struct job *j, int n, int tags, const char *question, int system)
 {
 	char prefix[16];
-	int i, bad = 0;
+	int i, r, bad = 0, sysbad = 0;
 
 	showplan(j, n, tags);
 	if (opt['n'])
 		return 0;
 	if (!ask(question))
 		return 1;
+	defer_removals(system);
 	for (i = 0; i < n; i++) {
 		sprintf(prefix, "[%d/%d] ", i + 1, n);
-		bad |= (j[i].a ? install_avail(j[i].a, prefix) :
-			remove_package(j[i].name, prefix)) < 0;
+		if (j[i].a) {
+			r = install_avail(j[i].a, prefix) < 0;
+			sysbad |= r && j[i].sys;
+		} else if (system && sysbad)
+			continue;
+		else
+			r = remove_package(j[i].name, prefix) < 0;
+		bad |= r;
 	}
+	defer_removals(0);
+	if (system && sysbad)
+		warn("the upgrade of the system is not finished, so nothing of the system has "
+			"been removed.\nType the same command again to finish it.");
+	else if (system)
+		bad |= remove_dropped() < 0;
 	showmessages();
 	return bad;
 }
@@ -379,8 +403,9 @@ ninstalled(void)
  * the base- packages new there, and remove those it no longer has; and the same for the
  * src- packages installed, but for installing new ones. Removing comes last, once what
  * takes over its files is in place. j has room for every package installed and listed.
+ * Whether the jobs are such an upgrade of the system.
  */
-static void
+static int
 unit(struct index *ix, struct job *j, int *nj)
 {
 	struct server *s = NULL;
@@ -394,7 +419,7 @@ unit(struct index *ix, struct job *j, int *nj)
 		if (j[i].a && BASE(j[i].name))
 			s = j[i].a->s;
 	if (!s)
-		return;
+		return 0;
 	n = listinstalled(&names);
 	for (i = 0; i < n; i++) {
 		if ((BASE(names[i]) || SRC(names[i])) && readhead(names[i], &r) == 0) {
@@ -446,6 +471,7 @@ unit(struct index *ix, struct job *j, int *nj)
 	if (more)
 		say("The packages of the system are upgraded together, so the others that are\n"
 			"out of date are included.\n");
+	return 1;
 }
 
 /* With -x, the names of the packages the patterns match, each once: -1 having said so
@@ -527,7 +553,7 @@ cmd_install(char **args, int n)
 	struct server *only;
 	struct job *j, *p;
 	char **names = args;
-	int i, nj = 0, bad = 0;
+	int i, nj = 0, bad = 0, system;
 
 	if (!opt['U'])
 		update(0);
@@ -562,12 +588,12 @@ cmd_install(char **args, int n)
 	}
 	if (bad)
 		return 1;
-	unit(&ix, j, &nj);
+	system = unit(&ix, j, &nj);
 	if (!nj) {
 		say("The most recent versions of packages are already installed\n");
 		return 0;
 	}
-	return run(j, nj, ix.ns > 1, "Proceed with this action?");
+	return run(j, nj, ix.ns > 1, "Proceed with this action?", system);
 }
 
 /*
@@ -582,7 +608,7 @@ upgrade_self(struct job *j, int *n, int self, char **args, int nargs)
 	int i, k = 0, r;
 
 	say("New version of pkg detected; it needs to be installed first.\n");
-	if ((r = run(&j[self], 1, 0, "Proceed with this action?")))
+	if ((r = run(&j[self], 1, 0, "Proceed with this action?", 0)))
 		return r;
 	if (!*root) {
 		argv = xmalloc((nargs + 6) * sizeof(char *));
@@ -616,7 +642,7 @@ cmd_upgrade(char **args, int n)
 	struct server *only;
 	struct job *j, *p;
 	char **names = args;
-	int i, nj = 0, bad = 0, stuck = 0, self = -1, all = n == 0;
+	int i, nj = 0, bad = 0, stuck = 0, self = -1, all = n == 0, system;
 
 	if (!opt['U'])
 		update(0);
@@ -648,7 +674,12 @@ cmd_upgrade(char **args, int n)
 		}
 		freerecord(&r);
 	}
-	unit(&ix, j, &nj);
+	system = unit(&ix, j, &nj);
+	/* Without names, the jobs are every package that is out of date. If none of them is
+	   a base- package, such as when only source packages have changed, unit has done
+	   nothing, but those of the system among them are an upgrade of the system too. */
+	for (i = 0; all && i < nj; i++)
+		system |= j[i].a && j[i].sys;
 	if (!nj) {
 		if (!bad && !stuck)
 			say("Your packages are up to date.\n");
@@ -657,7 +688,7 @@ cmd_upgrade(char **args, int n)
 	if (self >= 0 && nj > 1 && !opt['n'] && (i = upgrade_self(j, &nj, self,
 	    all ? NULL : args, all ? 0 : n)))
 		return i;
-	return run(j, nj, ix.ns > 1, "Proceed with this action?") | bad;
+	return run(j, nj, ix.ns > 1, "Proceed with this action?", system) | bad;
 }
 
 static int
@@ -683,7 +714,7 @@ cmd_delete(char **args, int n)
 			setold(p, &r);
 		freerecord(&r);
 	}
-	return run(j, nj, 0, "Proceed with deinstalling packages?");
+	return run(j, nj, 0, "Proceed with deinstalling packages?", 0);
 }
 
 static int
@@ -1026,8 +1057,12 @@ main(int argc, char **argv)
 		root = r2;
 	}
 
-	if (c->locks && lock() < 0)
-		return 1;
+	if (c->locks) {
+		if (lock() < 0)
+			return 1;
+		catch_signals();
+		recover();
+	}
 	if (!strcmp(cmd, "add"))
 		r = cmd_add(args, n);
 	else if (!strcmp(cmd, "check"))

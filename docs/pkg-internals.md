@@ -145,6 +145,11 @@ function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes.
   installed. A package from a `file:///` repository is not copied here. It
   is checked and installed from where it is, and left there.
 - `lock` exists while a `pkg` changes things.
+- `dropped` lists the files that an upgrade of the system has kept for
+  now ([below](#the-system-as-one)).
+- `installing` names the package that `pkg` is installing, and `stopped`
+  the installs that were stopped part of the way ([When pkg is
+  stopped](#when-pkg-is-stopped)).
 
 ## pkg itself
 
@@ -278,6 +283,34 @@ package that now has the file takes it over
 record drops the file, and a config file that the system had changed
 stays as it is. A directory moves only when it is empty.
 
+An upgrade of the system removes nothing until every package of it is
+installed. When `pkg` upgrades one of the system's packages, it keeps
+the files that the new version no longer has
+([`keep_dropped`](../usr/src/local/pkg/install.c)). They stay on the
+disk and in the package's record, and `/var/db/pkg/dropped` lists them.
+If such a file has moved to another package, that package takes the file
+over when it is installed. Once every install has succeeded, `pkg`
+removes the listed files that no package took (`remove_dropped`), and
+then the list. Before 0.20, `pkg` removed those files as it upgraded
+each package. A file that moved was then missing until the second
+package was installed, and stayed missing if that install failed.
+
+If one of the system's packages fails to install, `pkg` removes nothing.
+The files in the list stay, and so do the packages that the server
+dropped. `pkg` says that the upgrade is not finished. The same command
+again installs what failed and then does the removals.
+
+`pkg upgrade` without names does the same when no `base-` package has an
+upgrade, such as when only `src-` packages have changed. `unit` adds
+nothing then, but the jobs are still every package that is out of date,
+so a source file that moves between two `src-` packages is never
+missing.
+
+An upgrade of packages given by name, with no `base-` package among
+them, is not an upgrade of the system, and neither is `pkg add`, which
+installs one package file. `pkg` cannot know there that another package
+will take over a file, so it removes an old version's files at once.
+
 When a part of the system leaves the `base-` packages for an optional
 one, as `base-lp` became `lp`, an upgrade removes it from the systems
 that have it. To keep the part, install the optional package before the
@@ -323,6 +356,58 @@ the server's kernel as `/unix.old`, and copies the diskette's `/unix` and
 the kernel need a change to `/boot`. `pkg`'s record is still that of the
 server's package, so `pkg check` reports `/unix`, and `/boot` if the two
 differ, and the next version of `base-kernel` replaces both.
+
+## When pkg is stopped
+
+`pkg` can be stopped part of the way through its work: by Ctrl-C, by a
+telnet session that drops, by `kill`, or by a reset.
+
+The commands that change things catch the interrupt, hang-up and
+terminate signals (`catch_signals` in
+[`util.c`](../usr/src/local/pkg/util.c)). While `pkg` installs or
+removes a package, a signal only sets a flag (`hold` and `release`).
+`pkg` then stops reading the package, undoes the install as it does for
+any package that fails, and ends. If the whole package had been read
+when the signal came, `pkg` finishes that package first. At any other
+time, such as during a download or at the question, a signal ends `pkg`
+at once. `pkg` removes the download it was fetching and its lock, and
+ends by the same signal, so the shell sees that `pkg` was interrupted.
+
+A reset or `kill -9` gives `pkg` no chance to undo anything. The
+temporary files stay, and so do the files that `pkg` wrote straight to
+their places. For that case `pkg` writes `/var/db/pkg/installing` before
+it makes a package's first file, and removes it when the package is
+installed or undone. The file has the package's name and version, the
+time, and the number of `pkg`'s process. As the install makes
+directories, `pkg` adds a line for each directory that it makes in a
+directory that was there before. The next `pkg` that changes things does
+this once it has the lock
+([`recover`](../usr/src/local/pkg/install.c)):
+
+- It removes what is in `download`, because no other `pkg` is running.
+- If `installing` is there, it moves the lines to `/var/db/pkg/stopped`.
+- It says which install was stopped, and that installing the package
+  again removes what was left.
+
+When that package is installed again, `pkg` finds its name in `stopped`.
+In each directory it comes to, `pkg` removes the temporary files that
+have the stopped `pkg`'s process number in their names. A file in the
+way that belongs to no package is replaced, if the file's inode was
+changed at or after the time the stopped install began. An older file is
+still refused, because it was there before. The package's lines leave
+`stopped` once the package is installed or removed.
+
+The directories that the stopped install made are in no record, because
+`pkg` writes a package's record when the install is complete. They are
+the directories that `stopped` lists and the directories inside those.
+When the package is installed again, the ones it has files in become the
+package's ([`claim_left`](../usr/src/local/pkg/install.c)), as if that
+install had made them, and removing the package removes them.
+
+A reset also leaves `lock`. The lock holds the number of `pkg`'s
+process, and after a restart another process may have that number, which
+`pkg` would take for a `pkg` still running. So `/etc/rc` removes the
+lock as the system starts.
 
 ## On the 286
 
@@ -411,12 +496,16 @@ system, and runs it against repositories made by the tools and served on
 the host. It makes over 200 checks of every command, the formats, the
 signatures and old lists, servers that misbehave, a repository in a
 directory (`file:///`), files in the way, login shells, hard links,
-config files, kernels, and dropping a package from a server's list. Then
+config files, kernels, dropping a package from a server's list, an
+upgrade of the system in which one package does not arrive, and `pkg`
+interrupted and killed part of the way through an install. Then
 the test makes the system's packages from the build's root and the sources, installs
 them all, checks that they give back the root and the sources, file for
 file, and upgrades them with a fix. `tests/programs` has `pkg` install,
 upgrade, check and remove packages on the 286, a file of 64K among them,
-and checks the record of `pkg` itself.
+and checks the record of `pkg` itself. It also sends `pkg` a terminate
+signal part of the way through a package of 300 files, and checks that
+none of them is left.
 
 `tests/netinstall` has the system make the install diskette, then boots a
 machine with that diskette, a blank disk and an NE2000 on 86Box's

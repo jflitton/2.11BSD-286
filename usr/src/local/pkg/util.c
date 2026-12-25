@@ -557,6 +557,74 @@ unlock(void)
 		unlink(lockpath);
 }
 
+volatile int interrupted;
+static volatile int held;	/* how many holds are not yet released */
+static const char *partial;	/* the download in hand, */
+static volatile int havepartial;	/* which a signal looks at only while this is set */
+
+/* Ends pkg by signal sig, which its shell then sees it died of */
+static void
+quit(int sig)
+{
+	if (havepartial)
+		unlink(partial);
+	unlock();
+	signal(sig, SIG_DFL);
+	kill(getpid(), sig);
+}
+
+static void
+stop(int sig)
+{
+	if (held)
+		interrupted = sig;
+	else
+		quit(sig);	/* the signal ends pkg as this handler returns */
+}
+
+/*
+ * A signal that is ignored as pkg starts stays ignored, as for a pkg run in the
+ * background. The handler is set without SA_RESTART, so that a read the signal interrupts
+ * returns, and pkg sees interrupted at once.
+ */
+void
+catch_signals(void)
+{
+	static const int sigs[] = { SIGHUP, SIGINT, SIGTERM };
+	struct sigaction sa, was;
+	int i;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = stop;
+	sigemptyset(&sa.sa_mask);
+	for (i = 0; i < 3; i++)
+		if (sigaction(sigs[i], NULL, &was) == 0 && was.sa_handler != SIG_IGN)
+			sigaction(sigs[i], &sa, NULL);
+}
+
+void
+hold(void)
+{
+	held++;
+}
+
+void
+release(void)
+{
+	if (--held == 0 && interrupted) {
+		quit(interrupted);
+		_exit(1);
+	}
+}
+
+void
+downloading(const char *path)
+{
+	havepartial = 0;
+	partial = path;
+	havepartial = path != NULL;
+}
+
 char *
 size_str(long n)
 {

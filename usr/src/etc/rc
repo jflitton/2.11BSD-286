@@ -85,6 +85,10 @@ rm -f /etc/nologin
 # make it wait before it calls again.
 rm -f /usr/spool/uucp/LCK.*
 rm -f /usr/spool/uucp/STST/*
+# Remove the lock of a pkg that the system stopped under.  The lock names
+# pkg's process, and after a restart another process may have that number,
+# which pkg would take for a pkg still running.
+rm -f /var/db/pkg/lock
 
 # The network, as /etc/rc.conf describes it (/etc/netstart).
 if [ -s /etc/rc.conf ]
