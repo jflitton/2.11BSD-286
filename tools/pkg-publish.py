@@ -88,7 +88,7 @@ def entries(index):
         if not line or line.startswith('#'):
             continue
         f = line.split('\t')
-        if len(f) != 7:
+        if len(f) not in (7, 8):       # the eighth names the packages it needs
             die('the server\'s index has a bad line: %s' % line)
         name, version, size, flatsize, sha, path = f[:6]
         parts = path.split('/')

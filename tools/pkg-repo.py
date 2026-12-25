@@ -72,22 +72,28 @@ def package_meta(path):
         if first is None or first.name != '+PKG' or not first.isfile():
             die('%s doesn\'t start with +PKG: not a package' % path)
         text = tar.extractfile(first).read().decode('ascii')
-    meta = dict(line.partition(' ')[::2] for line in text.splitlines()
-                if line and not line.startswith('#'))
+    lines = [line.partition(' ')[::2] for line in text.splitlines()
+             if line and not line.startswith('#')]
+    meta = dict(lines)
     for key in ('name', 'version', 'comment', 'flatsize'):
         if key not in meta:
             die('%s: +PKG has no %s: make it with pkg-build.py' % (path, key))
+    # a package may have several needs lines, each with several names
+    meta['needs'] = ' '.join(n for key, value in lines if key == 'needs'
+                             for n in value.split())
     return meta
 
 
 def entry(full, rel):
-    """The list's line for the package FULL, which the server has at REL."""
+    """The list's line for the package FULL, which the server has at REL.  A package
+    that needs others has an eighth field, their names with spaces between them."""
     data = open(full, 'rb').read()
     m = package_meta(full)
     if '\t' in rel or '\t' in m['comment']:
         die('%s: no tabs allowed' % rel)
     return '\t'.join((m['name'], m['version'], str(len(data)), m['flatsize'],
-                      hashlib.blake2s(data).hexdigest(), rel, m['comment']))
+                      hashlib.blake2s(data).hexdigest(), rel, m['comment']) +
+                     ((m['needs'],) if m['needs'] else ()))
 
 
 def debcmp(a, b):

@@ -42,6 +42,11 @@ Parts that a system can do without are in packages of their own, such as
 the games, and `pkg delete games` removes them. There is
 [a list of all the packages](pkg-internals.md#the-systems-packages).
 
+A package can need other packages. `pkg install` adds the ones that are
+not installed yet, and tells you which. `pkg delete` won't remove a
+package that an installed package needs, and names that package. Delete
+both, or add `-f`.
+
 An upgrade never replaces a settings file you have changed, such as
 `/etc/rc.conf`. It puts the new version beside yours, as
 `/etc/rc.conf.pkgnew`, and tells you so. Compare the two files and copy

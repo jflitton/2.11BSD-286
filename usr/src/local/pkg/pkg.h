@@ -6,8 +6,8 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.20"
-#define FORMAT		2	/* of packages and records this pkg reads */
+#define PKG_VERSION	"0.21"
+#define FORMAT		3	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
 
@@ -68,6 +68,7 @@ int splittab(char *line, char **f, int max);	/* number of fields */
 int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
 	void *arg);			/* mkdir -p; made() for each one created */
 int validname(const char *s);
+int validneeds(const char *s);		/* package names with spaces between them */
 int validversion(const char *s);
 const char *validpath(const char *s);	/* NULL, or why it isn't */
 int vercmp(const char *a, const char *b);
@@ -104,6 +105,7 @@ char **metavalues(struct meta *m, const char *key);	/* key's values in extra, NU
 int metahas(struct meta *m, const char *key, const char *path);	/* a "key /path" line for
 							   path (without its /)? */
 int ofsystem(struct meta *m);	/* made by the system's build: its origin is system/... */
+char **metaneeds(struct meta *m);	/* the packages its "needs" lines name, NULL-ended */
 
 /* What a package installed (docs/pkg-internals.md, "What pkg keeps") */
 struct entry {
@@ -144,6 +146,7 @@ char *owner(const char *path, int dirs);	/* the installed package that has path 
 int install_file(const char *file, const char *from, const char *server,
 	const char *expect_name, const char *prefix, int force);	/* force: even if
 						   that version is installed */
+void ignore_needs(int on);	/* install a package though one it needs is not installed */
 int remove_package(const char *name, const char *prefix);	/* refuses while a shell
 						   of its is in use */
 /*
@@ -165,7 +168,8 @@ struct server {
 	long date;		/* its list's */
 };
 struct avail {
-	struct meta m;		/* name, version, comment and flatsize */
+	struct meta m;		/* name, version, comment and flatsize, and in extra its
+				   needs line if it has one */
 	long size;
 	char *hash;	/* its BLAKE2s hash: 64 hex digits */
 	char *file;

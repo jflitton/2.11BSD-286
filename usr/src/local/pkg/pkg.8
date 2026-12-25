@@ -1,6 +1,6 @@
 .\"	pkg.8: the 286 port's own
 .\"
-.TH PKG 8 "December 24, 2026"
+.TH PKG 8 "December 25, 2026"
 .UC 4
 .SH NAME
 pkg \- install software from packages
@@ -113,6 +113,9 @@ and one that is not from the first repository that has it,
 unless
 .BI \-r " repo"
 names another.
+If a package needs other packages that are not installed,
+.I pkg
+installs those too, first, and says so.
 .TP
 .B upgrade \fR[\fP\-nUy\fR] [\fP\-r \fIrepo\fR] [\fP\fIpackage \&...\fP\fR]\fP
 Install the newer versions of the packages named,
@@ -127,8 +130,10 @@ to do the rest.
 .TP
 .B add \fR[\fP\-f\fR]\fP \fIfile \&...\fP
 Install package files.
+A package file that needs a package that is not installed is refused.
 .B \-f
-installs a package again if that version is installed.
+installs a package again if that version is installed,
+and installs one whose needed packages are not.
 .TP
 .B delete \fR[\fP\-fny\fR]\fP \fIpackage \&...\fP
 Remove packages, and the directories they made, if empty.
@@ -143,6 +148,9 @@ removes itself, and the system's
 packages, only with
 .BR \-f .
 Such a package comes back with the next upgrade of the system.
+A package that an installed package needs is also removed only with
+.BR \-f ,
+or together with the package that needs it.
 A settings file that was changed since it was installed is kept.
 .B remove
 is the same.
@@ -153,6 +161,7 @@ With no package, or with
 list the installed packages.
 Otherwise show what is known of each package:
 when it was installed, from where, the space it takes,
+the packages it needs and the installed packages that need it,
 its description, and the message it showed when it was installed.
 .B \-e
 says nothing: the exit status is 0 if the packages are installed.
@@ -203,7 +212,8 @@ Check that the files of the packages named, or of every package,
 are as they were installed: there, of the same size and checksum,
 with the same mode, and, when root runs it, the same owner and group.
 A settings file is only checked to be there.
-Says what has changed.
+Says what has changed,
+and names a package that one of them needs and that is not installed.
 .TP
 .B help \fR[\fP\fIcommand\fP\fR]\fP
 How to use
@@ -273,9 +283,11 @@ describes it in lines of a key and a value:
 .B desc
 for each line of its description,
 .B message
-for each line of a message to whoever installs it, and
+for each line of a message to whoever installs it,
 .B shell
-for each of its programs that is a login shell.
+for each of its programs that is a login shell, and
+.B needs
+for the packages it needs, their names with spaces between them.
 .I Pkg
 adds the shells to
 .I /etc/shells

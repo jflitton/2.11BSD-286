@@ -28,7 +28,7 @@ table:
 
 | key | |
 |---|---|
-| `format` | 1, or 2 for a package with a hard link, a `config` line or a `kernel` line, which `pkg` 0.8 first reads |
+| `format` | 1, or 2 for a package with a hard link, a `config` line or a `kernel` line, which `pkg` 0.8 first reads, or 3 for a package with a `needs` line, which `pkg` 0.21 first reads |
 | `name` | lower-case letters, digits and `+ - . _`, starting with a letter or digit, at most 64; not ending in `.pkg` |
 | `version` | letters, digits and `+ - . _ ~`, at most 64. Versions compare as Debian's do: `1.10` is after `1.9`, and `1.0~rc1` before `1.0` |
 | `comment` | one line saying what the package is |
@@ -41,6 +41,7 @@ table:
 | `shell` | a program in the package that is a login shell, as a path from `/`, as many as it has |
 | `config` | a file of the package that the system may change, its settings, as a path from `/`, as many as it has ([below](#settings-and-the-kernel)) |
 | `kernel` | a file of the package that is a kernel ([below](#settings-and-the-kernel)) |
+| `needs` | the names of packages that this package needs, with spaces between them, on as many lines as it takes ([below](#packages-that-need-others)) |
 
 `pkg` keeps the keys it does not know in its record of the package, and
 shows them nowhere. `pkg` adds each `shell` to `/etc/shells` when it
@@ -65,6 +66,44 @@ file, a symbolic link or a hard link goes straight to its place, and is
 removed with the directory if the package fails. That saves the rename,
 which in a directory of hundreds of names costs the kernel three
 searches of the directory.
+
+### Packages that need others
+
+A package's `needs` lines name the packages that have to be installed
+for it to work. A line can name several, and a package can have several
+lines:
+
+```
+needs base-cc base-clibs
+needs base-include
+```
+
+A need has no version. Any installed version of the named package
+satisfies it.
+
+`install` and `upgrade` add the needed packages that are not installed
+to what they will do, then the packages those need, and say so
+([`needed`](../usr/src/local/pkg/main.c)). A needed package comes from
+the repository of the package that needs it, or from the first
+repository that has it. If no repository has it, `pkg` refuses before it
+installs anything. Each package is installed after the packages it needs
+(`order`).
+
+An install also checks for itself that every needed package is installed
+(`lacks` in [`install.c`](../usr/src/local/pkg/install.c)). So a package
+is not installed if one that it needs failed to install, and `pkg add`
+refuses a package file whose needs are not installed, unless `-f` is
+given. Two packages that need each other can therefore not be installed
+without `pkg add -f`.
+
+`delete` refuses a package that an installed package needs, and names
+that package. `delete -f` removes it anyway, and `pkg check` then
+reports that the other package needs one that is not installed. To find
+the packages that need another, `pkg` reads the first lines of each
+installed package's record. It keeps no list of them.
+
+`pkg` 0.20 and earlier refuse a package of format 3, and say to upgrade
+`pkg`.
 
 ### Making one
 
@@ -110,7 +149,11 @@ anyway.
 
 After those two lines, each line describes one package. It has the
 package's name, version, size, `flatsize`, BLAKE2s-256 hash, path in the
-repository and comment, separated by tabs. The list names only the
+repository and comment, separated by tabs. A package that needs others
+has an eighth field, the names of those packages with spaces between
+them, so `pkg` knows what to add before it fetches anything. The list's
+format is still 2, because `pkg` 0.20 and earlier ignore the eighth
+field, and have to read the list to upgrade themselves. The list names only the
 newest version of each package, because `pkg` uses only that one, so the
 list grows with the number of packages, not with each new version. Older
 versions stay in the repository, unlisted.
@@ -497,15 +540,17 @@ the host. It makes over 200 checks of every command, the formats, the
 signatures and old lists, servers that misbehave, a repository in a
 directory (`file:///`), files in the way, login shells, hard links,
 config files, kernels, dropping a package from a server's list, an
-upgrade of the system in which one package does not arrive, and `pkg`
-interrupted and killed part of the way through an install. Then
+upgrade of the system in which one package does not arrive, `pkg`
+interrupted and killed part of the way through an install, and packages
+that need others. Then
 the test makes the system's packages from the build's root and the sources, installs
 them all, checks that they give back the root and the sources, file for
 file, and upgrades them with a fix. `tests/programs` has `pkg` install,
 upgrade, check and remove packages on the 286, a file of 64K among them,
 and checks the record of `pkg` itself. It also sends `pkg` a terminate
 signal part of the way through a package of 300 files, and checks that
-none of them is left.
+none of them is left, and has `pkg add` refuse a package file that needs
+a package that is not installed.
 
 `tests/netinstall` has the system make the install diskette, then boots a
 machine with that diskette, a blank disk and an NE2000 on 86Box's
