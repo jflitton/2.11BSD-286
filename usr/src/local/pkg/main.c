@@ -414,7 +414,9 @@ ninstalled(void)
  * The system is one unit. If the jobs install or upgrade a base- package, they also bring
  * every installed base- package up to date with the server that one comes from, install
  * the base- packages new there, and remove those it no longer has; and the same for the
- * src- packages installed, but for installing new ones. Removing comes last, once what
+ * src- packages installed, but for installing new ones. The system's other packages that
+ * are installed, such as cc and games (origin system/...), are brought up to date too:
+ * they are made by the same build. Removing comes last, once what
  * takes over its files is in place. j has room for every package installed and listed.
  * Whether the jobs are such an upgrade of the system.
  */
@@ -435,14 +437,17 @@ unit(struct index *ix, struct job *j, int *nj)
 		return 0;
 	n = listinstalled(&names);
 	for (i = 0; i < n; i++) {
-		if ((BASE(names[i]) || SRC(names[i])) && readhead(names[i], &r) == 0) {
-			a = findavail(ix, names[i], s);
-			if (a && vercmp(a->m.version, r.m.version) > 0) {
+		int part = BASE(names[i]) || SRC(names[i]);
+
+		a = findavail(ix, names[i], s);
+		if ((part || a) && readhead(names[i], &r) == 0) {
+			if (a && (part || ofsystem(&r.m)) &&
+			    vercmp(a->m.version, r.m.version) > 0) {
 				if ((p = addjob(j, nj, a->m.name, UPGRADE))) {
 					p->a = a;
 					setold(p, &r);
 				}
-			} else if (!a && r.server && !strcmp(r.server, s->name) &&
+			} else if (part && !a && r.server && !strcmp(r.server, s->name) &&
 			    (p = addjob(j, nj, names[i], REMOVE))) {
 				setold(p, &r);
 				names[i] = NULL;	/* the job's now */

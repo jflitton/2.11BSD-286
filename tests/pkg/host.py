@@ -1148,13 +1148,23 @@ def main():
     system('base-c', '1', {'bin/c': (b'c 1\n', 0o755)})
     system('src-a', '1', {'usr/src/a.c': b'a 1\n'})
     system('src-b', '1', {'usr/src/b.c': b'b 1\n'})
+    # and its packages that can be left out, as cc and games are, beside one that is
+    # not the system's
+    system('cc', '1', {'bin/cc': (b'cc 1\n', 0o755)})
+    system('games', '1', {'usr/games/g': (b'g 1\n', 0o755)})
+    build('other', '1', {'bin/other': (b'other 1\n', 0o755)})
     index()
     code, out = pkg('install', '-y', 'base-a', 'src-a')
     check(code == 0 and all(record(n) for n in ('base-a', 'base-b', 'base-c', 'src-a')) and
           not record('src-b') and "The packages of the system are upgraded together" in out,
           'installing one of the system\'s packages installs the rest, but no sources', out)
+    check(not record('cc') and not record('games'),
+          '...and none of the packages that can be left out', out)
     check(record('pkg') and out.index('Installing pkg-') < out.index('Installing base-'),
           '...and pkg, first', out)
+    code, out = pkg('install', '-y', 'cc', 'other')
+    check(code == 0 and record('cc') and record('other') and
+          'upgraded together' not in out, 'cc and another package install alone', out)
     code, out = pkg('search')
     check(code == 0 and 'hello-' in out and 'base-' not in out and 'src-' not in out,
           'search without a word leaves out the system\'s packages', out)
@@ -1166,9 +1176,16 @@ def main():
                            'etc/a.conf': b'a\n'}, [('config', '/etc/a.conf')])
     system('base-d', '1', {'bin/d': (b'd 1\n', 0o755)})
     system('src-a', '2', {'usr/src/a.c': b'a 2\n'})
+    system('cc', '2', {'bin/cc': (b'cc 2\n', 0o755)})
+    system('games', '2', {'usr/games/g': (b'g 2\n', 0o755)})
+    build('other', '2', {'bin/other': (b'other 2\n', 0o755)})
     os.unlink(os.path.join(REPO, 'All', 'base-c-1.pkg'))
     index()
     code, out = pkg('upgrade', '-y', 'base-b')
+    check(code == 0 and 'Upgrading cc from 1 to 2' in out and not record('games') and
+          'version 1' in record('other'),
+          'upgrading one upgrades the system\'s other packages that are installed, such '
+          'as cc, and no package that is not the system\'s', out)
     check(code == 0 and 'Upgrading base-a from 1 to 2' in out and 'Installing base-d-1' in out
           and 'Upgrading src-a from 1 to 2' in out and not record('src-b') and
           out.index('Installing base-d-1') < out.index('Deinstalling base-c-1') and
@@ -1180,6 +1197,11 @@ def main():
           open(conf_a).read() == 'mine\n' and not os.path.exists(conf_a + '.pkgnew') and
           pkg('check', 'base-a', 'base-b')[0] == 0,
           'files move between them, a config file kept as it was changed', out)
+    code, out = pkg('delete', '-y', 'cc', 'other')
+    check(code == 0 and not record('cc') and not record('other'), 'cc and the other go', out)
+    for f in ('cc-1', 'cc-2', 'games-1', 'games-2', 'other-1', 'other-2'):
+        os.unlink(os.path.join(REPO, 'All', f + '.pkg'))
+    index()
 
     # Publishing: a package that pkg-base.py no longer makes has to be dropped from the
     # list before a new base- package goes in

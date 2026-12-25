@@ -330,22 +330,25 @@ The system's own files are packages, named
 .BR base\- :
 .BR base\-kernel ,
 .BR base\-runtime ,
-.B base\-cc
+.B base\-utilities
 and the others.
 Its sources are packages named
 .BR src\- .
 Parts that a system can do without, such as
-.BR games ,
-.B news
+.B cc
+(the C compiler),
+.B games
 and
-.BR uucp ,
+.BR news ,
 are packages of their own.
 A package is the system's if its
 .B origin
 is
 .BI system/ name\fR.
 .PP
-The system's packages go together.
+The
+.B base\-
+packages go together.
 When
 .B install
 or
@@ -355,6 +358,11 @@ installs those new to that repository,
 and removes those it no longer has, last.
 It does the same for the sources installed,
 but installs none that are not.
+It also upgrades the system's other packages that are installed, such as
+.B cc
+and
+.BR games ,
+but installs and removes none of them.
 .B pkg upgrade
 installs the fixes to them.
 .PP
