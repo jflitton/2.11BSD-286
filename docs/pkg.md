@@ -50,10 +50,21 @@ A package can need other packages. `cc` needs `include`, the headers, and
 which. `pkg delete` won't remove a package that an installed package
 needs, and names that package. Delete both, or add `-f`.
 
+`pkg delete cc` leaves `include` and `clibs` installed, because you may
+want them for something else. If no installed package needs them any
+more, `pkg` says so, and gives the command that removes them:
+
+```
+Nothing installed needs include or clibs now.  To remove them, type
+`pkg delete include clibs'.
+```
+
 An upgrade never replaces a settings file you have changed, such as
 `/etc/rc.conf`. It puts the new version beside yours, as
-`/etc/rc.conf.pkgnew`, and tells you so. Compare the two files and copy
-what you need into yours.
+`/etc/rc.conf.pkgnew`, and tells you so. When an upgrade installs several
+packages, it lists these files again at the end, so you don't have to
+look for them among the rest. Compare the two files and copy what you
+need into yours.
 
 If an upgrade stops part of the way, because the network failed or you
 interrupted it, type `pkg upgrade` again. `pkg` removes nothing of the
@@ -71,13 +82,19 @@ start from a SCSI disk.
 
 An upgrade can also replace a kernel that didn't come from a package,
 such as one you built yourself, or one that `install` took from the
-install diskette. `pkg` knows only which version of the package
-`base-kernel` it installed. It doesn't look at the kernel itself. When
-the server has a newer `base-kernel`, `pkg upgrade` installs that
-kernel, even if yours is newer still. Your kernel becomes `/unix.old`,
-and the next upgrade of `base-kernel` replaces that too.
+install diskette. When the server has a newer `base-kernel`,
+`pkg upgrade` installs that kernel, even if yours is newer still. Before
+it asks whether to go ahead, `pkg` tells you that the kernel is not the
+one it installed:
 
-To keep your kernel, copy it to a name that `pkg` doesn't use:
+```
+/unix is not the kernel that base-kernel installed.
+It will be replaced, and kept as /unix.old.
+```
+
+Your kernel becomes `/unix.old`, and the next upgrade of `base-kernel`
+replaces that too. To keep your kernel, answer `n`, and copy it to a name
+that `pkg` doesn't use before you upgrade:
 
 ```
 cp /unix /unix.mine

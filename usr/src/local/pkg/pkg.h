@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"0.22"
+#define PKG_VERSION	"0.23"
 #define FORMAT		3	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -158,6 +158,7 @@ void defer_removals(int on);
 int remove_dropped(void);
 void recover(void);		/* once pkg has the lock: what a pkg that was stopped left */
 void showmessages(void);	/* the messages of the packages newly installed, once */
+void otherkernels(const char *name);	/* says which kernels are not the package's */
 int check_package(struct record *r);	/* says what has changed; -1 if anything */
 int package_meta(const char *file, struct meta *m);
 

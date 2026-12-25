@@ -244,6 +244,7 @@ struct job {
 	long oldsize;		/* its flatsize */
 	char **needs;		/* and the packages it needs */
 	int sys;		/* the package is one of the system's */
+	int kern;		/* the version installed has a kernel */
 };
 
 static const char *const heads[] = {
@@ -283,10 +284,14 @@ addjob(struct job *j, int *n, const char *name, int kind)
 static void
 setold(struct job *j, struct record *r)
 {
+	char **kern = metavalues(&r->m, "kernel");
+
 	j->old = xstrdup(r->m.version);
 	j->oldsize = r->m.flatsize;
 	j->needs = metaneeds(&r->m);
 	j->sys |= ofsystem(&r->m);
+	j->kern = kern[0] != NULL;
+	freev(kern);
 }
 
 static void
@@ -333,6 +338,9 @@ showplan(struct job *j, int n, int tags)
 	if (down > 0)
 		say("%s%s to be downloaded.\n", space ? "" : "\n", size_str(down));
 	say("\n");
+	for (i = 0; i < n; i++)
+		if (j[i].a && j[i].kern)
+			otherkernels(j[i].name);
 }
 
 static int
@@ -831,6 +839,72 @@ cmd_upgrade(char **args, int n)
 	return run(j, nj, ix.ns > 1, "Proceed with this action?", system) | bad;
 }
 
+/*
+ * After a delete: names the packages that the deleted ones needed and that no installed
+ * package needs now. pkg does not know whether such a package was asked for by name or
+ * came with another, so it only says how to remove it.
+ */
+static void
+unneeded(struct job *j, int nj)
+{
+	struct record r;
+	char **names, **v, **c, *list, *cmd, *t;
+	int i, k, m, nc = 0, n;
+
+	for (i = n = 0; i < nj; i++)
+		for (k = 0; j[i].needs && j[i].needs[k]; k++)
+			n++;
+	if (!n)
+		return;
+	c = xmalloc(n * sizeof(*c));
+	for (i = 0; i < nj; i++)
+		for (k = 0; j[i].needs && j[i].needs[k]; k++) {
+			const char *name = j[i].needs[k];
+
+			for (m = 0; m < nc && strcmp(c[m], name); m++)
+				;
+			if (m < nc || BASE(name) || !strcmp(name, SELF) || readhead(name, &r) < 0)
+				continue;
+			freerecord(&r);
+			c[nc++] = j[i].needs[k];
+		}
+	n = nc ? listinstalled(&names) : 0;
+	for (i = 0; i < n; i++) {
+		if (readhead(names[i], &r) == 0) {
+			v = metaneeds(&r.m);
+			for (k = 0; v[k]; k++)
+				for (m = 0; m < nc; m++)
+					if (!strcmp(c[m], v[k])) {
+						for (nc--; m < nc; m++)
+							c[m] = c[m + 1];
+						break;
+					}
+			freev(v);
+			freerecord(&r);
+		}
+		free(names[i]);
+	}
+	if (n)
+		free(names);
+	if (nc) {
+		list = xstrdup("");
+		cmd = xstrdup("");
+		for (m = 0; m < nc; m++) {
+			t = xsprintf("%s%s%s", list, !m ? "" : m == nc - 1 ? " or " : ", ", c[m]);
+			free(list);
+			list = t;
+			t = xsprintf("%s %s", cmd, c[m]);
+			free(cmd);
+			cmd = t;
+		}
+		say("Nothing installed needs %s now.  To remove %s, type%c`pkg delete%s'.\n",
+			list, nc > 1 ? "them" : "it", nc > 1 ? '\n' : ' ', cmd);
+		free(list);
+		free(cmd);
+	}
+	free(c);
+}
+
 static int
 cmd_delete(char **args, int n)
 {
@@ -857,7 +931,10 @@ cmd_delete(char **args, int n)
 	if (!opt['f'] && stillneeded(j, nj))
 		return 1;
 	order(j, nj, 1);
-	return run(j, nj, 0, "Proceed with deinstalling packages?", 0);
+	i = run(j, nj, 0, "Proceed with deinstalling packages?", 0);
+	if (i == 0 && !opt['n'])
+		unneeded(j, nj);
+	return i;
 }
 
 static int

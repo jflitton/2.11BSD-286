@@ -1452,6 +1452,95 @@ def main():
     code, out = pkg('delete', '-yf', 'needy', 'lib-a', 'lib-b', 'deep', 'extra-c', 'orphan')
     check(code == 0 and not record('needy'), 'and they delete', out)
 
+    # After a delete, pkg names the packages that the deleted ones needed and that no
+    # installed package needs now.  top needs mid and shared, and second needs shared.
+    needing('mid', '1')
+    needing('shared', '1')
+    needing('top', '1', 'mid shared')
+    needing('second', '1', 'shared')
+    index()
+    code, out = pkg('install', '-y', 'top', 'second')
+    check(code == 0 and all(record(n) for n in ('top', 'second', 'mid', 'shared')),
+          'top and second install with what they need', out)
+    code, out = pkg('delete', '-n', 'top')
+    check(code == 0 and 'Nothing installed needs' not in out,
+          'delete -n, which deletes nothing, names no package to remove', out)
+    code, out = pkg('delete', '-y', 'top')
+    check(code == 0 and out.endswith(
+        "Nothing installed needs mid now.  To remove it, type `pkg delete mid'.\n"),
+        'after a delete, pkg names the package nothing needs now, and not one that '
+        'another package still needs', out)
+    code, out = pkg('install', '-y', 'top')
+    code, out = pkg('delete', '-y', 'top', 'second')
+    check(code == 0 and out.endswith(
+        "Nothing installed needs mid or shared now.  To remove them, type\n"
+        "`pkg delete mid shared'.\n"), '...or the packages, when there are several', out)
+    code, out = pkg('delete', '-y', 'mid', 'shared')
+    check(code == 0 and 'Nothing installed needs' not in out and not record('mid'),
+          '...and nothing when the deleted packages needed none', out)
+    for f in ('mid-1', 'shared-1', 'top-1', 'second-1'):
+        os.unlink(os.path.join(REPO, 'All', f + '.pkg'))
+
+    # The plan says so when an upgrade is about to replace a kernel that is not the one
+    # the package installed, such as one built on the machine.
+    notpkg = ('/unix is not the kernel that kern installed.\n'
+              'It will be replaced, and kept as /unix.old.\n')
+    build('kern', '1', {'unix': (b'kernel one\n', 0o744)}, extra=[('kernel', '/unix')])
+    index()
+    code, out = pkg('install', '-y', 'kern')
+    build('kern', '2', {'unix': (b'kernel two\n', 0o744)}, extra=[('kernel', '/unix')])
+    index()
+    code, out = pkg('upgrade', '-n', 'kern')
+    check(code == 0 and '\tkern: 1 -> 2' in out and 'not the kernel' not in out,
+          'the plan of an upgrade says nothing of a kernel that is the package\'s', out)
+    with open(unix, 'w') as f:
+        f.write('my own kernel\n')
+    code, out = pkg('upgrade', '-y', 'kern')
+    check(code == 0 and notpkg in out and out.index(notpkg) < out.index('Upgrading kern') and
+          open(unix).read() == 'kernel two\n' and
+          open(unix + '.old').read() == 'my own kernel\n',
+          '...and says so of a kernel that is not, before it replaces it', out)
+    code, out = pkg('delete', '-y', 'kern')
+    os.unlink(unix + '.old')
+    for f in ('kern-1', 'kern-2'):
+        os.unlink(os.path.join(REPO, 'All', f + '.pkg'))
+
+    # The lines that say a changed config file was kept are said again at the end of
+    # a run that installs several packages, where they have not scrolled away.
+    def kept(name):
+        return ('Kept /etc/%s.conf, which has been changed; the new one is '
+                '/etc/%s.conf.pkgnew\n' % (name, name))
+    for name in ('keep-a', 'keep-b'):
+        build(name, '1', {'etc/%s.conf' % name: b'one\n'},
+              extra=[('config', '/etc/%s.conf' % name)])
+    index()
+    code, out = pkg('install', '-y', 'keep-a', 'keep-b')
+    for name in ('keep-a', 'keep-b'):
+        with open(os.path.join(ROOT, 'etc/%s.conf' % name), 'w') as f:
+            f.write('mine\n')
+        build(name, '2', {'etc/%s.conf' % name: b'two\n'},
+              extra=[('config', '/etc/%s.conf' % name)])
+    index()
+    code, out = pkg('upgrade', '-y', 'keep-a', 'keep-b')
+    check(code == 0 and out.count(kept('keep-a')) == 2 and out.count(kept('keep-b')) == 2
+          and out.endswith('\n' + kept('keep-a') + kept('keep-b')),
+          'an upgrade of several packages says again at its end which changed config '
+          'files it kept', out)
+    build('keep-a', '3', {'etc/keep-a.conf': b'three\n'},
+          extra=[('config', '/etc/keep-a.conf')])
+    index()
+    code, out = pkg('upgrade', '-y', 'keep-a')
+    check(code == 0 and out.count(kept('keep-a')) == 1,
+          '...and an upgrade of one package says it once', out)
+    code, out = pkg('delete', '-y', 'keep-a', 'keep-b')
+    for f in ('keep-a-1', 'keep-a-2', 'keep-a-3', 'keep-b-1', 'keep-b-2'):
+        os.unlink(os.path.join(REPO, 'All', f + '.pkg'))
+    for name in ('keep-a', 'keep-b'):
+        for f in ('etc/%s.conf' % name, 'etc/%s.conf.pkgnew' % name):
+            if os.path.exists(os.path.join(ROOT, f)):
+                os.unlink(os.path.join(ROOT, f))
+    index()
+
     # Stopping pkg part of the way through an install.  The package has a file for a
     # directory that is there (etc), which pkg writes under a temporary name, and files
     # for a directory the install makes (stopdir), which pkg writes straight to their
