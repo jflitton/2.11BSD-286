@@ -112,6 +112,33 @@ fail(struct inst *s, const char *fmt, ...)
 	va_end(ap);
 }
 
+static int needless;
+
+void
+ignore_needs(int on)
+{
+	needless = on;
+}
+
+/* Whether a package that the one being installed needs is not installed: fails if so */
+static int
+lacks(struct inst *s)
+{
+	char **v = metaneeds(&s->new.m);
+	struct record r;
+	int i;
+
+	for (i = 0; v[i] && !s->err[0]; i++)
+		if (!strcmp(v[i], s->new.m.name))
+			;
+		else if (readhead(v[i], &r) == 0)
+			freerecord(&r);
+		else
+			fail(s, "it needs %s, which is not installed", v[i]);
+	freev(v);
+	return s->err[0] != 0;
+}
+
 /* Whether path is the directory dir, or is in it */
 static int
 within(const char *dir, const char *path)
@@ -840,6 +867,8 @@ end(void *arg)
 			fail(s, "built for %s, not %s", s->new.m.abi, ABI);
 			return -1;
 		}
+		if (!needless && lacks(s))
+			return -1;
 		if (readrecord(s->new.m.name, &s->old) == 0) {
 			s->have_old = 1;
 			/* the same version from somewhere else replaces it */
@@ -1653,6 +1682,7 @@ remove_package(const char *name, const char *prefix)
 int
 check_package(struct record *r)
 {
+	struct record other;
 	char **sh;
 	int i, bad = 0, root_user = getuid() == 0;
 
@@ -1705,6 +1735,15 @@ check_package(struct record *r)
 			say("%s-%s: not in /etc/shells: %s\n", r->m.name, r->m.version, sh[i]);
 			bad++;
 		}
+	freev(sh);
+	sh = metaneeds(&r->m);
+	for (i = 0; sh[i]; i++)
+		if (strcmp(sh[i], r->m.name) && readhead(sh[i], &other) < 0) {
+			say("%s-%s: needs %s, which is not installed\n", r->m.name, r->m.version,
+				sh[i]);
+			bad++;
+		} else if (strcmp(sh[i], r->m.name))
+			freerecord(&other);
 	freev(sh);
 	return bad ? -1 : 0;
 }

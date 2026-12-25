@@ -276,7 +276,7 @@ def main():
     raw_package(os.path.join(bad, 'nopkg.pkg'), [('usr/x', b'x')])
     raw_package(os.path.join(bad, 'dotdot.pkg'), [('+PKG', META), ('../etc/x', b'x')])
     raw_package(os.path.join(bad, 'future.pkg'), [('+PKG', META.replace(b'format 1',
-                                                                        b'format 3'))])
+                                                                        b'format 4'))])
     raw_package(os.path.join(bad, 'noshell.pkg'), [('+PKG', META + b'shell /usr/x\n'),
                                                    ('usr/y', b'1')])
     raw_package(os.path.join(bad, 'relshell.pkg'), [('+PKG', META + b'shell usr/y\n'),
@@ -1343,6 +1343,92 @@ def main():
 
     code, out = pkg('delete', '-yf', 'base-a', 'base-b', 'src-a', 'src-b', 'hello')
     check(code == 0 and 'Deinstalling base-a-6' in out, 'delete -f takes them', out)
+
+    # A package can name the packages it needs.  needy needs lib-a, lib-b and extra-c,
+    # on two lines, and lib-b needs deep.
+    def needing(name, version, *needs):
+        return os.path.join(REPO, 'All', build(
+            name, version, {'needs/%s' % name: b'%s\n' % version.encode()},
+            extra=[('needs', n) for n in needs]))
+    needing('lib-a', '1')
+    needing('deep', '1')
+    needing('extra-c', '1')
+    needing('lib-b', '1', 'deep')
+    needy = needing('needy', '1', 'lib-a lib-b', 'extra-c')
+    index()
+    listed = {l.split('\t')[0]: l.rstrip('\n').split('\t')
+              for l in open(os.path.join(REPO, 'index')) if '\t' in l}
+    check(listed['needy'][7:] == ['lib-a lib-b extra-c'] and len(listed['lib-a']) == 7 and
+          'format 3\n' in package_members(needy)[0] and 'format 1\n' in
+          package_members(os.path.join(REPO, 'All', 'lib-a-1.pkg'))[0],
+          'a package that needs others is format 3, and the list names what it needs',
+          listed['needy'])
+    code, out = pkg('install', '-y', 'needy')
+    check(code == 0 and 'needy needs lib-a, so lib-a is installed too.' in out and
+          'lib-b needs deep, so deep is installed too.' in out and
+          'Number of packages to be installed: 5' in out and
+          all(record(n) for n in ('needy', 'lib-a', 'lib-b', 'deep', 'extra-c')),
+          'installing a package installs the packages it needs, and theirs', out)
+    check(out.index('Installing deep-1') < out.index('Installing lib-b-1') <
+          out.index('Installing needy-1') and out.index('Installing lib-a-1') <
+          out.index('Installing needy-1'), '...each before the package that needs it', out)
+    code, out = pkg('info', 'needy')
+    code2, out2 = pkg('info', 'lib-a')
+    check(code == 0 and re.search(r'Needs +: lib-a lib-b\n +: extra-c\n', out) and
+          re.search(r'Needed by +: needy\n', out2) and 'Needed by' not in out,
+          'info shows what a package needs, and which packages need it', (out, out2))
+    code, out = pkg('delete', '-y', 'lib-a')
+    check(code == 1 and "pkg: needy needs lib-a; delete needy too, or type `pkg delete -f "
+          "lib-a' to remove lib-a anyway\n" in out and record('lib-a'),
+          'delete refuses a package that an installed package needs', out)
+    code, out = pkg('delete', '-y', 'lib-a', 'needy')
+    check(code == 0 and out.index('Deinstalling needy-1') < out.index('Deinstalling lib-a-1')
+          and not record('lib-a') and not record('needy'),
+          '...but takes both, the one that needs the other first', out)
+    code, out = pkg('install', '-y', 'needy')
+    check(code == 0 and 'Number of packages to be installed: 2' in out and record('lib-a'),
+          'only the needed packages that are not installed are added', out)
+    code, out = pkg('delete', '-yf', 'deep')
+    checked = pkg('check', 'lib-b')
+    check(code == 0 and not record('deep') and checked[0] == 1 and
+          'lib-b-1: needs deep, which is not installed\n' in checked[1],
+          'delete -f takes a needed package, and check then says it is missing',
+          (out, checked))
+    needing('lib-b', '2', 'deep')
+    index()
+    code, out = pkg('upgrade', '-y')
+    check(code == 0 and 'lib-b needs deep, so deep is installed too.' in out and
+          out.index('Installing deep-1') < out.index('Upgrading lib-b from 1 to 2') and
+          record('deep') and pkg('check', 'lib-b')[0] == 0,
+          'an upgrade installs a needed package that is missing', out)
+    orphan = needing('orphan', '1', 'nowhere')
+    index()
+    code, out = pkg('install', '-y', 'orphan')
+    check(code == 1 and 'pkg: orphan needs nowhere, which no repository has\n' in out and
+          'Installing' not in out and not record('orphan'),
+          'install refuses a package that needs one no repository has', out)
+    code, out = pkg('add', orphan)
+    check(code == 1 and 'it needs nowhere, which is not installed' in out and
+          not record('orphan'), 'add refuses a package file that needs one not installed', out)
+    code, out = pkg('add', '-f', orphan)
+    check(code == 0 and record('orphan'), '...and add -f installs it anyway', out)
+    # packages that need each other cannot be installed, and pkg does not go round
+    needing('ring-a', '1', 'ring-b')
+    needing('ring-b', '1', 'ring-a')
+    index()
+    code, out = pkg('install', '-y', 'ring-a')
+    check(code == 1 and 'ring-a needs ring-b, so ring-b is installed too.' in out and
+          'it needs ring-a, which is not installed' in out and not record('ring-a') and
+          not record('ring-b'), 'packages that need each other are refused', out)
+    bad = os.path.join(WORK, 'src', 'badneeds')
+    make_tree(bad, [('name', 'badneeds'), ('version', '1'), ('comment', 'c'),
+                    ('needs', 'Not/A/Name')], {'f': b'f\n'})
+    r = subprocess.run([sys.executable, os.path.join(TOOLS, 'pkg-build.py'), bad, WORK],
+                       capture_output=True, text=True)
+    check(r.returncode != 0 and 'needs Not/A/Name: should be names of packages' in r.stderr,
+          'pkg-build refuses a needs line that does not name packages', r.stderr)
+    code, out = pkg('delete', '-yf', 'needy', 'lib-a', 'lib-b', 'deep', 'extra-c', 'orphan')
+    check(code == 0 and not record('needy'), 'and they delete', out)
 
     # Stopping pkg part of the way through an install.  The package has a file for a
     # directory that is there (etc), which pkg writes under a temporary name, and files

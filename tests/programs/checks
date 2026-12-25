@@ -896,6 +896,8 @@ wc -c <r/usr/local/share/hello/big | tr -d ' '
 $P delete -y hello
 ls r
 $P add /mnt/d/pdp11-1.pkg; echo $?
+$P add /mnt/d/needy-1.pkg; echo $?
+$P add -f /mnt/d/needy-1.pkg; $P info needy | grep Needs; $P delete -y needy >/dev/null
 mkdir r/usr r/usr/local r/usr/local/slow
 ($P add /mnt/d/slow-1.pkg >out 2>&1 & sleep 3; kill -15 $!; wait) 2>/dev/null
 grep -c interrupted out
@@ -935,6 +937,10 @@ The operation will free 68 KiB.
 var
 pkg: can't install /mnt/d/pdp11-1.pkg: built for 2.11BSD:1:pdp11, not 2.11BSD:1:i286
 1
+pkg: can't install /mnt/d/needy-1.pkg: it needs hello, which is not installed
+1
+Installing needy-1...
+Needs          : hello
 1
 2
 installed

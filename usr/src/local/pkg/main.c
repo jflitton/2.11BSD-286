@@ -13,14 +13,16 @@ static const struct command {
 	int locks;		/* changes things */
 } commands[] = {
 	{ "add", "f", "[-f] file ...", "install package files",
-		"  -f       install even if that version is already installed\n",
+		"  -f       install even if that version is already installed, or a package it\n"
+		"           needs is not\n",
 		1, -1, 1 },
 	{ "check", "as", "[-s] [-a | package ...]", "check installed files against their checksums",
 		"  -s       check the files' checksums (the default)\n"
 		"  -a       check every package (the default)\n",
 		0, -1, 0 },
 	{ "delete", "fny", "[-fny] package ...", "remove packages",
-		"  -f       remove even pkg itself, or a package of the system (base-)\n"
+		"  -f       remove even pkg itself, a package of the system (base-), or one\n"
+		"           that an installed package needs\n"
 		"  -n       show what would be done, but don't do it\n"
 		"  -y       don't ask for confirmation\n",
 		1, -1, 1 },
@@ -240,6 +242,7 @@ struct job {
 	const char *name;
 	char *old;		/* the version installed, if any */
 	long oldsize;		/* its flatsize */
+	char **needs;		/* and the packages it needs */
 	int sys;		/* the package is one of the system's */
 };
 
@@ -252,15 +255,24 @@ static const char *const done[] = {
 	"installed", "upgraded", "downgraded", "reinstalled", "removed"
 };
 
+/* Where name's job is in j, or -1 */
+static int
+jobof(struct job *j, int n, const char *name)
+{
+	int i;
+
+	for (i = 0; i < n; i++)
+		if (!strcmp(j[i].name, name))
+			return i;
+	return -1;
+}
+
 /* A new job for name, of kind, at the end of j; NULL if name has one already */
 static struct job *
 addjob(struct job *j, int *n, const char *name, int kind)
 {
-	int i;
-
-	for (i = 0; i < *n; i++)
-		if (!strcmp(j[i].name, name))
-			return NULL;
+	if (jobof(j, *n, name) >= 0)
+		return NULL;
 	memset(&j[*n], 0, sizeof(*j));
 	j[*n].name = name;
 	j[*n].kind = kind;
@@ -273,6 +285,7 @@ setold(struct job *j, struct record *r)
 {
 	j->old = xstrdup(r->m.version);
 	j->oldsize = r->m.flatsize;
+	j->needs = metaneeds(&r->m);
 	j->sys |= ofsystem(&r->m);
 }
 
@@ -474,6 +487,119 @@ unit(struct index *ix, struct job *j, int *nj)
 	return 1;
 }
 
+/*
+ * A package can name others that it needs ("needs" lines). Those that are not installed
+ * and have no job get one, and so in turn for what they need. A needed package comes from
+ * the repository of the package that needs it, or if that repository does not have it,
+ * from the first that does. -1, having said so, if no repository has one.
+ */
+static int
+needed(struct index *ix, struct job *j, int *nj)
+{
+	struct record r;
+	struct avail *a;
+	struct job *p;
+	char **v;
+	int i, k, bad = 0;
+
+	for (i = 0; i < *nj; i++) {	/* the jobs added here are gone through too */
+		if (!j[i].a)
+			continue;
+		v = metaneeds(&j[i].a->m);
+		for (k = 0; v[k]; k++) {
+			if (jobof(j, *nj, v[k]) >= 0)
+				continue;
+			if (readhead(v[k], &r) == 0) {
+				freerecord(&r);
+				continue;
+			}
+			if (!(a = findavail(ix, v[k], j[i].a->s)) &&
+			    !(a = findavail(ix, v[k], NULL))) {
+				warn("%s needs %s, which no repository has", j[i].name, v[k]);
+				bad = 1;
+			} else if ((p = addjob(j, nj, a->m.name, INSTALL))) {
+				p->a = a;
+				say("%s needs %s, so %s is installed too.\n", j[i].name,
+					a->m.name, a->m.name);
+			}
+		}
+		freev(v);
+	}
+	return bad ? -1 : 0;
+}
+
+/* order's: puts job i in out, after the jobs for the packages it needs. Each goes in
+   once, which also ends it for packages that need each other. */
+static void
+place(struct job *j, int n, int i, int removing, struct job *out, int *no, char *seen)
+{
+	char **v;
+	int k, m;
+
+	if (seen[i])
+		return;
+	seen[i] = 1;
+	v = removing ? j[i].needs : j[i].a ? metaneeds(&j[i].a->m) : NULL;
+	for (k = 0; v && v[k]; k++)
+		if ((m = jobof(j, n, v[k])) >= 0 && (removing || j[m].a))
+			place(j, n, m, removing, out, no, seen);
+	if (!removing)
+		freev(v);
+	out[(*no)++] = j[i];
+}
+
+/*
+ * Puts the jobs in an order that installs a package after the packages it needs, or with
+ * removing, removes it before them. Jobs that do not need one another stay in the order
+ * they were in.
+ */
+static void
+order(struct job *j, int n, int removing)
+{
+	struct job *out = xmalloc((n + 1) * sizeof(*j));
+	char *seen = xmalloc(n + 1);
+	int i, no = 0;
+
+	memset(seen, 0, n + 1);
+	if (removing)
+		for (i = n; i-- > 0;)
+			place(j, n, i, 1, out, &no, seen);
+	else
+		for (i = 0; i < n; i++)
+			place(j, n, i, 0, out, &no, seen);
+	for (i = 0; i < n; i++)
+		j[i] = out[removing ? n - 1 - i : i];
+	free(out);
+	free(seen);
+}
+
+/* Whether an installed package that has no job needs a package that has one: says which */
+static int
+stillneeded(struct job *j, int nj)
+{
+	struct record r;
+	char **names, **v;
+	int i, k, n = listinstalled(&names), bad = 0;
+
+	for (i = 0; i < n; i++) {
+		if (jobof(j, nj, names[i]) < 0 && readhead(names[i], &r) == 0) {
+			v = metaneeds(&r.m);
+			for (k = 0; v[k]; k++)
+				if (jobof(j, nj, v[k]) >= 0) {
+					warn("%s needs %s; delete %s too, or type `pkg delete -f "
+						"%s' to remove %s anyway", names[i], v[k],
+						names[i], v[k], v[k]);
+					bad = 1;
+				}
+			freev(v);
+			freerecord(&r);
+		}
+		free(names[i]);
+	}
+	free(names);
+	return bad;
+}
+
 /* With -x, the names of the packages the patterns match, each once: -1 having said so
    if one matches none */
 static int
@@ -586,9 +712,12 @@ cmd_install(char **args, int n)
 		}
 		freerecord(&r);
 	}
-	if (bad)
+	if (bad || needed(&ix, j, &nj) < 0)
 		return 1;
 	system = unit(&ix, j, &nj);
+	if (needed(&ix, j, &nj) < 0)	/* what unit added may need more */
+		return 1;
+	order(j, nj, 0);
 	if (!nj) {
 		say("The most recent versions of packages are already installed\n");
 		return 0;
@@ -669,12 +798,18 @@ cmd_upgrade(char **args, int n)
 		    (p = addjob(j, &nj, a->m.name, UPGRADE))) {
 			p->a = a;
 			setold(p, &r);
-			if (!strcmp(a->m.name, SELF))
-				self = nj - 1;
 		}
 		freerecord(&r);
 	}
+	if (needed(&ix, j, &nj) < 0)
+		return 1;
 	system = unit(&ix, j, &nj);
+	if (needed(&ix, j, &nj) < 0)	/* what unit added may need more */
+		return 1;
+	order(j, nj, 0);
+	for (i = 0; i < nj; i++)
+		if (j[i].kind == UPGRADE && !strcmp(j[i].name, SELF))
+			self = i;
 	/* Without names, the jobs are every package that is out of date. If none of them is
 	   a base- package, such as when only source packages have changed, unit has done
 	   nothing, but those of the system among them are an upgrade of the system too. */
@@ -714,6 +849,9 @@ cmd_delete(char **args, int n)
 			setold(p, &r);
 		freerecord(&r);
 	}
+	if (!opt['f'] && stillneeded(j, nj))
+		return 1;
+	order(j, nj, 1);
 	return run(j, nj, 0, "Proceed with deinstalling packages?", 0);
 }
 
@@ -722,6 +860,7 @@ cmd_add(char **args, int n)
 {
 	int i, bad = 0;
 
+	ignore_needs(opt['f']);
 	for (i = 0; i < n; i++)
 		bad |= install_file(args[i], args[i], NULL, NULL, "", opt['f']) < 0;
 	showmessages();
@@ -738,8 +877,36 @@ row(const char *label, const char *value)
 /* +PKG's keys that info shows, and how, in its order */
 static const char *const fields[] = {
 	"origin", "Origin", "abi", "Architecture", "prefix", "Prefix", "licenses", "Licenses",
-	"maintainer", "Maintainer", "www", "WWW", "comment", "Comment", "shell", "Shells", NULL
+	"maintainer", "Maintainer", "www", "WWW", "comment", "Comment", "shell", "Shells",
+	"needs", "Needs", NULL
 };
+
+/* The installed packages that need name, with spaces between them: NULL if none does */
+static char *
+neededby(const char *name)
+{
+	struct record r;
+	char **names, **v, *out = NULL, *t;
+	int i, k, n = listinstalled(&names);
+
+	for (i = 0; i < n; i++) {
+		if (strcmp(names[i], name) && readhead(names[i], &r) == 0) {
+			v = metaneeds(&r.m);
+			for (k = 0; v[k] && strcmp(v[k], name); k++)
+				;
+			if (v[k]) {
+				t = xsprintf("%s%s%s", out ? out : "", out ? " " : "", names[i]);
+				free(out);
+				out = t;
+			}
+			freev(v);
+			freerecord(&r);
+		}
+		free(names[i]);
+	}
+	free(names);
+	return out;
+}
 
 /* key's lines, under label */
 static void
@@ -779,8 +946,13 @@ showmeta(struct meta *m, struct record *r)
 				row(k ? "" : fields[i + 1], v[k]);
 			freev(v);
 		}
-	if (r)
+	if (r) {
+		char *by = neededby(m->name);
+
+		row("Needed by", by);
+		free(by);
 		row(r->server ? "Repository" : "Installed from", r->server ? r->server : r->from);
+	}
 	row("Flat size", size_str(m->flatsize));
 	showlines(m, "desc", "Description");
 	showlines(m, "message", "Message");

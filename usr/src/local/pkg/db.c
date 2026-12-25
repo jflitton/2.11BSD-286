@@ -23,6 +23,9 @@ metaline(struct meta *m, char *line, const char **err)
 	    !strcmp(line, "kernel")) && (*v != '/' || validpath(v + 1))) {
 		*err = "a shell, config or kernel path must start with /";
 		return -1;
+	} else if (!strcmp(line, "needs") && !validneeds(v)) {
+		*err = "a needs line must name packages";
+		return -1;
 	} else if (!strcmp(line, "name")) {
 		free(m->name);
 		m->name = xstrdup(v);
@@ -149,6 +152,31 @@ ofsystem(struct meta *m)
 
 	freev(v);
 	return r;
+}
+
+char **
+metaneeds(struct meta *m)
+{
+	char **lines = metavalues(m, "needs"), **v = xmalloc(sizeof(char *));
+	const char *p, *e;
+	int i, n = 0;
+
+	for (i = 0; lines[i]; i++)
+		for (p = lines[i];; p = e) {
+			while (*p == ' ')
+				p++;
+			if (!*p)
+				break;
+			for (e = p; *e && *e != ' '; e++)
+				;
+			v = xrealloc(v, (n + 2) * sizeof(char *));
+			v[n] = xmalloc(e - p + 1);
+			memcpy(v[n], p, e - p);
+			v[n++][e - p] = 0;
+		}
+	freev(lines);
+	v[n] = NULL;
+	return v;
 }
 
 static char *

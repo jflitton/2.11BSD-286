@@ -382,6 +382,28 @@ validname(const char *s)
 }
 
 int
+validneeds(const char *s)
+{
+	char name[65];
+	const char *e;
+
+	for (;; s = e) {
+		while (*s == ' ')
+			s++;
+		if (!*s)
+			return 1;
+		for (e = s; *e && *e != ' '; e++)
+			;
+		if (e - s > 64)
+			return 0;
+		memcpy(name, s, e - s);
+		name[e - s] = 0;
+		if (!validname(name))
+			return 0;
+	}
+}
+
+int
 validversion(const char *s)
 {
 	const char *p;

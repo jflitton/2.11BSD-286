@@ -19,6 +19,8 @@ its other names as links to it (hard links).  macOS's clutter (.DS_Store,
 
 The format is 1, which every pkg reads, unless the package has a hard
 link, or a config or kernel line, which pkg 0.8 first understood: then 2.
+With a needs line, which names the packages this one needs and pkg 0.21
+first understood, it is 3.
 
 write() makes a package from a list of members instead, each with its
 owner, group and mode (tools/pkg-base.py).
@@ -31,6 +33,7 @@ KEY = re.compile(r'[a-z][a-z0-9_]*$')
 ABI = '2.11BSD:1:i286'
 FORMAT = '1'            # what pkg 0.7 and before read
 FORMAT2 = '2'           # hard links, and config and kernel lines: pkg 0.8
+FORMAT3 = '3'           # needs lines: pkg 0.21
 PKGDIR = 'var/db/pkg'
 METAMAX = 4096          # the most of a +PKG pkg reads
 MAXNAMLEN = 63          # of a name in a directory, on 2.11BSD
@@ -174,13 +177,18 @@ def write(lines, desc, members, outdir):
         if not path.startswith('/') or set(path[1:].split('/')) & {'', '.', '..'} or \
                 names.get(path[1:]) not in (('f', 'l', 'h') if key == 'shell' else ('f',)):
             die('%s %s: should be a path from /, of a file in the package' % (key, path))
+    for key, value in lines:
+        if key == 'needs' and not all(NAME.match(n) for n in value.split()):
+            die('needs %s: should be names of packages, with spaces between them' % value)
     config = {path[1:] for key, path in lines if key == 'config'}
     for m in members:
         if m.kind == 'h' and (m.rel in config or m.target in config):
             die('%s: a config file can\'t have another name' % m.rel)
     new = any(m.kind == 'h' for m in members) or \
         any(key in ('config', 'kernel') for key, v in lines)
-    head = [('format', FORMAT2 if new else FORMAT), ('name', meta['name']),
+    needs = any(key == 'needs' for key, v in lines)
+    head = [('format', FORMAT3 if needs else FORMAT2 if new else FORMAT),
+            ('name', meta['name']),
             ('version', meta['version']), ('comment', meta['comment']),
             ('abi', meta.get('abi', ABI)), ('flatsize', str(flatsize))]
     rest = [(k, v) for k, v in lines if k not in dict(head)]

@@ -219,14 +219,17 @@ readlist(const char *path, struct index *ix, struct server *s)
 	}
 	while ((len = readline(&r, line, LINEMAX)) != -1) {
 		struct avail a;
-		char *f[7], *copy;
+		char *f[8], *copy;
+		int nf = 0;
 
 		lineno++;
 		if (len == 0 || *line == '#')
 			continue;
 		memset(&a, 0, sizeof(a));
 		copy = len < 0 ? NULL : xstrdup(line);
-		if (!copy || splittab(copy, f, 7) != 7 || !validname(f[0]) ||
+		/* an eighth field names the packages it needs */
+		if (!copy || (nf = splittab(copy, f, 8)) < 7 || !validname(f[0]) ||
+		    (nf == 8 && !validneeds(f[7])) ||
 		    !validversion(f[1]) || (a.size = strtol(f[2], &end, 10)) < 0 || *end ||
 		    (a.m.flatsize = strtol(f[3], &end, 10)) < 0 || *end || strlen(f[4]) != 64 ||
 		    validpath(f[5]) || strchr(f[5], ':')) {
@@ -256,6 +259,8 @@ readlist(const char *path, struct index *ix, struct server *s)
 				cap = maxavail();
 			ix->a = xrealloc(ix->a, cap * sizeof(*ix->a));
 		}
+		if (nf == 8 && *f[7])
+			a.m.extra = xsprintf("needs %s\n", f[7]);
 		ix->a[ix->n++] = a;
 	}
 	ret = n;
@@ -457,8 +462,10 @@ freeservers(struct index *ix)
 		free(ix->s[i].url);
 		free(ix->s[i].key);
 	}
-	for (i = 0; i < ix->n; i++)
+	for (i = 0; i < ix->n; i++) {
 		free(ix->a[i].m.name);	/* the copy of its line */
+		free(ix->a[i].m.extra);
+	}
 	free(ix->s);
 	free(ix->a);
 }
