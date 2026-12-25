@@ -14,7 +14,9 @@ another name for `/usr/src/sys`.
 
 - If you installed from a release's disk image, you already have the
   sources. They are on partition `d`, which is mounted on `/usr/src`.
-- On any other system, install the sources with `pkg install src`.
+- On any other system, install the sources with `pkg install src`. The
+  build also needs the C compiler, `nroff` and the list of words, which
+  are optional packages: `pkg install cc text dict` adds them.
 - If you make your own disk image from the repository, `tools/srcmk.py`
   and `tools/mkfs.py` make a file system of the sources. Put that file
   system in partition `d` of the image by adding `d=obj/src.fs` to the

@@ -124,11 +124,15 @@ router's).
      again and answer `n`.
    - Press Enter at the clock question to have the system set its clock
      from the Internet each time it starts.
+   - Press Enter at the source code question to leave the system's source
+     code out. Answer `y` if you want to build the system yourself. You
+     can add it later with `pkg install src`.
    - Press Enter at the questions about the C compiler and `nroff` to
      install them. You need the compiler to build programs, and `nroff`
-     to format documents. Answer `n` to leave one out, which saves the
-     disk space shown. You can add it later with `pkg install cc` or
-     `pkg install text`.
+     to format documents. The compiler also brings the manual pages for
+     system calls and the C library. Answer `n` to leave one out, which
+     saves the disk space shown. You can add it later with
+     `pkg install cc` or `pkg install text`.
    - If you have a serial mouse, type the port it is plugged into, `com1`
      or `com2`. A PS/2 mouse works by itself, so you can press Enter.
    - Type `wd0` to install on an IDE, MFM or RLL disk, or on a disk or
@@ -291,8 +295,8 @@ project's server.
 
 Some packages need others. `games` needs `dict`, for example, and the
 line for `games` in the list ends with `dict`. `pkg add` refuses a
-package until the packages it needs are installed, and names them. Add
-those first, in the same way.
+package until the packages it needs are installed, and names the first
+one that is missing. Add those first, in the same way.
 
 ## Partitioning a disk
 

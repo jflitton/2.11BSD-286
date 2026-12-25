@@ -160,7 +160,9 @@ endif
 # system's does.  The day is the one the kernel's sources last changed
 # in git, or today if git cannot say: so a kernel built again from the
 # same sources is the same, and the system's packages have no new
-# kernel when it has not changed (docs/pkg.md).  newvers.sh writes
+# kernel when it has not changed (docs/pkg.md).  i286stand is left out:
+# it has the boot programs and the install diskette's scripts, and a
+# change to one of those is no new kernel.  newvers.sh writes
 # vers.c in a directory of its own, and that file replaces the one in
 # $(O) only if it differs.  So the kernel is linked again only when
 # something has changed, and builds running at the same time do not
@@ -169,7 +171,7 @@ $(O)/vers.c: FRC | $(O)/config/made
 	@cd $(O) && d=vers.$$$$ && mkdir $$d && \
 	    (cd $$d && \
 	    DATE=$${DATE:-$$(git -C $(TOP) log -1 --format=%cs -- usr/src/sys \
-		2>/dev/null)} && \
+		':!usr/src/sys/i286stand' 2>/dev/null)} && \
 	    DATE=$${DATE:-$$(date +%Y-%m-%d)} sh $(SYS)/conf/newvers.sh) && \
 	    { cmp -s $$d/vers.c vers.c || mv $$d/vers.c vers.c; } && \
 	    rm -rf $$d
