@@ -411,6 +411,11 @@ ino_stat(ip, sb)
 	register struct inode *ip;
 	register struct stat *sb;
 {
+#if defined(EXTERNALITIMES) && defined(i286)
+	register struct icommon2 __far *ic2;
+
+	ic2 = XITIMES(ip);
+#else
 	register struct icommon2 *ic2;
 
 #ifdef	EXTERNALITIMES
@@ -418,6 +423,7 @@ ino_stat(ip, sb)
 	ic2 = &((struct icommon2 *)SEG5)[ip - inode];
 #else
 	ic2 = &ip->i_ic2;
+#endif
 #endif
 
 /*
@@ -456,7 +462,7 @@ ino_stat(ip, sb)
 	sb->st_spare4[0] = 0;
 	sb->st_spare4[1] = 0;
 	sb->st_spare4[2] = 0;
-#ifdef	EXTERNALITIMES
+#if defined(EXTERNALITIMES) && !defined(i286)
 	normalseg5();
 #endif
 	return (0);

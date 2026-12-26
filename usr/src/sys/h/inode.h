@@ -158,8 +158,18 @@ struct dinode {
 extern u_short	nextinodeid;		/* unique id generator */
 
 #ifdef EXTERNALITIMES
+#ifdef i286
+/*
+ * 80286: the times are outside the kernel's data segment, an entry
+ * for each entry of inode (param.c).  XITIMES is a far pointer to an
+ * inode's.  The PDP-11 maps the times in at SEG5 instead.
+ */
+extern struct icommon2 __far xitimes[];
+#define	XITIMES(ip)	(&xitimes[(ip) - inode])
+#else
 extern memaddr	xitimes;
 extern u_int	xitdesc;
+#endif
 #endif
 extern struct inode inode[];		/* the inode table itself */
 extern struct inode *inodeNINODE;	/* the end of the inode table */
@@ -285,6 +295,21 @@ struct	inode *namei();
 }
 
 #ifdef EXTERNALITIMES
+#ifdef i286
+#define	ITIMES(ip, t1, t2) { \
+	if ((ip)->i_flag&(IUPD|IACC|ICHG)) { \
+		struct icommon2 __far *ic2 = XITIMES(ip); \
+		(ip)->i_flag |= IMOD; \
+		if ((ip)->i_flag&IACC) \
+			ic2->ic_atime = (t1)->tv_sec; \
+		if ((ip)->i_flag&IUPD) \
+			ic2->ic_mtime = (t2)->tv_sec; \
+		if ((ip)->i_flag&ICHG) \
+			ic2->ic_ctime = time.tv_sec; \
+		(ip)->i_flag &= ~(IACC|IUPD|ICHG); \
+	} \
+}
+#else
 #define	ITIMES(ip, t1, t2) { \
 	if ((ip)->i_flag&(IUPD|IACC|ICHG)) { \
 		struct icommon2 *ic2= &((struct icommon2 *)SEG5)[ip-inode]; \
@@ -300,6 +325,7 @@ struct	inode *namei();
 		normalseg5(); \
 	} \
 }
+#endif
 #else
 #define	ITIMES(ip, t1, t2) { \
 	if ((ip)->i_flag&(IUPD|IACC|ICHG)) { \

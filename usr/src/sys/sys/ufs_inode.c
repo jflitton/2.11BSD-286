@@ -106,7 +106,7 @@ iget(dev, fs, ino)
 	union ihead *ih;
 	struct buf *bp;
 	struct dinode __far *dp;
-#ifdef EXTERNALITIMES
+#if defined(EXTERNALITIMES) && !defined(i286)
 	struct icommon2 xic2;
 #endif
 #ifdef	QUOTA
@@ -229,14 +229,19 @@ loop:
 	ip->i_ic1 = dp->di_ic1;
 	ip->i_flags = dp->di_flags;
 #ifdef EXTERNALITIMES
+#ifdef i286
+	/* 80286: both are far, so the times are copied straight across. */
+	*XITIMES(ip) = dp->di_ic2;
+#else
 	xic2 = dp->di_ic2;
+#endif
 #else
 	ip->i_ic2 = dp->di_ic2;
 #endif
 	bcopy(dp->di_addr, ip->i_addr, NADDR * sizeof (daddr_t));
 	mapout(bp);
 	brelse(bp);
-#ifdef EXTERNALITIMES
+#if defined(EXTERNALITIMES) && !defined(i286)
 	mapseg5(xitimes, xitdesc);
 	((struct icommon2 *)SEG5)[ip-inode] = xic2;
 	normalseg5();
@@ -374,7 +379,11 @@ iupdat(ip, ta, tm, waitfor)
 	register struct buf *bp;
 	register struct dinode __far *dp;
 #ifdef EXTERNALITIMES
+#ifdef i286
+	register struct icommon2 __far *xicp2;
+#else
 	struct icommon2 xic2, *xicp2;
+#endif
 #endif
 	register struct inode *tip = ip;
 
@@ -388,6 +397,15 @@ iupdat(ip, ta, tm, waitfor)
 		return;
 	}
 #ifdef EXTERNALITIMES
+#ifdef i286
+	xicp2 = XITIMES(tip);
+	if (tip->i_flag & IACC)
+		xicp2->ic_atime = ta->tv_sec;
+	if (tip->i_flag & IUPD)
+		xicp2->ic_mtime = tm->tv_sec;
+	if (tip->i_flag & ICHG)
+		xicp2->ic_ctime = time.tv_sec;
+#else
 	mapseg5(xitimes, xitdesc);
 	xicp2 = &((struct icommon2 *)SEG5)[ip - inode];
 	if (tip->i_flag & IACC)
@@ -398,6 +416,7 @@ iupdat(ip, ta, tm, waitfor)
 		xicp2->ic_ctime = time.tv_sec;
 	xic2 = *xicp2;
 	normalseg5();
+#endif
 #else
 	if (tip->i_flag&IACC)
 		tip->i_atime = ta->tv_sec;
@@ -411,7 +430,11 @@ iupdat(ip, ta, tm, waitfor)
 	dp->di_ic1 = tip->i_ic1;
 	dp->di_flags = tip->i_flags;
 #ifdef EXTERNALITIMES
+#ifdef i286
+	dp->di_ic2 = *xicp2;
+#else
 	dp->di_ic2 = xic2;
+#endif
 #else
 	dp->di_ic2 = tip->i_ic2;
 #endif

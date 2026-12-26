@@ -100,9 +100,11 @@ pointers would double in size, and all of that C would need auditing.
 What is too big for the kernel's data segment gets segments of its own,
 which the kernel reaches through based or far pointers. These are the
 buffer cache's data, user memory, the terminals' character blocks, the
-quotas, and any table grown past its PDP-11 size. The PDP-11 kernel
-already treats buffers this way, through `mapin` and `mapseg5`, and the
-quotas through `QUOTAMAP`, so the shared code already had places for it.
+quotas, each inode's three times, and any table grown past its PDP-11
+size. The PDP-11 kernel already treats buffers this way, through `mapin`
+and `mapseg5`, the quotas through `QUOTAMAP`, and the inodes' times
+with its `EXTERNALITIMES` option, so the shared code already had places
+for it.
 
 The network code keeps a data segment of its own. On the PDP-11 the
 network code runs in supervisor mode in a separate address space, and

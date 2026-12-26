@@ -3,5 +3,8 @@
  *
  * It holds the kernel options that the headers themselves must see.
  * The other options are given to the compiler as -Dxxxx by a kernel's
- * Makefile.  The 286's kernel has no options here.
+ * Makefile.  EXTERNALITIMES keeps each inode's three times outside the
+ * kernel's data segment (xitimes, param.c), as 2.11BSD's kernels do.
  */
+
+#define EXTERNALITIMES 1
