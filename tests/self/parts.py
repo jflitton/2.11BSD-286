@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Say which parts of tests/self a change needs on the 286.
 
-usage: select.py < NAMES
+usage: parts.py < NAMES
 
 NAMES lists the changed files, one per line, as git names them.  The
 output is for the shell:

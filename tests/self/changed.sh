@@ -9,7 +9,7 @@
 # machine: the kernel and /boot by tests/self/host.sh (HOST set), and
 # everything else by its Makefiles (tests/make), which reports what each
 # Makefile compiles.  Then machines boot to build only what the changed
-# files are part of (tests/self/select.py says what, and why).  No
+# files are part of (tests/self/parts.py says what, and why).  No
 # machine boots if the changed files are part of nothing the machines
 # build.  With -n the script says what it would do, and does not do it.
 #
@@ -19,7 +19,7 @@
 # The other machines build the directories whose output changed
 # (tests/self/progs.sh).  The directories are dealt out largest first,
 # each to the machine with the fewest files so far.  Each machine builds
-# its share in the order select.py gives.  Each machine builds with the
+# its share in the order parts.py gives.  Each machine builds with the
 # compiler and libraries already in its root.  If machine 1 passes, the
 # compiler it built is identical to that one, so the other machines'
 # results hold.  Each machine boots the root that tests/make made, and
@@ -53,7 +53,9 @@ if [ -z "$dry" ]; then
     HOST=1 sh tests/self/run.sh
     sh tests/make/run.sh
 fi
-eval "$(echo "$names" | python3 -I tests/self/select.py)"
+# If parts.py fails, so does this script (set -e).  eval would hide it.
+parts=$(echo "$names" | python3 -I tests/self/parts.py)
+eval "$parts"
 if [ -z "$PARTS" ] && [ -z "$DIRS" ] && [ -z "$CCOM" ]; then
     echo "changed: nothing the machine makes is made of what changed"
     exit 0

@@ -740,7 +740,7 @@ game and `phantasia`'s `void`. `tests/programs` and `tests/network` can
 boot the root that `tests/make` built, given as `ROOTFS`.
 
 `changed.sh` then boots emulators, at most three at once, to build only
-what the changed files are part of (`tests/self/select.py`). The compiler
+what the changed files are part of (`tests/self/parts.py`). The compiler
 and the kernel go to one machine, and the directories are shared out among
 the others by how many files each has. Each machine boots the root that
 `tests/make` built. It runs `make` in the directory whose Makefile builds
