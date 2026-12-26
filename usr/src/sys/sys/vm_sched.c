@@ -18,6 +18,9 @@
 
 int	maxslp = MAXSLP;
 
+struct	proc *swapwant;		/* the process that asks to be put out
+				   (swapask) */
+
 /*
  * The main loop of the scheduling (swapping) process.
  * The basic idea is:
@@ -39,6 +42,26 @@ sched()
 
     /* Find user to swap in; of users ready, select one out longest. */
     for (;;) {
+	/*
+	 * 80286: a process asks to be put out (swapask).  The swapper
+	 * puts that process out only if the swapper could have picked
+	 * it by itself, below.
+	 */
+	if ((p = swapwant) != NULL) {
+		(void)_splhigh();
+		if ((p->p_flag & (SSYS|SLOCK|SULOCK|SLOAD)) == SLOAD &&
+		    !(p->p_textp && p->p_textp->x_flag & XLOCK)) {
+			p->p_flag &= ~SLOAD;
+			if (p->p_stat == SRUN)
+				remrq(p);
+			(void)_spl0();
+			swapout(p, X_FREECORE, X_OLDSIZE, X_OLDSIZE);
+		}
+		(void)_spl0();
+		swapwant = NULL;
+		wakeup((caddr_t)&swapwant);
+		continue;
+	}
 	(void)_splhigh();
 	{
 	register int l_outpri, rppri;
@@ -181,6 +204,31 @@ swapany(skip)
 		    !(rp->p_flag & SLOAD) && swapin(rp))
 			return (1);
 	return (0);
+}
+
+/*
+ * 80286: for testing (expandswap, vm_proc.c).  The running process p
+ * asks the swapper to put it out, and waits for the swapper's answer.
+ * This is the sleep that malloc makes when it writes a text segment to
+ * the swap device (xuncore), with the swapper sure to look at this
+ * process meanwhile.  One process asks at a time.
+ */
+swapask(p)
+	register struct proc *p;
+{
+	while (swapwant)
+		sleep((caddr_t)&swapwant, PSWP);
+	swapwant = p;
+	if (runout) {
+		runout = 0;
+		wakeup((caddr_t)&runout);
+	}
+	if (runin) {
+		runin = 0;
+		wakeup((caddr_t)&runin);
+	}
+	while (swapwant == p)
+		sleep((caddr_t)&swapwant, PSWP);
 }
 
 /*
