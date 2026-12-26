@@ -839,6 +839,12 @@ yes no
 2
 one
 two
+== make-vpath
+printf 'VPATH=nodir\nall: f.o\n' >Makefile
+make 2>&1; echo $?
+--
+Directory nodir: Make: Cannot open.  Stop.
+1
 == mkstr
 echo 'main() { error("Bad thing %d\n", 3); }' >f.c
 mkstr - msgs x f.c

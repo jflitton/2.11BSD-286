@@ -274,7 +274,14 @@ for(od = firstod; od; od = od->nxtopendir)
 if(dirf == NULL)
 	{
 	dirf = opendir(dirname);
-	if(nopdir >= MAXDIR)
+	/*
+	 * 80286: a directory that cannot be opened is reported below.
+	 * This code went on to read its descriptor first, through a
+	 * null pointer, which is a memory fault here.
+	 */
+	if(dirf == NULL)
+		;
+	else if(nopdir >= MAXDIR)
 		cldir = YES;
 	else	{
 		++nopdir;

@@ -176,6 +176,9 @@ NEEDS = {
     'fortran': ['cc'],                  # f77 runs cc, c1, c2, as and ld
     'writing': ['text'],                # refer is for nroff, and reads its eign
     'games': ['dict'],                  # hangman, boggle and words read the words
+    # The C library's system calls are made from the kernel's table of
+    # them, sys/sys/init_sysent.c (docs/building-on-the-286.md).
+    'src-clibs': ['src-kernel'],
 }
 
 
@@ -390,6 +393,7 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-zoneinfo', ['share/zoneinfo']),
     ('src-man', ['man', 'ucb/man', 'usr.sbin/makewhatis']),
     ('src-runtime', ['local/adduser', 'ucb/tset'] +
+     files('libexec', 'getty', 'makekey') +
      files('usr.sbin', 'chown', 'chroot', 'dev_mkdb', 'update', 'vipw') +
      ['share/termcap']),
     ('src-fortran', files('usr.bin', 'efl', 'f77', 'ratfor', 'struct') +
@@ -416,7 +420,9 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
 ] + [('src-' + name, ['local/' + name]) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 'sudo', 've',
     'welcome', 'wget', 'zmodem')] + [
-    ('src-kernel', ['sys']),
+    # crt is the C library's, but the kernel and the boot programs are built
+    # from its long arithmetic too, and src-kernel must build alone.
+    ('src-kernel', ['sys', 'lib/libc/i286/crt']),
     ('src-clibs', ['lib/libc', 'usr.lib']),
     ('src-utilities', ['ucb', 'usr.bin', 'usr.sbin', 'libexec', 'new', 'bin/make',
                        'bin/strip.c', 'lib/cpp', 'share/misc/lib.b', 'share/misc/units']),

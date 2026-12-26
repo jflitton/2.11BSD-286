@@ -17,6 +17,11 @@ another name for `/usr/src/sys`.
 - On any other system, install the sources with `pkg install src`. The
   build also needs the C compiler, `nroff` and the list of words, which
   are optional packages: `pkg install cc text dict` adds them.
+- To build only the kernel, `pkg install src-kernel cc` is enough. To
+  build the C library, install `src-clibs`, which brings `src-kernel`
+  with it. Each of the other `src-` packages has the sources of one
+  package, to read or to change, and building from them takes all of
+  `src`.
 - If you make your own disk image from the repository, `tools/srcmk.py`
   and `tools/mkfs.py` make a file system of the sources. Put that file
   system in partition `d` of the image by adding `d=obj/src.fs` to the

@@ -144,8 +144,10 @@ done
 python3 -I "$top/tools/fsck.py" new.img
 # The root on new.img must match root.fs, the root built here and put on
 # disk.img, except for what a running system writes.  tests/disk makes
-# the same comparison.
-running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/run/'
+# the same comparison.  One of those files is sendmail's statistics:
+# cron runs sendmail -q at 40 minutes past each hour, and a test that is
+# running then finds the file written.
+running='^/dev/log \|^/dev/printer \|^/dev/tty\|^/etc/acctd.cf \|^/tmp/\|^/usr/adm/\|^/usr/spool/at/lasttimedone \|^/usr/spool/lpd\|^/var/cron\|^/var/log/sendmail.st \|^/var/run/'
 python3 -I "$top/tools/fsck.py" -l root.fs | grep -v "$running" > root.want
 python3 -I "$top/tools/fsck.py" -l new.img | grep -v "$running" > root.got
 if ! diff root.want root.got > root.diff; then
