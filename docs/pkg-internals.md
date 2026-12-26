@@ -297,7 +297,7 @@ the headers are their own source. The list of words has no source either,
 so `src-dict` has only `look`'s.
 
 An optional package may use what is in the `base-` packages and in the
-packages it [needs](#packages-that-need-others). Four packages need
+packages it [needs](#packages-that-need-others). Five packages need
 others (`NEEDS` in `tools/pkg-base.py`):
 
 | package | needs | because |
@@ -306,10 +306,27 @@ others (`NEEDS` in `tools/pkg-base.py`):
 | `fortran` | `cc` | `f77` runs `cc`, the compiler's passes, `as` and `ld` |
 | `writing` | `text` | `refer` prepares a document for `nroff`, and reads `nroff`'s list of common words |
 | `games` | `dict` | hangman, boggle and words read `/usr/dict/words` |
+| `src-clibs` | `src-kernel` | the C library's system calls are made from the kernel's table of them, `sys/sys/init_sysent.c` |
 
 `learn` needs no package. Only its lessons on C, on `eqn` and on macros
 use the compiler or `nroff`, and its message says which package each of
 those wants.
+
+Two source packages can be built from without the rest. `src-kernel`
+builds the kernel and the boot programs alone. For that it has one
+directory of the C library's sources, `lib/libc/i286/crt`, because the
+kernel is linked with the long arithmetic routines there. `src-clibs`
+builds the C library, with `src-kernel`, which it needs.
+
+The other source packages follow the cut of the programs, not of the
+Makefiles, and building from them takes all of the sources, `pkg install
+src`. A program that is a single file, such as `bin/mail.c` in
+`src-mail`, is built by its directory's Makefile, which is in
+`src-runtime` or `src-utilities`. A few programs are built with files
+of another package: `telnetd` with `getty`'s, and `make` with a header
+of `ar`'s. One directory's programs are in two packages: `ntp`, which
+`base-net` has for setting the clock at start-up, is built in
+`usr.sbin/ntp` with `ntpd`, so its source is in `src-ntp`.
 
 A `base-` package needs no optional one. For that reason `cpp`, `strip`,
 `make` and `m4` are in `base-utilities` and not in `cc`: `calendar` runs
