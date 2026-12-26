@@ -216,9 +216,13 @@ endif
 
 # The kernel's near data is one segment of 64K at most, and ld fails if
 # it grows past that.  Say how much is left, so that it is seen coming.
+# The kernel as shipped (PC, without QUOTA) must leave ROOM bytes: the
+# 670 that QUOTA takes, and some over.  With less the build fails here,
+# which is sooner than a kernel with QUOTA failing to link.
+ROOM:=	$(if $(filter PC,$(MACHINE)),$(if $(findstring -DQUOTA,$(OPTS)),,1024))
 $(O)/unix.img: $(O)/unix $(O)/fdboot.bin
+	@cd $(O) && python3 -I $(TOP)/tools/dsfree.py unix $(ROOM)
 	python3 -I $(TOP)/tools/mkfd.py $(O)/fdboot.bin $(O)/unix $@
-	@cd $(O) && python3 -I $(TOP)/tools/dsfree.py unix
 
 # List the objects, so tests/self can compare them with the system's
 # own make.
