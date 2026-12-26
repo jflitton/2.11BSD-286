@@ -2,28 +2,36 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)null.4	6.1 (Berkeley) 1/28/88
+.\"	@(#)null.4	6.2 (2.11BSD) 2026/12/26
 .\"
-.TH NULL 4 "January 28, 1988"
+.TH NULL 4 "December 26, 2026"
 .UC 2
 .SH NAME
-null \- data sink
+null, zero \- data sink, and a source of zeros
 .SH SYNOPSIS
 .ft B
 .nf
 major device number(s):
 	raw: 1
 minor device encoding:
-	mem: 0;  kmem: 1;  null: 2
+	mem: 0;  kmem: 1;  null: 2;  zero: 3
 .fi
 .ft R
 .SH DESCRIPTION
 Data written on a null special file is discarded.
 .PP
 Reads from a null special file always return 0 bytes.
+.PP
+.\" 80286: upstream's kernel and MAKEDEV have the file too, and its manual
+.\" does not say so.
+Reads from a zero special file return as many bytes as were asked for,
+all of them zero.
+It cannot be written to: a write fails with EIO.
 .SH FILES
 .ta \w'/dev/MAKEDEV.local  'u
 /dev/null
+.br
+/dev/zero
 .br
 /dev/MAKEDEV	script to create special files
 .br
