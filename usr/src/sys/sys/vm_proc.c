@@ -112,6 +112,11 @@ segfits(seg, n, c)
 	return (memfits(sz, k));
 }
 
+int	expandswap = 0;		/* (patchable) if not 0, a process that
+				   needs new memory for a segment first
+				   asks the swapper to put it out
+				   (swapask).  For testing */
+
 /*
  * Change the size of one of the running process's own segments.  seg is
  * its slot in the process's segment table (machine/seg.h), and newsize
@@ -165,6 +170,8 @@ expand(newsize, seg)
 	 * a1 would be memory that had gone to someone else.
 	 */
 	p->p_flag |= SLOCK;
+	if (expandswap)
+		swapask(p);
 	a2 = malloc(coremap, newsize);
 	p->p_flag &= ~SLOCK;
 	if (a2 == NULL) {
