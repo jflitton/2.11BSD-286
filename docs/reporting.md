@@ -22,7 +22,8 @@ The forms ask for these things:
 
 - The machine's make and model, its processor, and how much memory it
   has. If the machine has no make, give the name on the motherboard. The
-  system doesn't print which processor it runs on, so only you can say.
+  system can tell a 286 from a 386 or a 486, but it doesn't know the
+  processor's maker or speed, so only you can say.
 - The disk controller and the disk, the network card, the video card,
   and any other card in the machine. Name the cards the system doesn't
   use too, because one card can get in another's way.
@@ -37,18 +38,19 @@ The forms ask for these things:
 ## Collecting the details
 
 If the machine starts and you can log in, log in as `root` and type
-these three commands:
+these four commands:
 
 ```sh
 uname -a > report.txt
+sysctl hw.model >> report.txt
 dmesg >> report.txt
 pkg info >> report.txt
 ```
 
 They put the details in a file called `report.txt`. The first command
 adds the system's name and the day its kernel was built, the second adds
-what the kernel printed as it started, and the third adds the packages
-installed and their versions. To read the file, type `more report.txt`,
+the kind of processor, the third adds what the kernel printed as it
+started, and the fourth adds the packages installed and their versions. To read the file, type `more report.txt`,
 and press the space bar for each new page.
 
 `dmesg` shows only the kernel's latest messages. If the machine has

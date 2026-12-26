@@ -147,6 +147,11 @@ the two registers between one entry and the next, which is of no use to
 it, since a clock interrupt is an entry too. `tests/kernel` checks this
 on its boot with a 486.
 
+The start-up code also finds out which processor it is, with the tests
+that Intel gives, and puts 286, 386, 486, 586 or 686 in `cputype`.
+`sysctl hw.model` prints it, as `80286` or `80486`. Nothing else in the
+system depends on it.
+
 ## System calls
 
 ```

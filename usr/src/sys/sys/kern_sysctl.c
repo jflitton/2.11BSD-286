@@ -328,7 +328,8 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 	case HW_MACHINE:
 		return (sysctl_rdstring(oldp, oldlenp, newp, "i286"));
 	case HW_MODEL:
-		return (sysctl_rdstring(oldp, oldlenp, newp, "80286"));
+		return (sysctl_rdstring(oldp, oldlenp, newp,
+				cpu2str(c,sizeof (c))));
 	case HW_NCPU:
 		return (sysctl_rdint(oldp, oldlenp, newp, 1));	/* XXX */
 	case HW_BYTEORDER:
@@ -355,6 +356,27 @@ hw_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 	}
 	/* NOTREACHED */
 }
+
+/*
+ * 80286: upstream's, with "80" before the number: 80286 or 80386.
+ */
+static char *
+cpu2str(buf, len)
+	char	*buf;
+	int	len;
+	{
+	register char *cp = buf + len;
+	register int i = cputype;
+
+	*--cp = '\0';
+	do
+		{
+		*--cp = (i % 10) + '0';
+		} while (i /= 10);
+	*--cp = '0';
+	*--cp = '8';
+	return(cp);
+	}
 
 #ifdef DEBUG
 /*

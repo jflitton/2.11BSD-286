@@ -25,7 +25,7 @@
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
         global  _bootinfo, _basemem, _extmem, _crtcport, _crtmode, _adapter
         global  _biosmouse
-        global  _cpu386
+        global  _cpu386, _cputype
         global  _hdparm
         global  _gdt, _ktss
         global  pmode           ; where a process's kernel stack begins.
@@ -52,6 +52,8 @@ _biosmouse:
         resw    1               ; 1 if the BIOS found a PS/2 mouse
 _cpu386:
         resw    1               ; 1 if the processor is a 386 or later
+_cputype:
+        resw    1               ; the processor: 286, 386, 486, 586 or 686
 _hdparm:
         resb    32              ; the BIOS's tables for the AT disk
                                 ;   controller's two drives (wd.c)
@@ -97,6 +99,57 @@ rdheads:
         and     ah, 0x8F
         push    ax
         popf
+
+; Which processor is it (hw.model, sys/kern_sysctl.c)?  A 386 keeps bit
+; 18 of its 32-bit flags clear whatever is popped into them, and a 486
+; keeps what is popped.  A processor keeps what is popped into bit 21 only
+; if it has the CPUID instruction, which gives the processor's family.
+; These are Intel's own tests (AP-485), and Linux's
+; (arch/i386/kernel/head.S).  The instructions that a 286's assembler does
+; not have are made with the byte 66h, which makes the instruction after
+; it a 32-bit one, or given as bytes.
+        mov     cx, 286
+        or      bx, bx
+        jz      .cpu
+        mov     cx, 386
+        db      0x66
+        pushf                   ; pushfd
+        pop     ax
+        pop     dx              ; dx = bits 16 to 31
+        push    dx
+        push    ax              ; the flags as they are, for the last popfd
+        xor     dl, 0x24        ; change bits 18 and 21
+        push    dx
+        push    ax
+        db      0x66
+        popf                    ; popfd
+        db      0x66
+        pushf                   ; pushfd
+        pop     ax
+        pop     ax
+        db      0x66
+        popf                    ; popfd
+        xor     al, dl          ; a bit that did not change is now 1
+        test    al, 0x04
+        jnz     .cpu
+        mov     cx, 486
+        test    al, 0x20
+        jnz     .cpu
+        db      0x66
+        xor     ax, ax          ; xor eax, eax
+        inc     ax
+        db      0x0F, 0xA2      ; cpuid
+        mov     al, ah
+        and     al, 0x0F        ; the family: 4, 5, 6 or, on later ones, 15
+        cmp     al, 6
+        jbe     .family
+        mov     al, 6
+.family:
+        mov     ah, 100
+        mul     ah
+        add     ax, 86
+        mov     cx, ax
+.cpu:   mov     [_cputype], cx
 
         int     0x12            ; the BIOS is not there to ask later
         mov     [_basemem], ax
