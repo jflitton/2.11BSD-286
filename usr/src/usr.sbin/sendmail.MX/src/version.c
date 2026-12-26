@@ -18,4 +18,9 @@
 static char sccsid[] = "@(#)version.c	5.59 (Berkeley) 3/13/88";
 #endif /* not lint */
 
-char	Version[] = "5.59";
+/*
+ * 80286: a pointer, as in the Version.c of the tape and in sendmail.h.
+ * mkstrcc has xstr put an address in place of the string, which cannot
+ * be an array's value.
+ */
+char	*Version = "5.59";

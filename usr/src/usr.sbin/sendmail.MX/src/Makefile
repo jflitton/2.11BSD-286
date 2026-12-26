@@ -68,7 +68,10 @@ install: sendmail
 
 version: ${OBJS} Version.c
 
-Version.c: version.c
+# 80286: made only if it is missing.  It is on the tape as this rule made
+# it.  Upstream makes it again when version.c is newer, but which of the
+# two is newer in a copy that git made is chance.
+Version.c:
 	@echo generating Version.c from version.c
 	@cp version.c Version.c
 	@chmod 644 Version.c
