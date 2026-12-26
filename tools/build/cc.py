@@ -44,7 +44,7 @@ library's Makefiles build a profiling library that nothing links with.)
 
 Each C file is recorded in OUT/sources, one line per file.  The line
 gives the directory of usr/src it is compiled in, the file named from
-usr/src (tests/self/select.py), the model (s, m or l), and the -D, -U
+usr/src (tests/self/parts.py), the model (s, m or l), and the -D, -U
 and -I flags it is compiled with.  An -I directory is given by its full
 path (tools/layouts.py).  Each word is quoted as the shell would quote
 it.

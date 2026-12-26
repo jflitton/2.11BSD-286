@@ -59,8 +59,7 @@ body:
     attributes:
       label: Processor and speed
       description: >-
-        The system doesn't print this. Look at the first screen after you switch the machine on, or
-        at the chip itself.
+        Look at the first screen after you switch the machine on, or at the chip itself.
       placeholder: 286, 12 MHz
     validations:
       required: true

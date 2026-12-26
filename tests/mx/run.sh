@@ -13,7 +13,8 @@
 #   machine's own sendmail daemon, and which delivers the letter
 #   locally;
 # - return a letter whose relay is not a host.
-# The system's output must match `expected`.
+# The system's output must match `expected`.  Before that, on the host,
+# Version.c must compile, as it is and as the Makefile makes it.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS are as in tests/system
 # (tests/harness/system.sh).
@@ -36,6 +37,31 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
 fi
 mx=$made/usr.sbin/sendmail.MX
 cd "$out"
+
+# git does not keep the files' times, so version.c can be newer than
+# Version.c in a clone.  The Makefile must then leave Version.c as it is,
+# or the next build finds it changed and cleans the directory.  Without a
+# Version.c, the Makefile makes it from version.c.  Either must compile.
+# make does not fail when it does not: mkstrcc's last command is an rm.
+version_o() {
+    rm -f remade/src/Version.o
+    (cd remade/src && PATH="$bin:$PATH" MAKEFILES=$top/tools/build/rules.mk &&
+        export PATH MAKEFILES && make -r SHELL="$bin/sh" Version.o) \
+        > remade.log 2>&1 || true
+    [ -s remade/src/Version.o ] && return
+    cat remade.log
+    echo "mx: $1 does not compile" >&2
+    return 1
+}
+bin=$(dirname "$proto")/bin
+rm -rf remade
+cp -Rp "$mx" remade
+touch -t 203001010000 remade/src/version.c
+version_o "Version.c, with a newer version.c,"
+cmp remade/src/Version.c "$top/usr/src/usr.sbin/sendmail.MX/src/Version.c"
+rm remade/src/Version.c
+version_o "Version.c, made from version.c,"
+grep -q "^generating Version.c" remade.log
 
 python3 -I "$top/tools/strip.py" "$mx/src/sendmail" sendmail
 sed -e "s,^f /usr/sbin/sendmail .*,f /usr/sbin/sendmail 6755:0.2 $out/sendmail," \

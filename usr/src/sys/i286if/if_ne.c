@@ -55,10 +55,11 @@
 /*
  * neport lists the I/O ports to probe for cards, in order.  neirq gives
  * each unit's interrupt request line, or 0 to have the probe find it.
- * A card set to line 2 requests on line 9.
+ * A card set to line 2 requests on line 9.  (patchable: neirq has a value
+ * here, 0, so that it is in the kernel's file)
  */
 int	neport[] = { 0x300, 0x280, 0x320, 0x340, 0x360, 0 };
-char	neirq[NNE];
+int	neirq[NNE] = { 0 };
 #define	NE_IRQ		3		/* if it cannot be found */
 
 struct	dp_softc ne_softc[NNE];

@@ -78,7 +78,7 @@ daddr_t	bmap();
 
 extern ubadr_t	clstaddr;		/* UNIBUS virtual address of clists */
 
-extern int	cputype;	/* type of cpu = 40, 44, 45, 60, or 70 */
+extern int	cputype;	/* 80286: 286, 386, 486, 586 or 686 */
 
 /*
  * Structure of the system-entry table

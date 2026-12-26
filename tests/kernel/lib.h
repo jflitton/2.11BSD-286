@@ -46,6 +46,9 @@ int	segfree(char __far *);
 
 #define	WNOHANG	1
 
+#define	CTL_HW		6
+#define	HW_MODEL	2
+
 #define	O_RDONLY	0
 #define	O_WRONLY	1
 #define	O_RDWR		2

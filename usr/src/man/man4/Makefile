@@ -41,6 +41,8 @@ install: all
 	ln ${MDIR}/cons.0 ${MDIR}/kbd.0
 	rm -f ${MDIR}/kmem.0
 	ln ${MDIR}/mem.0 ${MDIR}/kmem.0
+	rm -f ${MDIR}/zero.0
+	ln ${MDIR}/null.0 ${MDIR}/zero.0
 	rm -f ${MDIR}/stdin.0 ${MDIR}/stdout.0 ${MDIR}/stderr.0
 	ln ${MDIR}/fd.0 ${MDIR}/stdin.0
 	ln ${MDIR}/fd.0 ${MDIR}/stdout.0

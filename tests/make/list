@@ -189,6 +189,7 @@
 /dev/wd1f b 640 0.5 1 13
 /dev/wd1g b 640 0.5 1 14
 /dev/wd1h b 640 0.5 1 15
+/dev/zero c 444 0.0 1 3
 /etc d 755 0.0
 /etc/Mail.rc f 444 0.0
 /etc/acctd.cf f 644 0.0
@@ -1966,7 +1967,7 @@
 /usr/man/cat4/ne.0 f 444 0.10
 /usr/man/cat4/networking.0 f 444 0.10
 /usr/man/cat4/npx.0 f 444 0.10
-/usr/man/cat4/null.0 f 444 0.10
+/usr/man/cat4/null.0 f 444 0.10 = /usr/man/cat4/null.0
 /usr/man/cat4/psm.0 f 444 0.10
 /usr/man/cat4/pty.0 f 444 0.10
 /usr/man/cat4/rd.0 f 444 0.10
@@ -1979,6 +1980,7 @@
 /usr/man/cat4/tty.0 f 444 0.10
 /usr/man/cat4/udp.0 f 444 0.10
 /usr/man/cat4/wd.0 f 444 0.10
+/usr/man/cat4/zero.0 f 444 0.10 = /usr/man/cat4/null.0
 /usr/man/cat5 d 755 0.0
 /usr/man/cat5/L-devices.0 f 444 0.10
 /usr/man/cat5/L-dialcodes.0 f 444 0.10

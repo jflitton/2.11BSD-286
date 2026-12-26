@@ -74,11 +74,12 @@ long	ecmem[] = { 0xdc000L, 0xd8000L, 0xcc000L, 0xc8000L };
 /*
  * ecirq gives each unit's interrupt request line, or 0 to have the
  * driver choose one of ecirqs.  ecaui is 1 to use a unit's AUI
- * connector.
+ * connector.  (patchable: both have a value here, 0, so that they are in
+ * the kernel's file)
  */
-char	ecirq[NEC];
+int	ecirq[NEC] = { 0 };
 char	ecirqs[] = { 5, 9, 3, 4, 0 };
-char	ecaui[NEC];
+int	ecaui[NEC] = { 0 };
 
 struct	dp_softc ec_softc[NEC];
 

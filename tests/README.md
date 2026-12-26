@@ -229,7 +229,8 @@ above cover the rest.
   from a diskette that holds `/boot`, the kernel, and the root as
   `miniroot`, as the install diskette does. `/boot` must load the miniroot,
   and the kernel must use only the memory below 16 MB, which the test's
-  processes then fill. Only this boot has the segment registers FS and GS,
+  processes then fill. `sysctl`'s `hw.model` must be 80486 on this boot, and
+  80286 on the first. Only this boot has the segment registers FS and GS,
   which a 286 lacks. A process loads both with the selector of a segment
   and frees the segment, and must then get a fault when it uses either
   ([processes](../docs/processes.md#a-386-or-a-later-processor)).
@@ -251,13 +252,19 @@ above cover the rest.
   86Box ([the emulator](#the-emulator)). On the IDE boot a second drive is
   the slave, and the IDE driver must find it.
 
-  The last two boots stop once the network starts, and check that a device
+  The next two boots stop once the network starts, and check that a device
   which answers wrongly cannot hold up the start. On the first of them, the
   IDE driver meets a second drive that shows ready but never takes the
   identify command, and must pass over it within 1 s by the emulator's
   clock. On the second, the Adaptec's probe first tries two parallel-port
   addresses, which do not read 0xFF as an empty port does, and the probe
   must pass over both within 2 s.
+
+  The last two boots have an Ethernet card, and a kernel whose file was
+  changed to say how to use the card, as `ne(4)` and `ec(4)` describe. The
+  NE2000's driver must use the interrupt line it is given instead of
+  looking for the card's own. The 3C503's driver must use the line it is
+  given and the card's AUI connector.
 
   `ONLY=ram,sd sh tests/run.sh kernel` runs only the boots named. The
   names are those of the cases in `tests/kernel/run.sh`.
@@ -417,7 +424,9 @@ above cover the rest.
   `sendmail` daemon, which was started while the machine had another name. A
   letter for a relay that is not a host comes back at once. What these
   programs print must match `expected`
-  ([sendmail.MX](../usr/src/usr.sbin/sendmail.MX/README.286)).
+  ([sendmail.MX](../usr/src/usr.sbin/sendmail.MX/README.286)). The test also
+  has the Makefile compile `Version.c` when `version.c` is the newer file, as
+  it can be in a clone, and when `Version.c` is missing and has to be made.
 - `tests/slip` checks IP over a serial line. It boots the system with
   `/etc/rc.conf` assigning COM2 to `sl0`. The other end of the line is the
   harness (`runtest.py --slip`), which sends back each packet with its source
@@ -731,7 +740,7 @@ game and `phantasia`'s `void`. `tests/programs` and `tests/network` can
 boot the root that `tests/make` built, given as `ROOTFS`.
 
 `changed.sh` then boots emulators, at most three at once, to build only
-what the changed files are part of (`tests/self/select.py`). The compiler
+what the changed files are part of (`tests/self/parts.py`). The compiler
 and the kernel go to one machine, and the directories are shared out among
 the others by how many files each has. Each machine boots the root that
 `tests/make` built. It runs `make` in the directory whose Makefile builds
