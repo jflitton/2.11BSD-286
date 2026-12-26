@@ -288,7 +288,13 @@ ENTRY idle
 ; turns interrupts off.  A process may use that gate and the two for the
 ; breakpoint and INTO instructions.  INT with any other number is a
 ; protection fault.
-        DATA
+;
+; The table is here in the code segment, not in the kernel's data
+; segment, where its 392 bytes are needed more.  Nothing writes the
+; table, and the processor finds it by its physical address (LIDT,
+; mch_start.s), so the segment it is in makes no difference.
+        TEXT
+        align   2
 _idt:
 %assign v 0
 %rep NIDT

@@ -275,8 +275,11 @@ writes past the end of its data or jumps past the end of a code segment.
 
 The interrupt descriptor table has 49 gates. The processor's exceptions
 are at 0 to 16, the 16 interrupt requests at 32 to 47, and the system
-call at 48. The table is assembled complete, as data, so no code runs to
-fill it in. Every gate except the system call's turns interrupts off.
+call at 48. The table is assembled complete, so no code runs to fill it
+in. It is in the assembly's code segment and not in the kernel's data
+segment, which has no room to spare: nothing writes the table, and the
+processor finds it by its physical address. Every gate except the system
+call's turns interrupts off.
 
 The code for each vector pushes the vector's number, plus an error code
 of 0 if the processor pushed none. It then joins a common path, which

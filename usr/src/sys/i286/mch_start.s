@@ -21,8 +21,7 @@
 
 %include "mch_defs.inc"
 
-        extern  _main, trapret
-        extern  _idt:wrt DGROUP
+        extern  _main, trapret, _idt
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
         global  _bootinfo, _basemem, _extmem, _crtcport, _crtmode, _adapter
         global  _biosmouse
@@ -288,8 +287,10 @@ rdheads:
         mov     word [gdtptr], NGDT * 8 - 1
         mov     [gdtptr+2], ax
         mov     [gdtptr+4], dx
-        mov     ax, bx
-        mov     dx, cx
+        mov     ax, cs          ; the table is in this code segment
+        mov     dx, ax          ;   (mch_trap.s)
+        shl     ax, 4
+        shr     dx, 12
         add     ax, _idt
         adc     dx, 0
         mov     word [idtptr], NIDT * 8 - 1
