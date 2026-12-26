@@ -83,6 +83,14 @@ main(argc, argv, envp)
 	check(argv[1][0] == '-', "and its flags");
 	check(envp[0] == 0, "and an empty environment");
 
+	/* The processor.  run.sh compares the name with the machine's. */
+	pfd[0] = CTL_HW;
+	pfd[1] = HW_MODEL;
+	n = sizeof (buf);
+	check(sysctl(pfd, 2, buf, &n, (char *)0, 0) != -1,
+	    "ask which processor it is");
+	printf("init: hw.model is %s\n", buf);
+
 	/* Files. */
 	fd = open("/etc/motd", O_RDONLY, 0);
 	check(fd == 3, "open a file");

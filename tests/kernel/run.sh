@@ -109,12 +109,25 @@ python3 -I "$here/pattern.py" pattern root.fs 0x7DFE
 cp "$kernel" unix
 python3 -I "$top/tools/kpatch.py" unix rdswap=5000
 
+#       model CASE NAME
+#
+# checks that on CASE's boot the kernel gave the processor's name as NAME
+# (hw.model, which init.c prints).
+model() {
+    tr -d '\r' < "$top/obj/tests/$1/serial.txt" |
+        grep -q "^init: hw.model is $2\$" && return
+    echo "kernel: $1: hw.model is not $2:" \
+        "$(grep "hw.model" "$top/obj/tests/$1/serial.txt")" >&2
+    return 1
+}
+
 # Each boot ends when the kernel halts (--until halting), not when the
 # test program prints its result, because the kernel writes its
 # buffered data to the disk after that.
 if want ram; then
     python3 -I "$top/tests/harness/runtest.py" --until halting \
         --boot $t unix root.fs
+    model $t 80286
 fi
 
 # reopen boots from the RAM disk again, with a hard disk beside it that
@@ -299,6 +312,7 @@ if want mem64; then
         --until halting --boot $t-mem64
     grep -q ", miniroot 200K" "$top/obj/tests/$t-mem64/serial.txt"
     grep -q "^phys mem  = 16384000" "$top/obj/tests/$t-mem64/serial.txt"
+    model $t-mem64 80486
 fi
 
 # Case wd: an IDE drive the size of a PC/AT's, with a PC partition
@@ -488,10 +502,10 @@ if want cards; then
         diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
         grep -q "^wd: 8-bit IDE adapter at 0x300" \
             "$top/obj/tests/$t-lotech/serial.txt"
-        boots=twenty-one ;;
+        boots=twenty-three ;;
     *)
         echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
-        boots=eighteen ;;
+        boots=twenty ;;
     esac
 fi
 
@@ -561,7 +575,7 @@ if want sdlost; then
     grep -q "^buffers   = 65536" "$top/obj/tests/$t-sdlost/serial.txt"
 fi
 
-# The last two cases are the probes of the disk drivers, which run before
+# The next two cases are the probes of the disk drivers, which run before
 # the network starts.  The kernel is loaded with its RAM disk, as on the
 # first boot, and each boot ends once the network has started.
 #
@@ -614,6 +628,35 @@ if want ahaport; then
     python3 -I "$top/tests/harness/runtest.py" --end "no Ethernet card found" \
         --mark 0 --boot $t-ahaport unix.ahaport root.fs
     within ahaport 2000
+fi
+
+# The last two cases are the network cards' settings, changed in the
+# kernel's file as the manual says to change them (ne(4), ec(4)).  Each
+# boot ends when the test program starts, after the drivers have printed
+# what they found.
+#
+#       netcard NAME CARD VARIABLE=VALUE ...
+netcard() {
+    name=$1 card=$2
+    shift 2
+    cp unix unix.$name
+    python3 -I "$top/tools/kpatch.py" unix.$name "$@"
+    python3 -I "$top/tests/harness/runtest.py" --end "init: started" \
+        --net $card --boot $t-$name unix.$name root.fs
+}
+
+# Case neirq: an NE2000 on IRQ 3, with neirq=5.  The driver must take the
+# IRQ it is given, and not look for the card's own.
+if want neirq; then
+    netcard neirq ne2k8:300:3 neirq=5
+    grep -q "^ne0 at 0x300 irq 5: " "$top/obj/tests/$t-neirq/serial.txt"
+fi
+
+# Case ecaui: a 3C503, with ecirq=3 and ecaui=1.  The driver must use IRQ
+# 3, where it would choose 5, and the card's AUI connector.
+if want ecaui; then
+    netcard ecaui 3c503 ecirq=3 ecaui=1
+    grep -q "^ec0 at 0x300 irq 3: .*, AUI" "$top/obj/tests/$t-ecaui/serial.txt"
 fi
 
 if [ -n "$ONLY" ]; then

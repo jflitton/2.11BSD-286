@@ -43,3 +43,4 @@ getsockname	ipp
 sendto	ipiipi
 recvfrom	ipiipp
 gettimeofday	pp
+sysctl=__sysctl	pipppi

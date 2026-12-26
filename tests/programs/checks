@@ -1974,6 +1974,13 @@ disklabel -B wd1 && dd if=/dev/rwd1a count=1 2>/dev/null | cmp - /mdec/wduboot &
 --
 not the boot block
 the boot block
+== zero
+dd if=/dev/zero of=z bs=1000 count=3 2>/dev/null
+wc -c <z
+od -b z | sed 1q
+--
+    3000
+0000000  000 000 000 000 000 000 000 000 000 000 000 000 000 000 000 000
 == swapon
 swapon -a; echo $?
 swapon /dev/wd0b /dev/wd0a /dev/null; echo $?
@@ -3264,6 +3271,25 @@ _tsleep() from _sleep
 _sleep() from _sched
 _sched() from _main
 _main() from pmode
+== adb-unix
+cp /unix u
+adb -w u <<'E' >/dev/null
+_neport?w 0x2c0
+_neirq?w 5
+_ecirq?w 3
+_ecaui?w 1
+E
+adb u <<'E' | sed 's/.*:[ 	]*//'
+_neport?x
+_neirq?d
+_ecirq?d
+_ecaui?d
+E
+--
+2c0
+5
+3
+1
 =file sum.y
 %token NUM
 %%
