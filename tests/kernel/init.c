@@ -320,6 +320,7 @@ main(argc, argv, envp)
 	disk();
 	reopen();
 	load();
+	execload();
 
 	printf("init: %d checks, %d failed\n", checks, failed);
 	printf("@exit %02x\n", failed > 255 ? 255 : failed);
@@ -995,6 +996,83 @@ load()
 	    "each child of a process that forks under the swapper has its parent's memory");
 	if (status)
 		printf("init: the forking process ended with status %x\n", status);
+}
+
+/*
+ * Processes that execute a program while the swapper wants their
+ * memory.  run.sh asks for this with the file /etc/execload, on a
+ * machine with room for about nine of these processes.  Each process
+ * executes /bin/relay, which checks its arguments and at once executes
+ * /bin/expand, as a shell's `gzip -dc` executes gzip, which at once
+ * executes gunzip.  /bin/expand needs a larger data segment than
+ * /bin/relay has.  It checks its arguments, takes more memory, marks
+ * all its memory with the process's number, keeps the processor for a
+ * second or two, and checks the marks and the arguments again
+ * (relay.c).
+ */
+#define	NEXEC		200		/* processes in all */
+#define	EXECOUT		20		/* at once */
+
+execload()
+{
+	static char num[4];
+	static char flag[] = "-dc";
+	static char text[] =
+	    "an argument with spaces, longer than the others by a good way";
+	static char *av[] = { "relay", flag, num, text, "/bin/expand", 0 };
+	static char *ev[] = { "HOME=/", "TERM=console", 0 };
+	static int pids[EXECOUT], nums[EXECOUT];
+	int fd, pid, status, made, out, bad, g, i;
+
+	if ((fd = open("/etc/execload", O_RDONLY, 0)) < 0)
+		return;
+	close(fd);
+	pid = fork();
+	if (pid == 0) {
+		made = out = bad = 0;
+		while (made < NEXEC || out) {
+			if (made < NEXEC && out < EXECOUT) {
+				g = made + 1;
+				num[0] = '0' + g / 100;
+				num[1] = '0' + g / 10 % 10;
+				num[2] = '0' + g % 10;
+				pid = fork();
+				if (pid == 0) {
+					execve("/bin/relay", av, ev);
+					exit(2);
+				}
+				if (pid > 0) {
+					for (i = 0; pids[i]; i++)
+						;
+					pids[i] = pid;
+					nums[i] = g;
+					made++;
+					out++;
+				}
+			}
+			while ((pid = wait4(-1, &status, WNOHANG, (char *)0)) > 0) {
+				for (i = 0; i < EXECOUT && pids[i] != pid; i++)
+					;
+				if (i == EXECOUT)
+					continue;
+				out--;
+				pids[i] = 0;
+				if (status) {
+					bad++;
+					if (bad <= 20)
+						printf("init: process %d that executed a program ended with status %x\n",
+						    nums[i], status);
+				}
+			}
+		}
+		exit(bad > 100 ? 100 : bad);
+	}
+	fd = waitsec(pid, &status, 900);
+	check(fd == pid && status == 0,
+	    "each process that executes a program under the swapper gets its arguments and keeps its memory");
+	if (status)
+		printf("init: the process that started them ended with status %x\n",
+		    status);
 }
 
 /*

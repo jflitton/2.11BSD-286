@@ -44,7 +44,7 @@ else
     mk -C "$top/usr/src/sys/PC" TOOLS=cross
 fi
 
-# The test programs, init and child, in the small model.
+# The test programs, init, child, relay and expand, in the small model.
 cd "$out"
 ${HOSTCC:-cc} -std=gnu89 -w -o mkstubs \
     "$top/usr/src/lib/libc/i286/sys/mkstubs.c"
@@ -64,7 +64,7 @@ if [ "$TOOLS_PROGRAMS" = native ]; then
         "$top/tools/ncc" -ms -I"$here" -o "$o" "$f"
         lib="$lib $o"
     done
-    for p in init child; do
+    for p in init child relay expand; do
         "$top/tools/ncc" -ms -I"$here" -o $p.o "$here/$p.c"
         "$host/ld" -ms -stack 2048 -o $p $lib $p.o
     done
@@ -82,7 +82,7 @@ else
         "$top/tools/cc286" -ms -wcd=131 -wcd=107 -I"$here" -o "$o" "$f"
         lib="$lib,$o"
     done
-    for p in init child; do
+    for p in init child relay expand; do
         "$top/tools/cc286" -ms -wcd=131 -wcd=107 -I"$here" -o $p.o "$here/$p.c"
         wlink op q format os2 name $p.ne disable 1014,1172 \
             op nodefaultlibs,stack=0 file "$lib,$p.o"
@@ -193,8 +193,10 @@ fi
 # 8-bit card of its own instead (runtest.py).  If the variable biosf1 is
 # set, the test presses F1 when the BIOS stops at a disk it cannot find.
 # If the variable load is set, the test program also runs its forking
-# process (load, init.c).  The variable swap is the size of the swap
-# area in sectors, 6000 if it is not set.
+# process (load, init.c).  If the variable execload is set, the test
+# program runs its processes that execute a program (execload, init.c).
+# The variable swap is the size of the swap area in sectors, 6000 if it
+# is not set.
 #
 # The tools that TOOLS_BOOT names build /boot, the boot blocks
 # (usr/src/sys/i286stand), and the boot sector of the diskettes that
@@ -220,6 +222,9 @@ diskboot() {
     (cat "$here/proto"; echo "f /etc/disk 644 disk") > proto.$name
     if [ -n "$load" ]; then
         echo "f /etc/load 644 disk" >> proto.$name
+    fi
+    if [ -n "$execload" ]; then
+        echo "f /etc/execload 644 disk" >> proto.$name
     fi
     if [ $driver = sd ]; then
         options="$options -t scsi"
@@ -483,10 +488,10 @@ if want cards; then
         diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
         grep -q "^wd: 8-bit IDE adapter at 0x300" \
             "$top/obj/tests/$t-lotech/serial.txt"
-        boots=twenty ;;
+        boots=twenty-one ;;
     *)
         echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
-        boots=seventeen ;;
+        boots=eighteen ;;
     esac
 fi
 
@@ -518,6 +523,23 @@ if want sdload; then
         load=1 swap=16000 TIMEOUT=${TIMEOUT:-600}
         export TIMEOUT
         diskboot sdload sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" ahatest=8
+    )
+fi
+
+# Case sdexec: the SCSI disk again, for the test program's processes
+# that execute a program (execload, init.c).  There is room for about
+# nine of them, and twenty run at once.  expandswap=1 makes each process
+# that needs new memory for a segment ask the swapper to put it out
+# first.  The segment already has its new size and not yet its new
+# memory, so the swapper must refuse: a process put out then would have
+# memory freed that is not its own.  ahatest=8 again makes each write
+# to the swap device take a clock tick or more.
+if want sdexec; then
+    (
+        execload=1 swap=16000 TIMEOUT=${TIMEOUT:-1500}
+        export TIMEOUT
+        diskboot sdexec sd scsi:330:11:5:0:DC000 disk "-p -g 20,64,32" \
+            ahatest=8 expandswap=1
     )
 fi
 

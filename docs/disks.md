@@ -601,7 +601,7 @@ boot as `sd0`, change `wd0` to `sd0` in the new root's `/etc/fstab`.
 
 ## Tested, and not
 
-`tests/kernel` runs the kernel on a hard disk fourteen times. Eight of
+`tests/kernel` runs the kernel on a hard disk fifteen times. Nine of
 the runs boot from the disk with no diskette in the machine. The 2.6 GB
 disks have the system beyond the part of the disk that any BIOS can
 read, so those runs load the kernel from a diskette. So does the run
@@ -623,6 +623,7 @@ runs with an 8-bit card that has no ROM.
 | Lo-tech 8-bit IDE adapter | 17 MB | the whole disk | sectors addressed by number, one at a time | a diskette |
 | SCSI | 20 MB, ID 0 | starts at the second track | adapter at 0x330, interrupt request 11, DMA channel 5 | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 20 MB, ID 0, with a swap area of 8 MB | starts at the second track | the same adapter; `ahatest` delays the end of each command, and the test program runs a process that forks 240 times | the disk, through the adapter's BIOS; `/boot` uses its default |
+| SCSI | 20 MB, ID 0, with a swap area of 8 MB | starts at the second track | the same adapter; `ahatest` delays the end of each command, `expandswap` has the swapper asked for each process that needs new memory, and the test program runs 200 processes that each execute two programs | the disk, through the adapter's BIOS; `/boot` uses its default |
 | SCSI | 2.6 GB, ID 5 | starts at sector 5,000,000 | adapter at 0x334, interrupt request 10, DMA channel 6, adapter BIOS off; `ahatest` ignores one interrupt, never sends one command, and fails one command for several transfers, with the time limit set to 5 seconds | a diskette, with `diskroot` changed |
 
 In each run the test program:
@@ -676,6 +677,20 @@ its parent's as it was at the `fork`. With `ahatest` the parent spends
 much of its time writing a child to the swap area, and the swapper,
 which puts out the process longest in memory, must not put the parent
 out until the child is written.
+
+The third SCSI boot is for a process that needs more memory while the
+machine is short of it. The test program runs 200 processes, twenty at
+once, on a machine with room for about nine of them. Each process
+executes a small program, which at once executes a larger one, as a
+shell's `gzip -dc` executes `gzip` and then `gunzip`. The larger program
+takes 30,000 bytes more, marks all its memory, and holds the processor
+for a second or two. Its arguments and its marks must be as they were
+left, at the start and at the end. `expandswap` makes each process that
+needs new memory for a segment ask the swapper to put it out, at the
+moment when the segment has its new size and still has its old memory.
+The swapper must refuse every time. A process put out at that moment
+has memory freed that belongs to another process, and the kernel soon
+stops with a panic or programs quietly get wrong data.
 
 Two more boots have the root on the RAM disk and a hard disk beside it,
 SCSI on one and IDE on the other, so that nothing has the hard disk open

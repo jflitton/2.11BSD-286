@@ -421,7 +421,10 @@ grow a segment, the swapper leaves that process where it is (`SLOCK`,
 as during a transfer straight to or from the process's memory). `fork`
 copies or writes the child from the addresses the parent's segments had
 when it began, and a segment that is growing has its new size before it
-has its new memory.
+has its new memory. `expandswap`, set in a kernel file with
+`tools/kpatch.py`, is for testing this: each process that needs new
+memory for a segment first asks the swapper to put it out, and the
+swapper must refuse.
 
 `fork` does not fail for want of memory, as 2.11BSD's does not. In
 2.11BSD, when nothing is free, the parent's user structure and stack are
