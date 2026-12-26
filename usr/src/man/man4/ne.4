@@ -1,8 +1,8 @@
 .\" Public Domain.
 .\"
-.\"	@(#)ne.4	1.0 (2.11BSD) 2026/12/22
+.\"	@(#)ne.4	1.0 (2.11BSD) 2026/12/26
 .\"
-.TH NE 4 "December 22, 2026"
+.TH NE 4 "December 26, 2026"
 .UC 2
 .SH NAME
 ne \- NE1000 and NE2000 Ethernet cards
@@ -66,26 +66,33 @@ $q
 .RE
 .fi
 .PP
+If the driver does not find the card's IRQ, or finds the wrong one, the
+IRQ can be given in
+.B neirq
+in the same way.
+0, the value in the kernel as it is supplied, has the driver find the
+IRQ.
+This says that the card uses IRQ 5:
+.PP
+.nf
+.RS
+# cp /unix /unix.old
+# adb \-w /unix
+_neirq?w 5
+$q
+.RE
+.fi
+.PP
+.I Adb
+takes a number as hexadecimal, so IRQ 10 is typed as
+.BR 0xa .
+.PP
 If the new kernel does not start, type
 .B unix.old
 at the prompt of
 .IR boot (8).
-.PP
-If the driver does not find the card's IRQ, the IRQ can be given in
-.BR neirq ,
-at the start of the driver's source code,
-.IR /usr/src/sys/i286if/if_ne.c :
-.PP
-.nf
-.RS
-char	neirq[NNE] = { 5 };
-.RE
-.fi
-.PP
-The kernel then has to be built again, as the comment at the start of
-.I /sys/conf/PC
-says.
 .SH "SEE ALSO"
+adb(1),
 arp(4),
 ec(4),
 ep(4),

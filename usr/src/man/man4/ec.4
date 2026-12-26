@@ -2,10 +2,10 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)ec.4	6.6 (2.11BSD) 2026/12/22
+.\"	@(#)ec.4	6.6 (2.11BSD) 2026/12/26
 .\"
 .\" 80286: the 3C503, in place of the PDP-11's 3Com card of the same name.
-.TH EC 4 "December 22, 2026"
+.TH EC 4 "December 26, 2026"
 .UC 2
 .SH NAME
 ec \- 3Com EtherLink II (3C503) Ethernet cards
@@ -57,23 +57,38 @@ interface employs the address resolution protocol described in
 to dynamically map between Internet and Ethernet addresses on the local
 network.
 .SS "The connector and the IRQ"
-The driver uses the card's BNC connector, for thin coaxial cable.
-Two variables at the start of the driver's source code,
-.IR /usr/src/sys/i286if/if_ec.c ,
-have it use the card's 15-pin AUI connector, and name the IRQ, which can
-be 2, 3, 4 or 5:
+The driver uses the card's BNC connector, for thin coaxial cable, and
+chooses the IRQ.
+Two of the driver's variables change that:
+.TP 8
+.B ecaui
+1 has the driver use the card's 15-pin AUI connector.
+.TP
+.B ecirq
+the IRQ to use, which can be 2, 3, 4 or 5.
+.PP
+Both are 0 in the kernel as it is supplied.
+They are changed in the kernel's file, with
+.IR adb (1),
+and are used from the next time the system starts.
+This has the driver use the AUI connector and IRQ 3:
 .PP
 .nf
 .RS
-char	ecirq[NEC] = { 3 };
-char	ecaui[NEC] = { 1 };
+# cp /unix /unix.old
+# adb \-w /unix
+_ecaui?w 1
+_ecirq?w 3
+$q
 .RE
 .fi
 .PP
-The kernel then has to be built again, as the comment at the start of
-.I /sys/conf/PC
-says.
+If the new kernel does not start, type
+.B unix.old
+at the prompt of
+.IR boot (8).
 .SH "SEE ALSO"
+adb(1),
 arp(4),
 ep(4),
 inet(4),
