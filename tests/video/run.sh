@@ -96,6 +96,9 @@ for video in ${ADAPTERS:-mda hercules cga ega ega-mono}; do
         a=root.fs b=swap:4000 | tail -1)
     # Text the checks look for is split with quotes where it is typed,
     # so that only the command's output shows it whole.
+    # The step after awk's waits for the prompt, not for all-done: the
+    # screen scrolls once more after all-done, and a screen saved in the
+    # middle of that shows one row twice.
     set -- --hd video.img,$geometry,mfm:9 --mouse serial \
         --key "login: " root \
         --key "# " 'echo "on-scr""een-one"; echo "scr""een `tty`" >/dev/tty00' \
@@ -114,7 +117,7 @@ for video in ${ADAPTERS:-mda hercules cga ega ega-mono}; do
         set -- "$@" --key "*line" '{Alt-F2}' --key "# " '{Alt-F1}'
     done
     set -- "$@" \
-        --key "*all-done" 'clear; moused tty01; (sleep 5; echo mo""ved) &' \
+        --key "# " 'clear; moused tty01; (sleep 5; echo mo""ved) &' \
         --point "# " "-2000,-2000,0,500" \
         --cells "*moved" pointer \
         --key "*moved" '{Alt-F2}' \
