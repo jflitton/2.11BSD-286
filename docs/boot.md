@@ -177,7 +177,7 @@ sd(0,0)unix: 64322+23002+57232+41288
 - Options can follow the name, as in `unix -s`, or stand alone, which
   loads the default. They are typed as for upstream's `/boot`. `-s`
   starts the system in single-user mode. `-h` makes COM1 the console on
-  a machine that has a display ([the
+  a machine that has a display adapter ([the
   console](console.md#the-console-on-a-serial-port)).
 - The last line shows the file being loaded, and the size in memory of
   each of its segments as it is loaded. Then the kernel starts.

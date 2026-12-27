@@ -35,13 +35,14 @@ the machine.
 ### The console on a serial port
 
 The kernel chooses what `/dev/console` is when it starts, as 4.4BSD's
-does (`cninit`). It is the first screen if the machine has a display. On
-a machine with no display, the kernel finds no display memory and there
-are no screens, so opening one fails with `ENXIO`. `/dev/console` is
-then COM1. It is COM1 on a machine with a display too if `-h` was typed
-at `/boot`'s prompt ([boot](boot.md#from-a-hard-disk)). The option's
-letter is FreeBSD's. `sysctl machdep.console_device` says which device
-was chosen.
+does (`cninit`). It is the first screen if the machine has a display
+adapter, whether or not a monitor is connected, which the kernel cannot
+tell. On a machine with no adapter, the kernel finds no display memory
+and there are no screens, so opening one fails with `ENXIO`.
+`/dev/console` is then COM1. It is COM1 on a machine with an adapter too
+if `-h` was typed at `/boot`'s prompt ([boot](boot.md#from-a-hard-disk)).
+The option's letter is FreeBSD's. `sysctl machdep.console_device` says
+which device was chosen.
 
 When the console is COM1, `cons.c` passes each call for `/dev/console` on
 to COM1's driver, so `/dev/console` and `/dev/tty00` are one terminal.
