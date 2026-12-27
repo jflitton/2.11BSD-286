@@ -2,7 +2,7 @@
 """Compare the root that the Makefiles made with the root as it should
 be, for tests/make/run.sh.
 
-usage: tools/fsck.py -l root.fs | check.py LIST SECONDS [-u]
+usage: python3 tools/fsck.py -l root.fs | check.py LIST SECONDS [-u]
 
 The root is listed as tools/fsck.py -l lists it: a name, its type, its
 mode, its owner and group, and after them a file's size and sum, which
