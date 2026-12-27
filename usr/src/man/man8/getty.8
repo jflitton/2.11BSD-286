@@ -92,6 +92,11 @@ on in the \fIttys\fR file cannot be opened, likely because the requisite
 lines are either not configured into the system, the associated device
 was not attached during boot-time system configuration,
 or the special file in /dev does not exist.
+If the machine does not have the device,
+.I getty
+says so once, in
+.IR /usr/adm/messages .
+Otherwise it says so on the console every ten minutes.
 .SH FILES
 /etc/gettytab
 .SH "SEE ALSO"

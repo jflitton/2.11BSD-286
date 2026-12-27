@@ -65,7 +65,7 @@ BI_DRIVE        equ     10
 BI_RDSECT       equ     12
 BI_RDSIZE       equ     14
 BI_SEG          equ     18
-BI_SIZE         equ     18 + 16 * 8
+BI_SIZE         equ     18 + 16 * 8 + 4
 
 ; struct tss (seg.h)
 TS_SP0          equ     2

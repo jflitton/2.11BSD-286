@@ -26,10 +26,13 @@
  *
  * The kernel prints on the first screen and on the first serial port
  * (../i286at/com.c), without interrupts, so that a message gets out
- * whatever state the kernel is in.  A machine with no screen is used
- * through a serial port.  Making /dev/console that port's device node
- * makes the port the console.  The tests make the console a serial
- * port this way.
+ * whatever state the kernel is in.
+ *
+ * With no display, or if -h was typed at /boot's prompt, /dev/console is
+ * COM1 and not the first screen.  consdev is then COM1's device, and the
+ * routines here pass what is done to /dev/console on to that device's
+ * driver, as in 4.4BSD.  /dev/console and /dev/tty00 are then one
+ * terminal, which stays open until both are closed (cnshared).
  *
  * The mouse's pointer and the text it selects are shown on the screen
  * shown by exchanging their cells' colours (CONS_MOUSE, console.h).  The
@@ -49,11 +52,14 @@
 #include "conf.h"
 #include "user.h"
 #include "proc.h"
+#include "inode.h"
+#include "file.h"
 #include "ioctl.h"
 #include "tty.h"
 #include "systm.h"
 #include "kernel.h"
 #include "map.h"
+#include "reboot.h"
 #include "../i286at/vt.h"
 #include "console.h"
 #include "com.h"
@@ -104,8 +110,14 @@
 #define	SPEAKER		0x61	/* the speaker's gate and enable bits */
 #define	BELL_HZ		800
 
+#if NCOM > 0
+int	comopen();
+#endif
+
 struct	tty cons[NCONS];
 static	struct vt vt[NCONS];
+dev_t	consdev;		/* what /dev/console is: COM1's device, or 0,
+				   its own, for the first screen */
 int	ncons;			/* how many screens there are: NCONS, or 0
 				   if there is no display.  pstat reads it */
 static	int shown;		/* the screen being displayed */
@@ -225,16 +237,14 @@ cnpaged(mem)
  * where they left it.  The other screens are cleared.  An adapter with
  * memory for one screen has only the first screen until cnattach.
  */
-cninit()
+static
+cndisplay()
 {
 	register int i;
 	register u_short __far *mem;
 	u_int pos;
 	int mono, s;
 
-#if NCOM > 0
-	comcninit();
-#endif
 	mono = crtcport == MONO_CRTC;
 	crtc = mono ? MONO_CRTC : COLOR_CRTC;
 	mem = (u_short __far *)UADDR(gdtalloc(mono ? 0xB0000L : 0xB8000L,
@@ -270,6 +280,59 @@ cninit()
 	kbdinit();
 }
 
+/*
+ * Find what the console can be, and choose.
+ */
+cninit()
+{
+#if NCOM > 0
+	int maj, com1;
+
+	com1 = comcninit();
+#endif
+	cndisplay();
+#if NCOM > 0
+	if (com1 && (ncons == 0 || boothowto & RB_SERIAL)) {
+		/* locate the major number */
+		for (maj = 0; cdevsw[maj].d_open != comopen; maj++)
+			;
+		consdev = makedev(maj, 0);
+	}
+#endif
+}
+
+/*
+ * Is dev /dev/console, when that is COM1?  COM1's driver is then called
+ * with dev as it is.  The driver looks only at the minor number, which is
+ * 0 for both, and the process's terminal must be the device it opened,
+ * for vhangup to find.
+ */
+#define	SERIAL(dev)	(consdev && minor(dev) == 0)
+#define	COM1		cdevsw[major(consdev)]
+
+/*
+ * /dev/console and COM1's own device are one terminal when the console is
+ * COM1.  The kernel calls a driver's close routine at the last close of a
+ * device, and knows nothing of the other.  Is the other one of the two
+ * open, when dev is closed?
+ */
+cnshared(dev)
+	dev_t dev;
+{
+	register struct file *fp;
+	register struct inode *ip;
+
+	if (consdev == 0)
+		return (0);
+	dev = dev == consdev ? 0 : consdev;
+	for (fp = file; fp < fileNFILE; fp++)
+		if (fp->f_count && fp->f_type == DTYPE_INODE &&
+		    (ip = (struct inode *)fp->f_data) &&
+		    ip->i_rdev == dev && (ip->i_mode & IFMT) == IFCHR)
+			return (1);
+	return (0);
+}
+
 /*ARGSUSED*/
 cnopen(dev, flag)
 	dev_t dev;
@@ -277,6 +340,8 @@ cnopen(dev, flag)
 	register struct tty *tp;
 	register int unit = minor(dev);
 
+	if (SERIAL(dev))
+		return ((*COM1.d_open)(dev, flag));
 	if (unit == CTL && ncons)
 		return (0);
 	if (unit >= ncons)
@@ -301,6 +366,8 @@ cnclose(dev, flag)
 {
 	register struct tty *tp = &cons[minor(dev)];
 
+	if (SERIAL(dev))
+		return ((*COM1.d_close)(dev, flag));
 	if (minor(dev) == CTL)
 		return (0);
 	(*linesw[tp->t_line].l_close)(tp, flag);
@@ -316,6 +383,8 @@ cnread(dev, uio, flag)
 {
 	register struct tty *tp = &cons[minor(dev)];
 
+	if (SERIAL(dev))
+		return ((*COM1.d_read)(dev, uio, flag));
 	if (minor(dev) == CTL)
 		return (ENODEV);
 	return ((*linesw[tp->t_line].l_read)(tp, uio, flag));
@@ -329,6 +398,8 @@ cnwrite(dev, uio, flag)
 {
 	register struct tty *tp = &cons[minor(dev)];
 
+	if (SERIAL(dev))
+		return ((*COM1.d_write)(dev, uio, flag));
 	if (minor(dev) == CTL)
 		return (ENODEV);
 	return ((*linesw[tp->t_line].l_write)(tp, uio, flag));
@@ -343,6 +414,8 @@ cnioctl(dev, cmd, addr, flag)
 	register struct tty *tp = &cons[minor(dev)];
 	register int error;
 
+	if (SERIAL(dev))
+		return ((*COM1.d_ioctl)(dev, cmd, addr, flag));
 	if (minor(dev) == CTL) {
 		if (cmd != CONS_MOUSE && cmd != CONS_ROW && cmd != CONS_PASTE)
 			return (ENOTTY);
@@ -469,7 +542,7 @@ cnselect(dev, rw)
 {
 	if (minor(dev) == CTL)
 		return (1);
-	return (ttselect(dev, rw));
+	return (ttselect(SERIAL(dev) ? consdev : dev, rw));
 }
 
 /*

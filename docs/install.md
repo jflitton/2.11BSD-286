@@ -298,6 +298,24 @@ line for `games` in the list ends with `dict`. `pkg add` refuses a
 package until the packages it needs are installed, and names the first
 one that is missing. Add those first, in the same way.
 
+## From a serial terminal
+
+The network install and the diskette install both work from a terminal on
+COM1. The machine needs no monitor.
+
+1. Connect COM1 to a terminal, or with a null-modem cable to another
+   computer that runs a terminal program. Set it to 9600 bits a second, 8
+   data bits, no parity, 1 stop bit and no flow control.
+2. Boot from the install diskette.
+3. Type `unix -h` at the `:` prompt on the terminal within five seconds.
+4. When the `#` prompt appears on the terminal, continue with the step
+   that types `install`, in [Over the network](#over-the-network) or
+   [From diskettes](#from-diskettes).
+
+After the install you can always log in on the terminal. To keep the
+console there too, see
+[Configuring](configuring.md#a-machine-with-no-display).
+
 ## Partitioning a disk
 
 `partition` divides a disk into partitions and records them in the disk's

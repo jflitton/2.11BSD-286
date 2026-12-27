@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)cons.4	6.8 (2.11BSD) 2026/12/24
+.\"	@(#)cons.4	6.9 (2.11BSD) 2026/12/27
 .\"
-.TH CONS 4 "December 24, 2026"
+.TH CONS 4 "December 27, 2026"
 .UC 2
 .SH NAME
 cons, kbd \- the display and keyboard
@@ -36,13 +36,21 @@ The kernel writes its messages on the first screen, and on the first
 serial port too.
 A panic shows the first screen.
 .PP
-With no display there are no screens, and opening one fails with
+With no display adapter there are no screens, and opening one fails with
 ENXIO.
-Such a machine is used through a serial port.
-Making
 .I /dev/console
-that port's device makes the port the console, where the single-user
-shell runs and programs' messages to the console appear:
+is then the first serial port, COM1
+.RI ( com (4)),
+where the kernel's messages, the single-user shell and programs'
+messages to the console appear.
+The option
+.B \-h
+at the boot program's prompt does the same on a machine that has an
+adapter, with or without a monitor, until the machine is restarted; see
+.IR boot (8).
+To make it last, make
+.I /dev/console
+that port's device:
 .RS
 .nf
 .ft B
@@ -50,9 +58,23 @@ rm /dev/console; mknod /dev/console c 10 0
 .ft R
 .fi
 .RE
-The port's own line in
+In each case the login on that port is the one that
 .I /etc/ttys
-should then be off, so that two logins do not share it.
+gives for
+.IR tty00 ,
+and
+.IR init (8)
+starts none for
+.I console
+unless the line for
+.I tty00
+is off.
+.PP
+.B "sysctl machdep.console_device"
+prints which device the kernel chose:
+.B console
+for the first screen, or
+.BR tty00 .
 .PP
 The display goes off when no key has been pressed or released for
 .B machdep.screen_off

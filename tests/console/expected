@@ -1,0 +1,36 @@
+none:
+== login on /dev/tty00, a vt100
+== console_device 0xa00
+== waiting: ttyv1 ttyv2 ttyv3
+== written to the console
+== written to tty00
+== written after the login
+
+serial:
+== login on /dev/tty00, a vt100
+== console_device 0xa00
+== waiting: ttyv1 ttyv2 ttyv3
+== written to the console
+== written to tty00
+== written after the login
+== logged in again
+== login on /dev/ttyv1
+
+single:
+== console_device 0xa00
+== started by rc: 0
+== written to tty00
+== login on /dev/tty00
+
+screen:
+== console_device 0x0
+== started by rc: 0
+== written to tty00
+
+node:
+== login on /dev/tty00, a vt100
+== console_device 0x0
+== waiting: ttyv1 ttyv2 ttyv3
+== written to the console
+== written to tty00
+

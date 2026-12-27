@@ -54,15 +54,22 @@ line in `/etc/ttys`, then run `kill -HUP 1`.
 
 ### A machine with no display
 
-Make COM1 the console, so that the kernel's messages and the single-user
-shell go there:
+Connect a terminal to COM1, the first serial port, or another computer
+that runs a terminal program, at 9600 bits a second with 8 data bits, no
+parity and 1 stop bit.
+
+If the machine has no display adapter, COM1 is its console and there is
+nothing to set. The system can't tell whether a monitor is connected. So
+if the machine has an adapter, which may be part of the machine itself,
+the console is on the screen until you move it. For one start, type
+`unix -h` at the `:` prompt that `/boot` shows. To keep the console on
+COM1, make `/dev/console` that port's device:
 
 ```sh
 rm /dev/console; mknod /dev/console c 10 0
 ```
 
-Then turn `tty00` off in `/etc/ttys`, so that two logins don't share the
-port.
+The screens on Alt-F2 to Alt-F4 still have a login.
 
 ### Turning the display off when idle
 

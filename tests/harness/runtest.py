@@ -889,21 +889,25 @@ CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
 # VIDEO in the environment puts another display adapter in place of the
 # machine's own VGA: "ega", IBM's EGA with its colour monitor (5154);
 # "ega-mono", the EGA with IBM's monochrome monitor (5151); "cga", IBM's
-# CGA; "mda", IBM's MDA; or "hercules", a Hercules Graphics Card.  Each
-# value is the card's name in 86Box, the EGA's monitor_type, and the
-# display bits of the AT clone's CMOS equipment byte (0x14): 0x20 for a
-# CGA with 80 columns, 0x30 for a monochrome adapter.  The last three
-# cards are for the AT clone only (CPU=at), whose CMOS memory is set to
-# match.  The other adapters' registers cannot be read, so with VIDEO
-# --display looks at the picture 86Box draws (display()).  86Box's MDA
-# draws its picture even when the adapter's mode register turns the
-# picture off, so --display cannot see an MDA go off.  With VIDEO, each
-# screen saved in screen.txt is also saved as a picture, screen-1.png
-# and so on: what 86Box draws, which is not always what the adapter's
-# memory holds.
+# CGA; "mda", IBM's MDA; or "hercules", a Hercules Graphics Card.  "none"
+# leaves the machine with no display adapter.  Each value is the card's
+# name in 86Box, the EGA's monitor_type, and the display bits of the AT
+# clone's CMOS equipment byte (0x14): 0x20 for a CGA with 80 columns, 0x30
+# for a monochrome adapter.  The CGA, the MDA and the Hercules card are for
+# the AT clone only (CPU=at), whose CMOS memory is set to match.  "none" is
+# for the AT clone too, because the PS/2's VGA is part of the machine.  With
+# no adapter the clone's BIOS reports an error that nobody can see and
+# waits for F1, which the harness presses (run_86box_socket).
+#
+# The other adapters' registers cannot be read, so with VIDEO --display
+# looks at the picture 86Box draws (display()).  86Box's MDA draws its
+# picture even when the adapter's mode register turns the picture off, so
+# --display cannot see an MDA go off.  With VIDEO, each screen saved in
+# screen.txt is also saved as a picture, screen-1.png and so on: what 86Box
+# draws, which is not always what the adapter's memory holds.
 VIDEOS = {"ega": ("ega", 0x09, 0), "ega-mono": ("ega", 0x5B, 0),
           "cga": ("cga", None, 0x20), "mda": ("mda", None, 0x30),
-          "hercules": ("hercules", None, 0x30)}
+          "hercules": ("hercules", None, 0x30), "none": ("none", None, 0)}
 
 # FPU=none in the environment takes the 287 out of the PS/2.  The PS/2's
 # CMOS memory then says so too: the BIOS looks for the 287 and stops at
@@ -1315,8 +1319,10 @@ def bios_move(e):
     """Is this reset the BIOS's own way back to real mode, after moving a
     block of extended memory for a program (INT 15h, AH = 87h)?  A 286
     has no other way back.  The BIOS resets from the code segment that
-    the call has it set up: the fifth descriptor of the caller's table."""
-    return e["cs"] == 0x20 and e.get("source") == "kbc"
+    the call has it set up: the fifth descriptor of the caller's table.
+    The PS/2's BIOS resets through the keyboard controller, the AT clone's
+    through port 92h."""
+    return e["cs"] == 0x20 and e.get("source") in ("kbc", "port92")
 
 
 def describe(box, mark):
@@ -1408,14 +1414,20 @@ def run_86box_socket(box, img, out):
         # socket's own time limit (Automation).  A --key may answer the
         # BIOS before the BIOS loads the boot sector, such as a prompt to
         # press F1 after an error.  While a --key is waiting, the slices
-        # are short, and the harness reads the screen between them.
+        # are short, and the harness reads the screen between them.  With
+        # no display adapter, the BIOS waits for F1 where the screen would
+        # say so, and F1 is pressed after each slice.
+        blind = os.environ.get("VIDEO") == "none"
         limit = auto.ask("status")["ms"] + TIMEOUT * 1000
         while True:
             now = auto.ask("status")["ms"]
-            ms = max(1, min(limit - now, 500 if typist.kind() == "key" else 10000))
+            ms = max(1, min(limit - now, 500 if typist.kind() == "key"
+                            else 5000 if blind else 10000))
             loaded = auto.ask("wait mem %d 0x7c00 %s" % (ms, boot))["matched"]
             if loaded or now + ms >= limit:
                 break
+            if blind:
+                typekeys(auto, "{F1}")
             if typist.kind() != "key":
                 continue
             rows, cursor = screen(auto)

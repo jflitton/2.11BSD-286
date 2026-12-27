@@ -7,7 +7,9 @@
  *
  * The kernel also prints its messages on COM1 (comcnputc), without
  * interrupts, so that they get out whatever state the kernel is in.
- * cons.c prints them on the screen as well.
+ * cons.c prints them on the screen as well.  COM1 can also be the console
+ * itself.  Its routines are then also called for /dev/console, with that
+ * device's number (cons.c).
  */
 #include "com.h"
 #if NCOM > 0
@@ -88,6 +90,7 @@ comspeed(unit, speed)
 /*
  * Find the ports, and set up COM1 for the kernel's messages.  A port is
  * present if its line control register reads back what was written.
+ * Returns whether COM1 is.
  */
 comcninit()
 {
@@ -106,6 +109,7 @@ comcninit()
 		comspeed(unit, B9600);
 		outb(port + MCR, MCR_DTR_RTS);
 	}
+	return (compresent[0]);
 }
 
 /*ARGSUSED*/
@@ -152,6 +156,8 @@ comclose(dev, flag)
 	register int unit = minor(dev);
 	register struct tty *tp = &com_tty[unit];
 
+	if (unit == 0 && cnshared(dev))
+		return (0);		/* open as the other device still */
 	(*linesw[tp->t_line].l_close)(tp, flag);
 	outb(comport[unit] + IER, 0);	/* a closed port takes no input */
 	if (tp->t_state & TS_HUPCLS)

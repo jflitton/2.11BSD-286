@@ -464,7 +464,8 @@ Beside the zip:
   diskette, of 1.44 MB and of 1.2 MB. It starts a machine with nothing on
   its disk, and installs the system over the network or from the base
   diskettes. Typed at its `:` prompt, `memtest` tests the machine's memory
-  instead.
+  instead, and `unix -h` installs from a terminal on the first serial
+  port, with no monitor needed.
 - `{base144}` to `{last144}`, and the same with `1.2`: the {bases} base
   diskettes, of 1.44 MB and of 1.2 MB. They hold the system, for a machine
   with no network card. The last one holds the C compiler alone, so you

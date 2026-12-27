@@ -25,7 +25,12 @@ kernel's entry point in real mode. DS holds the kernel's data segment,
 DL holds the number of the BIOS drive booted from, and ES:SI points to a
 table that says where each segment was loaded and where any RAM disk
 image is (`struct bootinfo`,
-[`sys/i286/boot.h`](../usr/src/sys/i286/boot.h)).
+[`sys/i286/boot.h`](../usr/src/sys/i286/boot.h)). The table ends with
+the options that were typed, as the `RB_` flags of `sys/reboot.h`, and
+the complement of that word. The PDP-11's boot program passes its flags
+with their complement too. The kernel ignores the flags if the
+complement is wrong, as it is when an older `/boot`, whose table ends
+sooner, starts a newer kernel. An older kernel does not read that far.
 
 The BIOS is still usable at that point. The kernel uses the BIOS to find
 out how much memory there is and, if the table names a RAM disk image,
@@ -169,6 +174,11 @@ sd(0,0)unix: 64322+23002+57232+41288
   `wd(0,0)unix.old`. If nothing is typed for five seconds, `/boot` loads
   the default. If `/boot` cannot do what was typed, it says why and asks
   again, with no time limit.
+- Options can follow the name, as in `unix -s`, or stand alone, which
+  loads the default. They are typed as for upstream's `/boot`. `-s`
+  starts the system in single-user mode. `-h` makes COM1 the console on
+  a machine that has a display adapter ([the
+  console](console.md#the-console-on-a-serial-port)).
 - The last line shows the file being loaded, and the size in memory of
   each of its segments as it is loaded. Then the kernel starts.
 
@@ -209,8 +219,9 @@ The boot programs have these limits:
   `/etc/fstab` must name that partition. Otherwise at start-up `fsck`
   checks partition `a` instead of the root, and `mount -a` reports an
   error for `/`.
-- `/boot` passes only the device to the kernel. There is no flag for
-  single-user mode, or any other flag.
+- `-h` and `-s` are the only options. Upstream's `/boot` also has `-D`,
+  `-m`, `-r` and `-R`. Nothing remembers the options for the next start,
+  and `reboot` cannot set them.
 
 ### Another system's disk
 
@@ -256,10 +267,11 @@ mode and does these things there:
   vectors clear of the processor's exceptions.
 
 Then `mch_start.s` enters protected mode and calls `main`, which creates
-the first process and becomes the swapper. `mch_start.s`'s comments go
-through each step. The kernel uses the memory below 16 MB, which is all
-a 286 can address. If a later machine has more, the kernel leaves the
-rest unused.
+the first process and becomes the swapper. The options typed at
+`/boot`'s prompt are kept in `boothowto`, and `init` gets them as its
+argument, a decimal number. `mch_start.s`'s comments go through each
+step. The kernel uses the memory below 16 MB, which is all a 286 can
+address. If a later machine has more, the kernel leaves the rest unused.
 
 The global descriptor table's slots are in
 [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own segments

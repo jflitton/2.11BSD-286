@@ -23,6 +23,7 @@ static char sccsid[] = "@(#)main.c	5.5.4 (2.11BSD) 2026/9/22";
 #include <sgtty.h>
 #include <signal.h>
 #include <ctype.h>
+#include <errno.h>		/* 80286 */
 #include <setjmp.h>
 #include <syslog.h>
 #include <unistd.h>
@@ -145,7 +146,16 @@ main(argc, argv)
 		 */
 		sleep(2);
 		while (open(ttyn, O_RDWR) != 0) {
-			if (repcnt % 10 == 0) {
+			/*
+			 * 80286: the machine may not have the device, as
+			 * with the screens of one with no display.  Log
+			 * that once, and not on the console.
+			 */
+			if (errno == ENXIO) {
+				if (repcnt == 0)
+					syslog(LOG_INFO, "%s: %m", ttyn);
+				closelog();
+			} else if (repcnt % 10 == 0) {
 				syslog(LOG_ERR, "%s: %m", ttyn);
 				closelog();
 			}

@@ -1,16 +1,16 @@
 .\" Public domain.  May 24, 1996.
 .\"
-.\"	@(#)boot.8	1.2 (2.11BSD) 2026/12/22
+.\"	@(#)boot.8	1.3 (2.11BSD) 2026/12/27
 .\"
 .\" 80286: a PC's boot programs, in place of the PDP-11's.
-.TH BOOT 8 "December 22, 2026"
+.TH BOOT 8 "December 27, 2026"
 .UC 2
 .SH NAME
 boot \- start the system, or another one
 .SH SYNOPSIS
 .nf
 \fBBoot from wd(0,0)
-:\fR [ \fIdevice\fB(\fIdrive\fB,\fIpartition\fB)\fR ] [ \fIfile\fR ]
+:\fR [ \fIdevice\fB(\fIdrive\fB,\fIpartition\fB)\fR ] [ \fIfile\fR ] [ \fB\-hs\fR ]
 .br
 \fB:\fR \fIdevice\fB(\fIdrive\fB)\fR
 .fi
@@ -87,6 +87,26 @@ The drive is the BIOS's number, counted from 0 over all the hard disks
 that the BIOS knows, and it does not matter which of the two names is
 typed.
 .PP
+Options can follow the name of the file, after a space, as in
+.BR "unix \-s" ,
+or be typed without one, for
+.IR /unix .
+They last until the machine is restarted.
+.TP 12
+.B \-h
+The console is the first serial port, COM1, and not the display and the
+keyboard; see
+.IR cons (4).
+A machine with no display adapter needs no option for this.
+One that has an adapter and no monitor does.
+.TP
+.B \-s
+The system starts in single user mode.
+.IR Init (8)
+runs a shell on the console, which asks for no password, before
+.I /etc/rc
+has run.
+.PP
 Then
 .I /boot
 prints the name of what it loads and the size in bytes of each piece of
@@ -103,7 +123,8 @@ and the kernel starts and prints its own messages.
 The display and the keyboard are used, and so is the first serial port
 if there is one, at 9600 bits a second with eight data bits and no
 parity.
-A terminal on that port shows the same text and can type the answer.
+A terminal on that port shows the same text and can type the answer,
+wherever the console will be.
 .SS "Which disk"
 .I /boot
 and the kernel are read from the disk that the BIOS started.
@@ -302,15 +323,13 @@ The kernel starts without it, and looks for its root on the hard disk.
 .PP
 \fBtype a name such as wd(0,0)unix, or wd(1) to start the second disk\fR.
 The answer was not in one of the forms above.
+.PP
+\fBusage: wd(0,0)unix [ \-hs ]\fR.
+What followed the name of the file was not an option.
 .SH BUGS
-There are no flags.
-The system always starts for many users if the file systems are in
-order, and the options of
+The options of
 .IR reboot (8)
-that ask for something else have no effect.
-To get to single user mode, use
-.IR shutdown (8)
-once the system has started.
+that ask for something of the next start have no effect.
 .PP
 .I /boot
 cannot load a kernel from any disk but the one it was started from.

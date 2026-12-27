@@ -32,12 +32,36 @@ A panic switches the display to the first screen. The kernel then waits
 message. Pressing a key stops the wait, and pressing another restarts
 the machine.
 
-On a machine with no display, the kernel finds no display memory and
-there are no screens, so opening one fails with `ENXIO`. Such a machine
-is used through a serial port. To make that port the console, make
-`/dev/console` the port's device node. `tests/kernel` and `tests/libc`
-make COM1 their console this way, because the test harness reads what a
-system writes to COM1.
+### The console on a serial port
+
+The kernel chooses what `/dev/console` is when it starts, as 4.4BSD's
+does (`cninit`). It is the first screen if the machine has a display
+adapter, whether or not a monitor is connected, which the kernel cannot
+tell. On a machine with no adapter, the kernel finds no display memory
+and there are no screens, so opening one fails with `ENXIO`.
+`/dev/console` is then COM1. It is COM1 on a machine with an adapter too
+if `-h` was typed at `/boot`'s prompt ([boot](boot.md#from-a-hard-disk)).
+The option's letter is FreeBSD's. `sysctl machdep.console_device` says
+which device was chosen.
+
+When the console is COM1, `cons.c` passes each call for `/dev/console` on
+to COM1's driver, so `/dev/console` and `/dev/tty00` are one terminal.
+The kernel calls a driver's close routine when nothing has a device open
+any more, and it compares device numbers to find that out. So `comclose`
+asks whether the terminal is still open as the other device (`cnshared`),
+and if so leaves it alone.
+
+`/etc/ttys` has a login on `console` and one on `tty00`. If both read
+from COM1, neither would get a whole line. So `init` leaves `console` out
+when the console's port has a line of its own that is on. The login is
+then `tty00`'s, with the terminal type `vt100`, where `console` has
+`pccons`. FreeBSD does the same: a login on a serial console is on the
+port's own line.
+
+`/dev/console` can also be made COM1's own device node, which lasts from
+one start to the next. `init` compares the devices, so there is one
+login then too. `tests/kernel` and `tests/libc` make COM1 their console
+this way, because the test harness reads what a system writes to COM1.
 
 ## The screens
 
