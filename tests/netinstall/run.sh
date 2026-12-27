@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test that a machine with an empty hard disk can be installed over the
-# network from the system's packages.  The test boots the machine three
+# network from the system's packages.  The test boots the machine four
 # times.
 #
 # The first boot is from the emulated hard disk disk.img, with a blank
@@ -18,9 +18,15 @@
 # fetches both indexes, and pkg must then find fill599, the last package
 # in fill.
 #
-# The second boot is from mini.img, with a blank hard disk, new.img,
+# The second boot is from mini.img on a machine with no display adapter,
+# the AT clone.  The miniroot's shell must come up on COM1.
+#
+# The third boot is from mini.img, with a blank hard disk, new.img,
 # without even a label, and an NE2000 card on 86Box's SLiRP network,
-# where the host is 10.0.2.2.  In the miniroot's shell, the test puts
+# where the host is 10.0.2.2.  This machine has a display.  The test types
+# -h at /boot's prompt, which puts the console on COM1, and does the whole
+# install from there (docs/install.md).  tests/install and tests/flinstall
+# install from the keyboard.  In the miniroot's shell, the test puts
 # the server's address and the key in /etc/pkg.conf, and runs install
 # as docs/install.md says, answering its questions, including a serial
 # mouse on COM2.  install finds the card, so it must ask whether to
@@ -28,11 +34,11 @@
 # addresses come by DHCP, from SLiRP's DHCP server, as install offers.
 # With ADDRESS=typed in the environment the test answers n to DHCP
 # instead and types the addresses, for install's other way.  install
-# sets up the network, labels new.img, makes a file system on it, installs the system there with pkg -r, makes the
-# devices, writes the settings, writes the boot block, and asks for
-# root's password.  The test types the password at the keyboard,
-# because passwd reads it from the console.  install asks whether to
-# install the C compiler and nroff: the test answers no to the compiler
+# sets up the network, labels new.img, makes a file system on it,
+# installs the system there with pkg -r, makes the devices, writes the
+# settings, writes the boot block, and asks for root's password, which
+# passwd reads from the console.  install asks whether to install the C
+# compiler and nroff: the test answers no to the compiler
 # and takes nroff, which install offers.  Then the test installs the
 # optional packages on new.img too.
 #
@@ -57,7 +63,7 @@
 #	    packages.  The install used the miniroot's gunzip, so the
 #	    install succeeding proves nothing about new.img's;
 #	new.img's file system checks clean with fsck -n, which changes
-#	    nothing, and is marked clean, so the third boot does not check
+#	    nothing, and is marked clean, so the fourth boot does not check
 #	    it.  newfs marked it clean, and nothing since may clear the
 #	    mark;
 #	new.img holds what the build's root holds, name for name, except
@@ -66,7 +72,7 @@
 #	    answers given.  With KERNEL_FROM=diskette it has /unix.old
 #	    besides.
 #
-# The third boot is from new.img alone.  The system must come up named
+# The fourth boot is from new.img alone.  The system must come up named
 # pc286, the name given; root must log in with the password given; and
 # pkg check must find every package installed and every file as
 # installed, but for /unix and /boot with KERNEL_FROM=diskette.  With
@@ -75,7 +81,7 @@
 # address on pc286's line of /etc/hosts and SLiRP's name server in
 # /etc/resolv.conf.
 #
-# obj/tests/netinstall-2/marks.txt has the time at which each of
+# obj/tests/netinstall-3/marks.txt has the time at which each of
 # install's steps, and each package, began.
 #
 # TOOLS, TOOLS_KERNEL, TOOLS_PROGRAMS and TOOLS_BOOT are as in
@@ -137,6 +143,16 @@ python3 -I "$top/tools/fsck.py" mini.img
 python3 -I "$top/tools/fsck.py" -x /miniroot mini.img > miniroot.fs
 python3 -I "$top/tools/fsck.py" miniroot.fs
 
+# The second boot: from mini.img, with no display adapter.
+CPU=at VIDEO=none TIMEOUT=${TIMEOUT:-300} \
+    python3 -I "$top/tests/harness/runtest.py" --fda mini.img \
+    --type "# " 'tty; echo "@ex""it 00"' \
+    --boot $name-2
+if ! grep -q "^Type \`install'" "$top/obj/tests/$name-2/serial.txt"; then
+    echo "$name: with no display, the miniroot did not say to type install" >&2
+    exit 1
+fi
+
 # Make the packages and their indexes, and start the web server on a
 # free port on the host.  SLiRP sends the system's connections for
 # 10.0.2.2 to the host's own address, 127.0.0.1.
@@ -190,10 +206,8 @@ while [ ! -s port ]; do
 done
 port=$(cat port)
 
-# The second boot: from mini.img, installing onto new.img.  As in
-# tests/install, the test types one command at the console keyboard to
-# start a second shell on the serial port, and types the rest of the
-# commands at the second shell.  new.img is a 40 MB drive (820
+# The third boot: from mini.img, installing onto new.img, with everything
+# typed at the serial port.  new.img is a 40 MB drive (820
 # cylinders, 6 heads, 17 sectors), as many a 286 has.  The test accepts
 # the layout install offers, but with 4 MB of swap, so that the root
 # holds every package.  A second, blank disk, big.img (504 MB: 1024
@@ -245,7 +259,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --hd2 "$out/big.img",1024,16,63 \
     --fda "$out/mini.img" \
     --until halting --net ne2k8:300:3 --mark "..." \
-    --key "# " 'sh < /dev/tty00 > /dev/tty00 2>&1' \
+    --type ": " "-h" \
     --type "# " "echo server http://10.0.2.2:$port/repo/ > /etc/pkg.conf; echo key $pub >> /etc/pkg.conf; echo \"netinstall: con\"\"f \$?\"" \
     --type "netinstall: conf" "echo repo fill http://10.0.2.2:$port/fill/ $pub >> /etc/pkg.conf; echo \"netinstall: fi\"\"ll \$?\"" \
     --type "netinstall: fill" 'partition wd0 64; echo "netinstall: sm""all $?"' \
@@ -277,16 +291,16 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "[16]: " "4" \
     --type "none) [0]: " "" \
     --type "LOST. [n] " "y" \
-    --key "New password:" "Root286x" \
-    --key "Retype new password:" "Root286x" \
+    --type "New password:" "Root286x" \
+    --type "Retype new password:" "Root286x" \
     --type "netinstall: install" 'mount /dev/wd0a /mnt && test -x /mnt/usr/local/gunzip; echo "netinstall: gun""zip $?"' \
     --type "netinstall: gunzip" 'test -x /mnt/usr/bin/nroff && test ! -f /mnt/bin/cc && test ! -d /mnt/usr/include; echo "netinstall: se""ts $?"' \
     --type "netinstall: sets" 'pkg -r /mnt search -r fill fill599; echo "netinstall: se""arch $?"' \
     --type "netinstall: search" 'pkg -r /mnt install -y -r main -x .; echo "netinstall: re""st $?"' \
     --type "netinstall: rest" 'umount /mnt && fsck -n -f /dev/rwd0a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'echo "@ex""it 00"; sync; reboot -h' \
-    --boot $name-2
-serial=$top/obj/tests/$name-2/serial.txt
+    --boot $name-3
+serial=$top/obj/tests/$name-3/serial.txt
 for step in "conf 0" "fill 0" "small 2" "root 1" "src 1" "empty 1" \
     "blank 1" "install 0" "gunzip 0" "sets 0" "search 0" "rest 0" "check 0"; do
     if ! grep -q "^netinstall: $step" "$serial"; then
@@ -340,7 +354,7 @@ if ! grep -q '^\[1/[0-9]*\] Installing pkg-' "$serial"; then
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" new.img
-# new.img's file system must be marked clean, so that the third boot
+# new.img's file system must be marked clean, so that the fourth boot
 # does not check it.
 python3 -I - "$top/tools/fsck.py" new.img "$name" <<'EOF' || exit 1
 import importlib.util, sys
@@ -349,7 +363,7 @@ fsck = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fsck)
 if not fsck.Fs(fsck.partition(sys.argv[2], "a")).flags & 0x2000:
     sys.exit("%s: new.img's file system is not marked clean, so the "
-             "third boot would check it" % sys.argv[3])
+             "fourth boot would check it" % sys.argv[3])
 EOF
 if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; then
     echo "$name: new.img does not begin with the boot block" >&2
@@ -417,7 +431,7 @@ if ! diff root.want root.got > root.diff; then
 fi
 npkg=$(ls repo/All | wc -l | tr -d ' ')
 
-# The third boot: from new.img alone.
+# The fourth boot: from new.img alone.
 TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --hd "$out/new.img",$shape,xtide --until halting --net ne2k8:300:3 \
     --type "login: " "root" \
@@ -425,8 +439,8 @@ TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "# " 'pkg info | wc -l; pkg check -a; echo "netinstall: ch""eck $?"' \
     --type "netinstall: check" 'ifconfig ne0 | sed "s/^/if: /"; sed "s/^/hosts: /" /etc/hosts; sed "s/^/resolv: /" /etc/resolv.conf; echo "netinstall: ne""t"' \
     --type "netinstall: net" 'echo "@ex""it 00"; shutdown -h now going down' \
-    --boot $name-3
-serial=$top/obj/tests/$name-3/serial.txt
+    --boot $name-4
+serial=$top/obj/tests/$name-4/serial.txt
 changed=
 check=0
 if [ "$from" = diskette ]; then
@@ -440,7 +454,7 @@ if ! grep -q "UNIX (pc286)" "$serial" ||
         tr '\n' ' ')" != "$changed" ] ||
     [ "$(tr -d '\r' < "$serial" | grep -c '^[a-z0-9-]*-1: ')" != \
         "$(echo $changed | wc -w | tr -d ' ')" ]; then
-    echo "$name: the third boot, from new.img, did not come up named" \
+    echo "$name: the fourth boot, from new.img, did not come up named" \
         "pc286, root did not log in with the password given, or pkg" \
         "check found other changed files than \"$changed\"" >&2
     exit 1
@@ -454,7 +468,7 @@ if [ "${ADDRESS:-dhcp}" = dhcp ]; then
         "hosts: 10.0.2.15[[:space:]][[:space:]]*pc286" \
         "resolv: nameserver 10.0.2.3"; do
         if ! tr -d '\r' < "$serial" | grep -q "^$want"; then
-            echo "$name: the third boot did not get its address by DHCP" \
+            echo "$name: the fourth boot did not get its address by DHCP" \
                 "as it started: no line \"$want\"" >&2
             exit 1
         fi
