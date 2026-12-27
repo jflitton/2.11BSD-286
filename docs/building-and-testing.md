@@ -211,6 +211,7 @@ the automation socket.
 | `install`, the base diskettes (`tools/pkg-diskettes.py`), or `pkg`'s `file:///` repositories | `tests/flinstall`, and again with `SIZE=1.2` for the diskettes; `tests/netinstall` for the rest of `install`, and again with `KERNEL_FROM=diskette` for the install diskette's kernel | 2½ minutes each; 6½ minutes |
 | the shell's memory (`usr/src/bin/sh`), the diskette driver, or the NE2000 driver's search for the interrupt line, as QEMU differs from 86Box there | `tests/qemu`, besides the suites above | 1¼ minutes, 7 when the build rebuilds every program |
 | `memtest`, or how `/boot` loads a program | `tests/memtest` | 2 minutes |
+| a command in the documentation, or the name or mode of a script in `tools/` or `tests/` | `tests/docs` | 1 second |
 
 The host build makes the same files that the system makes from the same
 Makefiles, identical to the byte, except for the few files that

@@ -114,7 +114,7 @@ remove them ([`unneeded`](../usr/src/local/pkg/main.c)).
 ### Making one
 
 ```sh
-tools/pkg-build.py DIR OUTDIR
+python3 tools/pkg-build.py DIR OUTDIR
 ```
 
 `DIR` holds `+PKG`, with at least `name`, `version` and `comment`, and
@@ -132,9 +132,9 @@ with `pkg add`, or put it in a repository.
 
 A repository is a directory that holds packages, a list of them called
 `index`, and `index.sig`, which signs `index`.
-`tools/pkg-repo.py index DIR KEY` writes `index` and `index.sig` for the
-packages under `DIR`, and `DIR` can then be copied to the server as it
-is. `pkg` 0.19 and later can also use such a directory where it is,
+`python3 tools/pkg-repo.py index DIR KEY` writes `index` and `index.sig`
+for the packages under `DIR`, and `DIR` can then be copied to the server
+as it is. `pkg` 0.19 and later can also use such a directory where it is,
 through a `file:///` address, which is how FreeBSD's `pkg` names one. This
 is an `index` with one package:
 
@@ -211,7 +211,7 @@ upgrades `pkg` with `pkg upgrade`. `pkg` upgrades itself before anything
 else, then runs the new `pkg` to do the rest.
 
 ```sh
-tools/pkg-self.py package obj/nbuild/dest DIR   # DIR/pkg-VERSION.pkg
+python3 tools/pkg-self.py package obj/nbuild/dest DIR   # DIR/pkg-VERSION.pkg
 ```
 
 ## The system's packages

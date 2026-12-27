@@ -20,14 +20,14 @@ throughout.
 
    ```sh
    make -C usr/src root
-   tools/pkg-self.py package obj/nbuild/dest obj/pkg-self
-   tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+   python3 tools/pkg-self.py package obj/nbuild/dest obj/pkg-self
+   python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
        http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/pkg-self/pkg-*.pkg
    ```
 
-3. Make the release with `tools/release.py v0.6`. It writes the zip, the
-   install and base diskettes, their checksums, the system's packages (in
-   `packages/`) and the release's notes, `2.11BSD-286-v0.6.notes.md`, to
+3. Make the release with `python3 tools/release.py v0.6`. It writes the
+   zip, the install and base diskettes, their checksums, the system's
+   packages (in `packages/`) and the release's notes, `2.11BSD-286-v0.6.notes.md`, to
    `obj/release`. It signs the base diskettes' list of packages with [the
    signing key](#the-signing-key), so `.env` must be there.
 4. At the top of the notes, list what changed since the last release,
@@ -36,7 +36,7 @@ throughout.
    are already on the server:
 
    ```sh
-   tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+   python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
        http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ \
        obj/release/packages/*.pkg
    ```
@@ -67,7 +67,7 @@ The order matters:
 
 `release.py` runs only when `HEAD` is the tag and the tree has no
 changes. If you want to try the script out, run
-`tools/release.py --snapshot NAME`, which skips that check.
+`python3 tools/release.py --snapshot NAME`, which skips that check.
 
 `release.py` does these things, in order:
 
@@ -106,8 +106,8 @@ A fix is a new version of only the packages it changes, such as
 to make the packages and publish them:
 
 ```sh
-tools/release.py --packages v0.6p1
-tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+python3 tools/release.py --packages v0.6p1
+python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
     http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/release/packages/*.pkg
 ```
 
@@ -221,8 +221,8 @@ keep a copy of it somewhere safe. If the key is lost, you can't sign a
 new package list that the copies of `pkg` already installed will accept.
 The public key is in `usr/src/local/pkg/defaults.h`.
 
-`tools/pkg-repo.py keygen FILE` makes a key. There are two ways to change
-keys. You can add the new public key to `defaults.h` beside the old one
+`python3 tools/pkg-repo.py keygen FILE` makes a key. There are two ways
+to change keys. You can add the new public key to `defaults.h` beside the old one
 and release that `pkg`. Or you can put the new key in `.env` as `PKG_KEY`
 and the old key as `PKG_OLD_KEY`, and the tools then sign with both keys
 until no one needs the old one.
@@ -232,7 +232,7 @@ until no one needs the old one.
 This command publishes one or more packages:
 
 ```sh
-tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
     http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ PACKAGE...
 ```
 
@@ -262,7 +262,7 @@ publish a new package of the system's until you do this, and prints the
 `-d` options to add. They go before `.env`:
 
 ```sh
-tools/pkg-publish.py -d base-lp .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+python3 tools/pkg-publish.py -d base-lp .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
     http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/release/packages/*.pkg
 ```
 
@@ -273,8 +273,8 @@ no paths, it looks for every package of the list in the bucket, which is
 what a new server needs.
 
 You make a new server's first list by hand. Build the packages into
-`SITE/All`, run `tools/pkg-repo.py index SITE .env`, and then run
-`tools/pkg-upload.sh SITE s3://BUCKET/DIR http://SERVER/DIR/`.
+`SITE/All`, run `python3 tools/pkg-repo.py index SITE .env`, and then run
+`sh tools/pkg-upload.sh SITE s3://BUCKET/DIR http://SERVER/DIR/`.
 
 ### What a server needs
 

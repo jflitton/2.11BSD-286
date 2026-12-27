@@ -1,7 +1,7 @@
 #!/bin/sh
 # Put a signed package list and its packages on a server whose files are in an S3 bucket.
 #
-#     tools/pkg-upload.sh [-l] SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/ [PATH...]
+#     sh tools/pkg-upload.sh [-l] SITE s3://BUCKET[/DIR] http://SERVER[/DIR]/ [PATH...]
 #
 # SITE is a directory tools/pkg-repo.py has listed and signed (docs/release.md). Its files go
 # into the bucket (under DIR, if given), and each is fetched back from the server's URL to check

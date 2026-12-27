@@ -183,9 +183,9 @@ The BIOS says nothing about what its drives are connected to, so
 `/boot` works out the device it shows like this:
 
 - The driver is `sd` if the disk's label says the disk is a SCSI disk,
-  and `wd` if not. `tools/mkdisk.py -t` sets the disk's type in the
-  label. The label that the kernel makes up for a disk without a label
-  has the type right.
+  and `wd` if not. `python3 tools/mkdisk.py -t` sets the disk's type in
+  the label. The label that the kernel makes up for a disk without a
+  label has the type right.
 - The drive is the BIOS drive number for the disk, minus 80h.
 
 This is right when all the hard disks the BIOS has are of one kind. When
