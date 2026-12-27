@@ -1554,6 +1554,15 @@ def run_86box_socket(box, img, out):
             if any(e["type"] == "reset" and not bios_move(e) for e in evs or []):
                 if resets:
                     resets -= 1
+                    # The serial port is still sending the last of what
+                    # was written before the reset.  Wait until it is
+                    # sent, so that it is not taken for the new start's.
+                    advance(50)
+                    r = auto.ask("serial read 1 %d" % pos)
+                    raw += bytes.fromhex(r["data"])
+                    pos = r["next"]
+                    live.write(bytes.fromhex(r["data"]))
+                    live.flush()
                     booting = len(raw)
                 else:
                     seen = "the machine was reset\n" + describe(auto, mark)
