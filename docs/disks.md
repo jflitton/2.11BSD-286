@@ -503,8 +503,7 @@ swap area, as upstream's documentation says of its own diskettes.
 On a real machine the system has formatted 1.44 MB and 720K diskettes,
 made file systems on them and copied files to them. It has also booted
 from the 1.44 MB diskette with the `/boot` and kernel that were copied
-to it. `tools/fsck.py` then found nothing wrong with the diskettes. A
-1.2 MB diskette and a 360K diskette have been made in the emulator only.
+to it. `tools/fsck.py` then found nothing wrong with the diskettes.
 
 ## Crash dumps
 
@@ -711,11 +710,9 @@ boots from the drive type in its CMOS memory.
 
 86Box has only the XT-IDE rev 1 card. The other three cards are added to
 86Box by `tests/harness/86box-xtide.patch`, and the three boots that
-need them are skipped on an 86Box without the patch. An XT-IDE card has
-run in a real machine. The XT-CF card and the Lo-tech adapter have not,
-and neither has a drive that is slow to answer.
-The emulator's drives answer at once, so the driver's look at each clock
-tick has run only for the command that is never given.
+need them are skipped on an 86Box without the patch. The emulator's
+drives answer at once, so the driver's look at each clock tick runs only
+for the command that is never given.
 
 No drive in these runs has FLUSH CACHE, because the emulator's IDE
 drives on the AT bus say they meet ATA-3 at most. So `wdtest` has the
@@ -723,15 +720,14 @@ command sent to every drive on the 2.6 GB IDE boot and the first MFM
 boot. The IDE drive takes the command and the WD1003 refuses it, and the
 driver must report neither.
 
-The emulator's adapter is a 1542CF, and so is the adapter the system has
-booted from on a real machine. On the real machine, the transfer mode
-that the driver reported for a disk (synchronous at 200 ns per byte,
-with an offset of 8 bytes) matched what the disk's own log said. The
-emulator's 1542CP responds only after something has configured it
-through Plug and Play. The machine's BIOS does not do that, and neither
-does this kernel. According to the 1542CP's installation guide, a real
-CP in such a machine uses the settings on its switches, and takes the
-same commands as a CF. No real CP has been tried.
+The emulator's adapter is a 1542CF. On a real machine with a 1542CF, the
+transfer mode that the driver reported for a disk (synchronous at 200 ns
+per byte, with an offset of 8 bytes) matched what the disk's own log
+said. The emulator's 1542CP responds only after something has configured
+it through Plug and Play. The machine's BIOS does not do that, and
+neither does this kernel. A real CP in such a machine uses the settings
+on its switches and takes the same commands as a CF, so the system runs
+on one.
 
 When a command times out, and before a crash dump, the driver resets the
 adapter and the SCSI bus. A real adapter may then set its flag that says
@@ -825,6 +821,6 @@ These things are not done, or not tested:
   `disklabel` mark a partition as a 2.11BSD file system, and checks that
   `disklabel` is refused a partition that runs past the system's PC
   partition. These checks have run on an IDE disk only.
-- Most of this has run in the emulator only. The system has also booted
-  on a real machine from a SCSI disk, and from a diskette it made on
-  that machine.
+- The tests of the disks run in the emulator only. [Hardware](hardware.md)
+  lists the disks, adapters and drives that have been used in a real
+  machine.

@@ -300,8 +300,8 @@ On a real machine, the system has started from a SCSI disk through a
 the install diskette's `miniroot`. `/boot` has also started DOS on a
 second SCSI disk (`sd(1)`) on a real machine.
 
-A 1.2 MB diskette and a RAM disk image have started the system only in
-the emulator. The emulator's BIOS is the PS/2 Model 30 286's own, but
-its drives are not real drives. The kernel retries reads of a RAM disk
-image three times, and the boot programs retry their reads three times.
-In the emulator neither has ever had to.
+A RAM disk image has started the system only in the emulator. The
+emulator's BIOS is the PS/2 Model 30 286's own, but its drives are not
+real drives. The kernel retries reads of a RAM disk image three times,
+and the boot programs retry their reads three times. In the emulator
+neither has ever had to.

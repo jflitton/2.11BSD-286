@@ -400,7 +400,7 @@ holds it back, unless 86Box has `tests/harness/86box-3c503.patch` ([the
 emulator](../tests/README.md#the-emulator)). The driver has run on
 86Box's 3C503, the 8-bit card, at 0x300 with its window at 0xCC000,
 through all of `tests/network` (`NETCARD=3c503`), with that patch and
-without it. The driver has not yet run on a real card.
+without it.
 
 ### The 3C509
 

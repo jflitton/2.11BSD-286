@@ -171,6 +171,7 @@ it. It can hold passwords and parts of private files.
 
 If the system runs on your real machine, please
 [say so](../../../issues/new?template=hardware.yml), even if you had no
-trouble at all. Reports like these tell other people which machines and
-cards to try. The form asks for the same details as a problem report, and
-which parts of the machine you have used.
+trouble at all. The reports go into [the list of
+hardware](hardware.md), which tells other people which machines and cards
+to try. The form asks for the same details as a problem report, and which
+parts of the machine you have used.
