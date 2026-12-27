@@ -54,10 +54,12 @@ done
 # segments.  Message 1014 is the lack of a stack segment: mch_start.s
 # has the stack.  The system's linker packs files in the order given.
 # The kernel's assembly comes first, makes only near calls within
-# itself, and is under 2K.  With 2K per segment, the assembly is in the
-# first segment, and the C code takes three more.
+# itself, and is just over 2K.  With 2.5K per segment, the assembly is in
+# the first segment, and the C code takes three more.  If the assembly
+# outgrows its segment, ld says that a name "is called near from another
+# segment".
 if [ "$TOOLS_KERNEL" = native ]; then
-    "$host/ld" -mm -gdt 16 -stack 0 -packcode 2048 -M -o pm \
+    "$host/ld" -mm -gdt 16 -stack 0 -packcode 2560 -M -o pm \
         $(echo "${objs#,}" | tr , ' ') > pm.map
 else
     wlink op q format os2 name pm.ne disable 1014 \
