@@ -259,9 +259,19 @@ ahasetup(how)
 	for (spins = SPIN / 20; spins > 0; spins--)
 		(void) inb(b + AHA_STAT);
 	if (ahawait(b + AHA_STAT, ST_MASK, ST_INIT | ST_IDLE,
-	    ST_STST | ST_DIAGF | ST_INVDCMD | ST_DF | ST_CDF, 10 * SPIN) ||
-	    (inb(b + AHA_INTR) & IF_MASK))
+	    ST_STST | ST_DIAGF | ST_INVDCMD | ST_DF | ST_CDF, 10 * SPIN))
 		return (-1);		/* some other device is there */
+	/*
+	 * After a reset of the adapter alone, no interrupt flag is set, or
+	 * some other device is there.  After a reset of the SCSI bus too,
+	 * the adapter may have set the flag that says so.  Clear it.
+	 * FreeBSD's and NetBSD's drivers do not take a flag for a fault
+	 * after a reset either.
+	 */
+	if (how & CTRL_SCRST)
+		outb(b + AHA_CTRL, CTRL_IRST);
+	else if (inb(b + AHA_INTR) & IF_MASK)
+		return (-1);
 	c[0] = AC_INQUIRY;
 	if (ahacmd(c, 1, aha.a_board, 4))
 		return (-1);

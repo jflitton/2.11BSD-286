@@ -896,3 +896,10 @@ still works there. `tests/harness/86box-3c503.patch` makes the card obey
 the gate array. It is applied and built in the same way.
 `tests/network`'s check `irq` with `NETCARD=3c503` needs it to prove
 anything, and passes without it.
+
+86Box's Adaptec adapter never sets its flag that says the SCSI bus was
+reset, so a driver that takes the flag for a fault still works there.
+`tests/harness/86box-aha.patch` makes the adapter set the flag after a
+driver resets the bus. It is applied and built in the same way.
+`tests/kernel`'s boot `sdlost` and the SCSI dumps of `tests/crash` need
+it to prove that the driver accepts the flag, and pass without it.
