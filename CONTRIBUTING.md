@@ -22,9 +22,19 @@ issues and reviews, be civil and criticise the code, not the person.
   commit per patch level. None of the port's changes go on it, so
   `git diff upstream main -- usr sys` shows everything the port changed
   ([the upstream branch](docs/upstream.md)).
-- Until version 1.0 the system keeps no backward compatibility. When you
-  change a format or an interface, don't keep code for the old one or
-  write a way to migrate from it.
+- A program built on version 1.0 must run on the kernel of every 1.x
+  release. You can add a system call, but don't change the executable
+  format, a system call, or a structure that a system call uses in a way
+  that stops such a program from working.
+- `pkg upgrade` must work from every 1.x release. The `pkg` of an older
+  release has to be able to read the server's list and upgrade itself,
+  and the new version has to work with the older release's disks and
+  settings files.
+- Everything inside the kernel can change in any release. When you change
+  something there, don't keep code for the old form. Programs that read
+  the kernel's tables, as `ps` does, change with the kernel
+  ([programs that read the
+  kernel](docs/porting.md#programs-that-read-the-kernel)).
 
 ## Building and testing
 

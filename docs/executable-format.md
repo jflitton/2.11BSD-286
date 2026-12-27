@@ -8,8 +8,9 @@ The system's linker writes the format (`usr/src/bin/ld/i286`), and
 `tools/ne2aout.py` writes it for code built with the cross compiler. The
 kernel's `execve` reads it (`sys/h/exec.h`, `sys/sys/kern_exec.c`), and
 so does `tools/mkfd.py`, to make a diskette that the boot sector can load
-([booting](boot.md)). Nothing outside this tree depends on the format, so
-the layout can still change.
+([booting](boot.md)). A program built on version 1.0 must run on the
+kernel of every 1.x release, so a change to the layout has to leave those
+programs working ([contributing](../CONTRIBUTING.md#what-goes-where)).
 
 An object file uses the same format, with relocation entries added. The
 object format is described in [the compiler, the assembler and the

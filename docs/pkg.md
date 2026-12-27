@@ -90,6 +90,23 @@ old kernel is kept as `/unix.old`. If the new one fails to start, type
 `wd(0,0)unix.old` at the boot prompt, `:`, or `sd(0,0)unix.old` if you
 start from a SCSI disk.
 
+### What stays compatible
+
+From version 1.0 on, you can rely on two things in every 1.x release:
+
+- A program you built on version 1.0 runs on the new kernel, so you don't
+  have to build it again after an upgrade.
+- `pkg upgrade` brings a system from any 1.x release up to date. You
+  don't have to go through the releases in between, or install the system
+  again.
+
+The inside of the kernel can change in any release. A program that reads
+the kernel's own tables from memory, as `ps` does, therefore has to match
+the kernel. `pkg upgrade` upgrades the programs of this kind that come
+with the system along with the kernel. If you wrote one yourself, build
+it again after an upgrade that includes a new kernel. A driver you wrote
+may need changes before it works in the new kernel.
+
 ### Your own kernel
 
 An upgrade can also replace a kernel that didn't come from a package,
