@@ -37,6 +37,7 @@ These suites run on the host, with no emulator:
 | `tests/as/run.sh` | The system's assembler and NASM turn the same files into the same objects, including the kernel's assembly and the boot blocks |
 | `tests/preflight/run.sh` | `tools/preflight.py` finds each kind of problem it looks for, in two files that have one of each |
 | `tests/layouts/run.sh` | The host tools that write the system's structures in files, such as `mkfs.py`, lay each structure out as both compilers do |
+| `tests/docs/run.sh` | Each script that the documentation names is there, and each command that starts one by its own name can: the script has its execute bit and a `#!` line. The suite doesn't run the commands |
 | `tests/pkg/run.sh` | `pkg`, built for the host, works against repositories that the tools make and the host serves. The suite runs every command, and checks the formats, the signatures, and servers that misbehave. Then it installs the system's packages, which must give back the build's root and the sources, and upgrades them |
 | `tests/vt/run.sh` | The console's terminal emulator works |
 | `tests/ve/run.sh` | The editor `ve` makes the right changes to a file and draws the right screen |
