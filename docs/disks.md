@@ -733,6 +733,14 @@ does this kernel. According to the 1542CP's installation guide, a real
 CP in such a machine uses the settings on its switches, and takes the
 same commands as a CF. No real CP has been tried.
 
+When a command times out, and before a crash dump, the driver resets the
+adapter and the SCSI bus. A real adapter may then set its flag that says
+the bus was reset, and the driver must go on whether the flag is set or
+not. 86Box's adapter sets the flag only with
+`tests/harness/86box-aha.patch` ([the
+emulator](../tests/README.md#the-emulator)). Nobody has checked yet
+whether a real adapter sets it.
+
 `tests/disk/run.sh` has the system make [another
 disk](#copying-the-system-to-another-disk), on a blank second drive with
 no label. `tools/fsck.py` must find nothing wrong with the new disk's

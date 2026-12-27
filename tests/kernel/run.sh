@@ -565,7 +565,10 @@ fi
 # one interrupt and never give one command to the adapter; the driver
 # must detect both and carry on.  ahatest=7 also makes the first command
 # that carries several transfers fail every time it is tried, so the
-# driver must then send each of those transfers by itself.
+# driver must then send each of those transfers by itself.  For the
+# command it never gave, the driver resets the adapter and the SCSI bus.
+# An 86Box with tests/harness/86box-aha.patch then sets the adapter's
+# flag that says the bus was reset, and the driver must carry on.
 if want sdlost; then
     diskboot sdlost sd scsi:334:10:6:5:0 diskette "-g 2600,64,32 -p -o 5000000" \
         diskroot=512 ahatest=7 ahatimeout=5

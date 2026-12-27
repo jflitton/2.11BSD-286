@@ -1,0 +1,42 @@
+diff --git a/src/scsi/scsi_x54x.c b/src/scsi/scsi_x54x.c
+index d69432f38..77bf983c3 100644
+--- a/src/scsi/scsi_x54x.c
++++ b/src/scsi/scsi_x54x.c
+@@ -121,6 +121,8 @@ raise_irq(x54x_t *dev, int suppress, uint8_t Interrupt)
+                      dev->name, dev->Interrupt);
+         }
+         dev->Interrupt |= Interrupt;
++    } else if (Interrupt & INTR_SRCD) {
++        dev->Interrupt |= Interrupt;
+     } else {
+         x54x_log("%s: RaiseInterrupt(): Invalid interrupt state!\n", dev->name);
+     }
+@@ -1489,18 +1491,23 @@ x54x_out(uint16_t port, uint8_t val, void *priv)
+                 x54x_log("Reset completed = %x\n", reset);
+                 x54x_reset_ctrl(dev, reset);
+                 x54x_log("Controller reset\n");
++                /* The adapter reports the reset of the SCSI bus that was
++                   asked for with its own. */
++                if (val & CTRL_SCRST)
++                    raise_irq(dev, 0, INTR_SRCD);
+                 break;
+             }
+ 
++            if (val & CTRL_IRST) {
++                clear_irq(dev);
++                x54x_log("Interrupt reset\n");
++            }
++
+             if (val & CTRL_SCRST) {
+                 /* Reset all devices on SCSI bus reset. */
+                 for (i = 0; i < 16; i++)
+                     scsi_device_reset(&scsi_devices[dev->bus][i]);
+-            }
+-
+-            if (val & CTRL_IRST) {
+-                clear_irq(dev);
+-                x54x_log("Interrupt reset\n");
++                raise_irq(dev, 0, INTR_SRCD);
+             }
+             break;
+ 
