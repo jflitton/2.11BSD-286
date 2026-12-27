@@ -10,6 +10,7 @@ static char sccsid[] = "@(#)init.c	5.6.4 (2.11BSD) 1999/2/23";
 
 #include <sys/param.h>
 #include <sys/sysctl.h>
+#include <machine/cpu.h>	/* 80286 */
 #include <signal.h>
 #include <utmp.h>
 #include <setjmp.h>
@@ -395,6 +396,47 @@ multiple()
 }
 
 /*
+ * 80286: the console can be on a serial port (cons(4)).  Does that port
+ * have a line of its own in the ttys file, one that is on?  The login is
+ * then on that line, which has the type of the terminal there, and none
+ * is started on the console's line: two would read from the same port.
+ */
+consshared()
+{
+	register struct ttyent *t;
+	register int found = 0;
+	struct stat statbf;
+	dev_t dev;
+	int name[2];
+	size_t len;
+	char line[sizeof(_PATH_DEV) + LINSIZ];
+
+	if (stat(ctty, &statbf) < 0)
+		return (0);
+	dev = statbf.st_rdev;
+	if (dev == 0) {
+		/* the console's own device: ask the kernel what it is */
+		name[0] = CTL_MACHDEP;
+		name[1] = CPU_CONSDEV;
+		len = sizeof(dev);
+		if (sysctl(name, 2, &dev, &len, NULL, 0) < 0 || dev == 0)
+			return (0);
+	}
+	setttyent();
+	while (t = getttyent()) {
+		if ((t->ty_status & TTY_ON) == 0 ||
+		    strcmp(t->ty_name, "console") == 0)
+			continue;
+		strcpy(line, _PATH_DEV);
+		strncat(line, t->ty_name, LINSIZ);
+		if (stat(line, &statbf) == 0 && statbf.st_rdev == dev)
+			found = 1;
+	}
+	endttyent();
+	return (found);
+}
+
+/*
  * Merge current contents of ttys file
  * into in-core table of configured tty lines.
  * Entered as signal handler for SIGHUP.
@@ -409,6 +451,7 @@ merge()
 	register struct tab *p;
 	register struct ttyent *t;
 	register struct tab *p1;
+	int shared = consshared();		/* 80286 */
 
 	for (ALL)
 		p->xflag = 0;
@@ -416,6 +459,8 @@ merge()
 	while (t = getttyent()) {
 		if ((t->ty_status & TTY_ON) == 0)
 			continue;
+		if (shared && strcmp(t->ty_name, "console") == 0)
+			continue;			/* 80286 */
 		for (ALL) {
 			if (SCMPN(p->line, t->ty_name))
 				continue;

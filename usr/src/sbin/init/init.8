@@ -49,6 +49,12 @@ reads the user's name and invokes
 .I login
 to log in the user and execute the Shell.
 .PP
+No command is executed for
+.I console
+if the console is a serial port, and that port has a line of its own in
+.I /etc/ttys
+which is on.
+.PP
 Ultimately the Shell will terminate
 because of an end-of-file either
 typed explicitly or generated as a result of hanging up.

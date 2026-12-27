@@ -18,6 +18,8 @@
  * memory of each of its segments.  memtest, beside the kernel, tests
  * the machine's memory (memtest.s).
  *
+ * Options can follow the name, as in unix -s: see options().
+ *
  * Disks are read through the BIOS, and only the disk booted from is read.
  * The drive number typed is only passed on to the kernel.  When booted
  * from a diskette, the kernel is told that its root is the first hard
@@ -46,6 +48,7 @@
 #include <sys/dir.h>
 #include <sys/disklabel.h>
 #include <sys/exec.h>
+#include <sys/reboot.h>
 #include "../i286/boot.h"
 #include "../i286at/pcdisk.h"
 
@@ -678,6 +681,7 @@ load(root)
 	bi.bi_drive = drive;
 	bi.bi_rdsect = bi.bi_rdsize = 0;
 	bi.bi_root = root;
+	bi.bi_howtochk = ~bi.bi_howto;
 	if ((drive & 0x80) == 0 && x.a_model != A_SMALL)
 		miniroot();
 	printf("\n");
@@ -759,6 +763,38 @@ number(cp, np, end)
 	return (*cp == end ? cp + 1 : 0);
 }
 
+/*
+ * Read the options after the name of the file.  They are typed as for
+ * upstream's /boot.  Returns the flags for the kernel, or -1 if cp has
+ * anything that is not an option.
+ */
+options(cp)
+	register char *cp;
+{
+	register int howto = 0;
+
+	while (*cp) {
+		if (*cp == ' ') {
+			cp++;
+			continue;
+		}
+		if (*cp != '-')
+			return (-1);
+		while (*++cp && *cp != ' ')
+			switch (*cp) {
+			case 'h':		/* the console on COM1 */
+				howto |= RB_SERIAL;
+				break;
+			case 's':		/* single-user mode */
+				howto |= RB_SINGLE;
+				break;
+			default:
+				return (-1);
+			}
+	}
+	return (howto);
+}
+
 main(bootdrive)
 	int bootdrive;
 {
@@ -766,7 +802,7 @@ main(bootdrive)
 	register char *cp, *name;
 	register struct devname *dn, *dflt;
 	struct partition *pp;
-	int unit, part, fspart, secs;
+	int unit, part, fspart, secs, howto;
 
 	drive = bootdrive;
 	cninit();
@@ -814,8 +850,20 @@ main(bootdrive)
 			}
 			name = cp;
 		}
-		if (*name == 0)
+		/* the name ends at a space, or is left out before options */
+		cp = name;
+		if (*cp != '-')
+			while (*cp && *cp != ' ')
+				cp++;
+		if ((howto = options(cp)) < 0) {
+			printf("usage: wd(0,0)unix [ -hs ]\n");
+			continue;
+		}
+		bi.bi_howto = howto;
+		if (cp == name)
 			name = "unix";
+		else
+			*cp = 0;
 		/*
 		 * Booted from a hard disk, the named file is read from the
 		 * partition typed.  Booted from a diskette, the root is on

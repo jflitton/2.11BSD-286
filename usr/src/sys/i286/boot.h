@@ -3,6 +3,11 @@
  * boot program loaded each of the kernel's segments.  The diskette's
  * boot sector holds the table in its own code (../i286stand/fdboot.s).
  * /boot builds one (../i286stand/boot.c).  docs/boot.md describes it.
+ *
+ * The flags come last, with their complement, as the PDP-11's boot
+ * program passes them.  The kernel ignores flags without the right
+ * complement, so an older /boot, whose table ends before them, can start
+ * this kernel.
  */
 #define	BOOTMAGIC	0x0286
 #define	BOOTNSEG	16
@@ -30,6 +35,9 @@ struct bootinfo {
 					   from, as a kernel dev_t, or 0 if
 					   the boot program cannot tell */
 	struct bootseg	bi_seg[BOOTNSEG];
+	unsigned short	bi_howto;	/* the options typed: RB_ flags
+					   (../h/reboot.h) */
+	unsigned short	bi_howtochk;	/* ~bi_howto */
 };
 
 #ifdef KERNEL

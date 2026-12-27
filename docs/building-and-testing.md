@@ -199,6 +199,7 @@ the automation socket.
 | an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses; `ONLY=netsetup` of `tests/programs` for the files `netsetup` writes | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the serial port driver, where the kernel prints on a terminal's port or a port is closed | `tests/serial` | ¼ minute |
+| which device `/dev/console` is, `/boot`'s options, or which lines `init` starts logins on | `tests/console`; `tests/netinstall` for the install diskette | ½ minute, 8 minutes when the build rebuilds every program; 6½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
 | the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 7 minutes when the build rebuilds every program |
 | the console's screens, how it turns the display off, or how the kernel finds the display adapter | `tests/video` for an MDA, a Hercules card, a CGA and an EGA; `tests/system` for a VGA | 1 minute, 8 minutes when the build rebuilds every program |

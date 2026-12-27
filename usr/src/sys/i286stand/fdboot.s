@@ -41,6 +41,7 @@ segs:   times MAXSEG * 8 db 0   ; for each segment:
                                 ;   sectors of it on the diskette
                                 ;   its size in memory, less one
                                 ;   1 code, 2 data
+        dw      0, 0xFFFF       ; no flags, and their complement
 
 start:  cli
         xor     ax, ax

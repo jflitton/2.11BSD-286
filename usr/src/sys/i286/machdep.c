@@ -71,6 +71,8 @@ extern memaddr bpaddr;		/* where the buffers' data is */
 dev_t	bootdev;		/* what the system was loaded from */
 extern dev_t diskroot;		/* conf.c */
 extern caddr_t nofault;		/* mch_copy.s */
+extern char initflags[];	/* init's argument, "-00000" (mch_start.s) */
+extern dev_t consdev;		/* cons.c */
 u_int	extlimit = 0;		/* (patchable) if not 0, the most memory
 				   above 1M to use, in K.  For testing
 				   with less than the machine has */
@@ -93,6 +95,7 @@ startup()
 	long end, e;
 	register short *w;
 	short *top;
+	char *cp;
 
 	/*
 	 * Fill each slot's kernel stack, and the word below it, with
@@ -110,6 +113,14 @@ startup()
 	}
 	for (w = &intguard; w < intstack; )
 		*w++ = STKGUARD;
+	/*
+	 * The options typed at /boot's prompt.  init gets them in decimal,
+	 * as its argument.
+	 */
+	if (bootinfo.bi_howtochk == (u_short)~bootinfo.bi_howto)
+		boothowto = bootinfo.bi_howto;
+	for (cp = initflags + 6, i = boothowto; i; i /= 10)
+		*--cp = i % 10 + '0';
 	cninit();
 	printf("\n%s\n", version);
 	/*
@@ -1493,14 +1504,12 @@ cpu_sysctl(name, namelen, oldp, oldlenp, newp, newlen)
 	void __far *newp;
 	size_t newlen;
 {
-	extern struct tty cons[];
-
 	switch (name[0]) {
 	case CPU_CONSDEV:
 		if (namelen != 1)
 			return (ENOTDIR);
 		return (sysctl_rdstruct(oldp, oldlenp, newp,
-		    &cons[0].t_dev, sizeof (cons[0].t_dev)));
+		    &consdev, sizeof (consdev)));
 #if NSD > 0
 	case CPU_AHABUSON:
 	case CPU_AHABUSOFF:
