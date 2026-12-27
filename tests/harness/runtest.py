@@ -408,6 +408,14 @@ MARK = None             # --mark: the text to time each time it is written
 PROFILE = None          # --profile: (kernel, milliseconds between samples)
 
 
+# What a terminal sends for one key: ESC [ and what follows, or a
+# character.  A key is typed all at once, as a terminal sends it.  vi takes
+# ESC for a key of its own if the rest is not there when its alarm of one
+# second ends, and the kernel ends that at its next whole second, which can
+# be at once.
+KEY = re.compile(rb"\x1b\[[0-9;]*[~A-Za-z]|.", re.S)
+
+
 class Typist:
     """Types each --type TEXT when its AFTER has been written, and each
     --key TEXT when the screen shows its AFTER."""
@@ -723,8 +731,8 @@ def run_qemu(img, out):
                 break
             # The keyboard types no faster than this, and a program that
             # is just starting reads the port a character at a time.
-            for c in typist.next(raw.decode("latin-1")) or b"":
-                p.stdin.write(bytes([c]))
+            for k in KEY.findall(typist.next(raw.decode("latin-1")) or b""):
+                p.stdin.write(k)
                 p.stdin.flush()
                 time.sleep(0.01)
             if typist.kind() == "telnet" and tel is None:
@@ -1506,8 +1514,8 @@ def run_86box_socket(box, img, out):
                     auto.ask("fdd load 0 " + os.path.abspath(image))
             # Type a character at a time, as a slow typist would: the
             # program reading it may echo each one through the BIOS.
-            for c in typist.next(raw.decode("latin-1")) or b"":
-                auto.ask("serial write 1 %02x" % c)
+            for k in KEY.findall(typist.next(raw.decode("latin-1")) or b""):
+                auto.ask("serial write 1 %s" % k.hex())
                 advance(20)
             if typist.kind() in ("key", "mouse"):
                 kind = typist.kind()
@@ -1554,6 +1562,15 @@ def run_86box_socket(box, img, out):
             if any(e["type"] == "reset" and not bios_move(e) for e in evs or []):
                 if resets:
                     resets -= 1
+                    # The serial port is still sending the last of what
+                    # was written before the reset.  Wait until it is
+                    # sent, so that it is not taken for the new start's.
+                    advance(50)
+                    r = auto.ask("serial read 1 %d" % pos)
+                    raw += bytes.fromhex(r["data"])
+                    pos = r["next"]
+                    live.write(bytes.fromhex(r["data"]))
+                    live.flush()
                     booting = len(raw)
                 else:
                     seen = "the machine was reset\n" + describe(auto, mark)
@@ -1648,8 +1665,8 @@ def run_86box_pty(box, img, out):
                 continue
             raw += chunk
             text = raw.decode("latin-1")
-            for c in typist.next(text) or b"":
-                os.write(fd, bytes([c]))
+            for k in KEY.findall(typist.next(text) or b""):
+                os.write(fd, k)
                 time.sleep(0.05)
             if ended(text):
                 break
