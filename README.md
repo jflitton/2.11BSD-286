@@ -46,6 +46,9 @@ You can also use a network card (an NE1000/NE2000 or compatible, a 3Com
 copying and pasting text, and a 287 math coprocessor. You don't need a
 network card to install the system, because it also comes on diskettes.
 
+[Hardware](docs/hardware.md) lists the cards and machines that people
+have used, and the ones that have run only in an emulator.
+
 ## Getting it
 
 Download a [release](../../releases). Releases include an 86Box machine

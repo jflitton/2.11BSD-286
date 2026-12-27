@@ -667,9 +667,8 @@ above cover the rest.
   stack into its heap without a fault ([processes](../docs/processes.md)).
   `tools/stackuse.py` estimates each program's deepest calls from its
   code, but not how deep its recursion goes, which its input decides.
-- Most of this has run only in the emulator. The system has also booted
-  on a real machine, been logged in to over the network, and made
-  diskettes there (`flformat`, `newfs`, `fsck`).
+- The tests run only in the emulator. [Hardware](../docs/hardware.md)
+  lists what people have used in real machines.
 
 ## The system building itself
 

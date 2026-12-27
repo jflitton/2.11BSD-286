@@ -326,13 +326,9 @@ busy or off line.
   wheel and extra buttons are not read.
 - The serial driver has no modem control, and does not use a 16550's
   FIFO.
-- The screens, the keyboard and the display going off have run on a
-  real machine, but no test can hear the bell, and no printer has been
-  on a real parallel port.
-- An MDA, a Hercules card and a CGA have run only in 86Box, not on a
-  real adapter. 86Box's MDA does not turn its picture off, so that is
-  tested only with the Hercules card, which the kernel turns off the
-  same way.
+- No test can hear the bell.
+- 86Box's MDA does not turn its picture off, so that is tested only with
+  the Hercules card, which the kernel turns off the same way.
 - The driver finds the parallel port's interrupt from the port's
   address alone. A port that uses a different interrupt prints one
   character each time the clock checks.
