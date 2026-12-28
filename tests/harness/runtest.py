@@ -40,7 +40,8 @@ BUS says what the disk is attached to:
          an Adaptec AHA-1542CF at I/O address PORT (hexadecimal),
          interrupt request IRQ and DMA channel DMA.  The disk is at SCSI
          id ID, and the adapter's BIOS at address BIOS (hexadecimal, such
-         as DC000), or off if BIOS is 0.
+         as DC000), or off if BIOS is 0.  On the PS/2 Model 50 (CPU=m50)
+         the adapter is an AHA-1640, and DMA is its bus arbitration level.
   mfm:TYPE[:TYPE1]
          an ST-506 drive on a WD1003, the AT's own disk controller, which
          the machine's CMOS memory says is of the BIOS's drive type TYPE:
@@ -150,12 +151,15 @@ white on black.  --cells does not change the screen that the next --key
 or --point waits to see change.  86Box with the automation socket only.
 
 With --net the machine has one of 86Box's NE1000, NE2000, 3C503 or 3C509B
-cards.  CARD is its name in 86Box (novell_ne1k, ne1k, novell_ne2k, ne2k,
-ne2k8, 3c503 or 3c509b), at I/O address PORT (hexadecimal) and interrupt
+cards, or a 3C529 with BNC, which is a 3C509 for Micro Channel and puts the
+card in the PS/2 Model 50 (CPU=m50).  CARD is its name in 86Box
+(novell_ne1k, ne1k, novell_ne2k, ne2k, ne2k8, 3c503, 3c509b or 3c529), at
+I/O address PORT (hexadecimal) and interrupt
 request IRQ, 300 and 3 if not given.  The 3C503's are 300 and 5: the
 system chooses IRQ 5 for the 3C503, and 86Box's card ignores the choice
 and uses its own setting.  The 3C503's memory is at 0xCC000.  The
-3C509B's are 300 and 10, as its EEPROM ships, and cannot be changed.
+3C509B's are 300 and 10, as its EEPROM ships, and cannot be changed.  The
+3C529's are 200 and 3, and PORT can be 200 to 4E00 in steps of 400.
 The card is on 86Box's SLiRP, a network of its own, where the machine
 must be 10.0.2.15 and 10.0.2.2 answers for the host.  A host port
 that is free when the run starts is forwarded to the machine's port 23,
@@ -861,8 +865,10 @@ class Telnet:
 NETCARDS = {"novell_ne1k": "Novell NE1000", "ne1k": "NE1000 Compatible",
             "novell_ne2k": "Novell NE2000", "ne2k": "NE2000 Compatible",
             "ne2k8": "NE2000 Compatible 8-bit", "3c503": "3Com EtherLink II",
-            "3c509b": "3Com EtherLink III ISA (3C509B)"}
-NETPORTS = {"3c503": "300:5", "3c509b": "300:10"}  # the rest: 300:3
+            "3c509b": "3Com EtherLink III ISA (3C509B)",
+            "3c529": "3Com EtherLink III MCA (3C529)"}
+NETPORTS = {"3c503": "300:5", "3c509b": "300:10",
+            "3c529": "200:3"}                       # the rest: 300:3
 
 
 def free_port():
@@ -886,13 +892,17 @@ def free_port():
 #         that time the system;
 #   at    a 25 MHz AT clone with 16 MB, the machine a release ships
 #         (tools/release.py);
-#   486dx an AMI 486 board with 64 MB, more memory than a 286 addresses.
+#   486dx an AMI 486 board with 64 MB, more memory than a 286 addresses;
+#   m50   the IBM PS/2 Model 50, whose cards are Micro Channel ones: the
+#         machine that --net 3c529 uses.  Its IDE disk is on a McIDE.
 # Each machine's CMOS memory is the file named for it in 86Box
-# (machine = NAME), NAME.nvr.  MEM in the environment, in K, sets how
+# (machine = NAME), NAME.nvr, or for its BIOS if the configuration file
+# chooses one (bios = NAME).  MEM in the environment, in K, sets how
 # much memory the machine has, in place of the configuration file's
 # mem_size: 1024 for the least the system runs in.
 CPUS = {"286": "86box.cfg", "486": "86box-486.cfg", "fast": "86box-fast.cfg",
-        "at": "86box-at.cfg", "486dx": "86box-486dx.cfg"}
+        "at": "86box-at.cfg", "486dx": "86box-486dx.cfg",
+        "m50": "86box-m50.cfg"}
 
 # VIDEO in the environment puts another display adapter in place of the
 # machine's own VGA: "ega", IBM's EGA with its colour monitor (5154);
@@ -981,8 +991,8 @@ def cmos_setup(nvr, mem, nofpu):
     gives it, its MEM K of memory and whether it has a 287, as its setup
     program would: the drives' types and how many there are; the memory
     above 1M, which is all but the first 640K, at 0x17 and 0x35, else
-    the BIOS stops at error 164; the 287's bit at 0x14; and the checksum
-    over bytes 0x10 to 0x31 that the BIOS checks."""
+    the BIOS stops at error 164; the 287's bit at 0x14; and the
+    checksum."""
     d = bytearray(open(nvr, "rb").read())
     if nofpu:
         d[0x14] &= ~0x02
@@ -994,12 +1004,49 @@ def cmos_setup(nvr, mem, nofpu):
         ext = int(mem) - 640
         d[0x17], d[0x18] = ext & 0xFF, ext >> 8
         d[0x35], d[0x36] = ext & 0xFF, ext >> 8
+    cmos_crc(d)
+    open(nvr, "wb").write(d)
+
+
+def cmos_crc(d):
+    """Set the checksum in a PS/2's CMOS memory D, over bytes 0x10 to 0x31,
+    that its BIOS checks."""
     crc = 0xFFFF
     for b in d[0x10:0x32]:
         crc ^= b << 8
         for _ in range(8):
             crc = (crc << 1 ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
     d[0x32], d[0x33] = crc >> 8, crc & 0xFF
+
+
+def cmos_slots(nvr):
+    """Set the Model 50's CMOS memory to describe the Micro Channel cards
+    the options give it, as its Reference Diskette's automatic
+    configuration would: each slot's card ID, 2 bytes, from 0x19, and the
+    4 bytes the BIOS writes to the card's registers 2 to 5, from 0x21.
+    86Box puts the network card in the first slot and the disk controller
+    in the next.  What the registers' bits mean is in each card's adapter
+    description file, @ID.ADF."""
+    cards = []
+    if NET:
+        port, irq = NET[1:3]
+        cards.append((0x627C, (0x01, 0, (port - 0x200 >> 8) | 3, irq)))
+    if HD and HD[4].startswith("scsi"):
+        port, irq, dma, _, rom = HD[4].split(":")[1:]
+        port, rom = int(port, 16), int(rom, 16)
+        cards.append((0x0F1F, (
+            0x01 if rom else 0x81,
+            port >> 8 | (0x40 if port & 4 else 0) |
+            (rom - 0xC0000 >> 14 << 3 if rom else 0),
+            0xF8 | int(irq) - 8, 0x30 | int(dma))))
+    elif HD:
+        cards.append((0x71F1, (0xF1, 0xA8, 0, 0)))  # ROM DC000, 1F0, IRQ 14
+    d = bytearray(open(nvr, "rb").read())
+    for slot in range(4):
+        ident, pos = cards[slot] if slot < len(cards) else (0xFFFF, (1, 0, 0, 0))
+        d[0x19 + 2 * slot:0x1B + 2 * slot] = ident.to_bytes(2, "little")
+        d[0x21 + 4 * slot:0x25 + 4 * slot] = bytes(pos)
+    cmos_crc(d)
     open(nvr, "wb").write(d)
 
 
@@ -1040,9 +1087,16 @@ def machine_config(img, com1, path=os.path.abspath):
     them.  PATH gives the name the configuration uses for each image
     file.  tools/release.py makes the released machine with this
     function."""
-    cpu = os.environ.get("CPU", "286")
+    mca = NET and NET[0] == "3c529"
+    cpu = os.environ.get("CPU", "m50" if mca else "286")
     if cpu not in CPUS:
         sys.exit("CPU must be one of " + ", ".join(sorted(CPUS)))
+    if mca and cpu != "m50":
+        sys.exit("--net 3c529: only on the PS/2 Model 50 (CPU=m50)")
+    if cpu == "m50" and (NET and not mca or HD2CARD or
+                         HD and HD[4].startswith(("mfm", "card:"))):
+        sys.exit("CPU=m50: the cards are Micro Channel: --net 3c529, and "
+                 "--hd with ide, xtide or scsi")
     cfg = open(os.path.join(HARNESS, CPUS[cpu])).read()
     mem = os.environ.get("MEM")
     if mem:
@@ -1066,7 +1120,12 @@ def machine_config(img, com1, path=os.path.abspath):
     bus = "scsi" if scsi else "mfm" if HD and HD[4].startswith("mfm") \
         else "ide"
     hdc = re.search(r"(?m)^hdc_1 = .*\n", cfg).group(0)
-    if scsi:
+    if cpu == "m50":
+        if scsi:
+            cfg = cfg.replace(hdc, hdc + "scsicard_1 = aha1640\n")
+        elif HD:
+            cfg = cfg.replace(hdc, "hdc_1 = ide_mcide\n")
+    elif scsi:
         cfg = cfg.replace(hdc, hdc + "scsicard_1 = aha154xcf\n")
     elif HD and HD[4] == "xtide":
         cfg = cfg.replace(hdc, "hdc_1 = xtide_at_ps2_1ch\n")
@@ -1122,7 +1181,7 @@ def machine_config(img, com1, path=os.path.abspath):
               "bios_addr = %05X\nlayout = %d\n"
               % (CARDPORT if HD[4].startswith("card:") else 0x300,
                  0 if layout else 0xD0000, layout))
-        if scsi:
+        if scsi and cpu != "m50":
             w("\n[Adaptec AHA-154xCF #1]\nbase = %04X\nirq = %d\n"
               "dma = %d\nbios_addr = %05X\n"
               % (int(scsi[0], 16), int(scsi[1]),
@@ -1140,7 +1199,7 @@ def machine_config(img, com1, path=os.path.abspath):
         card, port, irq, hostport = NET
         w("\n[Network]\nnet_01_card = %s\nnet_01_net_type = slirp\n\n"
           "[%s #1]\n" % (card, NETCARDS[card]))
-        if card != "3c509b":
+        if card not in ("3c509b", "3c529"):
             w("base = %04X\nirq = %d\n" % (port, irq))
         if card == "3c503":
             w("bios_addr = CC000\n")
@@ -1189,12 +1248,17 @@ def start_86box(box, img, out, com1, args=(), env=None):
     cfg = machine_config(img, com1)
     with open(os.path.join(vm, "86box.cfg"), "w") as f:
         f.write(cfg)
-    nvr = re.search(r"(?m)^machine = (\S+)", cfg).group(1) + ".nvr"
+    # The machine's own section has its BIOS.  An XT-IDE card's section has
+    # a line for the card's BIOS too.
+    nvr = (re.search(r"(?m)^\[IBM PS/2 [^]]*\]\nbios = (\S+)", cfg) or
+           re.search(r"(?m)^machine = (\S+)", cfg)).group(1) + ".nvr"
     if os.path.exists(os.path.join(HARNESS, nvr)):
         shutil.copy(os.path.join(HARNESS, nvr), os.path.join(vm, "nvr"))
     mem = os.environ.get("MEM")
     nofpu = os.environ.get("FPU") == "none"
-    if nvr == "ibmps2_m30_286.nvr":
+    if nvr == "ibmps2_m50z.nvr":
+        cmos_slots(os.path.join(vm, "nvr", nvr))
+    if nvr in ("ibmps2_m30_286.nvr", "ibmps2_m50z.nvr"):
         if FD[0] or FD[1] or mem or nofpu:
             cmos_setup(os.path.join(vm, "nvr", nvr), mem, nofpu)
     elif FD[1] or mem or nofpu or FD[0] and FD[0][2] != 4:
@@ -1834,6 +1898,11 @@ def main():
             sys.exit(__doc__)
         if card == "3c509b" and NET[1:3] != (0x300, 10):
             sys.exit("--net 3c509b: its EEPROM gives 300 and 10")
+        if card == "3c529" and (not 0x200 <= NET[1] <= 0x4E00 or
+                                NET[1] & 0x3FF != 0x200 or
+                                NET[2] not in (3, 5, 7, 9, 10, 11, 12, 15)):
+            sys.exit("--net 3c529: PORT is 200 to 4E00 in steps of 400, and "
+                     "IRQ is 3, 5, 7, 9, 10, 11, 12 or 15")
         del sys.argv[1:3]
     if len(sys.argv) > 1 and sys.argv[1] == "--slip":
         if emu != "86box":

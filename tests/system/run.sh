@@ -89,9 +89,10 @@
 #
 # NETCARD chooses 86Box's Ethernet card: ne2k8, the default, an 8-bit
 # NE2000 like the PicoMEM's; ne2k, a 16-bit NE2000; novell_ne1k, an
-# NE1000, with half an NE2000's memory; 3c503, a 3C503; or 3c509b, a
-# 3C509B.  tests/harness/runtest.py describes them, and docs/network.md
-# says how the driver tells which card it has.  TOOLS=cross builds the
+# NE1000, with half an NE2000's memory; 3c503, a 3C503; 3c509b, a
+# 3C509B; or 3c529, a 3C529, which puts the system on a PS/2 Model 50
+# with 2 MB.  tests/harness/runtest.py describes them, and
+# docs/network.md says how the driver tells which card it has.  TOOLS=cross builds the
 # system with the cross compiler, and TOOLS=native with the system's
 # own compiler, assembler and linker.  TOOLS_KERNEL, TOOLS_PROGRAMS and
 # TOOLS_BOOT choose the tools for the kernel, the programs or the boot
@@ -186,14 +187,17 @@ services=${services%x}
 # The card's interface, and what the kernel says when it finds it.
 case ${NETCARD:-ne2k8} in
 3c509b)	iface=ep0 found="ep0 at 0x300 irq 10: " ;;
+3c529)	iface=ep0 found="ep0 at 0x200 irq 3: " ;;
 3c503)	iface=ec0 found="ec0 at 0x300 irq 5: " ;;
 *)	iface=ne0 found="ne0 at 0x300 irq 3: " ;;
 esac
-# With 1 MB of memory (MEM=1024, tests/harness/runtest.py) the kernel
-# has only 64 buffers, which keep no file data, so csh's second read of
-# the file reads the disk again.
+# csh reads /usr/share/misc/termcap, which is 143K, twice.  The second
+# read comes from the buffers if they can hold it.  With 4 MB of memory
+# there are 256 buffers of 1K.  With 2 MB, as the Model 50 here has, 128,
+# and with 1 MB (MEM=1024, tests/harness/runtest.py) 64, which keep no
+# file data, so there the second read reads the disk again.
 reread="% 0+"
-if [ "${MEM:-4096}" -le 1024 ]; then
+if [ "${MEM:-4096}" -lt 4096 ] || [ "$NETCARD" = 3c529 ]; then
     reread=sw
 fi
 # The run takes a little over 600 emulated seconds.
