@@ -2,7 +2,7 @@
 """The system's own files as packages, which pkg installs, upgrades and
 checks as it does any other (docs/pkg-internals.md, "The system's packages").
 
-  pkg-base.py packages [--src] PROTO VERSION OUTDIR [PREVIOUS]
+  pkg-base.py packages [--src] [--all] PROTO VERSION OUTDIR [PREVIOUS]
   pkg-base.py records PACKAGES DIR
   pkg-base.py previous DIR
 
@@ -37,6 +37,12 @@ again, a file that is the same as in the version before keeps that
 version's time, and a file that is not has the time now.  So make, on the
 system, finds a source file that a patch changed newer than what it built
 from the one before.
+
+With --all, every package is VERSION, whether its files changed or not
+(docs/release.md, "Giving every package the release's version").  The
+files' times are as above.  A package that is VERSION in PREVIOUS already
+and has the same files is copied from there, so that a release can be made
+again after its packages were published.
 
 previous fetches into DIR the newest version of each of these packages
 on pkg's own server, main, checked against the server's list, which
@@ -636,7 +642,7 @@ def times(path):
     return out
 
 
-def packages(proto, version, outdir, previous=None, src=False):
+def packages(proto, version, outdir, previous=None, src=False, all=False):
     os.makedirs(outdir, exist_ok=True)
     if src:
         every = [pkg_build.Member('usr', 'd', 0o755), pkg_build.Member('usr/src', 'd', 0o755)]
@@ -657,9 +663,10 @@ def packages(proto, version, outdir, previous=None, src=False):
                     m.mtime = t if h == sha(m.src) else now
         path = pkg_build.write(meta_lines(name, comment, version, members), [], members,
                                outdir)
-        if old and contents(old) == contents(path):
+        kept = old and os.path.join(outdir, os.path.basename(old))
+        if old and (not all or kept == path) and contents(old) == contents(path):
             os.unlink(path)
-            path = os.path.join(outdir, os.path.basename(old))
+            path = kept
             shutil.copyfile(old, path)
         made.append(path)
     return made
@@ -715,11 +722,11 @@ def records(pkgdir, outdir):
 
 def main():
     a = sys.argv[1:]
-    src = a[1:2] == ['--src']
-    if src:
-        del a[1]
+    flags = {}
+    while a[:1] == ['packages'] and a[1:2] in (['--src'], ['--all']):
+        flags[a.pop(1)[2:]] = True
     if a[:1] == ['packages'] and len(a) in (4, 5):
-        for path in packages(*a[1:], src=src):
+        for path in packages(*a[1:], **flags):
             print(path)
     elif a[:1] == ['records'] and len(a) == 3:
         records(a[1], a[2])

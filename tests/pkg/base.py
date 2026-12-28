@@ -22,6 +22,11 @@ kernel changed.  Only the packages that hold those files are made
 again, at the patch's version; pkg upgrades those, keeps the config file the
 system changed with the new one beside it, and keeps the old kernel.
 
+Then a release that gives every package its version (--all), with the
+patch's files.  Each file must keep its time, and pkg must upgrade every
+package and leave the config files the system changed as they are, with no
+new one beside them.  Made once more, the packages must be the same files.
+
 The sources' packages are installed into another empty root, which must
 then have the sources under /usr/src.  A patch to one source file
 remakes only that file's package, with that file's modification time
@@ -343,6 +348,30 @@ def main():
     code, out = pkg('check', '-a')
     check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,
           'pkg check passes after the patch', out)
+
+    # a release that gives every package its version
+    v3 = os.path.join(WORK, 'v3')
+    made3 = tool('packages', '--all', proto2, '2', v3, v2).split()
+    check(len(made3) == len(made) and all(p.endswith('-2.pkg') for p in made3),
+          'with --all every package has the new version', made3)
+    check(all(pkg_base.times(p) == pkg_base.times(pkg_base.newest(
+        v2, os.path.basename(p)[:-len('-2.pkg')])) for p in made3),
+          'the files, which are the same, keep their times')
+    os.unlink(root('etc/rc.conf.pkgnew'))
+    bad = install(made3)
+    check(not bad, 'pkg upgrades them all', '\n'.join(bad))
+    code, out = pkg('info')
+    check(code == 0 and len(re.findall(r'(?m)^\S+-2 ', out)) == len(made3),
+          'pkg info shows the new version of each', out)
+    check(open(root('etc/rc.conf')).read() == mine and
+          open(root('etc/hosts')).read() == hosts and
+          not os.path.exists(root('etc/rc.conf.pkgnew')) and
+          not os.path.exists(root('etc/hosts.pkgnew')),
+          'the config files changed here are left as they are')
+    v4 = os.path.join(WORK, 'v4')
+    made4 = tool('packages', '--all', proto2, '2', v4, v3).split()
+    check([contents(p) for p in made4] == [contents(p) for p in made3],
+          'the same version made again is the same files')
 
     # the sources
     s1 = os.path.join(WORK, 's1')

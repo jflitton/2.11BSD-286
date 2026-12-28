@@ -75,7 +75,7 @@ changes. If you want to try the script out, run
 2. It fetches the newest system packages from the server, checks them
    against the server's signed list (`pkg-base.py previous`), and makes
    this version's packages. A package whose files are unchanged stays the
-   server's version.
+   server's version, unless you give [`--all`](#giving-every-package-the-releases-version).
 3. It makes the image, with the packages' records.
 4. It boots a copy of the image on the release's machine, logs in as root
    on the serial port and over telnet, and checks the name, address,
@@ -132,6 +132,26 @@ make and publish it as you do any release, with two differences:
   the `~` the candidate would count as newer than the release.
 - Give `gh release create` the option `--prerelease`, so that GitHub
   does not show the candidate as the latest release.
+
+## Giving every package the release's version
+
+`release.py` normally gives the release's version only to the packages
+that changed. The others keep the version that the server has, so that
+`pkg upgrade` doesn't download them again. With `--all`, every one of the
+system's packages gets the release's version:
+
+```sh
+python3 tools/release.py --all v1.0
+```
+
+Version 1.0 was made this way, so that `pkg info` shows 1.0 for the whole
+system. A package that a later release changes then stands out by its
+version. Every system downloads all of its packages again after such a
+release, so use `--all` only when a new version number for everything is
+worth that. The unchanged files keep their times, so `make` does not build
+them again.
+
+`pkg` has its own version, `PKG_VERSION` in `usr/src/local/pkg/pkg.h`.
 
 ## What a release holds
 

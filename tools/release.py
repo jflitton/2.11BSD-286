@@ -2,12 +2,14 @@
 """Make a release: a disk image of the system, and an 86Box machine that
 runs it.
 
-usage: release.py [--snapshot] [--packages] VERSION
+usage: release.py [--snapshot] [--packages] [--all] VERSION
 
 VERSION is the release's git tag, such as v0.1.  HEAD must be that tag,
 with nothing changed or added, unless --snapshot is given, which is for
 trying the script out.  With --packages, only steps 1 and 2's packages
 are made: for a fix between releases, such as v0.1p1 (docs/release.md).
+With --all, every one of the system's packages gets the release's version,
+and not only those that changed.
 The steps:
 
 1. Build the system with its own tools (TOOLS=native), as tools/card.py
@@ -33,7 +35,8 @@ The steps:
    build's root and the sources, into obj/release/packages
    (tools/pkg-base.py).  A release candidate's packages, for v1.0-rc1,
    have the version 1.0~rc1.  A package whose files are the same as in its
-   newest version on pkg's server is that newest version, unchanged.  Each
+   newest version on pkg's server is that newest version, unchanged,
+   unless --all was given.  Each
    of the files the release's root changes must be one the packages leave
    to the system to change (a config file), or pkg check would find it
    changed.
@@ -199,25 +202,26 @@ def made_version(name):
     card.fail("there is no %s package in obj/release/packages" % name)
 
 
-def packages(version, src):
+def packages(version, src, all):
     """Make the system's packages for VERSION into OUT/packages, from
     the build's root and the sources' proto SRC, and their records into
-    WORK/records.  Returns {path on the system: record}."""
+    WORK/records.  With ALL, those that did not change get VERSION too.
+    Returns {path on the system: record}."""
     card.say("fetching the system's packages from pkg's server")
     previous = os.path.join(WORK, "previous")
     pkg_base.previous(previous)
     card.say("making the system's packages")
     out = os.path.join(OUT, "packages")
     shutil.rmtree(out, ignore_errors=True)
-    pkg_base.packages(card.PROTO, pkg_version(version), out, previous)
-    pkg_base.packages(src, pkg_version(version), out, previous, src=True)
+    pkg_base.packages(card.PROTO, pkg_version(version), out, previous, all=all)
+    pkg_base.packages(src, pkg_version(version), out, previous, src=True, all=all)
     records = os.path.join(WORK, "records")
     pkg_base.records(out, records)
     return {"/var/db/pkg/installed/" + n: os.path.join(records, n)
             for n in sorted(os.listdir(records))}
 
 
-def make_image(image, version):
+def make_image(image, version, all):
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
     src = os.path.join(WORK, "src")
@@ -226,7 +230,7 @@ def make_image(image, version):
     codes = os.path.join(WORK, "find.codes")
     open(codes, "wb").close()
     made["/var/db/find.codes"] = codes
-    records = packages(version, os.path.join(src, "proto"))
+    records = packages(version, os.path.join(src, "proto"), all)
     lines = []
     for line in open(card.PROTO).read().splitlines():
         w = line.split()
@@ -574,13 +578,13 @@ def sha256(path):
     return h.hexdigest()
 
 
-def fix(version):
+def fix(version, all):
     """Make the system's packages alone, for a fix between releases."""
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
     src = os.path.join(WORK, "src")
     card.run(card.PY + [card.tool("srcmk.py"), src], stdout=subprocess.DEVNULL)
-    packages(version, os.path.join(src, "proto"))
+    packages(version, os.path.join(src, "proto"), all)
     out = os.path.join(OUT, "packages")
     new = sorted(f for f in os.listdir(out)
                  if f.endswith("-%s.pkg" % pkg_version(version)))
@@ -593,7 +597,7 @@ def fix(version):
 def main():
     args = sys.argv[1:]
     flags = []
-    while args and args[0] in ("--snapshot", "--packages"):
+    while args and args[0] in ("--snapshot", "--packages", "--all"):
         flags.append(args.pop(0))
     if len(args) != 1 or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", args[0]):
         sys.exit(__doc__)
@@ -608,10 +612,10 @@ def main():
         card.build()
         os.makedirs(OUT, exist_ok=True)
         if "--packages" in flags:
-            fix(version)
+            fix(version, "--all" in flags)
             return
         image = os.path.join(OUT, DISK)
-        make_image(image, version)
+        make_image(image, version, "--all" in flags)
         boot(image)
         disks = diskettes(image) + base_diskettes(version)
         install()
