@@ -1280,21 +1280,35 @@ cmd_which(const char *arg)
 static int
 cmd_check(char **args, int n)
 {
-	char **names = args;
+	char **names = args, *line;
 	struct record r;
-	int i, bad = 0, all = !n || opt['a'];
+	int i, checked = 0, wrong = 0, bad = 0, all = !n || opt['a'];
 
 	if (all)
 		n = listinstalled(&names);
-	for (i = 0; i < n; i++)
+	for (i = 0; i < n; i++) {
+		line = xsprintf("[%d/%d] Checking %s", i + 1, n, names[i]);
+		showstatus(line, 0L, 0L);
 		if (all ? readrecord(names[i], &r) < 0 : installed(names[i], &r, 0) < 0)
 			bad = 1;
 		else {
-			bad |= check_package(&r) < 0;
+			checked++;
+			wrong += check_package(&r, line) < 0;
 			freerecord(&r);
 		}
+		free(line);
+	}
+	if (checked && isatty(2)) {
+		line = xsprintf(wrong ? "%d package%s checked, %d with problems.\n" :
+			"%d package%s checked, nothing changed.\n", checked,
+			checked == 1 ? "" : "s", wrong);
+		clearstatus();
+		write(2, line, strlen(line));
+		free(line);
+	}
+	clearstatus();
 	checkadvice();
-	return bad;
+	return bad || wrong;
 }
 
 static int

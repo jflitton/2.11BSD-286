@@ -179,7 +179,9 @@ changed list replaces the old one.
 On a 10 MHz 286, checking a signature takes 4.8 seconds, and BLAKE2s
 hashes 21 KB a second. Ed25519 on the 286 works in 16-bit limbs, with the
 field multiplication in assembly (`fe.s`), as is BLAKE2s's compression
-function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes.
+function (`b2s.s`). SHA-512 runs only inside Ed25519, over 96 bytes. The
+CRC-32 of the installed files, which `pkg check` compares, is in assembly
+too (`crcblock.s`).
 
 ## What pkg keeps
 
@@ -537,9 +539,9 @@ are read a line at a time, and records are written a line at a time, so
 they may be any size. For each package in the lists, `pkg` keeps the
 package's line, about 130 bytes, and an entry of 42 bytes. The entries
 are one array, which holds some 1,500 packages. `+PKG` may be 4K at most.
-`fe.s` and `b2s.s` take far pointers and return far. Packages are
-unpacked by `/usr/local/gunzip`, in a process of its own. `gunzip` is in
-`base-gzip`, so every system has it.
+`fe.s`, `b2s.s` and `crcblock.s` take far pointers and return far.
+Packages are unpacked by `/usr/local/gunzip`, in a process of its own.
+`gunzip` is in `base-gzip`, so every system has it.
 
 Most commands want only a record's first lines, which say what the
 package is and where it came from. These are `info`, `version`, and what
@@ -575,6 +577,10 @@ installed in 89 seconds once fetched. With `pkg` 0.12 it took 140
 seconds, because each of its 287
 hard links was made under a temporary name and renamed, every string
 `pkg` formatted was formatted twice, and gunzip took its CRC a byte at a
+time.
+
+`pkg check` of all 103 packages of 1.0 takes 190 seconds on the emulated
+286. `pkg` 1.0 took 560, because it computed the CRC in C, a byte at a
 time.
 
 ## The base diskettes

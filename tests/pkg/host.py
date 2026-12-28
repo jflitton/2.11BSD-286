@@ -1184,7 +1184,7 @@ def main():
                                        'Install packages from the repositories.\n') and
           "-U       don't update" in out, 'pkg help install', out)
     code, out = pkg('-v')
-    check(code == 0 and re.match(r'\d+\.\d+\n$', out), 'pkg -v', out)
+    check(code == 0 and re.match(r'\d+\.\d+(p\d+)?\n$', out), 'pkg -v', out)
     code, out = pkg('delete', '-y', '--', '-x')
     check(code == 1 and "-x: not installed" in out, '-- ends the options', out)
 
