@@ -309,7 +309,8 @@ END
 # copies, and TOOLS, ROOTDISK and STRIP.  The kernel's .c and .s files
 # are left out, because no program is built from them.  The one
 # exception is the table of system calls, which libc's stubs are made
-# from.
+# from.  The tools that make cards, packages and releases from a finished
+# build are left out too (AFTER).
 inputs() {
     python3 -I - "$top" "$TOOLS $ROOTDISK $STRIP" <<'END'
 import hashlib, os, sys
@@ -326,12 +327,16 @@ def walk(d, keep=lambda p: True):
             p = os.path.join(dp, n)
             if keep(p) and os.path.isfile(p):
                 add(p)
+AFTER = ["card.py", "pkg-base.py", "pkg-diskettes.py", "pkg-publish.py",
+         "pkg-repo.py", "pkg-upload.sh", "release.py", "release-check.py",
+         "README.md"]
 sys_ = os.path.join(top, "usr/src/sys") + os.sep
 sysent = sys_ + "sys/init_sysent.c"
 walk("usr/src", lambda p: not p.startswith(sys_) or p == sysent or
      not p.endswith((".c", ".s")))
-for d in ("usr/include", "tools", "obj/host"):
+for d in ("usr/include", "obj/host"):
     walk(d)
+walk("tools", lambda p: os.path.basename(p) not in AFTER)
 for lib in ("obj/nlib", "obj/lib"):
     for m in "sml":
         d = os.path.join(top, lib, m)

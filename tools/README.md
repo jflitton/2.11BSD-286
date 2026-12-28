@@ -28,7 +28,7 @@ the ones that you need when you change the system.
 | `tools/srcmk.py` | writes the system's own `/usr/src`, for building it on the system ([building on the 286](../docs/building-on-the-286.md)) |
 | `tools/pkg-build.py` | makes a package for `pkg` from a directory ([how pkg works](../docs/pkg-internals.md)) |
 | `tools/pkg-repo.py` | makes the signing key of a repository, and its signed package list. `tools/ed25519.py` does the signing |
-| `tools/pkg-publish.py`, `tools/pkg-upload.sh` | add packages to the repository in S3, and upload a signed list and its packages there |
+| `tools/pkg-publish.py`, `tools/pkg-upload.sh` | put new packages in the `testing` directory of the package server, and publish them from there once they are tested. `pkg-upload.sh` uploads a signed list and its packages to S3 |
 | `tools/pkg-self.py` | makes `pkg`'s own package from the build, and the root's record that `pkg` is installed |
 | `tools/pkg-base.py` | makes the system's own packages, and their records as installed, from the lists of files (`.proto`) of a root and of the sources. It also fetches the newest of these packages from the server ([how pkg works](../docs/pkg-internals.md#the-systems-packages)) |
 | `tools/pkg-diskettes.py` | makes the base diskettes, which hold the system's packages for a machine with no network card ([how pkg works](../docs/pkg-internals.md#the-base-diskettes)) |
@@ -42,6 +42,7 @@ the ones that you need when you change the system.
 | `tools/findcodes.py` | writes `/var/db/find.codes`, the database that `find` *name* searches, for a disk's file systems, as the system's `updatedb` would write it. `release.py` puts one in the release's root |
 | `tools/card.py` | builds a new system image for a SCSI card emulator (ZuluSCSI, BlueSCSI) and writes it to the card with one command. It carries over the machine's own files from the card's old image ([on a real machine](../docs/building-and-testing.md#on-a-real-machine)) |
 | `tools/release.py` | makes a release. It builds the system, and makes the system's packages, the SCSI disk image and the 86Box machine that runs it. Then it boots the image on that machine, has the system make the install diskettes, makes the base diskettes, tests an install from them, and zips the disk image and the machine ([releases](../docs/release.md)). With `--packages`, it makes only the packages of a fix |
+| `tools/release-check.py` | checks a release or a fix in 86Box before it is published: it upgrades copies of published releases and installs a new system, with the packages from your computer or from the server's `testing` directory ([testing before publishing](../docs/release.md#testing-before-publishing)) |
 | `tools/kpatch.py` | changes a variable, or one word of a variable, in an executable file, by name |
 | `tools/dsfree.py` | says how many bytes of an executable's data segment are free. The kernel's build prints this for the kernel, whose near data must fit in one 64K segment, and fails if the kernel as shipped has less than 1,024 bytes free |
 | `tools/kprof.py` | shows where the system spent its time, from the samples of the emulated processor that `runtest.py --profile` takes. It lists the functions, in the kernel and in programs, that the samples fell in. With `-c` it also shows which functions called a kernel function such as `copy` |

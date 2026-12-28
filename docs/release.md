@@ -11,55 +11,53 @@ is published, every system gets it with `pkg upgrade`, whatever release
 the system came from. A release is a snapshot of those packages, with a
 disk image and diskettes.
 
-The examples are for v0.6. Your computer needs to be on the Internet
-throughout.
+So nothing is published before it has been tested the way people will get
+it. The package server has a second repository, in its `testing`
+directory, which no system uses unless you tell it to. New packages go to
+`testing` first. When they have passed the checks, the same files are
+copied to the server's own list.
 
-1. Commit everything, and tag the commit: `git tag v0.6`.
-2. If `pkg` itself has a new version, publish it first, because
-   `release.py` checks that the server has the image's `pkg`.
+The examples are for v1.1, which follows v1.0. Your computer needs to be
+on the Internet throughout.
 
-   ```sh
-   make -C usr/src root
-   python3 tools/pkg-self.py package obj/nbuild/dest obj/pkg-self
-   python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
-       http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/pkg-self/pkg-*.pkg
-   ```
-
-3. Make the release with `python3 tools/release.py v0.6`. It writes the
-   zip, the install and base diskettes, their checksums, the system's
-   packages (in `packages/`) and the release's notes, `2.11BSD-286-v0.6.notes.md`, to
+1. Run the [test suites](building-and-testing.md#testing), with both
+   toolchains. If one fails, fix it before you go on.
+2. Commit everything, and tag the commit: `git tag v1.1`.
+3. Make the release with `python3 tools/release.py v1.1`. It writes the
+   zip, the install and base diskettes, their checksums, the packages (in
+   `packages/`) and the release's notes, `2.11BSD-286-v1.1.notes.md`, to
    `obj/release`. It signs the base diskettes' list of packages with [the
    signing key](#the-signing-key), so `.env` must be there.
 4. At the top of the notes, list what changed since the last release,
-   under `Changes since v0.5`, each item on one line.
-5. Publish the system's packages. `pkg-publish.py` skips the ones that
-   are already on the server:
+   under `Changes since v1.0`, each item on one line.
+5. [Test the packages](#testing-before-publishing): on this computer
+   first, then from `testing`, in 86Box and on a real machine.
+6. Publish the packages that you tested:
 
    ```sh
-   python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
-       http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ \
-       obj/release/packages/*.pkg
+   python3 tools/pkg-publish.py -r .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+       http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/
    ```
 
-6. Push the tag: `git push origin v0.6`.
-7. Publish the release:
+7. Push the tag: `git push origin v1.1`.
+8. Publish the release:
 
    ```sh
-   gh release create v0.6 \
-       obj/release/2.11BSD-286-v0.6.zip \
-       obj/release/2.11BSD-286-v0.6-install-1.44.img \
-       obj/release/2.11BSD-286-v0.6-install-1.2.img \
-       obj/release/2.11BSD-286-v0.6-base*.img \
-       obj/release/2.11BSD-286-v0.6.sha256 \
-       --title "2.11BSD for the 286, v0.6" \
-       --notes-file obj/release/2.11BSD-286-v0.6.notes.md
+   gh release create v1.1 \
+       obj/release/2.11BSD-286-v1.1.zip \
+       obj/release/2.11BSD-286-v1.1-install-1.44.img \
+       obj/release/2.11BSD-286-v1.1-install-1.2.img \
+       obj/release/2.11BSD-286-v1.1-base*.img \
+       obj/release/2.11BSD-286-v1.1.sha256 \
+       --title "2.11BSD for the 286, v1.1" \
+       --notes-file obj/release/2.11BSD-286-v1.1.notes.md
    ```
 
 The order matters:
 
-- You can't undo step 5. A published package can't be replaced, so if you
-  find a mistake after step 5, you have to fix it with a new version,
-  such as `0.6p1`.
+- You can't undo step 6. A published package can't be replaced, so if you
+  find a mistake after step 6, you have to fix it with a new version,
+  such as `1.1p1`.
 - Publish the packages before the GitHub release. Otherwise the new
   diskettes can install the previous release's packages.
 - Push the tag before `gh release create`, which otherwise makes the
@@ -76,14 +74,16 @@ changes. If you want to try the script out, run
    against the server's signed list (`pkg-base.py previous`), and makes
    this version's packages. A package whose files are unchanged stays the
    server's version, unless you give [`--all`](#giving-every-package-the-releases-version).
+   `pkg` has its own version, `PKG_VERSION` in `usr/src/local/pkg/pkg.h`, and
+   its package is made again only if that version is new.
 3. It makes the image, with the packages' records.
 4. It boots a copy of the image on the release's machine, logs in as root
    on the serial port and over telnet, and checks the name, address,
    route and `/usr/src`. It looks up `pc286`, `localhost` and
-   `example.com`, runs `pkg update`, checks that the server has the
-   image's `pkg`, runs `pkg check` on every package, looks up
-   `resolv.conf` with `find`, checks `/etc/sudoers` with `visudo -c`,
-   and halts.
+   `example.com`. It checks that `pkg` finds nothing to upgrade on a server
+   with this release's packages, which `release.py` runs on your computer.
+   It runs `pkg check` on every package, looks up `resolv.conf` with
+   `find`, checks `/etc/sudoers` with `visudo -c`, and halts.
 5. It boots copies of the image on the test harness's PS/2, which has
    diskette drives, and has the system make the install diskettes with
    `buildmini`. The diskettes must check clean, begin with the boot block
@@ -99,16 +99,86 @@ changes. If you want to try the script out, run
    notes are `README.txt` with each paragraph on one line, because
    GitHub breaks a release's notes where the text breaks.
 
+## Testing before publishing
+
+`tools/release-check.py` checks a release or a fix in 86Box, starting from
+what people have. It upgrades a copy of each published release that you
+name, and installs a new system over the network with the install
+diskette. If there is a new diskette in `obj/release`, it uses that one,
+and otherwise the last published one. Both systems must start again. Then
+each package must be the newest version, `pkg check` must find nothing
+wrong, a second `pkg upgrade` must find nothing to do, the network must
+work, and the C compiler must make a program that runs. It fetches the
+published releases from GitHub, once, and checks their sums.
+
+Give the new version first, and then the releases to upgrade: the last one,
+and version 1.0, whose systems have the furthest to go. For v1.2 that is
+`v1.2 v1.1 v1.0`. For v1.1, v1.0 is both:
+
+1. Check the packages while they are still only on your computer:
+
+   ```sh
+   python3 tools/release-check.py --local v1.1 v1.0
+   ```
+
+   You can fix a fault found here and make the release again with the same
+   version.
+
+2. Put the packages in `testing`. `pkg-publish.py` skips the ones that the
+   server already has:
+
+   ```sh
+   python3 tools/pkg-publish.py -t .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+       http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ \
+       obj/release/packages/*.pkg
+   ```
+
+3. Check them again, this time from `testing`:
+
+   ```sh
+   python3 tools/release-check.py v1.1 v1.0
+   ```
+
+4. Upgrade a real machine from `testing`. As root on that machine, type:
+
+   ```sh
+   echo server http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/testing/ > /etc/pkg.conf
+   pkg upgrade
+   reboot
+   ```
+
+   If `/etc/pkg.conf` already exists, add the `server` line to it instead.
+   After the test, take the line out again, and `pkg` goes back to the
+   server's own list. The packages that the machine got from `testing` stay
+   installed. Once they are published, they are the same as everyone's.
+
+If you find a fault in step 3 or 4, the fix needs a new version, such as
+`1.1p1`, because test machines already have a `1.1`, and `pkg` would not
+replace it with another `1.1`. For a release, use a [release
+candidate](#a-release-candidate) for these steps first. Then the release
+itself holds nothing that hasn't been tested, and its version is still
+free.
+
 ## A fix between releases
 
 A fix is a new version of only the packages it changes, such as
-`0.6p1`. Commit the fix, tag the commit `v0.6p1`, and run these commands
-to make the packages and publish them:
+`1.0p1`. Commit the fix, run the
+[tests that it needs](building-and-testing.md#which-test-a-change-wants), and
+tag the commit `v1.0p1`. Then make the packages:
 
 ```sh
-python3 tools/release.py --packages v0.6p1
-python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
-    http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/release/packages/*.pkg
+python3 tools/release.py --packages v1.0p1
+```
+
+[Test them](#testing-before-publishing) as you do a release's, with
+`v1.0p1` in place of `v1.1`. A fix has no diskettes of its own, so
+`release-check.py` installs the new system with the last release's. Then
+publish the packages, and push the tag:
+
+```sh
+python3 tools/pkg-publish.py -r .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+    http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/
+git push origin v1.0p1
 ```
 
 - `--packages` builds the system and makes the packages again. If a
@@ -118,18 +188,23 @@ python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i28
 - Each changed file gets the current time, and the unchanged files keep
   their times, so `make` on the system sees a changed source as new.
 - `pkg` compares versions as Debian does, so
-  `0.6` < `0.6p1` < `0.6p10` < `0.7`.
+  `1.0` < `1.0p1` < `1.0p10` < `1.1`.
 
 ## A release candidate
 
 A release candidate is a release that people try before the release it
-leads to. Its tag ends in `-rc` and a number, such as `v1.0-rc1`. You
-make and publish it as you do any release, with two differences:
+leads to. Its tag ends in `-rc` and a number, such as `v1.1-rc1`. You
+make it as you do any release, with these differences:
 
-- `release.py` gives its packages the version `1.0~rc1`, not `1.0-rc1`.
-  `pkg` puts `1.0~rc1` before `1.0`, so a system that has the
+- `release.py` gives its packages the version `1.1~rc1`, not `1.1-rc1`.
+  `pkg` puts `1.1~rc1` before `1.1`, so a system that has the
   candidate's packages gets the release's with `pkg upgrade`. Without
   the `~` the candidate would count as newer than the release.
+- Leave its packages in `testing`, and skip `pkg-publish.py -r`. Otherwise
+  every system would get the candidate with its next `pkg upgrade`. Say in
+  the notes that people who try the candidate need the `server` line
+  above in `/etc/pkg.conf`. For a new install, they add it at the install
+  diskette's `#` prompt, before they type `install`.
 - Give `gh release create` the option `--prerelease`, so that GitHub
   does not show the candidate as the latest release.
 
@@ -150,8 +225,6 @@ version. Every system downloads all of its packages again after such a
 release, so use `--all` only when a new version number for everything is
 worth that. The unchanged files keep their times, so `make` does not build
 them again.
-
-`pkg` has its own version, `PKG_VERSION` in `usr/src/local/pkg/pkg.h`.
 
 ## What a release holds
 
@@ -249,29 +322,44 @@ until no one needs the old one.
 
 ### Uploading
 
-This command publishes one or more packages:
+Every package goes to `testing` first, and from there to the server's own
+list. The first command puts packages in `testing`, and the second
+publishes what is there:
 
 ```sh
-python3 tools/pkg-publish.py .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+python3 tools/pkg-publish.py -t .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
     http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ PACKAGE...
+python3 tools/pkg-publish.py -r .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+    http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/
 ```
 
-`pkg-publish.py` fetches the server's list and checks its signature.
-The signed list vouches for the packages already on the server, so
-those packages are not fetched. `pkg-publish.py` adds a line to the list
-for each new package, signs the new list, and runs `tools/pkg-upload.sh`
-with the new packages' paths. Publishing takes seconds, however many
-packages the server holds. With `-n`, `pkg-publish.py` stops before
-uploading and leaves the new packages and list in `obj/pkg/site`. A
-package that is already on the server is skipped if it is the same file.
-If it is a different file, it is refused, because a new build needs a new
-version.
+`testing` is a complete repository, `2.11BSD:1:i286/testing/` in the same
+bucket, with the same signing key. With `-t`, `pkg-publish.py` fetches the
+server's list and checks its signature. It adds a line to the list for
+each new package, signs the new list, and runs `tools/pkg-upload.sh`,
+which uploads the list to `testing` with every package that isn't there
+yet. The server's own list doesn't change. Each `-t` starts from the
+server's list, so `testing` holds only the packages you give, and those
+that you gave the last time are dropped. If you give none, `testing` gets
+the same list as the server.
+
+With `-r`, `pkg-publish.py` fetches the new packages from `testing`, checks
+them against its signed list, and uploads them with that same list and its
+signature. So what is published is what was tested, byte for byte. If the
+server's list has changed in the meantime, so that `testing` lacks one of
+its packages or has an older one, `-r` is refused. Run `-t` and the tests
+again.
+
+With `-n`, `pkg-publish.py` stops before uploading and leaves the new
+packages and list in `obj/pkg/site`. A package that is already on the
+server is skipped if it is the same file. If it is a different file, it is
+refused, because a new build needs a new version. That is also true of a
+package that has been in `testing`.
 
 The list names only the newest version of each package, so a new
 package's line replaces its older version's line. The older package
 stays on the server, unlisted. A package older than the one the list
-names is refused. If you give `pkg-publish.py` no packages, it only drops
-the lines of older versions, if the list has any.
+names is refused.
 
 `-d NAME` drops a package from the list. The package stays on the server,
 but no `pkg` installs it any more. When `tools/pkg-base.py` stops making a
@@ -282,9 +370,11 @@ publish a new package of the system's until you do this, and prints the
 `-d` options to add. They go before `.env`:
 
 ```sh
-python3 tools/pkg-publish.py -d base-lp .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
+python3 tools/pkg-publish.py -t -d base-lp .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:i286 \
     http://bsd286pkg.zerobytesfree.org/2.11BSD:1:i286/ obj/release/packages/*.pkg
 ```
+
+Give the same `-d` options with `-r`.
 
 `pkg-upload.sh` checks that each new package is not in the bucket,
 uploads it, reads it back through the server, then uploads `index.sig`
@@ -309,5 +399,5 @@ You make a new server's first list by hand. Build the packages into
 - The server must answer 404 for a missing file, not 403, because `pkg`
   takes a missing `index.sig` to mean that the list is not signed.
 
-A mirror is a copy of every file at the same paths, updated with
-`index` and `index.sig` together. A mirror needs no key of its own.
+A mirror is a copy of every file at the same paths, except those under
+`testing`, updated with `index` and `index.sig` together. A mirror needs no key of its own.

@@ -4,7 +4,7 @@ checks as it does any other (docs/pkg-internals.md, "The system's packages").
 
   pkg-base.py packages [--src] [--all] PROTO VERSION OUTDIR [PREVIOUS]
   pkg-base.py records PACKAGES DIR
-  pkg-base.py previous DIR
+  pkg-base.py previous DIR [VERSION]
 
 PROTO is a root's proto, as tools/build/proto.py writes it
 (obj/nbuild/root.proto): each file's type, path, mode, owner and group,
@@ -47,8 +47,10 @@ again after its packages were published.
 previous fetches into DIR the newest version of each of these packages
 on pkg's own server, main, checked against the server's list, which
 must be signed by a key pkg has built in
-(usr/src/local/pkg/defaults.h).  That DIR is PREVIOUS for a release or
-a fix (docs/release.md).
+(usr/src/local/pkg/defaults.h), and of pkg's own package.  With VERSION,
+packages of that VERSION in the server's testing directory come before the
+server's own: an earlier run made them for the same release, and a package
+that has been in testing can't be replaced.  That DIR is PREVIOUS for a release or a fix (docs/release.md).
 
 records writes into DIR the record pkg keeps of each package in the
 directory PACKAGES, as pkg would if it had installed the package from
@@ -672,27 +674,23 @@ def packages(proto, version, outdir, previous=None, src=False, all=False):
     return made
 
 
-def previous(outdir):
+def previous(outdir, testing=None):
     url = pkg_self.server()
-    keys = re.findall(r'"([0-9a-f]{64})"',
-                      open(os.path.join(pkg_self.SRC, 'defaults.h')).read())
-    index = pkg_publish.fetch(url + 'index')
-    if not pkg_publish.signed_by(index, pkg_publish.fetch(url + 'index.sig'),
-                                 [bytes.fromhex(k) for k in keys]):
-        die('%sindex isn\'t signed by a key pkg has built in' % url)
-    best = {}
-    ours = {n for n, c in PACKAGES + SRC_PACKAGES}
-    for name, version, size, sha, path, _ in pkg_publish.entries(index)[1]:
-        if name in ours and (name not in best or debcmp(version, best[name][0]) > 0):
-            best[name] = (version, size, sha, path)
+    keys = [bytes.fromhex(k) for k in re.findall(
+        r'"([0-9a-f]{64})"', open(os.path.join(pkg_self.SRC, 'defaults.h')).read())]
+    ours = {n for n, c in PACKAGES + SRC_PACKAGES} | {'pkg'}
+    best = {name: (url, e) for name, e in pkg_publish.List(url, keys).newest().items()
+            if name in ours}
+    if testing:
+        tried = pkg_publish.List(url + pkg_publish.TESTING, keys, missing=True)
+        best.update({name: (tried.url, e) for name, e in tried.newest().items()
+                     if e[1] == (pkg_self.version() if name == 'pkg' else testing) and
+                     name in ours})
     shutil.rmtree(outdir, ignore_errors=True)
     os.makedirs(outdir)
-    for name, (version, size, sha, path) in sorted(best.items()):
-        data = pkg_publish.fetch(url + path)
-        if len(data) != size or hashlib.blake2s(data).hexdigest() != sha:
-            die('%s%s isn\'t the file the list names' % (url, path))
-        with open(os.path.join(outdir, os.path.basename(path)), 'wb') as f:
-            f.write(data)
+    for name, (where, e) in sorted(best.items()):
+        with open(os.path.join(outdir, os.path.basename(e[4])), 'wb') as f:
+            f.write(pkg_publish.fetch_package(where, e))
     return sorted(best)
 
 
@@ -730,8 +728,8 @@ def main():
             print(path)
     elif a[:1] == ['records'] and len(a) == 3:
         records(a[1], a[2])
-    elif a[:1] == ['previous'] and len(a) == 2:
-        print('%d packages' % len(previous(a[1])))
+    elif a[:1] == ['previous'] and len(a) in (2, 3):
+        print('%d packages' % len(previous(*a[1:])))
     else:
         sys.exit('usage: ' + __doc__.strip().split('\n\n')[1].strip())
 

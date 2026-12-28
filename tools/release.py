@@ -36,14 +36,15 @@ The steps:
    (tools/pkg-base.py).  A release candidate's packages, for v1.0-rc1,
    have the version 1.0~rc1.  A package whose files are the same as in its
    newest version on pkg's server is that newest version, unchanged,
-   unless --all was given.  Each
+   unless --all was given.  pkg's own package is there too: the server's,
+   unless this pkg has another version (PKG_VERSION).  Each
    of the files the release's root changes must be one the packages leave
    to the system to change (a config file), or pkg check would find it
    changed.
 3. Boot a copy of the image on the machine the release describes, log in
-   as root on the serial port and over telnet, look up names, fetch the
-   package list from pkg's server and check that it has the image's pkg,
-   check the files of every package installed (pkg check), look up a
+   as root on the serial port and over telnet, look up names, check that
+   pkg finds nothing to upgrade on a server that has this release's
+   packages, which this script is for the occasion, check the files of every package installed (pkg check), look up a
    file in find's database, check /etc/sudoers with visudo, and halt.
    The machine is the test harness's with CPU=at (tests/harness/
    86box-at.cfg, written by runtest.py's machine_config): a GW-286CT
@@ -79,13 +80,17 @@ The steps:
 
 Publishing the release is a separate step (docs/release.md).
 """
+import contextlib
+import functools
 import hashlib
+import http.server
 import importlib.util
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 
@@ -209,7 +214,7 @@ def packages(version, src, all):
     Returns {path on the system: record}."""
     card.say("fetching the system's packages from pkg's server")
     previous = os.path.join(WORK, "previous")
-    pkg_base.previous(previous)
+    pkg_base.previous(previous, pkg_version(version))
     card.say("making the system's packages")
     out = os.path.join(OUT, "packages")
     shutil.rmtree(out, ignore_errors=True)
@@ -217,8 +222,56 @@ def packages(version, src, all):
     pkg_base.packages(src, pkg_version(version), out, previous, src=True, all=all)
     records = os.path.join(WORK, "records")
     pkg_base.records(out, records)
+    own_package(previous)
     return {"/var/db/pkg/installed/" + n: os.path.join(records, n)
             for n in sorted(os.listdir(records))}
+
+
+def own_package(previous):
+    """Put pkg's own package in OUT/packages: the one in PREVIOUS, if that
+    is this pkg's version, or else a new one."""
+    made = os.path.join(WORK, "pkg")
+    os.makedirs(made)
+    card.run(card.PY + [card.tool("pkg-self.py"), "package",
+                        os.path.join(TOP, "obj", "nbuild", "dest"), made],
+             stdout=subprocess.DEVNULL)
+    (name,) = os.listdir(made)
+    path = os.path.join(made, name)
+    there = os.path.join(previous, name)
+    if os.path.exists(there):
+        if pkg_base.contents(there) != pkg_base.contents(path):
+            card.say("the server's %s is not the same as this pkg, and the "
+                     "release keeps the server's; for a change to pkg to go "
+                     "out, give it a new PKG_VERSION" % name)
+        path = there
+    shutil.copyfile(path, os.path.join(OUT, "packages", name))
+
+
+def repository(top):
+    """Make the directory TOP a repository of the packages in
+    OUT/packages, signed with the key that signs the server's."""
+    shutil.rmtree(top, ignore_errors=True)
+    shutil.copytree(os.path.join(OUT, "packages"), os.path.join(top, "All"))
+    card.run(card.PY + [card.tool("pkg-repo.py"), "index", top, KEY],
+             stdout=subprocess.DEVNULL)
+
+
+class Files(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@contextlib.contextmanager
+def served(top):
+    """Serve the files in TOP over HTTP while the with statement runs.
+    Gives the address, as a machine on SLiRP's network has it."""
+    server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(Files, directory=top))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield "http://%s:%d/" % (GATEWAY, server.server_address[1])
+    finally:
+        server.shutdown()
 
 
 def make_image(image, version, all):
@@ -285,36 +338,40 @@ def make_image(image, version, all):
 
 def boot(image):
     """Boot a copy of IMAGE, log in on the serial port and over telnet,
-    look at the network and the disks, fetch pkg's list from its server,
-    look up a file in find's database, check /etc/sudoers with visudo,
-    and halt."""
+    look at the network and the disks, have pkg compare the system with a
+    repository of the release's packages, look up a file in find's
+    database, check /etc/sudoers with visudo, and halt."""
     card.say("booting the image on the release's machine")
     copy = os.path.join(WORK, "boot.hda")
     shutil.copyfile(image, copy)
     hd = "%s,%d,%d,%d,%s" % ((copy,) + GEOMETRY + (SCSI,))
     net = "%s:%x:%d" % NET
     env = dict(os.environ, CPU=CPU, TIMEOUT=os.environ.get("TIMEOUT", "3600"))
+    packages = os.path.join(WORK, "repository")
+    repository(packages)
     # The resolver waits a few seconds for the name server's answer.  The
     # harness runs the machine several times faster than real time, so a
     # slow answer from the host's name server can take longer than that
     # here; the second try finds the answer in the host's cache.
-    card.run(card.PY + [
-        os.path.join(TOP, "tests", "harness", "runtest.py"),
-        "--hd", hd, "--until", "halting", "--net", net,
-        "--term", "vt100:80x24",
-        "--type", "login: ", "root",
-        "--telnet", "login: ", "root",
-        "--telnet", "# ", 'echo "over""-telnet" `hostname`; exit',
-        "--type", "# ", 'ping -c 1 %s; ping -c 1 localhost; ping -c 1 '
-                        'example.com || ping -c 1 example.com' % NAME,
-        # pkg's own package on the server is the image's pkg: version
-        # marks it =.
-        "--type", "# ", 'pkg update || pkg update; pkg info; pkg version',
-        "--type", "# ", 'pkg check -a; echo "pkg-""check $?"',
-        "--type", "# ", 'hostname; ifconfig ne0; netstat -rn; df; '
-                        'find resolv.conf; visudo -c; '
-                        'echo "@ex""it 00"; sync; halt',
-        "--boot", "release"], env=env, cwd=TOP)
+    with served(packages) as url:
+        card.run(card.PY + [
+            os.path.join(TOP, "tests", "harness", "runtest.py"),
+            "--hd", hd, "--until", "halting", "--net", net,
+            "--term", "vt100:80x24",
+            "--type", "login: ", "root",
+            "--telnet", "login: ", "root",
+            "--telnet", "# ", 'echo "over""-telnet" `hostname`; exit',
+            "--type", "# ", 'ping -c 1 %s; ping -c 1 localhost; ping -c 1 '
+                            'example.com || ping -c 1 example.com' % NAME,
+            # The repository has the image's own packages: pkg version marks
+            # each one =, and there is nothing to upgrade.
+            "--type", "# ", 'echo "server %s" > /etc/pkg.conf; pkg update; '
+                            'pkg info; pkg version; pkg upgrade -y' % url,
+            "--type", "# ", 'pkg check -a; echo "pkg-""check $?"',
+            "--type", "# ", 'hostname; ifconfig ne0; netstat -rn; df; '
+                            'find resolv.conf; visudo -c; '
+                            'echo "@ex""it 00"; sync; halt',
+            "--boot", "release"], env=env, cwd=TOP)
     out = os.path.join(TOP, "obj", "tests", "release")
     for name, wants in (
             ("serial.txt", ("^%s\\r?$" % NAME,
@@ -332,6 +389,7 @@ def boot(image):
                                 made_version("base-runtime")),
                             r"^pkg-check 0\r?$",
                             r"^pkg-\S+ +=\r?$",
+                            r"^Your packages are up to date\.\r?$",
                             r"^/etc/resolv\.conf\r?$",
                             r"^/etc/sudoers: parsed OK\r?$", "halting")),
             ("telnet.txt", ("^over-telnet %s" % NAME,))):
@@ -398,16 +456,11 @@ def diskettes(image):
 
 
 def base_diskettes(version):
-    """Make the base diskettes in WORK, from the packages in OUT/packages
-    and pkg's own.  Returns their names there."""
+    """Make the base diskettes in WORK, from the packages in OUT/packages.
+    Returns their names there."""
     card.say("making the base diskettes")
-    own = os.path.join(WORK, "pkg")
-    os.makedirs(own)
-    card.run(card.PY + [card.tool("pkg-self.py"), "package",
-                        os.path.join(TOP, "obj", "nbuild", "dest"), own],
-             stdout=subprocess.DEVNULL)
-    paths = [os.path.join(d, f) for d in (os.path.join(OUT, "packages"), own)
-             for f in sorted(os.listdir(d)) if f.endswith(".pkg")]
+    d = os.path.join(OUT, "packages")
+    paths = [os.path.join(d, f) for f in sorted(os.listdir(d))]
     names = pkg_diskettes.make(pkg_version(version),
                                os.path.join(card.STAND, "flboot.bin"), KEY,
                                WORK, paths)
@@ -590,7 +643,7 @@ def fix(version, all):
                  if f.endswith("-%s.pkg" % pkg_version(version)))
     print("%d of the system's packages are new, in %s:" % (
         len(new), os.path.relpath(out, TOP)))
-    for f in new:
+    for f in new + [f for f in os.listdir(out) if f.startswith("pkg-")]:
         print("    " + f)
 
 
