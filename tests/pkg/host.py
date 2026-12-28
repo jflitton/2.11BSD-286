@@ -44,9 +44,10 @@ import os, shutil, sys
 S3 = %r
 a = sys.argv[1:]
 there = lambda name: os.path.join(S3, name[len('s3://'):] if name.startswith('s3://') else name)
-if a[:2] == ['s3api', 'head-object']:
-    if not os.path.isfile(there(a[a.index('--bucket') + 1] + '/' + a[a.index('--key') + 1])):
-        sys.exit('An error occurred (404) when calling the HeadObject operation: Not Found')
+if a[:2] == ['s3api', 'list-objects-v2']:       # (its output with --query, as text)
+    top, prefix = there(a[a.index('--bucket') + 1]), a[a.index('--prefix') + 1]
+    keys = [os.path.relpath(os.path.join(d, f), top) for d, _, fs in os.walk(top) for f in fs]
+    print('\\n'.join(k for k in sorted(keys) if k.startswith(prefix)) or 'None')
 elif a[:2] == ['s3', 'cp'] and a[3] == '-':
     sys.stdout.buffer.write(open(there(a[2]), 'rb').read())
 elif a[:2] == ['s3', 'cp']:

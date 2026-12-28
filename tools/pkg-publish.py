@@ -1,34 +1,48 @@
 #!/usr/bin/env python3
-"""Add packages to a pkg server whose files are in S3: fetch the server's list, add these
-packages, sign the new list and upload it.
+"""Publish packages on a pkg server whose files are in S3: to its testing directory first,
+and from there to the server itself.
 
-  pkg-publish.py [-n] [-d NAME]... KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/
+  pkg-publish.py -t [-n] [-d NAME]... KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/
       [PACKAGE...]
+  pkg-publish.py -r [-n] [-d NAME]... KEYFILE s3://BUCKET[/DIR] http://SERVER[/DIR]/
 
-Reads the server's index and index.sig and checks the list is signed by KEYFILE's key
-(a key file, or a .env with PKG_KEY, as pkg-repo.py takes; or by its PKG_OLD_KEY, while
-keys are being changed, when the new list is signed with both). The signed list vouches
-for the packages already there, so they are not fetched: the new list is the old one's
-lines with a line for each new PACKAGE, signed again. A new PACKAGE's line replaces the
-line of the package's older version: a list names only the newest version of each
-package (pkg-repo.py), so the list doesn't grow with each new version. obj/pkg/site/ gets
-the new packages under All/, and the new index and index.sig. pkg-upload.sh puts up the
-new packages, reads each back, then the list. Nothing is taken off the server: an older
-version stays there, unlisted, for a pkg that read an older list. Publishing takes
-seconds, whatever the server holds.
+The directory testing/ on the server is a second repository, signed with the same key. No
+system uses it unless its /etc/pkg.conf says so, with the line
+
+  server http://SERVER[/DIR]/testing/
+
+-t makes testing's list again: the server's own list, with a line for each new PACKAGE.
+Whatever was in testing before and isn't among the PACKAGEs is no longer in it. With no
+PACKAGE, testing has the same list as the server. The server's own list is left alone.
+
+-r releases what is in testing: testing's list and signatures become the server's, byte for
+byte, and the packages the server doesn't have are fetched from testing and put up beside
+the others. So what every system gets is what was tested. -r is refused if the server's
+list has changed since -t, and would lose a package or go back to an older version: run -t
+again, test again, and then -r.
+
+Both read the server's index and index.sig, and testing's, and check that the lists are
+signed by KEYFILE's key (a key file, or a .env with PKG_KEY, as pkg-repo.py takes; or by its
+PKG_OLD_KEY, while keys are being changed, when a new list is signed with both). A signed
+list vouches for the packages it names, so those aren't fetched. A new PACKAGE's line
+replaces the line of the package's older version: a list names only the newest version of
+each package (pkg-repo.py), so the list doesn't grow with each new version. obj/pkg/site/
+gets the packages to put up under All/, and the new index and index.sig. pkg-upload.sh puts
+up the packages, reads each back, then the list. Nothing is taken off the server: an older
+version stays there, unlisted, for a pkg that read an older list.
 
 A package already on the server is fine if it's the same file, and refused if it isn't: a
-new build needs a new version. A package older than the version the list has is refused:
-no pkg would install it. If every PACKAGE is up already, and the list has no older
-versions to drop, nothing is uploaded. With no PACKAGE, pkg-publish.py only drops the
-older versions' lines, if the list has any. With -n, pkg-publish.py stops before
-uploading and leaves obj/pkg/site/ to look at.
+new build needs a new version. That goes for testing too, whose packages a test system may
+have, and a cache may keep. A package older than the version the list has is refused: no
+pkg would install it. If there is nothing to change, nothing is uploaded. With -n,
+pkg-publish.py stops before uploading and leaves obj/pkg/site/ to look at.
 
 -d drops the package NAME from the list, so that no pkg installs it any more. pkg upgrade
 removes a base- or src- package that the list no longer has, and leaves any other as it is.
 When tools/pkg-base.py stops making a package, because its files moved to another, its old
 line has to go, or new systems would get both. So a new package of the system's is refused
 while the list has a base- or src- package that pkg-base.py doesn't make, unless -d drops it.
+-r wants the same -d again, before it drops anything from the server's list.
 
 A server with no list yet is started with pkg-repo.py and pkg-upload.sh (docs/release.md).
 """
@@ -37,6 +51,7 @@ import hashlib, importlib.util, os, shutil, subprocess, sys, tarfile, time, urll
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.normpath(os.path.join(TOOLS, '..', 'obj', 'pkg', 'site'))
+TESTING = 'testing/'        # the directory of the server that -t publishes to
 
 sys.path.insert(0, TOOLS)
 import ed25519  # noqa: E402
@@ -50,11 +65,14 @@ def die(msg):
     sys.exit('pkg-publish: %s' % msg)
 
 
-def fetch(url):
+def fetch(url, missing=False):
+    """What url gives. With missing, None if the server has no such file."""
     try:
         with urllib.request.urlopen(url, timeout=60) as r:
             return r.read()
     except urllib.error.HTTPError as e:
+        if missing and e.code == 404:
+            return None
         die('%s: %s %s' % (url, e.code, e.reason))
     except urllib.error.URLError as e:
         die('%s: %s' % (url, e.reason))
@@ -98,6 +116,44 @@ def entries(index):
     return int(lines[1][5:]), out
 
 
+def fetch_package(url, entry):
+    """The package that entry, from the list at url, names"""
+    name, version, size, sha, path, _ = entry
+    data = fetch(url + path)
+    if len(data) != size or hashlib.blake2s(data).hexdigest() != sha:
+        die('%s%s isn\'t the file the list names' % (url, path))
+    return data
+
+
+class List:
+    """The signed list at url: its date and entries, and its files as they are. A list that
+    isn't there, if it may be missing, has no entries."""
+    def __init__(self, url, pubs, missing=False):
+        self.url, self.date, self.have, self.sig = url, 0, [], None
+        self.index = fetch(url + 'index', missing)
+        if self.index is None:
+            return
+        self.sig = fetch(url + 'index.sig')
+        if not signed_by(self.index, self.sig, pubs):
+            die('%sindex isn\'t signed by the key' % url)
+        self.date, self.have = entries(self.index)
+
+    def newest(self):
+        """each package's entry, by name: its newest version's"""
+        out = {}
+        for e in self.have:
+            if e[0] not in out or pkg_repo.debcmp(e[1], out[e[0]][1]) > 0:
+                out[e[0]] = e
+        return out
+
+
+def save(path, data):
+    path = os.path.join(SITE, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(data)
+
+
 def made():
     """the names of the packages tools/pkg-base.py makes"""
     spec = importlib.util.spec_from_file_location('pkg_base',
@@ -107,45 +163,14 @@ def made():
     return {name for name, _ in pkg_base.PACKAGES + pkg_base.SRC_PACKAGES}
 
 
-def main():
-    args = sys.argv[1:]
-    dry, drop = False, []
-    while args and args[0].startswith('-'):
-        if args[0] == '-n':
-            dry = True
-            args = args[1:]
-        elif args[0] == '-d' and len(args) > 1:
-            drop.append(args[1])
-            args = args[2:]
-        else:
-            args = []
-    if len(args) < 3:
-        sys.exit(__doc__.strip().split('\n\n')[1])
-    keyfile, dest, url, packages = args[0], args[1], args[2], args[3:]
-    if not dest.startswith('s3://'):
-        die('%s: not s3://BUCKET[/DIR]' % dest)
-    if not url.startswith('http://'):
-        die('%s: not an http:// URL (pkg can\'t use HTTPS)' % url)
-    url = url.rstrip('/') + '/'
-    pubs = [ed25519.public_key(k) for k in pkg_repo.read_keys(keyfile)]
-
-    index, sig = fetch(url + 'index'), fetch(url + 'index.sig')
-    if not signed_by(index, sig, pubs):
-        die('%sindex isn\'t signed by %s\'s key' % (url, keyfile))
-    old_date, have = entries(index)
-
-    shutil.rmtree(SITE, ignore_errors=True)
-    os.makedirs(os.path.join(SITE, 'All'))
-    print('%s: %d package(s), signed' % (url, len(have)))
+def test(server, testing, keyfile, drop, packages):
+    """-t: make testing's list in SITE, and the packages testing doesn't have. Returns what
+    is new, for the person, and the new packages' paths."""
     for name in drop:
-        if name not in [e[0] for e in have]:
+        if name not in [e[0] for e in server.have]:
             die('-d %s: the list has no package of that name' % name)
-    have = [e for e in have if e[0] not in drop]
-
-    listed = {}   # each name's newest version in the list
-    for e in have:
-        if e[0] not in listed or pkg_repo.debcmp(e[1], listed[e[0]]) > 0:
-            listed[e[0]] = e[1]
+    have = [e for e in server.have if e[0] not in drop]
+    listed = {e[0]: e[1] for e in server.newest().values() if e[0] not in drop}
     new, lines = [], []
     for p in packages:
         try:
@@ -162,7 +187,6 @@ def main():
             if any(e[3] != hashlib.blake2s(data).hexdigest() or e[4] != path for e in same):
                 die('%s %s is on the server already as a different file (%s): a new build '
                     'needs a new version' % (meta['name'], meta['version'], same[0][4]))
-            print('%s %s is on the server already' % (meta['name'], meta['version']))
             continue
         if meta['name'] in listed and pkg_repo.debcmp(meta['version'],
                                                       listed[meta['name']]) < 0:
@@ -174,8 +198,7 @@ def main():
             die('%s is given twice' % path)
         if meta['name'] in [n[2] for n in new]:
             die('%s is given twice: the list names one version of it' % meta['name'])
-        with open(os.path.join(SITE, path), 'wb') as f:
-            f.write(data)
+        save(path, data)
         new.append((path, '%s %s' % (meta['name'], meta['version']), meta['name']))
         lines.append(pkg_repo.entry(os.path.join(SITE, path), path))
     ours = made()
@@ -184,35 +207,119 @@ def main():
         if gone:
             die('the list has packages that pkg-base.py no longer makes: %s. To drop them, '
                 'add %s' % (', '.join(gone), ' '.join('-d ' + name for name in gone)))
-    dropped = len(have) + len(lines) - len(pkg_repo.newest([e[5] for e in have] + lines))
-    if not new and not dropped and not drop:
-        print('pkg-publish: nothing new')
-        return
-
+    lines = sorted(pkg_repo.newest([e[5] for e in have] + lines),
+                   key=lambda l: l.split('\t')[5])
+    if lines == [e[5] for e in testing.have]:
+        return None, []
     date = int(time.time())
-    if date < old_date:
+    if date < max(server.date, testing.date):
         die('the new list would be dated %d, before the old one\'s %d: pkg would refuse it '
-            '(is this machine\'s clock right?)' % (date, old_date))
-    lines = sorted([e[5] for e in have] + lines, key=lambda l: l.split('\t')[5])
-    pkg_repo.write(SITE, lines, keyfile, date)   # (which drops the older versions)
+            '(is this machine\'s clock right?)' % (date, max(server.date, testing.date)))
+    pkg_repo.write(SITE, lines, keyfile, date)
+    # The packages testing's old list names are there. Of the others, those that aren't new
+    # come from the server.
+    there = {(e[4], e[3]) for e in testing.have}
+    paths = []
+    for e in entries(open(os.path.join(SITE, 'index'), 'rb').read())[1]:
+        if (e[4], e[3]) not in there:
+            paths.append(e[4])
+            if e[4] not in [n[0] for n in new]:
+                save(e[4], fetch_package(server.url, e))
+    return change([n[1] for n in new], drop), paths
+
+
+def release(server, testing, drop):
+    """-r: put testing's list and signatures in SITE, as they are, and the packages the
+    server doesn't have. Returns as test does."""
+    if testing.index is None:
+        die('%s has no list: there is nothing in testing (-t puts it there)' % testing.url)
+    old, new = server.newest(), testing.newest()
+    again = 'Put the packages in testing again (-t), and test them'
+    for name in sorted(old):
+        if name not in new:
+            if name not in drop:
+                die('the server has %s %s, and testing does not. To drop it from the '
+                    'server\'s list, add -d %s. If it is newer than testing: %s' %
+                    (name, old[name][1], name, again[0].lower() + again[1:]))
+        elif pkg_repo.debcmp(new[name][1], old[name][1]) < 0:
+            die('the server has %s %s, and testing has the older %s. %s' %
+                (name, old[name][1], new[name][1], again))
+        elif new[name][1] == old[name][1] and new[name][5] != old[name][5]:
+            die('%s %s in testing is not the server\'s. %s' % (name, new[name][1], again))
+    for name in drop:
+        if name not in old:
+            die('-d %s: the list has no package of that name' % name)
+        if name in new:
+            die('-d %s: testing has it. %s' % (name, again))
+    if [e[5] for e in testing.have] == [e[5] for e in server.have]:
+        return None, []
+    if testing.date < server.date:
+        die('the server\'s list is newer than testing\'s. %s' % again)
+    save('index', testing.index)
+    save('index.sig', testing.sig)
+    add = [e for e in testing.have if e not in server.have]
+    for e in add:
+        save(e[4], fetch_package(testing.url, e))
+    return change(['%s %s' % e[:2] for e in add], drop), [e[4] for e in add]
+
+
+def change(new, drop):
+    """What a new list changes in the server's, in words"""
     what = []
     if new:
-        what.append('add %s' % ', '.join(n[1] for n in new))
+        what.append('add %s' % ', '.join(new))
     if drop:
         what.append('drop %s from the list' % ', '.join(drop))
-    if dropped:
-        what.append('drop %d older version(s) from the list' % dropped)
-    what = ' and '.join(what)
-    if dry:
-        print('pkg-publish: would %s; %s is ready, not uploaded (-n)' % (what, SITE))
+    return ' and '.join(what) or 'match the server\'s own list'
+
+
+def main():
+    args = sys.argv[1:]
+    dry, drop, how = False, [], []
+    while args and args[0].startswith('-'):
+        if args[0] == '-n':
+            dry = True
+            args = args[1:]
+        elif args[0] in ('-t', '-r'):
+            how.append(args[0])
+            args = args[1:]
+        elif args[0] == '-d' and len(args) > 1:
+            drop.append(args[1])
+            args = args[2:]
+        else:
+            args = []
+    if len(args) < 3 or len(how) != 1 or how == ['-r'] and len(args) > 3:
+        sys.exit(__doc__.strip().split('\n\n')[1])
+    keyfile, dest, url, packages = args[0], args[1].rstrip('/'), args[2], args[3:]
+    if not dest.startswith('s3://'):
+        die('%s: not s3://BUCKET[/DIR]' % dest)
+    if not url.startswith('http://'):
+        die('%s: not an http:// URL (pkg can\'t use HTTPS)' % url)
+    url = url.rstrip('/') + '/'
+    pubs = [ed25519.public_key(k) for k in pkg_repo.read_keys(keyfile)]
+
+    server, testing = List(url, pubs), List(url + TESTING, pubs, missing=True)
+    print('%s: %d package(s), signed' % (url, len(server.have)))
+    shutil.rmtree(SITE, ignore_errors=True)
+    os.makedirs(os.path.join(SITE, 'All'))
+    if how == ['-t']:
+        what, paths = test(server, testing, keyfile, drop, packages)
+        who, dest, url = 'testing', dest + '/' + TESTING.rstrip('/'), testing.url
+    else:
+        what, paths = release(server, testing, drop)
+        who = 'the server'
+    if what is None:
+        print('pkg-publish: nothing new: %s has this list already' % who)
         return
-    # (with no new package, only the list goes up: it names only packages the old signed
-    # list named, which are on the server)
+    if dry:
+        print('pkg-publish: %s would %s; %s is ready, not uploaded (-n)' % (who, what, SITE))
+        return
+    # (with no new package, only the list goes up: the packages it names are there)
     r = subprocess.run(['sh', os.path.join(TOOLS, 'pkg-upload.sh')] +
-                       ([] if new else ['-l']) + [SITE, dest, url] + [n[0] for n in new])
+                       ([] if paths else ['-l']) + [SITE, dest, url] + paths)
     if r.returncode:
         sys.exit(r.returncode)
-    print('pkg-publish: done: %s' % what)
+    print('pkg-publish: done: %s (%s)' % (what, who))
 
 
 if __name__ == '__main__':

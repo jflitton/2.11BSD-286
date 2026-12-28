@@ -25,9 +25,10 @@
 # list isn't signed, and works when run again. Nothing is deleted: a pkg that read an older list
 # still fetches what it names.
 #
-# Needs the AWS CLI, signed in as someone who may read, list and write the bucket (without
-# listing, S3 answers 403 for a file that isn't there, which pkg-upload.sh takes as an error,
-# not as a new package).
+# Packages are read and put up eight at a time: each takes the AWS CLI a second or two, most of
+# it spent starting.
+#
+# Needs the AWS CLI, signed in as someone who may read, list and write the bucket.
 
 set -e
 LONG="public, max-age=31536000, immutable"
@@ -67,28 +68,35 @@ for p in $CHECK; do
     [ -f "$SITE/$p" ] || die "$SITE/$p is in the list but isn't there"
 done
 
-NEW=
-for p in $CHECK; do
-    if err=$(aws s3api head-object --bucket "$BUCKET" --key "$PREFIX$p" 2>&1 >/dev/null); then
-        aws s3 cp "s3://$BUCKET/$PREFIX$p" - --only-show-errors | cmp -s - "$SITE/$p" ||
-            die "$PREFIX$p is in the bucket already, and different: a new build needs a new version"
-    else
-        # only a 404 means it isn't there: an expired sign-in or a failed connection says
-        # nothing about what's in the bucket, so it mustn't make a package look new
-        case $err in
-            *"(404)"*) NEW="$NEW $p" ;;
-            *) die "can't tell whether $PREFIX$p is in the bucket: $(echo $err)" ;;
-        esac
-    fi
-done
-for p in $NEW; do
-    aws s3 cp "$SITE/$p" "s3://$BUCKET/$PREFIX$p" --only-show-errors \
-        --cache-control "$LONG" --content-type application/octet-stream
-done
-for p in $NEW; do   # (a new path: no cache has it, so this reads what went up)
-    curl -sf "$URL$p" | cmp -s - "$SITE/$p" ||
-        die "$URL$p doesn't come back as sent; the list is left as it was"
-done
+# each COMMAND PATH...: run the shell command COMMAND for each PATH, as $1, eight at a time.
+# Fails if any of them did.
+each() {
+    c=$1
+    shift
+    [ $# -eq 0 ] || printf '%s\n' "$@" | xargs -n 1 -P 8 sh -c "$c" pkg-upload
+}
+export BUCKET PREFIX SITE URL LONG
+
+# An expired sign-in or a failed connection says nothing about what's in the bucket, so it
+# must stop the script here, and not make every package look new.
+NEW= OLD=
+if [ -n "$CHECK" ]; then
+    HAVE=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$PREFIX" \
+        --query 'Contents[].[Key]' --output text) || die "can't tell what is in s3://$DEST"
+    for p in $CHECK; do
+        if echo "$HAVE" | grep -qxF "$PREFIX$p"; then OLD="$OLD $p"; else NEW="$NEW $p"; fi
+    done
+fi
+each 'aws s3 cp "s3://$BUCKET/$PREFIX$1" - --only-show-errors | cmp -s - "$SITE/$1" || {
+        echo "pkg-upload: $PREFIX$1 is in the bucket already, and different" >&2; exit 1; }' $OLD ||
+    die "a new build needs a new version"
+each 'aws s3 cp "$SITE/$1" "s3://$BUCKET/$PREFIX$1" --only-show-errors \
+        --cache-control "$LONG" --content-type application/octet-stream' $NEW ||
+    die "not every package went up; the list is left as it was"
+# (a new path: no cache has it, so this reads what went up)
+each 'curl -sf "$URL$1" | cmp -s - "$SITE/$1" || {
+        echo "pkg-upload: $URL$1 does not come back as sent" >&2; exit 1; }' $NEW ||
+    die "the list is left as it was"
 for f in index.sig index; do
     aws s3 cp "$SITE/$f" "s3://$BUCKET/$PREFIX$f" --only-show-errors \
         --cache-control no-cache --content-type text/plain
