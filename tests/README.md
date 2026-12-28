@@ -346,6 +346,8 @@ above cover the rest.
   - `tbl`, `eqn`, `refer`, `spell` and the other programs that documents go
     through;
   - `zic` and `zdump`, and `/usr/adm`'s `daily`, `weekly` and `monthly`;
+  - `cron`, which must notice a table that `crontab` installs in the same
+    second in which `cron` reads the tables;
   - `disklabel`, `fsck` and the older checkers, `dump`, `restor`, `rdump`,
     `gcore`, `chflags` and `fstat`, with a second disk to write labels, file
     systems and dumps on;

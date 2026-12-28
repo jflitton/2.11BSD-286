@@ -1,7 +1,8 @@
 cron
 ====
 
-cron and crontab are upstream's (Paul Vixie's), unchanged. cron makes
+cron and crontab are upstream's (Paul Vixie's), with one fix in cron,
+described at the end. cron makes
 /var/cron/tabs, where crontab keeps each user's table, and it also runs
 /etc/crontab, which is this port's own. /etc/crontab has upstream's
 lines: atrun every quarter of an hour, and /usr/adm/daily, weekly and
@@ -26,3 +27,13 @@ clock chip's time to be universal time, so the test harness's 86Box
 keeps universal time there (time_sync in tests/harness/86box.cfg). With
 local time, a root file system built west of Greenwich would be dated in
 the future.
+
+Upstream's cron can miss a table for good. It reads the tables again
+only if the time of their directory has changed, and that time is in whole
+seconds. crontab changes the directory twice: it writes a temporary file
+there, and then gives that file the table's name. If cron read the
+directory between the two, all within one second, the time stayed the
+same, and cron never saw the new table. Now cron doesn't trust a time from
+the second in which it is reading, and reads again a minute later
+(settled, database.c). cronie, the cron of many Linux systems, does the
+same. The log can then say RELOAD once more for a table.

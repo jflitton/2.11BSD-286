@@ -15,6 +15,105 @@
 kill `ps ax | awk '$NF == "cron" { print $1 }'`; echo $?
 --
 0
+=file second.c
+/*
+ * second: print the time at which the next minute begins.  If that is less
+ * than 20 seconds away, first wait until it has begun, and print the one
+ * after it.  So cron, started now, reads the tables at that time and not
+ * before.
+ * second TIME: wait until TIME.
+ * second TIME STOP FILE...: give each FILE the modification time TIME and
+ * wait until TIME.  Then hold the system's clock in that second until
+ * there is a file STOP.  sleep can end a second late, so for the last
+ * three seconds the program looks at the clock ten times a second.
+ */
+#include <sys/types.h>
+#include <sys/time.h>
+#include <stdio.h>
+
+long atol(), time();
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	struct timeval tv[2], nap;
+	long t, now;
+	int i;
+
+	now = time((long *)0);
+	if (argc == 1) {
+		while (now % 60 > 40) {
+			sleep(1);
+			now = time((long *)0);
+		}
+		printf("%ld\n", now - now % 60 + 60);
+		exit(0);
+	}
+	t = atol(argv[1]);
+	tv[0].tv_sec = tv[1].tv_sec = t;
+	tv[0].tv_usec = tv[1].tv_usec = 0;
+	for (i = 3; i < argc; i++)
+		if (utimes(argv[i], tv) < 0)
+			perror(argv[i]);
+	if (argc == 2) {
+		while ((now = time((long *)0)) < t)
+			sleep((unsigned)(t - now));
+		exit(0);
+	}
+	if (t - now > 3)
+		sleep((unsigned)(t - now - 3));
+	while (access(argv[2], 0) < 0) {
+		if (time((long *)0) >= t &&
+		    settimeofday(&tv[0], (struct timezone *)0) < 0) {
+			perror("settimeofday");
+			exit(1);
+		}
+		nap.tv_sec = 0;
+		nap.tv_usec = 100000;
+		select(0, (int *)0, (int *)0, (int *)0, &nap);
+	}
+	exit(0);
+}
+== cron-second
+# A file's time is in whole seconds.  cron must notice a table that is
+# installed after cron has read the tables, but in the same second.  cron
+# reads them when a minute begins, at time $t.  Root's first table and the
+# directory of tables have the time $t by then, as if crontab had just
+# run.  The clock stands still at $t until cron has read them and run
+# root's job, and crontab has replaced root's table and installed one for
+# daemon.  The jobs of both new tables must run a minute later.
+# /etc/crontab is out of the way, so that none of its jobs run.  The check
+# before this one has stopped cron, unless this one runs by itself.
+kill `ps ax | awk '$NF == "cron" { print $1 }'` >/dev/null 2>&1
+cc -O -o second /mnt/d/second.c
+mv /etc/crontab etc.crontab
+chmod 777 .
+tabs=/var/cron/tabs
+echo '* * * * * echo first >> /tmp/w/root' > first
+echo '* * * * * echo second >> /tmp/w/root' > again
+echo '* * * * * echo new >> /tmp/w/daemon' > new
+crontab first
+t=`./second`
+cron
+sleep 3
+./second $t stop $tabs/root $tabs &
+./second $t
+until test -s root; do :; done
+crontab again
+crontab -u daemon new
+echo > stop
+wait
+./second `expr $t + 70`
+kill `ps ax | awk '$NF == "cron" { print $1 }'`
+crontab -r
+crontab -u daemon -r
+mv etc.crontab /etc/crontab
+cat root daemon
+--
+first
+second
+new
 =file words
 pear
 apple

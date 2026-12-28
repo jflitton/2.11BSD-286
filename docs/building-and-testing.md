@@ -195,6 +195,7 @@ the automation socket.
 | `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
 | `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
+| `cron` or `crontab` | `ONLY=cron-second` of `tests/programs`, and `ONLY=cron` of `tests/network` | ¼ minute each, 3 when the build rebuilds every program |
 | `ntp`, or `/etc/rc` setting the clock with it | `ONLY=ntpset` of `tests/network` | ¾ minute, 8 when the build rebuilds every program |
 | an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503`, `3c509b` or `3c529`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses; `ONLY=netsetup` of `tests/programs` for the files `netsetup` writes | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
