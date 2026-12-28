@@ -42,14 +42,15 @@ skipped, it would run a table's every minute of it.
 The irc checks run tinyirc -dumb with an IRC server on the host
 (ircd.py), whose user bob answers what tinyirc says.  In irc, bob sends
 lines that are too long, that are cut short, and that have control
-characters in them, and tinyirc must go on as before.  In irc-nick the
-server refuses a nick, cuts the next one to 9 characters, and refuses a
-change of nick.  In irc-again it drops the connection, and tinyirc must
-connect and join both its channels again.  In irc-refused nothing listens
-on the port, whose number does not fit in an int.  tinyirc writes to its
-standard error at once, so "User is" comes before the lines that precede
-it at a terminal.  Where it wraps a line it writes a carriage return, which
-irc strips.
+characters in them, and tinyirc must go on as before.  /me needs
+somebody to tell and something to say.  In irc-nick the server refuses
+a nick, cuts the next one to 9 characters, and refuses a change of
+nick.  In irc-again it drops the connection, and tinyirc must connect
+and join both its channels again.  In irc-refused nothing listens on
+the port, whose number does not fit in an int.  tinyirc writes to its
+standard error at once, so "User is" comes before the lines that
+precede it at a terminal.  Where it wraps a line it writes a carriage
+return, which irc strips.
 
 The news check uses a news server on the host (nntpd.py), which the
 system reaches at 10.0.2.2.  The check adds the name newshost for it to
@@ -432,8 +433,8 @@ fetched-by-the-proxy
 fetched-by-the-proxy
 1
 == irc
-(sleep 3; echo "/join #one"; sleep 2; for i in hello act at escape long mode short version
-do echo $i; sleep 2; done; echo "/part #one"; sleep 2) |
+(sleep 3; echo "/me waves"; echo "/join #one"; sleep 2; echo /me; echo "/me waves at @bob"
+for i in hello act at escape long mode short version; do echo $i; sleep 2; done; echo "/part #one"; sleep 2) |
 (IRCNAME="A Tester" /usr/local/tinyirc -dumb tester 10.0.2.2 8667; echo $?) 2>&1 | tr -d '\015'
 --
 *** User is A Tester
@@ -445,6 +446,7 @@ For details please see the file COPYING.
 *** Term: vt100 80x24
 
 001 Welcome to the test network tester
+*** Nowhere to send
 = JOIN #one
 *** Now talking in #one
 332 #one The topic of #one
@@ -453,6 +455,8 @@ For details please see the file COPYING.
 366 #one End of /NAMES list.
 324 #one +nt
 *** #one formed Thu Jan  1 12:00:00 2026
+*** Unable to parse message
+* tester waves at @bob
 > hello
 <bob> hello tester, see
    http://far.test/long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-

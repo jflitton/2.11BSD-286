@@ -85,6 +85,13 @@ Leave a channel, or stop talking to a person.
 .BI /msg " nick text"
 Send one message to a person, or to a channel.
 .TP
+.BI /me " text"
+Say that you do something, to the channel or person that you are talking
+to.
+.B "/me waves"
+is shown as
+.BR "* jan waves" .
+.TP
 .BI /nick " name"
 Change your nick.
 .TP
@@ -119,8 +126,10 @@ thousands.
 .SH KEYS
 .nf
 .ta 1.5i
-^P and ^N	the line typed before, and after: 8 are kept
-^B and ^F	back and forward one character
+Up or ^P	the line typed before: 8 are kept
+Down or ^N	the line typed after
+Left or ^B	back one character
+Right or ^F	forward one character
 ^@ and ^E	the start and the end of the line
 Backspace	delete the character before the cursor
 ^D	delete the character under the cursor
@@ -130,7 +139,11 @@ Backspace	delete the character before the cursor
 ^C	leave without telling the server
 .fi
 .PP
-The arrow keys do not work.
+The arrow keys work on the console, and on a terminal that sends what a
+VT100 or
+.I xterm
+sends.
+A line longer than the screen is shown a part at a time.
 .SH OPTIONS
 .TP
 .B \-dumb
@@ -181,6 +194,7 @@ A character outside ASCII is shown as the server sent it, usually in
 UTF-8.
 The console has another character set, and shows UTF-8 as two or more
 wrong characters.
+While you type one, the cursor is too far to the right.
 .PP
 The size of a window is read only when
 .I tinyirc

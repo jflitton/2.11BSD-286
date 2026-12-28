@@ -6,7 +6,7 @@
 #define DEFAULT_COLUMNS	78
 #define USE_ANSICOLOR
 /* each line of hist adds 512 bytes to resident size */
-#define HISTLEN		8
+#define HISTLEN		9	/* 80286: 8, and the one being typed */
 #define RELEASE		"TinyIRC 1.1.1"
 /* most bytes to try to read from server at one time */
 #define IB_SIZE		4096
@@ -75,6 +75,8 @@ char *MD = "", *ME = "";	/* 80286: bold, from termcap */
 int welcome = 0;		/* 80286: the server has accepted the nick */
 int ateof = 0;			/* 80286: -dumb has read all its input */
 int nostop;			/* 80286: the shell has no job control */
+int esc = 0;			/* 80286: how much of a key's sequence is read */
+int hnew = 0;			/* 80286: the line of hist being typed */
 char *envli, *envco;
 int cursd = 0, curli = 0, curx = 0, noinput = 0, reconnect = 1;
 fd_set readfs;
@@ -736,6 +738,27 @@ void parseinput()
 	for (i = 0; i < LISTSIZE && !found; i++)
 	    found = (strncmp(clist[i], TOK[0], strlen(TOK[0])) == 0);
 	i--;
+	/* 80286: IRC has no command for /me.  It is a message that other
+	   clients show as something that you do. */
+	if (strcmp(TOK[0], "ME") == 0) {
+	    for (tmp = &linein[3]; *tmp == ' '; tmp++)
+		;
+	    if (*tmp == '\0') {
+		printf("*** Unable to parse message");
+		return;
+	    }
+	    if (obj == NULL) {
+		printf("*** Nowhere to send");
+		return;
+	    }
+	    sprintf(lineout, "PRIVMSG %s :\01ACTION %s\01\n", OBJ, tmp);
+	    outcol = printf("* %s", IRCNAME);
+	    for (j = 1; TOK[j] != NULL; j++)
+		outcol = wordwrapout(TOK[j], outcol);
+	    sendline();
+	    idletimer = time(NULL);
+	    return;
+	}
 #ifdef AUTOJOIN
 	if (!found || i == DO_JOIN || i == DO_PART) {
 #else
@@ -848,14 +871,16 @@ void ppart()
 {
     int i, x = (curx / CO) * CO;
     tputs_x(tgoto(CM, 0, LI - 1));
+    /* 80286: before the text, since after a full line the cursor is still
+       on the last character */
+    tputs_x(CE);
     for (i = x; i < x + CO && i < curli; i++)
 	mypchar(linein[i]);
-    tputs_x(CE);
     tputs_x(tgoto(CM, curx % CO, LI - 1));
 }
 void histupdate()
 {
-    linein = hist[hline];
+    strcpy(linein, hist[hline]);	/* 80286: a copy, to edit */
     curx = curli = strlen(linein);
     ppart();
 }
@@ -881,6 +906,35 @@ void userinput()
 	}
 	if (ch == '\177')
 	    ch = '\10';
+	/* 80286: an arrow key sends ESC, "[" or "O" as the terminal's mode
+	   is, and A to D.  Other keys send ESC, "[" or "O", perhaps some
+	   numbers, and one more character.  They do nothing. */
+	if (ch == '\33') {
+	    esc = 1;
+	    return;
+	}
+	if (esc == 1) {
+	    esc = 0;
+	    if (ch == '[' || ch == 'O') {
+		esc = 2;
+		return;
+	    }
+	} else if (esc == 2 && ch >= ' ') {
+	    if (ch < '@')
+		return;
+	    esc = 0;
+	    if (ch == 'A')
+		ch = '\20';
+	    else if (ch == 'B')
+		ch = '\16';
+	    else if (ch == 'C')
+		ch = '\6';
+	    else if (ch == 'D')
+		ch = '\2';
+	    else
+		return;
+	} else
+	    esc = 0;
 	switch (ch) {
 	case '\3':
 	    raise_sig(SIGINT);
@@ -903,7 +957,9 @@ void userinput()
 		    for (i = (--curx); i < curli; i++)
 			linein[i] = linein[i + 1];
 		curli--;
-		if (DC != NULL && curx % CO != CO - 1) {
+		/* 80286: a longer line has a character to bring in */
+		if (DC != NULL && curx % CO != CO - 1 &&
+		    curli < (curx / CO + 1) * CO) {
 		    tputs_x(tgoto(CM, curx % CO, LI - 1));
 		    tputs_x(DC);
 		} else
@@ -926,16 +982,27 @@ void userinput()
 	case '\6':
 	    if (curx < curli)
 		curx++;
-	    tputs_x(tgoto(CM, curx % CO, LI - 1));
+	    if (curx % CO == 0)		/* 80286: the next part of the line */
+		ppart();
+	    else
+		tputs_x(tgoto(CM, curx % CO, LI - 1));
 	    break;
 	case '\16':
+	    /* 80286: from the oldest line to the one being typed, and no
+	       further */
+	    if (hline == hnew)
+		break;
 	    if ((++hline) >= HISTLEN)
 		hline = 0;
 	    histupdate();
 	    break;
 	case '\20':
-	    if ((--hline) < 0)
-		hline = HISTLEN - 1;
+	    i = (hline == 0 ? HISTLEN : hline) - 1;
+	    if (i == hnew || *hist[i] == '\0')
+		break;
+	    if (hline == hnew)
+		strcpy(hist[hnew], linein);
+	    hline = i;
 	    histupdate();
 	    break;
 	case '\r':
@@ -945,10 +1012,13 @@ void userinput()
 	    tputs_x(tgoto(CM, 0, LI - 1));
 	    tputs_x(CE);
 	    parseinput();
-	    if ((++hline) >= HISTLEN)
-		hline = 0;
+	    /* 80286: an older line that is sent again is now the newest */
+	    strcpy(hist[hnew], linein);
+	    if ((++hnew) >= HISTLEN)
+		hnew = 0;
+	    hline = hnew;
 	    curx = curli = 0;
-	    linein = hist[hline];
+	    *linein = '\0';
 	    break;
 	case '\27':
 	    if (obj == NULL)
@@ -967,7 +1037,6 @@ void userinput()
 		    linein[++curli] = '\0';
 		    linein[curx++] = ch;
 		    mypchar(ch);
-		    tputs_x(CE);
 		} else {
 		    for (i = (++curli); i >= curx; i--)
 			linein[i + 1] = linein[i];
@@ -975,9 +1044,12 @@ void userinput()
 		    for (i = (curx % CO); i < CO &&
 			 (z = (curx / CO) * CO + i) < curli; i++)
 			mypchar(linein[z]);
-		    tputs_x(CE);
 		    curx++;
 		}
+		/* 80286: the line only grew, so CE is not needed, and on a
+		   full line it would clear the last character */
+		if (curx % CO == 0)
+		    ppart();
 	    }
 	    break;
 	}
@@ -1222,7 +1294,7 @@ For details please see the file COPYING.\n", RELEASE);
     signal(SIGTTIN, stopin);
     for (i = 0; i < HISTLEN; i++)
 	hist[i] = (char *) calloc(512, sizeof(char));
-    linein = hist[hline = 0];
+    linein = (char *) calloc(512, sizeof(char));
     while (sok) {
 	if (noinput && foreground())
 	    redraw();
@@ -1231,7 +1303,7 @@ For details please see the file COPYING.\n", RELEASE);
 	if (!noinput && !ateof)
 	    FD_SET(my_tty, &readfs);
 	if (!dumb) {
-	    timeout.tv_sec = noinput ? 1 : 61;
+	    timeout.tv_sec = noinput || esc ? 1 : 61;
 	    timeout.tv_usec = 0;
 	}
 	i = select(FD_SETSIZE, &readfs, NULL, NULL, (dumb ? NULL : &timeout));
@@ -1244,8 +1316,10 @@ For details please see the file COPYING.\n", RELEASE);
 		sok = serverinput();
 	    if (!wasdate)
 		updatestatus();
-	} else
+	} else {
+	    esc = 0;		/* 80286: that was the Esc key by itself */
 	    updatestatus();
+	}
 	if (!sok && reconnect) {
 	    close(my_tcp);	/* dead socket */
 	    if (!dumb) {

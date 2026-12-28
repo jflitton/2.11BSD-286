@@ -234,7 +234,8 @@ tinyirc jan
 ```
 
 Then type `/join ##bsd` to join a channel, and type a line to say it
-there. `/quit` leaves. `man tinyirc` lists the other commands and the keys.
+there. The Up arrow brings back a line you typed before. `/quit` leaves.
+`man tinyirc` lists the other commands and the keys.
 
 `tinyirc` has no TLS, so everything it sends can be read on the way,
 including a password. Other people on the network can see your login name,

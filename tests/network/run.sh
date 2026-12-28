@@ -116,7 +116,12 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 #   page rn shows a new user, y to read the group, n for the second
 #   article, q to leave the group, and q to leave rn.
 # - tinyirc gets a ^Z before the word "act".  root's shell is sh, which
-#   has no job control, so the ^Z must do nothing.
+#   has no job control, so the ^Z must do nothing.  The words "drop",
+#   "act" and "/quit" are typed with a letter missing, which is put in
+#   after the Left arrow.  A terminal sends an arrow as ESC [ or as
+#   ESC O, so both are used.  ESC [ 5 ~ is Page Up, which must do nothing.
+#   Two Up arrows bring back "act", to say it again.  Before "/quit" is
+#   mended, two Up and two Down arrows must come back to it.
 # - Before the telnet from the host, a loop waits until both rlogin
 #   sessions are gone: their rlogind and guest's processes.  They free
 #   their pseudo-terminals some time after the escape, and until then
@@ -127,6 +132,7 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 CTRLC=$(printf '\003')
 CTRLD=$(printf '\004')
 CTRLZ=$(printf '\032')
+ESC=$(printf '\033')
 # A news server for rn and nntpxfer on the host (nntpd.py), which the
 # system reaches at 10.0.2.2.  The news check adds the name newshost to
 # /etc/hosts and rn's server file, then removes it from /etc/hosts, so
@@ -183,9 +189,11 @@ else
     --type "Welcome to the test" '/join #one' \
     --type "#one formed" '/join #two' \
     --type "#two formed" 'escape' \
-    --type "plain text" 'drop' \
-    --type "Joined #two again" "${CTRLZ}act" \
-    --type "bob waves" '/quit' \
+    --type "plain text" "drp${ESC}[Do" \
+    --type "Joined #two again" "${CTRLZ}ct${ESC}OD${ESC}OD${ESC}[5~a" \
+    --type "bob waves" '/me waves' \
+    --type "* tester waves" "${ESC}[A${ESC}OA" \
+    --type "bob waves" "/qit${ESC}[A${ESC}[A${ESC}[B${ESC}OB${ESC}[D${ESC}[Du" \
     --type "Closing Link" 'rlogin localhost -l guest' \
     --type "$ " 'who am i; echo "rl""-in" $TERM `tty`' \
     --type "rl-in" "${CTRLD}" \
@@ -281,20 +289,23 @@ done
 # must drop the escape character from what bob says.  irc has the commands
 # of the terminal's two connections last.  On the second, tinyirc must
 # join both channels again, and still have the terminal after the ^Z.
-esc=$(printf '\033')
-for want in "$esc\[1;22r" "$esc\[0;0r" "<bob> \[2Jplain text" "\* bob waves"; do
+for want in "$ESC\[1;22r" "$ESC\[0;0r" "<bob> \[2Jplain text" "\* bob waves"; do
     if ! grep -a -q -- "$want" "$serial"; then
         echo "network: no \"$want\" in what tinyirc wrote" >&2
         exit 1
     fi
 done
 n2=$(tail -1 irc | sed 's/ .*//')
-for want in "JOIN #one" "JOIN #two" "PRIVMSG #two :act" "QUIT :"; do
+for want in "JOIN #one" "JOIN #two" "PRIVMSG #two :.ACTION waves" "QUIT :"; do
     if ! grep -q "^$n2 $want" irc; then
         echo "network: tinyirc did not send \"$want\" after the connection was dropped" >&2
         exit 1
     fi
 done
+if [ "$(grep -c "^$n2 PRIVMSG #two :act$" irc)" != 2 ]; then
+    echo "network: tinyirc did not send \"act\" twice, typed and brought back" >&2
+    exit 1
+fi
 # What the user logged in from the host saw:
 # - the login, which tcpd let through to telnetd;
 # - comsat's notice that mail had come, with a bell after the address,

@@ -57,8 +57,23 @@ These are bugs in 1.1.1 that are fixed:
 - ^Z stopped tinyirc even under sh, which has no way to start it again.
 - When it could not connect again, tinyirc left the terminal in its own
   mode.
+- In a line longer than the screen, the last character of the row was
+  cleared as it was typed, and moving or deleting past the end of the
+  row left the wrong part of the line on the screen.
+- After 8 lines, ^N went from the last line typed to the oldest one, and
+  not back to the line being typed. Sending an older line again
+  overwrote a newer one.
 - With -dumb it read the terminal even when its input was a pipe or a
   file, and looped at the end of the input. It now quits there.
+
+These are new here:
+
+- /me, which sends what other clients send for it, a CTCP ACTION.
+- The arrow keys, which do what ^P, ^N, ^B and ^F do. A terminal sends
+  them as ESC [ A or as ESC O A, as the program before tinyirc left it,
+  so both work whatever TERM is. Other keys that start with ESC [ or
+  ESC O do nothing. An ESC with nothing after it for a second is the Esc
+  key.
 
 Two things behave differently on purpose. tinyirc sent a line that
 began with "@" as hexadecimal, and read a last word that began with "@"
