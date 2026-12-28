@@ -400,6 +400,32 @@ def publishing(base):
     check(code == 0 and 'nothing new' in out, '-t with no package, when testing is the '
           'server\'s list already', out)
 
+    # The packages that a release starts from (pkg-base.py previous): the server's, but for
+    # those of the release's own version that are in testing.  pkg has a version of its own.
+    old = os.path.join(S3, 'bucket', 'old')
+    for repo, versions in ((old, {'base-mail': '1', 'games': '1', 'pkg': '1'}),
+                           (old + '/testing', {'base-mail': '2', 'games': '3', 'pkg': '5'})):
+        for name, version in versions.items():
+            build(name, version, {name: version.encode()}, repo=repo)
+        index(repo)
+    spec = importlib.util.spec_from_file_location('pkg_base', os.path.join(TOOLS, 'pkg-base.py'))
+    pkg_base = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pkg_base)
+    pkg_base.pkg_self.SRC = os.path.join(WORK, 'pkgsrc')
+    os.makedirs(pkg_base.pkg_self.SRC)
+    with open(os.path.join(pkg_base.pkg_self.SRC, 'pkg.h'), 'w') as f:
+        f.write('#define PKG_VERSION "5"\n#define ABI "x"\n')
+    with open(os.path.join(pkg_base.pkg_self.SRC, 'defaults.h'), 'w') as f:
+        f.write('#define DEFAULT_SERVER "%s/s3/bucket/old/"\n"%s"\n' % (base, pub))
+    got = []
+    for version in (None, '2', '4'):
+        pkg_base.previous(os.path.join(WORK, 'previous'), version)
+        got.append(sorted(os.listdir(os.path.join(WORK, 'previous'))))
+    check(got == [['base-mail-1.pkg', 'games-1.pkg', 'pkg-1.pkg'],
+                  ['base-mail-2.pkg', 'games-1.pkg', 'pkg-5.pkg'],
+                  ['base-mail-1.pkg', 'games-1.pkg', 'pkg-5.pkg']],
+          'a release starts from the server\'s packages, and its own that are in testing', got)
+
 
 def main():
     os.makedirs(os.path.join(ROOT, 'etc'))
