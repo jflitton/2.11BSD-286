@@ -270,7 +270,7 @@ def change(new, drop):
         what.append('add %s' % ', '.join(new))
     if drop:
         what.append('drop %s from the list' % ', '.join(drop))
-    return ' and '.join(what) or 'match the server\'s own list'
+    return ' and '.join(what)
 
 
 def main():
@@ -308,18 +308,21 @@ def main():
     else:
         what, paths = release(server, testing, drop)
         who = 'the server'
+    same = 'the server\'s own list'
     if what is None:
         print('pkg-publish: nothing new: %s has this list already' % who)
         return
     if dry:
-        print('pkg-publish: %s would %s; %s is ready, not uploaded (-n)' % (who, what, SITE))
+        print('pkg-publish: %s would %s; %s is ready, not uploaded (-n)' %
+              (who, what or 'get ' + same, SITE))
         return
     # (with no new package, only the list goes up: the packages it names are there)
+    sys.stdout.flush()
     r = subprocess.run(['sh', os.path.join(TOOLS, 'pkg-upload.sh')] +
                        ([] if paths else ['-l']) + [SITE, dest, url] + paths)
     if r.returncode:
         sys.exit(r.returncode)
-    print('pkg-publish: done: %s (%s)' % (what, who))
+    print('pkg-publish: done: %s: %s' % (who, what or same))
 
 
 if __name__ == '__main__':
