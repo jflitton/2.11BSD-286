@@ -62,7 +62,8 @@ INOPB   equ     16              ; inodes in a block
         rep movsw
         jmp     0:go
 
-go:     mov     [drive], dl
+go:     or      dl, 0x80        ; the PS/2 Model 50's BIOS passes 0
+        mov     [drive], dl
         mov     ah, 8           ; get the drive's geometry from the BIOS
         int     0x13
         jc      ioerr

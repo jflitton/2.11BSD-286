@@ -79,7 +79,7 @@ NWD		4		# IDE, MFM or RLL disks on the AT's
 				# controller, 0x1F0 and interrupt 14, and
 				# IDE disks on an XT-IDE or XT-CF card:
 				# at most 2 on each
-NSD		4		# SCSI disks, on an Adaptec 1540 or 1542
+NSD		4		# SCSI disks, on an Adaptec 1540, 1542 or 1640
 NST		2		# SCSI tapes, on the same Adaptec: at most 4
 NFL		2		# diskette drives, on the AT's controller:
 				# at most 2
@@ -113,7 +113,7 @@ NNPX		1		# the 287, if it is there: 1, or 0 to use
 # The 286's kernel always has the network, so INET must be YES.
 INET		YES		# TCP/IP
 NETHER		1		# ether pseudo-device
-NEP		1		# 3Com 3C509 Ethernet
+NEP		1		# 3Com 3C509 and 3C529 Ethernet
 NEC		1		# 3Com 3C503 Ethernet
 NNE		1		# NE1000/NE2000 Ethernet
 NSL		1		# Serial Line IP, on a serial port (slattach)

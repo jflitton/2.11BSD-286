@@ -19,9 +19,10 @@ program ends with as the result. The harness can also:
 - type at the serial port, and at a second one;
 - type on the keyboard once the screen shows a prompt;
 - let the system restart the machine;
-- give the machine an NE1000, NE2000, 3C503 or 3C509B on a network inside
-  the emulator, so that the host, the computer that runs the tests, can
-  telnet to the machine as a terminal of a given type and window size.
+- give the machine an NE1000, NE2000, 3C503, 3C509B or 3C529 on a
+  network inside the emulator, so that the host, the computer that runs
+  the tests, can telnet to the machine as a terminal of a given type and
+  window size.
 
 ## The suites
 
@@ -237,17 +238,19 @@ above cover the rest.
   and frees the segment, and must then get a fault when it uses either
   ([processes](../docs/processes.md#a-386-or-a-later-processor)).
 
-  The test then boots fourteen more times with the root file system and the
-  swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit cards, and
-  SCSI ([disks](../docs/disks.md)). On these boots the test also reads and
+  The test then boots eighteen more times with the root file system and
+  the swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit
+  cards, SCSI, and IDE and SCSI on the PS/2 Model 50 (`CPU=m50`)
+  ([disks](../docs/disks.md)). On these boots the test also reads and
   writes a partition directly and keeps files of 300K, and afterwards
-  `tools/fsck.py` checks what the kernel left on the disk. On one boot every
-  new process is made as when no memory at all is free for it, on the swap
-  device ([processes](../docs/processes.md#swapping)). On another, a
-  process forks 240 times while the swapper is short of memory, and each
-  child must have its parent's memory as it was at the `fork`.
+  `tools/fsck.py` checks what the kernel left on the disk. On one boot
+  every new process is made as when no memory at all is free for it, on
+  the swap device ([processes](../docs/processes.md#swapping)). On
+  another, a process forks 240 times while the swapper is short of
+  memory, and each child must have its parent's memory as it was at the
+  `fork`.
 
-  Eight of the fourteen boot from the hard disk itself, where the BIOS
+  Twelve of the eighteen boot from the hard disk itself, where the BIOS
   starts the boot block, which loads `/boot`, which loads `/unix`
   ([booting](../docs/boot.md)). Three others, loaded from a diskette, need
   cards that 86Box lacks, and are skipped unless the cards were added to
@@ -262,11 +265,13 @@ above cover the rest.
   addresses, which do not read 0xFF as an empty port does, and the probe
   must pass over both within 2 s.
 
-  The last two boots have an Ethernet card, and a kernel whose file was
+  The next two boots have an Ethernet card, and a kernel whose file was
   changed to say how to use the card, as `ne(4)` and `ec(4)` describe. The
   NE2000's driver must use the interrupt line it is given instead of
   looking for the card's own. The 3C503's driver must use the line it is
-  given and the card's AUI connector.
+  given and the card's AUI connector. The last boot is on the Model 50
+  with a 3C529, and the driver must read the card's port and interrupt
+  line from the card's slot.
 
   `ONLY=ram,sd sh tests/run.sh kernel` runs only the boots named. The
   names are those of the cases in `tests/kernel/run.sh`.
@@ -842,6 +847,14 @@ chipset and AMI's BIOS of 11/11/92, with a 486DX2 at 66 MHz and 64 MB
 (`tests/harness/86box-486dx.cfg`, `cs4031.nvr`). It has more memory than
 a 286 can address, and its BIOS reports 64512K above 1M. `tests/kernel`
 boots the system there.
+
+With `CPU=m50`, the machine is an IBM PS/2 Model 50 with a 10 MHz 286, a
+287 and 2 MB (`tests/harness/86box-m50.cfg`, `ibmps2_m50z.nvr`). Its slots
+are Micro Channel ones, so its IDE disk is on a McIDE, its SCSI adapter
+is an AHA-1640, and its Ethernet card is a 3C529. `--net 3c529`, which
+`NETCARD=3c529` gives, chooses this machine by itself. `runtest.py`
+writes the cards' settings to the CMOS memory, as the machine's Reference
+Diskette would.
 
 `runtest.py` changes the PS/2's CMOS memory to match the diskettes
 given with `--fda` and `--fdb`. The other machines' CMOS memory has a

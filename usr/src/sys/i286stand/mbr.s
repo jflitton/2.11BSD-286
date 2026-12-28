@@ -37,7 +37,10 @@ TABLE   equ     BASE + 446
         rep movsw
         jmp     0:go
 
-go:     mov     si, TABLE
+; The BIOS passes the drive's number in DL, but the PS/2 Model 50's
+; passes 0.  Every hard disk's number has the high bit set, so set it.
+go:     or      dl, 0x80
+        mov     si, TABLE
         mov     cx, 4
 .part:  cmp     byte [si], 0x80
         je      .boot

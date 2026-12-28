@@ -6,11 +6,11 @@
 ;       DS      where the kernel's data segment was loaded
 ;       ES:SI   struct bootinfo: where every segment was loaded
 ;
-; This code asks the BIOS how much memory there is and what display it
-; has, and enables address line 20.  It describes the kernel's segments in
-; the global descriptor table, and moves the interrupt controllers'
-; vectors clear of the processor's exceptions.  Then it enters protected
-; mode and calls main.  When main returns, this code starts the first
+; This code asks the BIOS how much memory there is, what display the
+; machine has and what kind of bus, and enables address line 20.  It
+; describes the kernel's segments in the global descriptor table, and
+; moves the interrupt controllers' vectors clear of the processor's
+; exceptions.  Then it enters protected mode and calls main.  When main returns, this code starts the first
 ; process.  Everything before the mode switch uses near jumps and calls
 ; only, because the far addresses in the kernel are protected-mode
 ; selectors, which mean nothing yet.
@@ -24,7 +24,7 @@
         extern  _main, trapret, _idt
         extern  _uslot:wrt DGROUP, _uptr:wrt DGROUP
         global  _bootinfo, _basemem, _extmem, _crtcport, _crtmode, _adapter
-        global  _biosmouse
+        global  _biosmouse, _mcabus
         global  _cpu386, _cputype
         global  _hdparm
         global  _gdt, _ktss
@@ -50,6 +50,8 @@ _adapter:
                                 ;   0 an MDA, a Hercules card or a CGA
 _biosmouse:
         resw    1               ; 1 if the BIOS found a PS/2 mouse
+_mcabus:
+        resw    1               ; 1 if the bus is Micro Channel, not AT
 _cpu386:
         resw    1               ; 1 if the processor is a 386 or later
 _cputype:
@@ -161,6 +163,24 @@ rdheads:
         jbe     .ext2
         mov     ax, 15 * 1024
 .ext2:  mov     [_extmem], ax
+
+; Is the bus Micro Channel, as in a PS/2 Model 50?  INT 15h AH=C0h gives
+; the address of the BIOS's table that describes the machine.  Bit 1 of
+; the byte at offset 5 is set for Micro Channel.  A BIOS that does not
+; know the call sets the carry flag, or returns something other than 0 in
+; AH.  Linux (setup.S) and NetBSD (mca_machdep.c) ask the same way.
+        mov     word [_mcabus], 0
+        push    es
+        mov     ah, 0xC0
+        stc
+        int     0x15
+        jc      .atbus
+        or      ah, ah
+        jnz     .atbus
+        test    byte [es:bx+5], 2
+        jz      .atbus
+        inc     word [_mcabus]
+.atbus: pop     es
 
 ; The BIOS's table for each drive on the AT disk controller: 16 bytes, at
 ; the address in INT 41h's vector for drive 0 and in INT 46h's for drive
@@ -359,18 +379,24 @@ rdheads:
 
 ; The BIOS puts the first interrupt controller at vectors 8 to 15, which
 ; are exceptions on a 286.  Reinitialize both controllers at vectors 32
-; and 40, with every request masked.
+; and 40, with every request masked.  On an AT bus the requests are edge
+; triggered.  On Micro Channel they are level triggered, and Linux's
+; time.c says that a PS/2 keeps them so whatever is written here.
 %macro  PIC 2
         mov     al, %2
         out     %1, al
         jmp     short $+2       ; give the controller time
 %endmacro
-        PIC     0x20, 0x11      ; edge triggered, cascaded, ICW4 follows
+        mov     ah, 0x11        ; edge triggered, cascaded, ICW4 follows
+        cmp     word [_mcabus], 0
+        je      .icw1
+        mov     ah, 0x19        ; level triggered
+.icw1:  PIC     0x20, ah
         PIC     0x21, T_IRQ0    ; vectors
         PIC     0x21, 0x04      ; the second controller is on request 2
         PIC     0x21, 0x01      ; 8086 mode
         PIC     0x21, 0xFF      ; mask
-        PIC     0xA0, 0x11
+        PIC     0xA0, ah
         PIC     0xA1, T_IRQ0 + 8
         PIC     0xA1, 0x02
         PIC     0xA1, 0x01

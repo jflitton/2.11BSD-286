@@ -1,7 +1,8 @@
 /*
  * The Adaptec AHA-1540 and AHA-1542 SCSI host adapters, models B, C, CF
- * and CP.  This file drives the adapter itself.  sd.c drives the disks
- * on it, and st.c the tapes.
+ * and CP, and the AHA-1640, which is a 1540 for Micro Channel.  This
+ * file drives the adapter itself.  sd.c drives the disks on it, and st.c
+ * the tapes.
  *
  * The driver handles one adapter.  It tries the six base addresses the
  * adapter can use and takes the first one where an adapter answers.
@@ -65,6 +66,8 @@ int	ahatimeout = 30;
  * (patchable)
  */
 int	ahatest = 0;
+
+extern	u_short mcabus;		/* the bus is Micro Channel (mch_start.s) */
 
 static struct mbox ahamb[2 * AHA_NMBOX];	/* out, then in */
 static u_char ahainq[36];		/* a target's INQUIRY reply */
@@ -251,7 +254,7 @@ ahasetup(how)
 	register int b = aha.a_base;
 	u_char c[5], r[4];
 	long spins;
-	int e;
+	int e, n;
 
 	if (inb(b + AHA_STAT) == 0xFF)
 		return (-1);		/* nothing answers there */
@@ -301,6 +304,14 @@ ahasetup(how)
 	}
 	aha.a_dma = r[0] & 0x80 ? 7 : r[0] & 0x40 ? 6 : r[0] & 0x20 ? 5 :
 	    r[0] & 0x01 ? 0 : -1;
+	/*
+	 * An AHA-1640 has no DMA channel.  Its slot's register 5 has its
+	 * arbitration level, 0 to 7, which says how it competes for the
+	 * bus (NetBSD's aha_mca.c).
+	 */
+	for (n = 0; mcabus && n < 8; n++)
+		if (mcapos(n, 0) == 0x1F && mcapos(n, 1) == 0x0F)
+			aha.a_dma = mcapos(n, 5) & 0x0F;
 	aha.a_irq = r[1] & 0x01 ? 9 : r[1] & 0x02 ? 10 : r[1] & 0x04 ? 11 :
 	    r[1] & 0x08 ? 12 : r[1] & 0x20 ? 14 : r[1] & 0x40 ? 15 : -1;
 	aha.a_id = r[2] & 7;
@@ -311,9 +322,12 @@ ahasetup(how)
 	/*
 	 * The adapter uses its DMA channel only to request the bus.  The
 	 * DMA controller does not drive the channel, so put the channel
-	 * in cascade mode.
+	 * in cascade mode.  On Micro Channel the DMA controller has no part
+	 * in it.
 	 */
-	if (aha.a_dma) {
+	if (mcabus)
+		;
+	else if (aha.a_dma) {
 		outb(0xD6, 0xC0 | aha.a_dma - 4);
 		outb(0xD4, aha.a_dma - 4);
 	} else {
@@ -476,19 +490,22 @@ ahaattach()
 	portclaim(aha.a_base, 4);
 	/* Each 1540 is the matching 1542 without a diskette controller. */
 	switch (aha.a_board[0]) {
+	case 'B':
+		name = "1640";
+		break;
 	case 'D':
-		name = "C";
+		name = "1542C";
 		break;
 	case 'E':
-		name = "CF";
+		name = "1542CF";
 		break;
 	case 'F':
-		name = "CP";
+		name = "1542CP";
 		break;
 	default:
-		name = "";
+		name = "1542";
 	}
-	printf("aha: AHA-1542%s at 0x%x irq %d dma %d id %d", name,
+	printf("aha: AHA-%s at 0x%x irq %d dma %d id %d", name,
 	    aha.a_base, aha.a_irq, aha.a_dma, aha.a_id);
 	/* Its AT bus on and off times, and its read/write speed there. */
 	c[0] = AC_RETSETUP;

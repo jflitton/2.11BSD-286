@@ -313,6 +313,13 @@ void	portclaim(int port, int n);
 #define	PORTCLAIM(port, n) \
 	SKcall(portclaim, sizeof(int) + sizeof(int), port, n)
 
+/*
+ * A Micro Channel card's registers (machdep.c).
+ */
+int	mcapos(int slot, int reg);
+#define	MCAPOS(slot, reg) \
+	SKcall(mcapos, sizeof(int) + sizeof(int), slot, reg)
+
 int unpbind(char __far *path, int len, struct inode **ipp,
 	    struct socket *unpsock);
 #define	UNPBIND(path, len, ipp, unpsock) \

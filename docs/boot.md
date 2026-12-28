@@ -62,11 +62,13 @@ Three programs run in turn, and each one loads the next:
 | `hdboot.s` | the first sector of the system's PC partition, which is the first sector of the file system in partition `a` | finds `/boot` in that file system and loads it |
 | `boot.c`, `srt0.s` | the file `/boot` | asks what to load, loads the kernel from the file system, builds the table and starts the kernel |
 
-The BIOS starts `mbr.s`. On a disk used entirely by the system, the
-BIOS starts `hdboot.s` instead. `mbr.s` does what every PC operating
-system expects of the disk's first sector, so another system's first
-sector works in its place, and `mbr.s` can start another system's PC
-partition.
+The BIOS starts `mbr.s`. On a disk used entirely by the system, the BIOS
+starts `hdboot.s` instead. The BIOS passes the drive's number in DL,
+except that the PS/2 Model 50's BIOS passes 0. Every hard disk's number
+has its high bit set, so both programs set that bit in DL. `mbr.s` does
+what every PC operating system expects of the disk's first sector, so
+another system's first sector works in its place, and `mbr.s` can start
+another system's PC partition.
 
 `hdboot.s` has to fit in 446 bytes, which is what the sector holds
 besides a partition table. The partition table's space must stay empty
@@ -259,8 +261,9 @@ root is on its second disk.
 [`sys/i286/mch_start.s`](../usr/src/sys/i286/mch_start.s) starts in real
 mode and does these things there:
 
-- It asks the BIOS for the memory size, what display the machine has and
-  whether the BIOS found a PS/2 mouse.
+- It asks the BIOS for the memory size, what display the machine has,
+  whether the BIOS found a PS/2 mouse, and whether the machine has
+  [Micro Channel](#micro-channel).
 - It copies the BIOS's tables for the AT disk controller's two drives.
 - It loads any RAM disk image above 1M.
 - It enables address line 20, and moves the interrupt controllers'
@@ -272,6 +275,28 @@ the first process and becomes the swapper. The options typed at
 argument, a decimal number. `mch_start.s`'s comments go through each
 step. The kernel uses the memory below 16 MB, which is all a 286 can
 address. If a later machine has more, the kernel leaves the rest unused.
+
+### Micro Channel
+
+Micro Channel is the bus that the PS/2 Model 50 and many later PS/2s have
+in place of the AT's. The kernel's `mcabus` is 1 on such a machine, and
+three things are different there:
+
+- A card has registers in place of jumpers. A driver reads them with
+  `mcapos` (`machdep.c`) to find its card and the card's settings.
+- An interrupt request is level-triggered, so it lasts until the device
+  drops it. `intr` keeps a request's line masked until the handler
+  returns, and each handler has its device drop the request. The clock
+  has no register for that, so its handler does it through port 0x61.
+- An adapter that moves its own data competes for the bus itself. So the
+  driver for the AHA-1640 leaves the DMA controller alone.
+
+The tests start the system on 86Box's Model 50. 86Box drops the clock's
+request by itself, and does not check how the DMA controller is set. So
+only a real machine can show that those two parts are right. Linux and
+NetBSD drop the clock's request in the same way. NetBSD's driver for the
+AHA-1640 leaves the DMA controller alone too, but Linux 2.4's sets up the
+DMA channel that the adapter reports, if it reports one.
 
 The global descriptor table's slots are in
 [`sys/i286/seg.h`](../usr/src/sys/i286/seg.h). The kernel's own segments

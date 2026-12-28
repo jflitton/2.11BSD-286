@@ -1,11 +1,11 @@
 .\" Public Domain.
 .\"
-.\"	@(#)aha.4	1.0 (2.11BSD) 2026/12/22
+.\"	@(#)aha.4	1.1 (2.11BSD) 2026/12/28
 .\"
-.TH AHA 4 "December 22, 2026"
+.TH AHA 4 "December 28, 2026"
 .UC 2
 .SH NAME
-aha \- Adaptec AHA-1540 and AHA-1542 SCSI host adapter
+aha \- Adaptec AHA-1540, AHA-1542 and AHA-1640 SCSI host adapters
 .SH SYNOPSIS
 .ft B
 .nf
@@ -20,12 +20,14 @@ aha \- Adaptec AHA-1540 and AHA-1542 SCSI host adapter
 The
 .I aha
 driver runs the Adaptec AHA-1540 and AHA-1542 SCSI host adapters, models
-B, C, CF and CP, for the drivers of the SCSI disks,
+B, C, CF and CP, and the AHA-1640, for the drivers of the SCSI disks,
 .IR sd (4),
 and the SCSI tapes,
 .IR st (4).
 It is in the kernel if NSD or NST is not 0.
 It has no special file of its own.
+The AHA-1640 is a 1540 for a PS/2 with Micro Channel slots, such as a
+Model 50.
 The diskette controller on a 1542 is not part of it: that is an ordinary
 PC diskette controller, and
 .IR fl (4)
@@ -42,6 +44,11 @@ IRQ 9, 10, 11, 12, 14 and 15 and DMA channels 0, 5, 6 and 7 are
 possible.
 Nothing about the adapter has to be set in the kernel, but no other card
 may use the same ports, IRQ or DMA channel.
+.PP
+The PS/2's Reference Diskette sets the port and the IRQ of an AHA-1640.
+A 1640 has no DMA channel.
+It has an arbitration level in its place, which says how it competes with
+other cards for the bus.
 .PP
 The adapter moves data to and from memory by itself, without the
 processor.
@@ -97,20 +104,21 @@ sd(4),
 st(4),
 sysctl(8)
 .SH DIAGNOSTICS
-\fBaha: AHA-1542%s at 0x%x irq %d dma %d id %d, bus on %d off %d us,
+\fBaha: AHA-%s at 0x%x irq %d dma %d id %d, bus on %d off %d us,
 %d.%d MB/s\fR.
 The adapter was found.
-The message gives its model, C, CF or CP, or nothing for a B, its first
-port, its IRQ, its DMA channel, its own SCSI ID, and the three settings
-above.
+The message gives its model, its first port, its IRQ, its DMA channel (a
+1640's arbitration level), its own SCSI ID, and the three settings above.
+The model is 1542 for a B, 1542C, 1542CF, 1542CP or 1640.
 Two rates, as in 5.0/5.7, are for reading memory and for writing it.
 An AHA-1540 is called by the name of the matching 1542, which differs
 only in having a diskette controller.
 .PP
 If no such message is printed when the system starts, the driver did not
 find an adapter.
-Check that the adapter's switches set one of the six ports above, and
-that no other card uses that port.
+Check that the adapter's switches, or for a 1640 the PS/2's Reference
+Diskette, set one of the six ports above, and that no other card uses
+that port.
 .PP
 \fBaha: at 0x%x: no irq or dma set\fR.
 The adapter is set to no IRQ, or to no DMA channel, and is not used.
@@ -174,4 +182,5 @@ Only one adapter is supported.
 .PP
 An AHA-1542CP is used with the settings on its switches; the driver
 does not set it up through Plug and Play.
-No AHA-1542CP has been tried in a real machine.
+.PP
+No AHA-1640 has been tried in a real machine.

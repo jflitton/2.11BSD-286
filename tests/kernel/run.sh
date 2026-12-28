@@ -392,9 +392,10 @@ if want mfm; then
         "$serial"
     grep -q "wd0: lost interrupt" "$serial"
     grep -q "wd0: timeout after 5 s" "$serial"
-    # The message's first letters can come apart from the rest: what init
-    # is printing just then goes out between them, from the port's FIFO.
-    grep -q "sector [0-9]*: error=10<noid>, recalibrating" "$serial"
+    # The message starts "wd0: sector 49: ", with some sector's number.
+    # Those letters can come apart: what init is printing just then goes
+    # out between them, from the port's FIFO of 16 letters.
+    grep -q "error=10<noid>, recalibrating" "$serial"
     grep -q "^wd0: parked" "$serial"
     grep -q "^wd1: parked" "$serial"
     if grep -q "cache not written" "$serial"; then
@@ -502,10 +503,10 @@ if want cards; then
         diskboot lotech wd card:lotech diskette "-g 1024,2,17" wdmulti=1
         grep -q "^wd: 8-bit IDE adapter at 0x300" \
             "$top/obj/tests/$t-lotech/serial.txt"
-        boots=twenty-three ;;
+        boots=twenty-seven ;;
     *)
         echo "kernel: this 86Box has only the XT-IDE rev 1 card: three boots skipped"
-        boots=twenty ;;
+        boots=twenty-four ;;
     esac
 fi
 
@@ -633,10 +634,48 @@ if want ahaport; then
     within ahaport 2000
 fi
 
-# The last two cases are the network cards' settings, changed in the
-# kernel's file as the manual says to change them (ne(4), ec(4)).  Each
-# boot ends when the test program starts, after the drivers have printed
-# what they found.
+# The next three cases boot the PS/2 Model 50 (CPU=m50), whose cards are
+# Micro Channel ones, from its hard disk.
+#
+#       mcaboot NAME DRIVER BUS "MKDISK OPTIONS"
+mcaboot() {
+    (
+        CPU=m50
+        export CPU
+        diskboot $1 $2 $3 disk "$4"
+    )
+}
+
+# Case mcawd: an IDE disk on a McIDE, which the driver must run as it does
+# the AT's controller.  The card's BIOS is the XTIDE Universal BIOS, and it
+# starts the disk's first sector itself.
+if want mcawd; then
+    mcaboot mcawd wd ide "-p -g 615,4,17"
+fi
+
+# Case mcasd: a SCSI disk on an AHA-1640, which the driver must name.  The
+# PS/2's own BIOS starts the disk's first sector (mbr.s) here, and it does
+# so with DL 0 and not the drive's number, 80h.
+if want mcasd; then
+    mcaboot mcasd sd scsi:330:15:5:0:DC000 "-p -g 20,64,32"
+    grep -q "^aha: AHA-1640 at 0x330 irq 15 dma 5 id 7" \
+        "$top/obj/tests/$t-mcasd/serial.txt"
+fi
+
+# Case mcawhole: the SCSI disk again with no partition table, so that the
+# PS/2's BIOS starts the system's boot block (hdboot.s) with DL 0.  The
+# adapter is set differently, with bus arbitration level 3, which is not
+# one of the 1542's DMA channels.
+if want mcawhole; then
+    mcaboot mcawhole sd scsi:230:11:3:0:DC000 "-g 20,64,32"
+    grep -q "^aha: AHA-1640 at 0x230 irq 11 dma 3 id 7" \
+        "$top/obj/tests/$t-mcawhole/serial.txt"
+fi
+
+# The last three cases are the network cards' settings.  Each boot ends
+# when the test program starts, after the drivers have printed what they
+# found.  The variables are changed in the kernel's file, as the manual
+# says to change them (ne(4), ec(4)).
 #
 #       netcard NAME CARD VARIABLE=VALUE ...
 netcard() {
@@ -660,6 +699,14 @@ fi
 if want ecaui; then
     netcard ecaui 3c503 ecirq=3 ecaui=1
     grep -q "^ec0 at 0x300 irq 3: .*, AUI" "$top/obj/tests/$t-ecaui/serial.txt"
+fi
+
+# Case mcaep: a 3C529 in the Model 50, set to port 0xA00 and IRQ 10.  The
+# driver must read both from the card's slot.  This Model 50 has 2 MB, so
+# the swap area in memory is smaller here.
+if want mcaep; then
+    netcard mcaep 3c529:A00:10 rdswap=1000
+    grep -q "^ep0 at 0xA00 irq 10: .*, BNC" "$top/obj/tests/$t-mcaep/serial.txt"
 fi
 
 if [ -n "$ONLY" ]; then

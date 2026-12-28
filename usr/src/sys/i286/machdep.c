@@ -873,6 +873,40 @@ portclaim(int port, int n)
 }
 
 /*
+ * Return register reg of the card in a Micro Channel slot, numbered from
+ * 0, or -1 if the machine's bus is not Micro Channel.  A card has these
+ * registers in place of jumpers.  0 and 1 hold the card's ID, and both
+ * read 0xFF in an empty slot.  Bit 0 of register 2 is set if the card is
+ * switched on.  The rest of 2 to 5 is what the machine's setup program
+ * chose for the card, and the card's driver knows what each bit means.
+ *
+ * Port 0x96 puts one slot's card in setup mode, where its registers are
+ * at 0x100.  Port 0x94 does the same for the system board, which must not
+ * be in setup mode at the same time (Linux's mca.c).  The network's
+ * drivers reach this with SKcall (net_mac.h).
+ */
+#define	MCA_BOARD	0x94
+#define	MCA_SLOT	0x96
+#define	MCA_POS		0x100
+
+int
+mcapos(int slot, int reg)
+{
+	extern u_short mcabus;
+	register int s, v;
+
+	if (!mcabus)
+		return (-1);
+	s = intsoff();
+	outb(MCA_BOARD, 0xFF);
+	outb(MCA_SLOT, 8 | slot);
+	v = inb(MCA_POS + reg);
+	outb(MCA_SLOT, 0);
+	intson(s);
+	return (v);
+}
+
+/*
  * Find the disks, before the network's drivers look for their cards
  * (main).  An installed system has already found the disk its root is
  * on.
