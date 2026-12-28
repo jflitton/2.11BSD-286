@@ -15,7 +15,7 @@ repository, with its own key.  /s3/ is what the aws command below has put
 in its bucket.  The server has no file whose name is in
 MISSING, which is how a test makes one package fail to arrive.
 """
-import contextlib, gzip, http.server, importlib.util, io, os, random, re, shutil, signal
+import contextlib, gzip, http.server, importlib.util, io, os, pty, random, re, shutil, signal
 import subprocess, sys, tarfile, tempfile
 import threading
 import time
@@ -77,6 +77,33 @@ def pkg(*args, root=True, cwd=None, split=False, input='', path=None):
                        capture_output=True, text=True, input=input, env=env)
     return (p.returncode, p.stdout, p.stderr) if split else (p.returncode,
                                                              p.stdout + p.stderr)
+
+
+def on_terminal(*args, stdout=True):
+    """pkg's exit status, what a terminal shows of its messages, as lines, and, unless
+    stdout is the terminal too, its output"""
+    master, slave = pty.openpty()
+    p = subprocess.Popen([PKG, '-r', ROOT] + list(args), stdin=subprocess.DEVNULL,
+                         stdout=slave if stdout else subprocess.PIPE, stderr=slave)
+    os.close(slave)
+    seen = b''
+    while True:
+        try:
+            more = os.read(master, 4096)
+        except OSError:         # Linux's end of a terminal nobody has open
+            more = b''
+        if not more:
+            break
+        seen += more
+    os.close(master)
+    out = '' if stdout else p.stdout.read().decode()
+    lines = []
+    for line in seen.decode().replace('\r\n', '\n').split('\n'):
+        shown = ''
+        for part in line.split('\r'):   # each starts again at the left, over the last
+            shown = part + shown[len(part):]
+        lines.append(shown.rstrip())
+    return p.wait(), lines, seen.decode(), out
 
 
 def tool(*args):
@@ -653,6 +680,10 @@ def main():
     # checking
     code, out = pkg('check', '-s')
     check(code == 0 and out == '', 'check -s', out)
+    code, lines, seen, _ = on_terminal('check')
+    check(code == 0 and '[1/1] Checking hello' in seen and
+          lines == ['1 package checked, nothing changed.', ''],
+          'check on a terminal says how far it is, and what it found', seen)
     readme = os.path.join(ROOT, 'usr/local/share/hello/README')
     with open(readme, 'w') as f:
         f.write('Says hullo.\n')
@@ -661,6 +692,14 @@ def main():
     check(code == 1 and out == 'hello-1.0: checksum mismatch for '
           '/usr/local/share/hello/README\n' + repair,
           'check finds a change, and says how to put the file back', out)
+    code, lines, seen, _ = on_terminal('check')
+    check(code == 1 and lines == (out.replace(repair, '1 package checked, 1 with problems.\n') +
+                                  repair).split('\n'),
+          '...on a line of its own on a terminal', seen)
+    code, lines, seen, alone = on_terminal('check', stdout=False)
+    check(code == 1 and alone == out and
+          lines == ['1 package checked, 1 with problems.', ''],
+          '...and with the output in a file, the terminal has the rest', (seen, alone))
     with open(readme, 'w') as f:
         f.write('Says hello.\n')
     os.chmod(hello, 0o700)
