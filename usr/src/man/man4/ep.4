@@ -1,17 +1,17 @@
 .\" Public Domain.
 .\"
-.\"	@(#)ep.4	1.0 (2.11BSD) 2026/12/22
+.\"	@(#)ep.4	1.1 (2.11BSD) 2026/12/28
 .\"
-.TH EP 4 "December 22, 2026"
+.TH EP 4 "December 28, 2026"
 .UC 2
 .SH NAME
-ep \- 3Com EtherLink III (3C509) Ethernet cards
+ep \- 3Com EtherLink III (3C509, 3C529) Ethernet cards
 .SH SYNOPSIS
 .ft B
 .nf
 /sys/conf/PC:
 .ta .5i +\w'NEP  'u +\w'\fIep_cards\fP  'u
-	NEP	\fIep_cards\fP	# 3Com 3C509 Ethernet
+	NEP	\fIep_cards\fP	# 3Com 3C509 and 3C529 Ethernet
 .fi
 .DT
 .ft R
@@ -19,10 +19,12 @@ ep \- 3Com EtherLink III (3C509) Ethernet cards
 The
 .I ep
 interface provides access to a 10 Mb/s Ethernet network through a 3Com
-3C509 or 3C509B card.
-The card can be in a 16-bit or an 8-bit slot.
+3C509, 3C509B or 3C529 card.
+A 3C509 can be in a 16-bit or an 8-bit slot.
+The 3C529 is the same card for a PS/2 with Micro Channel slots, such as a
+Model 50.
 .PP
-The card has no jumpers.
+A 3C509 has no jumpers.
 Its I/O port, its interrupt request (IRQ) line and the connector it uses
 are kept in a memory on the card, and 3Com's configuration program,
 which runs under DOS, sets them.
@@ -33,6 +35,11 @@ its own port.
 No list of ports has to be searched, and nothing about the card has to
 be set in the kernel.
 A 3C509B that is set for Plug and Play is found in the same way.
+.PP
+A 3C529 has no jumpers either.
+The PS/2's Reference Diskette sets its I/O port, its IRQ and its
+connector, with the card's own option diskette.
+The driver reads the settings from the card's slot.
 .PP
 A card that is set to IRQ 2 is on IRQ 9, which is the same line.
 .PP
@@ -68,7 +75,12 @@ The card was found, with the port, the IRQ and the Ethernet address
 shown.
 The last word is the connector it is set to use: 10baseT, AUI or BNC.
 If it is not the one the network's cable is in, choose another with
-3Com's configuration program.
+3Com's configuration program, or for a 3C529 with the PS/2's Reference
+Diskette.
+.PP
+\fBep in slot %d: not set up\fR.
+The 3C529 in this slot is turned off, and is not used.
+Set it up with the PS/2's Reference Diskette.
 .PP
 \fBep at 0x%x: port taken\fR.
 The card is set to ports that the driver of another card uses, and is
@@ -111,6 +123,8 @@ No driver found a card.
 .SH BUGS
 The card receives only frames sent to its own address and to all
 machines, because the driver does not support multicast addresses.
+.PP
+No 3C529 has been tried in a real machine.
 .PP
 A card on IRQ 3 takes the IRQ of COM2, which then cannot be opened; see
 .IR com (4).

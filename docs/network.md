@@ -12,7 +12,7 @@ Internet protocols (IP, ICMP, UDP and TCP), ARP, raw sockets, the
 routing table and Unix-domain sockets. Along with them come the loopback
 interface, SLIP (IP over a serial port), eight pseudo-terminals, and
 drivers for three kinds of Ethernet card: the NE1000 and NE2000 and
-their many clones, 3Com's 3C503, and 3Com's 3C509.
+their many clones, 3Com's 3C503, and 3Com's 3C509 and 3C529.
 
 The sockets and protocols are the code that the PDP-11 runs, from
 upstream (2.11BSD as distributed), with changes where that code assumed
@@ -215,7 +215,7 @@ The system has three Ethernet drivers, one for each kind of card:
 
 | Interface | Cards | Driver | Count in `sys/conf/PC` |
 |---|---|---|---|
-| `ep0` | 3Com EtherLink III: 3C509, 3C509B | `if_ep.c` | `NEP` |
+| `ep0` | 3Com EtherLink III: 3C509, 3C509B, 3C529 | `if_ep.c` | `NEP` |
 | `ec0` | 3Com EtherLink II: 3C503 | `if_ec.c`, `dp8390.c` | `NEC` |
 | `ne0` | NE1000, NE2000 and their clones | `if_ne.c`, `dp8390.c` | `NNE` |
 
@@ -228,16 +228,16 @@ Ethernet header on a packet and queues the packet. Each of upstream's
 drivers has its own copy of that routine.
 
 At boot `netstart` (`net_sys.c`) looks for one kind of card after
-another. It looks for the 3C509s first, because they are found through a
-port of their own, without touching any card's ports. The 3C503s come
-next, and the NE1000s and NE2000s last. Each driver claims the ports of
-the cards it finds (`portclaim`), and the later probes leave claimed
-ports alone (`portbusy`). The disk drivers have claimed their ports by
-then. The table of claimed ports belongs to the kernel (`machdep.c`),
-and the network reaches the table with `SKcall`. The 3C503's probe only
-reads until it has seen the card's gate array at 0x400 above the card,
-while the NE2000's probe writes to the ports it tries. If no card is
-found the kernel says `no Ethernet card found`.
+another. It looks for the 3C509s and 3C529s first, because it finds them
+without touching any other card's ports. The 3C503s come next, and the
+NE1000s and NE2000s last. Each driver claims the ports of the cards it
+finds (`portclaim`), and the later probes leave claimed ports alone
+(`portbusy`). The disk drivers have claimed their ports by then. The
+table of claimed ports belongs to the kernel (`machdep.c`), and the
+network reaches the table with `SKcall`. The 3C503's probe only reads
+until it has seen the card's gate array at 0x400 above the card, while
+the NE2000's probe writes to the ports it tries. If no card is found the
+kernel says `no Ethernet card found`.
 
 The NE2000's driver finds the card's interrupt request line itself
 (`ne_findirq` in `if_ne.c`). It has the card make a request, and looks in
@@ -266,11 +266,12 @@ with `SUPERFUN`, in the same way that `timeout` is given a function for
 `softclock`, and `intr` sees the mark ([processes](processes.md)).
 `setirq` refuses an interrupt line that already has a handler. The
 second serial port takes its line, 3, when the port is first opened, so
-the port fails to open with `EBUSY` if a card has that line. Every
-card's request to the 8259, the PC's interrupt controller, is
+the port fails to open with `EBUSY` if a card has that line. On an AT's
+bus every card's request to the 8259, the PC's interrupt controller, is
 edge-triggered, so each driver makes sure a request is not lost while
 the card still wants service. Once a second, a watchdog does any work
-whose interrupt was lost.
+whose interrupt was lost. On Micro Channel the requests are
+level-triggered ([booting](boot.md#micro-channel)).
 
 ### DHCP
 
@@ -421,6 +422,23 @@ The driver has run on 86Box's 3C509B, with the EEPROM it ships with:
 port 0x300, line 10 and Plug and Play on, through all of
 `tests/network` (`NETCARD=3c509b`). It has also run on a real 3C509B-C,
 from the install diskette and in the installed system.
+
+### The 3C529
+
+The 3C529 is the 3C509 for Micro Channel, the bus of the PS/2 Model 50
+and many later PS/2s. It has no ID port. The machine's Reference Diskette
+chooses the card's port, interrupt line and connector, and the BIOS puts
+them in the registers of the card's slot each time the machine starts.
+`if_ep.c` looks in each slot for the IDs that the 3C529s have, and reads
+the settings from the slot's registers (`mcapos` in `machdep.c`) and the
+Ethernet address from the card's EEPROM. After that it runs the card as
+it runs a 3C509. If the setup program has turned the card off, the driver
+prints `ep in slot 1: not set up` and does not use it.
+
+The driver has run on 86Box's 3C529 in a Model 50, at port 0x200 and line
+3, through all of `tests/network` and `tests/system` (`NETCARD=3c529`).
+`tests/kernel` also starts the Model 50 with the card at port 0xA00 and
+line 10. No real 3C529 has been tried.
 
 ## SLIP
 

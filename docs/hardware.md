@@ -27,9 +27,11 @@ looks for.
 | XT-IDE | `wd` | Works |
 | XT-CF | `wd` | Emulator only |
 | Lo-tech 8-bit IDE adapter | `wd` | Emulator only |
+| McIDE, an IDE controller for Micro Channel | `wd` | Emulator only |
 | Adaptec AHA-1542CF | `aha` | Works |
 | Adaptec AHA-1542CP | `aha` | Works |
 | Adaptec AHA-1540B, 1540C, 1542B and 1542C | `aha` | Not tried |
+| Adaptec AHA-1640, for Micro Channel | `aha` | Emulator only |
 
 ZuluSCSI, which imitates SCSI disks and keeps the data on a memory card,
 works with the Adaptec cards. BlueSCSI does the same job, and has not been
@@ -43,8 +45,16 @@ tried.
 | D-Link DE-220PT | `ne` | Works | with Plug and Play turned off |
 | PicoMEM's NE2000 | `ne` | Works | |
 | 3Com 3C509 and 3C509B | `ep` | Works | |
+| 3Com 3C529, for Micro Channel | `ep` | Emulator only | |
 | 3Com 3C503, 8-bit | `ec` | Emulator only | |
 | 3Com 3C503, 16-bit | `ec` | Not tried | |
+
+Some PS/2s, such as the Model 50, have Micro Channel slots, which take
+only cards made for Micro Channel. The three such cards in the tables
+above have been tested in 86Box's Model 50, and nobody has reported using
+the system on a real Micro Channel machine. The cards have no jumpers, so
+set them up with the machine's Reference Diskette before you start the
+system.
 
 ## Video cards
 

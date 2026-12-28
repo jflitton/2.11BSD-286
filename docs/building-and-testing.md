@@ -129,7 +129,7 @@ These are the names of the device counts:
 | `NFL`, `NRD` | diskette drives and RAM disks |
 | `NCOM`, `NLP` | serial ports and parallel ports |
 | `NPSM`, `NNPX` | the PS/2 mouse port and the 287 |
-| `NEP`, `NEC`, `NNE` | 3C509s, 3C503s, and NE1000s and NE2000s |
+| `NEP`, `NEC`, `NNE` | 3C509s and 3C529s, 3C503s, and NE1000s and NE2000s |
 | `NSL`, `NPTY` | SLIP interfaces and pseudo-terminals |
 
 If a device's count is 0, its driver is left out of the kernel, and the
@@ -196,7 +196,7 @@ the automation socket.
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |
 | `cc -p`, `mcrt0.o`, the monitor, `libc_p.a` or `prof` | `tests/prof` | 3 minutes, 8¼ when the build rebuilds every program |
 | `ntp`, or `/etc/rc` setting the clock with it | `ONLY=ntpset` of `tests/network` | ¾ minute, 8 when the build rebuilds every program |
-| an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503` or `3c509b`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses; `ONLY=netsetup` of `tests/programs` for the files `netsetup` writes | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
+| an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503`, `3c509b` or `3c529`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses; `ONLY=netsetup` of `tests/programs` for the files `netsetup` writes | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the serial port driver, where the kernel prints on a terminal's port or a port is closed | `tests/serial` | ¼ minute |
 | which device `/dev/console` is, `/boot`'s options, or which lines `init` starts logins on | `tests/console`; `tests/netinstall` for the install diskette | ½ minute, 8 minutes when the build rebuilds every program; 6½ minutes |

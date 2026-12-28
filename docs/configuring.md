@@ -223,11 +223,11 @@ notes](../usr/src/local/wget/README.286) say more.
 ## The Ethernet card
 
 The system works with an NE1000, NE2000 or clone (`ne0`), a 3Com 3C503
-(`ec0`) or a 3Com 3C509 (`ep0`). `netsetup` finds the card the machine
-has and names the card's driver in `/etc/rc.conf`. On a 3C503, turn on
-the shared memory with the card's jumpers. If `netsetup` finds no card,
-`man ne`, `man ec` and `man ep` list the ports and interrupts each card
-can be set to.
+(`ec0`), or a 3Com 3C509 or 3C529 (`ep0`). `netsetup` finds the card the
+machine has and names the card's driver in `/etc/rc.conf`. On a 3C503,
+turn on the shared memory with the card's jumpers. If `netsetup` finds
+no card, `man ne`, `man ec` and `man ep` list the ports and interrupts
+each card can be set to.
 
 `netsetup` also asks whether the machine gets its address by DHCP, from
 the network's router. If you answer `y`, `netsetup` puts `address=dhcp`
@@ -239,9 +239,9 @@ fixed address instead, run `netsetup` again and answer `n`
 
 You can save 1K to 3K of memory for each driver by leaving out the
 drivers for cards the machine doesn't have. Set their counts, `NEP` (the
-3C509), `NEC` (the 3C503) and `NNE` (the NE1000 and NE2000), to 0 in
-`/usr/src/sys/conf/PC`, and build the kernel
-([building on the 286](building-on-the-286.md#the-kernel)).
+3C509 and 3C529), `NEC` (the 3C503) and `NNE` (the NE1000 and NE2000),
+to 0 in `/usr/src/sys/conf/PC`, and build the kernel ([building on the
+286](building-on-the-286.md#the-kernel)).
 
 ## SLIP
 

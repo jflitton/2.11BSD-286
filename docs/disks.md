@@ -133,11 +133,13 @@ The PC/AT's disk controller was a WD1003, which runs ST-506 drives, also
 called MFM drives. The WD1006 is the same controller for RLL drives. IDE
 drives respond at the same ports and accept the same commands. The
 driver handles that controller, at 0x1F0 with interrupt request 14, and
-its two drives. The driver also handles the two drives of an 8-bit
-XT-IDE or XT-CF card ([below](#xt-ide-and-xt-cf-cards)). It does not look
-for the second IDE channel of a later PC, at 0x170 with interrupt request
-15. If the root's disk is there, the kernel finds no disk to swap on and
-stops with `panic: swsiz`.
+its two drives. A McIDE, an IDE controller for Micro Channel, uses the
+same ports and interrupt request, so the driver runs it in the same way.
+The driver also handles the two drives of an 8-bit XT-IDE or XT-CF card
+([below](#xt-ide-and-xt-cf-cards)). It does not look for the second IDE
+channel of a later PC, at 0x170 with interrupt request 15. If the root's
+disk is there, the kernel finds no disk to swap on and stops with
+`panic: swsiz`.
 
 - The driver looks for all its drives at start-up, before the network's
   drivers look for their cards, or when the root's drive is opened, if
@@ -296,7 +298,8 @@ from the XTIDE Universal BIOS.
 
 ## The Adaptec SCSI adapter (`sys/i286at/aha.c`, `sd.c`)
 
-The driver supports the AHA-1540 and 1542, models B, C, CF and CP.
+The driver supports the AHA-1540 and 1542, models B, C, CF and CP, and
+the AHA-1640, which is a 1540 for Micro Channel.
 `aha.c` drives the adapter, `sd.c` the disks on it, and `st.c` the tapes
 ([below](#scsi-tapes-sysi286atstc)). The comment at the top of
 [`aha.c`](../usr/src/sys/i286at/aha.c) says how the driver finds the
@@ -310,6 +313,9 @@ copied.
   wait for it, which takes up to 17 s on a 25 MHz 286 when no adapter
   answers. So the driver passes at once over another card's ports, and
   over empty ports on a machine where they do not read 0xFF.
+- The machine's Reference Diskette sets up an AHA-1640. The number that
+  the driver prints as its `dma` is its place in the competition for the
+  bus, and not a DMA channel ([booting](boot.md#micro-channel)).
 - A C, CF or CP whose BIOS is set for disks over 1 GB locks its
   mailboxes against drivers that do not know about that setting. The
   driver unlocks the mailboxes.
@@ -720,14 +726,20 @@ command sent to every drive on the 2.6 GB IDE boot and the first MFM
 boot. The IDE drive takes the command and the WD1003 refuses it, and the
 driver must report neither.
 
-The emulator's adapter is a 1542CF. On a real machine with a 1542CF, the
-transfer mode that the driver reported for a disk (synchronous at 200 ns
-per byte, with an offset of 8 bytes) matched what the disk's own log
-said. The emulator's 1542CP responds only after something has configured
-it through Plug and Play. The machine's BIOS does not do that, and
-neither does this kernel. A real CP in such a machine uses the settings
-on its switches and takes the same commands as a CF, so the system runs
-on one.
+Three boots are on the PS/2 Model 50 (`CPU=m50`), from an IDE disk on a
+McIDE, and from a SCSI disk on an AHA-1640 with a partition table and
+without one. The driver must name the 1640. The Model 50's BIOS passes
+the wrong drive number to the disk's first sector, and the system must
+start all the same ([booting](boot.md)).
+
+The emulator's AT adapter is a 1542CF. On a real machine with a 1542CF,
+the transfer mode that the driver reported for a disk (synchronous at
+200 ns per byte, with an offset of 8 bytes) matched what the disk's own
+log said. The emulator's 1542CP responds only after something has
+configured it through Plug and Play. The machine's BIOS does not do
+that, and neither does this kernel. A real CP in such a machine uses the
+settings on its switches and takes the same commands as a CF, so the
+system runs on one.
 
 When a command times out, and before a crash dump, the driver resets the
 adapter and the SCSI bus. A real adapter may then set its flag that says
