@@ -11,7 +11,8 @@ can behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a
 changed after signing), /unsigned/ (no index.sig), /future/ (no
 index.sig, and a list in a format pkg doesn't read yet), /damaged/
 (packages changed after the list was made).  /second/ is another
-repository, with its own key.  The server has no file whose name is in
+repository, with its own key.  /s3/ is what the aws command below has put
+in its bucket.  The server has no file whose name is in
 MISSING, which is how a test makes one package fail to arrive.
 """
 import contextlib, gzip, http.server, importlib.util, io, os, random, re, shutil, signal
@@ -30,10 +31,30 @@ KEY = os.path.join(WORK, 'key')
 KEY2 = os.path.join(WORK, 'key2')
 CONF = os.path.join(ROOT, 'etc', 'pkg.conf')
 DB = os.path.join(ROOT, 'var', 'db', 'pkg')
+S3 = os.path.join(WORK, 's3')
 META = b'format 1\nname evil\nversion 1\ncomment x\nabi 2.11BSD:1:i286\n'
 MISSING = set()         # files the server answers 404 for
 passed = failed = 0
 date = 1764900000       # each list's date: one later than the last, unless told
+
+
+# The aws command that tools/pkg-upload.sh runs, for a bucket that is a directory in S3
+AWS = """#!%s -I
+import os, shutil, sys
+S3 = %r
+a = sys.argv[1:]
+there = lambda name: os.path.join(S3, name[len('s3://'):] if name.startswith('s3://') else name)
+if a[:2] == ['s3api', 'head-object']:
+    if not os.path.isfile(there(a[a.index('--bucket') + 1] + '/' + a[a.index('--key') + 1])):
+        sys.exit('An error occurred (404) when calling the HeadObject operation: Not Found')
+elif a[:2] == ['s3', 'cp'] and a[3] == '-':
+    sys.stdout.buffer.write(open(there(a[2]), 'rb').read())
+elif a[:2] == ['s3', 'cp']:
+    os.makedirs(os.path.dirname(there(a[3])), exist_ok=True)
+    shutil.copyfile(a[2], there(a[3]))
+else:
+    sys.exit('aws: not a command this test knows: %%s' %% a)
+""" % (sys.executable, S3)
 
 
 def check(ok, what, detail=''):
@@ -169,7 +190,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(302, headers=[('Location', '/plain/' + rel)])
         if mode == 'https':
             return self.send(301, headers=[('Location', 'https://example.com/' + rel)])
-        full = os.path.join(REPO2 if mode == 'second' else REPO, rel)
+        full = os.path.join({'second': REPO2, 's3': S3}.get(mode, REPO), rel)
         if '..' in rel or not os.path.isfile(full) or os.path.basename(rel) in MISSING:
             return self.send(404, b'not here')
         if mode in ('unsigned', 'future') and rel == 'index.sig':
@@ -246,6 +267,137 @@ def stopped_add(path, sig, ready):
     out = p.stdout.read()
     os.unlink(fifo)
     return ok, p.returncode, out
+
+
+def publishing(base):
+    """tools/pkg-publish.py, with a server whose bucket is a directory: a new package goes
+    to the server's testing directory (-t), a system that uses that directory gets it, and
+    then the same files become the server's own (-r)."""
+    live, testing = os.path.join(S3, 'bucket', 'sys'), os.path.join(S3, 'bucket', 'sys/testing')
+    url = base + '/s3/bucket/sys/'
+    new = os.path.join(WORK, 'new')
+    root = os.path.join(WORK, 'root3')
+    bin = os.path.join(WORK, 'bin')
+    for d in (bin, os.path.join(root, 'etc')):
+        os.makedirs(d)
+    with open(os.path.join(bin, 'aws'), 'w') as f:
+        f.write(AWS)
+    os.chmod(os.path.join(bin, 'aws'), 0o755)
+    pub = tool(os.path.join(TOOLS, 'pkg-repo.py'), 'pubkey', KEY).strip()
+
+    def publish(*args):
+        """pkg-publish.py's status and output.  Its SITE is in WORK, not in obj."""
+        load = ('import importlib.util as u, sys; '
+                's = u.spec_from_file_location("p", sys.argv[1]); p = u.module_from_spec(s); '
+                's.loader.exec_module(p); p.SITE = sys.argv[2]; del sys.argv[1:3]; p.main()')
+        flags = [a for a in args if not a.endswith('.pkg')]
+        p = subprocess.run([sys.executable, '-I', '-c', load,
+                            os.path.join(TOOLS, 'pkg-publish.py'), os.path.join(WORK, 'site3')] +
+                           flags + [KEY, 's3://bucket/sys', url] +
+                           [os.path.join(new, 'All', a) for a in args if a.endswith('.pkg')],
+                           capture_output=True, text=True,
+                           env=dict(os.environ, PATH=bin + ':' + os.environ['PATH']))
+        return p.returncode, p.stdout + p.stderr
+
+    def on(server, *args):
+        """pkg on a system of its own, root3, that uses server"""
+        with open(os.path.join(root, 'etc/pkg.conf'), 'w') as f:
+            f.write('server %s\nkey %s\n' % (server, pub))
+        p = subprocess.run([PKG, '-r', root] + list(args), capture_output=True, text=True,
+                           input='')
+        return p.returncode, p.stdout + p.stderr
+
+    def listed(top):
+        """name -> version, in top's list"""
+        return dict(l.split('\t')[:2] for l in open(os.path.join(top, 'index')) if '\t' in l)
+
+    def files(top):
+        """path -> contents, of every file under top but testing's"""
+        return {f: open(os.path.join(top, f), 'rb').read() for f in files_under(top)
+                if os.path.isfile(os.path.join(top, f)) and not f.startswith('testing')}
+
+    for name in ('ant', 'bee', 'cat'):
+        build(name, '1', {'bin/' + name: b'%s 1\n' % name.encode()}, repo=live)
+    index(live)
+    for name, version in (('ant', '2'), ('bee', '2'), ('dog', '1'), ('ant', '3')):
+        build(name, version, {'bin/' + name: ('%s %s\n' % (name, version)).encode()}, repo=new)
+    was = files(live)
+    code, out = on(url, 'install', '-y', 'ant', 'cat')
+    check(code == 0, 'a system with two packages, from a server whose files are in a bucket',
+          out)
+
+    code, out = publish('ant-2.pkg')
+    check(code != 0 and '-t' in out and files(live) == was and not os.path.exists(testing),
+          'pkg-publish publishes nothing without -t or -r', out)
+    code, out = publish('-r')
+    check(code != 0 and 'testing' in out and files(live) == was,
+          '-r is refused when there is nothing in testing', out)
+    code, out = publish('-t', 'ant-2.pkg')
+    check(code == 0 and listed(testing) == {'ant': '2', 'bee': '1', 'cat': '1'} and
+          files(live) == was,
+          '-t makes testing of the server\'s list and the new package, and leaves the '
+          'server as it was', out)
+    code, out = on(url, 'upgrade', '-y')
+    check(code == 0 and 'up to date' in out, '...so a system that uses the server gets nothing',
+          out)
+    code, out = on(url + 'testing/', 'upgrade', '-y')
+    check(code == 0 and 'Upgrading ant from 1 to 2' in out and 'cat' not in
+          out.split('affected')[-1], '...and one that uses testing gets the new package', out)
+    code, out = on(url + 'testing/', 'install', '-y', 'bee')
+    check(code == 0, '...and can install the others from testing', out)
+    code, out = on(url, 'update')
+    check(code == 0 and 'refused' not in out, 'it can go back to the server', out)
+
+    code, out = publish('-t', 'dog-1.pkg')
+    check(code == 0 and listed(testing) == {'ant': '1', 'bee': '1', 'cat': '1', 'dog': '1'},
+          '-t again starts from the server\'s list, not from testing\'s', out)
+    shutil.copytree(new, new + '.was')
+    build('ant', '2', {'bin/ant': b'ant 2, again\n'}, repo=os.path.join(WORK, 'again'))
+    shutil.copyfile(os.path.join(WORK, 'again/All/ant-2.pkg'), os.path.join(new, 'All/ant-2.pkg'))
+    code, out = publish('-t', 'ant-2.pkg')
+    check(code != 0 and 'needs a new version' in out and
+          listed(testing) == {'ant': '1', 'bee': '1', 'cat': '1', 'dog': '1'},
+          'a package that has been in testing can\'t be replaced by another file', out)
+    shutil.rmtree(new)
+    os.rename(new + '.was', new)
+
+    code, out = publish('-t', 'ant-3.pkg', 'dog-1.pkg')
+    check(code == 0, 'a second try, with a new version', out)
+    code, out = publish('-r', '-n')
+    check(code == 0 and 'ant 3' in out and 'dog 1' in out and files(live) == was,
+          '-r -n says what would be published, and publishes nothing', out)
+    code, out = publish('-r')
+    now, test = files(live), files(testing)
+    check(code == 0 and all(now.get(f) == test[f] for f in
+                            ('index', 'index.sig', 'All/ant-3.pkg', 'All/dog-1.pkg')) and
+          'All/ant-2.pkg' not in now and all(now[f] == was[f] for f in was if f[:4] == 'All/'),
+          '-r makes the server\'s list testing\'s, byte for byte, and adds its new packages',
+          out)
+    code, out = on(url, 'upgrade', '-y')
+    check(code == 0 and 'Upgrading ant from 2 to 3' in out, '...which a system then gets', out)
+    code, out = publish('-r')
+    check(code == 0 and 'nothing new' in out and files(live) == now,
+          '-r again has nothing to do', out)
+
+    # The server's list changes after testing was made from it
+    build('cat', '2', {'bin/cat': b'cat 2\n'}, repo=live)
+    index(live, when=int(time.time()))
+    was = files(live)
+    code, out = publish('-r')
+    check(code != 0 and 'cat 2' in out and files(live) == was,
+          '-r is refused when the server has a newer package than testing', out)
+    code, out = publish('-t', '-d', 'dog', 'bee-2.pkg')
+    check(code == 0 and listed(testing) == {'ant': '3', 'bee': '2', 'cat': '2'},
+          'testing without a package that the server has', out)
+    code, out = publish('-r')
+    check(code != 0 and '-d dog' in out and files(live) == was,
+          '-r is refused until -d names the package that goes', out)
+    code, out = publish('-r', '-d', 'dog')
+    check(code == 0 and listed(live) == {'ant': '3', 'bee': '2', 'cat': '2'} and
+          'All/dog-1.pkg' in files(live), '...and then drops it from the list', out)
+    code, out = publish('-t')
+    check(code == 0 and 'nothing new' in out, '-t with no package, when testing is the '
+          'server\'s list already', out)
 
 
 def main():
@@ -1253,7 +1405,7 @@ def main():
 
     def publish(*args):
         said = io.StringIO()
-        sys.argv = ['pkg-publish.py', '-n'] + list(args)
+        sys.argv = ['pkg-publish.py', '-t', '-n'] + list(args)
         try:
             with contextlib.redirect_stdout(said):
                 pkg_publish.main()
@@ -1708,6 +1860,8 @@ def main():
           'and it deletes, with the directory the killed pkg made', (out, left()))
     shutil.rmtree(os.path.join(ROOT, 'stopdir'), ignore_errors=True)
     shutil.rmtree(os.path.join(ROOT, 'zuser'), ignore_errors=True)
+
+    publishing(base)
 
     check(not temporaries(), 'no temporaries left', temporaries())
     server.shutdown()
