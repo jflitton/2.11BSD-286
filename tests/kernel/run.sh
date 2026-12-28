@@ -392,9 +392,10 @@ if want mfm; then
         "$serial"
     grep -q "wd0: lost interrupt" "$serial"
     grep -q "wd0: timeout after 5 s" "$serial"
-    # The message's first letters can come apart from the rest: what init
-    # is printing just then goes out between them, from the port's FIFO.
-    grep -q "sector [0-9]*: error=10<noid>, recalibrating" "$serial"
+    # The message starts "wd0: sector 49: ", with some sector's number.
+    # Those letters can come apart: what init is printing just then goes
+    # out between them, from the port's FIFO of 16 letters.
+    grep -q "error=10<noid>, recalibrating" "$serial"
     grep -q "^wd0: parked" "$serial"
     grep -q "^wd1: parked" "$serial"
     if grep -q "cache not written" "$serial"; then
