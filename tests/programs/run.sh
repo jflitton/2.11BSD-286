@@ -115,8 +115,14 @@ python3 -I -c 'open("dos.img", "wb").write(bytes(1474560))'
 #   jove's text, then the write command and the file name, ended by a
 #   Return.  The Return after the command that quits jove goes to the
 #   shell.
-# - tip opens the second serial port, which has nothing attached, and
-#   tip's escape (~.) ends the session.
+# - tip opens the second serial port, whose far end is the harness, once
+#   with each entry of /etc/remote for that port.  The test types a line,
+#   the far end answers with one, and tip's escape (~.) ends the session.
+#   There is no modem, so tip reads a copy of the file in which the
+#   entries that dial, such as dial1200, do not.  They have other names
+#   there, such as line1200, because tip adds what /etc/remote has under
+#   the same name.  The port sends 8 bits and no parity, so the far end
+#   must get the characters typed, with no parity bit from tip.
 # - qterm asks the terminal what type it is.  This terminal does not
 #   answer, so qterm takes the type from TERM.
 # - tk pages output for a Tektronix 4014.  At the end tk waits for a
@@ -127,6 +133,8 @@ CTRLP=$(printf '\020')
 CTRLW=$(printf '\027')
 CTRLX=$(printf '\030')
 ESC=$(printf '\033')
+# The systems that tip connects to.
+remotes="com2 dialer line1200 line2400 line9600 line19200"
 # The steps: log in and run the checks, then the programs that need a
 # terminal, then shut down.  With ONLY set, only the checks it names
 # run (tests/harness/checks.py), and then the system stops.
@@ -191,17 +199,25 @@ else
     --type "JOVE" "jove-text${CTRLX}${CTRLW}/tmp/j" \
     --type "characters." "${CTRLX}${CTRLC}" \
     --type "# " 'echo "jo""ve-"`cat /tmp/j`' \
-    --type "# " 'tip com2' \
-    --type "connected" '~.' \
-    --type "EOT]" 'echo "ti""p-done"' \
+    --type "# " 'sed -e "s/^dial\([0-9]\)/line\1/" -e "s/at=hayes:du://" /etc/remote > /tmp/remote'
+    for r in $remotes; do
+        set -- "$@" \
+        --type "# " "REMOTE=/tmp/remote tip $r" \
+        --type "connected" "$r-AaZz" \
+        --type2 "" "far-$r" \
+        --type "far-$r" '~.'
+    done
+    set -- "$@" \
+    --type "# " 'echo "ti""p-done"' \
     --type "# " '/usr/local/qterm; echo "qte""rm-$?"' \
     --type "# " 'echo "tk""-go"; tk /etc/motd > /tmp/tk.out; echo "tk-$? `wc -c < /tmp/tk.out`"' \
     --type "tk-go" '' \
     --type "# " 'echo "@ex""it 00"; shutdown -h now going down'
 fi
-TIMEOUT=${TIMEOUT:-2400} python3 -I "$top/tests/harness/runtest.py" \
+# The checks take about 38 minutes of the machine's time.
+TIMEOUT=${TIMEOUT:-3600} python3 -I "$top/tests/harness/runtest.py" \
     --hd programs.img,$geometry,xtide --hd2 spare.img,$spare --fdb dos.img \
-    --until halting "$@" \
+    --until halting --com2 "$@" \
     --boot programs$case
 
 serial=$out/serial.txt
@@ -239,6 +255,15 @@ for want in "^/dev/tty00" "^is y" "^is n" "--More--(.*%)" \
         exit 1
     fi
 done
+# What tip sent to the second serial port, to the bit.
+python3 -I - "$out/serial2.txt" $remotes <<'EOF2'
+import sys
+got = open(sys.argv[1], "rb").read()
+bad = [r for r in sys.argv[2:] if r.encode() + b"-AaZz\r" not in got]
+if bad:
+    sys.exit("programs: tip did not send what was typed, with %s: COM2 sent %r"
+             % (", ".join(bad), got))
+EOF2
 python3 -I "$top/tools/fsck.py" programs.img
 # Read the diskette using the layout in its boot sector.  The root
 # directory must have WORDS.TXT, and the file's cluster chain in the

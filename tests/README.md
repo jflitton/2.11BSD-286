@@ -351,7 +351,11 @@ above cover the rest.
   Then the test uses the programs that need a terminal: `more`, `man`,
   `script`, `lock` and `tset`; the games `battlestar`, `hack`, `backgammon`,
   `rogue`, `robots` and `hangman`; and `window`, `ve`, `less`, `jove`,
-  `tip`, `qterm` and `tk`. Last, it stops the system with `shutdown`.
+  `tip`, `qterm` and `tk`. `tip` connects to COM2 with each entry that
+  `/etc/remote` has for that port, but without dialling, since there is no
+  modem. The other end of COM2 must receive exactly the characters typed,
+  and the test sends a line back. Last, the test stops the system with
+  `shutdown`.
 - `tests/network` boots the system with the Ethernet card, as in
   `tests/system`, and runs checks of the same kind as `tests/programs`. The
   card is the 8-bit NE2000 unless `NETCARD` names another. `dhclient` gets
@@ -850,9 +854,9 @@ place of 4 MB. Its CMOS memory says so too, because otherwise the BIOS
 stops at error 164. `MEM=1024` is the least the system runs in. With
 `MEM=1024`, `tests/system` expects the second read of a file to read the
 disk, since 64 buffers keep no file data, and `tests/programs` passes with
-`TIMEOUT=4800`, since swapping makes it slower than 2400 seconds allow. Two
-of `tests/programs`' checks exist for 1 MB, and pass without swapping when
-the machine has more. `compress-many` runs the largest program, the
+`TIMEOUT=4800`, since swapping makes it slower. Two of `tests/programs`'
+checks exist for 1 MB, and pass without swapping when the machine has
+more. `compress-many` runs the largest program, the
 16-bit `compress`, while 18 other processes wait, and `toobig` asks for
 memory until it is refused. `tests/netinstall` and `tests/flinstall` pass
 with `MEM=2048`, but cannot work with 1 MB, because the install diskette's
