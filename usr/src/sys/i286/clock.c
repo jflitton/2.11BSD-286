@@ -12,6 +12,9 @@
 #define	TIMER_RATE	1193182L	/* counts per second */
 #define	TIMER_SQWAVE	0x36		/* channel 0, both bytes, mode 3 */
 
+#define	PORTB		0x61		/* the system's control port B */
+#define	PB_IRQ0		0x80		/* Micro Channel: drop IRQ 0 */
+
 #define	RTC_ADDR	0x70		/* selects a clock chip register */
 #define	RTC_DATA	0x71
 #define	RTC_SEC		0
@@ -83,6 +86,10 @@ clkreloaded()
  * interrupted at level 0, it was either idle (idle(), mch_trap.s) or
  * running a system call for a process.  gatherstats tells these two
  * apart (noproc).  At a higher level the kernel was busy with a device.
+ *
+ * A Micro Channel machine holds the clock's request until the kernel
+ * drops it through port B.  Linux (time.c) and NetBSD (clock.c) do the
+ * same.  intr (machdep.c) keeps the line masked until this returns.
  */
 static
 clkintr(arg, tf)
@@ -90,7 +97,10 @@ clkintr(arg, tf)
 	register struct trapframe *tf;
 {
 	extern int intrcpl;
+	extern u_short mcabus;
 
+	if (mcabus)
+		outb(PORTB, inb(PORTB) | PB_IRQ0);
 	if (tf == 0)
 		hardclock(0, 0);
 	else if (USERMODE(tf->tf_cs))

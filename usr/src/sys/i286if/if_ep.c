@@ -1,8 +1,9 @@
 /*
- * 3Com EtherLink III, the 3C509 and 3C509B (docs/network.md).  From
- * Linux's 3c509.c and NetBSD's elink3.c.
+ * 3Com EtherLink III, the 3C509 and 3C509B, and the 3C529, which is the
+ * same card for Micro Channel (docs/network.md).  From Linux's 3c509.c
+ * and NetBSD's elink3.c and if_ep_mca.c.
  *
- * The card has no jumpers.  After a reset it answers only at its ID port,
+ * The 3C509 has no jumpers.  After a reset it answers only at its ID port,
  * which may be any port from 0x100 to 0x1f0 that ends in 0; the driver
  * uses 0x110, as NetBSD's does.  A sequence of 255 bytes written there
  * wakes every 3C509 in the machine.  The driver then reads each card's
@@ -13,6 +14,10 @@
  * The EEPROM also names the card's interrupt request line and connector.
  * A 3C509B made for Plug and Play joins in too, after the driver sends
  * the Plug and Play logic back to waiting for its key, as Linux's does.
+ *
+ * The 3C529 has no ID port.  The machine's setup program chooses the
+ * card's I/O port, interrupt request line and connector, and the driver
+ * reads them from the registers of the card's slot (mcapos, machdep.c).
  *
  * The card's 16 ports are a window onto one of eight register sets, with
  * a command register common to all.  The driver keeps window 1, where the
@@ -65,6 +70,8 @@
 #define	EP_W0_MFG	0x00		/* window 0: manufacturer */
 #define	EP_W0_CFGCTRL	0x04		/* window 0: 1 enables the card */
 #define	EP_W0_RESCFG	0x08		/* window 0: interrupt line */
+#define	EP_W0_EECMD	0x0a		/* window 0: EEPROM command */
+#define	EP_W0_EEDATA	0x0c		/* window 0: the word read */
 #define	EP_W1_FIFO	0x00		/* window 1: the FIFOs */
 #define	EP_W1_RXSTATUS	0x08		/* window 1: the next frame received */
 #define	EP_W1_TXSTATUS	0x0b		/* window 1: a send that went wrong */
@@ -195,16 +202,108 @@ ep_idread(int word)
 }
 
 /*
+ * Set up the card at port as the given unit, and say so.  rescfg is the
+ * card's interrupt request line.  The caller has filled in the station
+ * address and the connector.  Returns 1, or 0 if the card cannot be used.
+ */
+static int
+ep_config(int unit, int port, int rescfg)
+{
+	register struct ep_softc *sc = &ep_softc[unit];
+	register struct ifnet *ifp;
+	int irq;
+
+	ep_cmd(port, C_WINDOW | 0);
+	if (inw(port + EP_W0_MFG) != MFG_3COM) {
+		printf("ep at 0x%x: not answering\n", port);
+		return (0);
+	}
+	outw(port + EP_W0_RESCFG, 0x0f00);
+	irq = rescfg == 2 ? 9 : rescfg;
+	printf("ep%d at 0x%x irq %d: %s, %s\n", unit, port, irq,
+	    ether_sprintf(sc->es_addr), epxcvr[sc->es_xcvr]);
+	if (SETIRQ(irq, IPL_IMP, epintr, unit) < 0) {
+		printf("ep%d: irq %d is taken\n", unit, irq);
+		return (0);
+	}
+	sc->es_port = port;
+	sc->es_irq = irq;
+	sc->es_rescfg = rescfg;
+	ifp = &sc->es_if;
+	ifp->if_unit = unit;
+	ifp->if_name = "ep";
+	ifp->if_mtu = ETHERMTU;
+	ifp->if_flags = IFF_BROADCAST;
+	ifp->if_init = epinit;
+	ifp->if_output = epoutput;
+	ifp->if_ioctl = epioctl;
+	ifp->if_watchdog = epwatch;
+	if_attach(ifp);
+	PORTCLAIM(port, EP_NPORT);
+	return (1);
+}
+
+/*
+ * The Micro Channel IDs of the 3C529s, as Linux and NetBSD list them:
+ * with BNC, with 10baseT, in 3Com's test mode, with both connectors, and
+ * a second one with 10baseT.
+ */
+static u_short ep_mcaids[] = { 0x627c, 0x627d, 0x62db, 0x62f6, 0x62f7, 0 };
+
+/*
+ * Find the 3C529s in a Micro Channel machine's slots.  Returns how many.
+ */
+static int
+ep_mcafind()
+{
+	register struct ep_softc *sc;
+	register int i;
+	int unit = 0, slot, port;
+	u_int w;
+
+	for (slot = 0; slot < 8 && unit < NEP; slot++) {
+		w = MCAPOS(slot, 0) | MCAPOS(slot, 1) << 8;
+		for (i = 0; ep_mcaids[i] && ep_mcaids[i] != w; i++)
+			;
+		if (ep_mcaids[i] == 0)
+			continue;
+		if ((MCAPOS(slot, 2) & 1) == 0) {
+			printf("ep in slot %d: not set up\n", slot + 1);
+			continue;
+		}
+		w = MCAPOS(slot, 4);		/* port and connector */
+		port = 0x200 + ((w & 0xfc) << 8);
+		if (PORTBUSY(port, EP_NPORT)) {
+			printf("ep at 0x%x: port taken\n", port);
+			continue;
+		}
+		sc = &ep_softc[unit];
+		sc->es_xcvr = w & 3;
+		ep_cmd(port, C_WINDOW | 0);
+		for (i = 0; i < 3; i++) {
+			outw(port + EP_W0_EECMD, ID_EEPROM + EE_ADDR + i);
+			ep_delay(500);
+			w = inw(port + EP_W0_EEDATA);
+			sc->es_addr[i * 2] = w >> 8;
+			sc->es_addr[i * 2 + 1] = w;
+		}
+		unit += ep_config(unit, port, MCAPOS(slot, 5) & 0x0f);
+	}
+	return (unit);
+}
+
+/*
  * Find the cards at boot (called from net_sys.c).  Returns how many.
  */
 epattach()
 {
 	register struct ep_softc *sc;
-	register struct ifnet *ifp;
 	register int i;
-	int unit, round, port, irq, rescfg;
+	int unit, round, port, rescfg;
 	u_int w;
 
+	if (MCAPOS(0, 0) >= 0)
+		return (ep_mcafind());
 	outb(0x279, 0x02);		/* Plug and Play: wait for the key */
 	outb(0xa79, 0x02);
 	ep_idseq();
@@ -237,34 +336,7 @@ epattach()
 			continue;
 		}
 		outb(EP_IDPORT, ID_ACTIVATE + ((port - 0x200) >> 4));
-		ep_cmd(port, C_WINDOW | 0);
-		if (inw(port + EP_W0_MFG) != MFG_3COM) {
-			printf("ep at 0x%x: not answering\n", port);
-			continue;
-		}
-		outw(port + EP_W0_RESCFG, 0x0f00);
-		irq = rescfg == 2 ? 9 : rescfg;
-		printf("ep%d at 0x%x irq %d: %s, %s\n", unit, port, irq,
-		    ether_sprintf(sc->es_addr), epxcvr[sc->es_xcvr]);
-		if (SETIRQ(irq, IPL_IMP, epintr, unit) < 0) {
-			printf("ep%d: irq %d is taken\n", unit, irq);
-			continue;
-		}
-		sc->es_port = port;
-		sc->es_irq = irq;
-		sc->es_rescfg = rescfg;
-		ifp = &sc->es_if;
-		ifp->if_unit = unit;
-		ifp->if_name = "ep";
-		ifp->if_mtu = ETHERMTU;
-		ifp->if_flags = IFF_BROADCAST;
-		ifp->if_init = epinit;
-		ifp->if_output = epoutput;
-		ifp->if_ioctl = epioctl;
-		ifp->if_watchdog = epwatch;
-		if_attach(ifp);
-		PORTCLAIM(port, EP_NPORT);
-		unit++;
+		unit += ep_config(unit, port, rescfg);
 	}
 	return (unit);
 }
