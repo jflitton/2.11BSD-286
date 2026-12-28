@@ -1767,12 +1767,16 @@ checkadvice(void)
  * not what only root can read.
  */
 int
-check_package(struct record *r)
+check_package(struct record *r, const char *label)
 {
 	struct record other;
 	char **sh;
+	long done = 0, total = 0;
 	int i, bad = 0, fix = 0, root_user = getuid() == 0;
 
+	for (i = 0; i < r->n; i++)
+		if (r->e[i].type == 'f')
+			total += r->e[i].size;
 	for (i = 0; i < r->n; i++) {
 		struct entry *e = &r->e[i];
 		char *p = xsprintf("%s/%s", root, e->path), link[256], *q;
@@ -1815,6 +1819,10 @@ check_package(struct record *r)
 			bad++;
 			fix |= strcmp(problem, "can't read");
 		}
+		if (e->type == 'f')
+			done += e->size;
+		if (total)
+			showstatus(label, done, total);
 		free(p);
 	}
 	sh = shells(&r->m);

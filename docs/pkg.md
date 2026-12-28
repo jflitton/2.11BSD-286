@@ -30,6 +30,8 @@ first.
 
 `pkg check` compares each installed file with what `pkg` recorded when it
 installed the file, and lists the files that have changed or are missing.
+While it works, it shows which package it is checking, such as
+`[12/103] Checking less`.
 If it finds any in a package that came from the server, it ends with the
 command that puts them back:
 

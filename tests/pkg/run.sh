@@ -5,8 +5,9 @@
 # the system's own packages, which tools/pkg-base.py makes from the
 # build's root and from the sources (tests/pkg/base.py).  The test needs
 # no emulator, but builds the system, as TOOLS says
-# (tests/harness/system.sh).  pkg's 286 assembly, fe.s and b2s.s, is
-# not built for the host: the host build uses the C versions.
+# (tests/harness/system.sh).  pkg's 286 assembly, fe.s, b2s.s and
+# crcblock.s, is not built for the host: the host build uses the C
+# versions.
 set -e
 top=$(cd "$(dirname "$0")/../.." && pwd)
 out=$top/obj/tests/pkg

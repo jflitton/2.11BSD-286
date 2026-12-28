@@ -17,6 +17,56 @@ listdir(const char *path, int (*fn)(const char *name, void *arg), void *arg)
 	return r;
 }
 
+static int onscreen;		/* the length of the status line on the terminal, or 0 */
+
+/*
+ * Shows how far pkg has got, on one line of the terminal: label, as in "[2/9] Checking
+ * less", and how much of total is done, if total is not 0. The next one goes over it, and
+ * so does a message. It costs a write, so for the same label it is at most one a second.
+ * Without a terminal nothing is shown.
+ */
+void
+showstatus(const char *label, long done, long total)
+{
+	static int terminal = -1;
+	static long when;
+	char line[96];
+	long now;
+	int n;
+
+	if (terminal < 0)
+		terminal = isatty(2);
+	if (!terminal)
+		return;
+	now = time(NULL);
+	if (total && onscreen && now == when)
+		return;
+	when = now;
+	if (total)
+		n = snprintf(line, sizeof(line), "\r%.72s: %3d%%", label,
+			(int)(done / (total / 100 + 1)));
+	else
+		n = snprintf(line, sizeof(line), "\r%.72s", label);
+	total = n - 1;
+	while (n <= onscreen)		/* what is left of a longer one */
+		line[n++] = ' ';
+	onscreen = total;
+	write(2, line, n);
+}
+
+void
+clearstatus(void)
+{
+	char line[96];
+
+	if (!onscreen)
+		return;
+	memset(line, ' ', sizeof(line));
+	line[0] = line[onscreen + 1] = '\r';
+	write(2, line, onscreen + 2);
+	onscreen = 0;
+}
+
 void
 warn(const char *fmt, ...)
 {
@@ -30,6 +80,7 @@ warn(const char *fmt, ...)
 	if (n > (int)sizeof(buf) - 2)
 		n = sizeof(buf) - 2;
 	buf[n++] = '\n';
+	clearstatus();
 	write(2, "pkg: ", 5);
 	write(2, buf, n);
 }
@@ -47,6 +98,7 @@ say(const char *fmt, ...)
 	va_end(ap);
 	if (n <= 0)
 		return;
+	clearstatus();
 	if (n < (int)sizeof(buf)) {
 		write(1, buf, n);
 		return;
@@ -495,23 +547,69 @@ vercmp(const char *a, const char *b)
 	return 0;
 }
 
+/*
+ * The table of a byte's CRC, as its low and high words, and, for two bytes taken at a
+ * time, that of the first, which the second's eight shifts follow. The 286 shifts a long
+ * a bit at a time, so the CRC is worked out in 16-bit words.
+ */
+uint16_t crclo[256], crchi[256];
+uint16_t crclo1[256], crchi1[256];
+
+static void
+crctables(void)
+{
+	uint16_t lo, hi;
+	int i, k;
+
+	for (i = 0; i < 256; i++) {
+		for (lo = i, hi = k = 0; k < 8; k++) {
+			int bit = lo & 1;
+
+			lo = lo >> 1 | (hi & 1) << 15;
+			hi >>= 1;
+			if (bit)
+				lo ^= 0x8320, hi ^= 0xedb8;
+		}
+		crclo[i] = lo;
+		crchi[i] = hi;
+	}
+	for (i = 0; i < 256; i++) {
+		k = crclo[i] & 0xff;
+		crclo1[i] = (crclo[i] >> 8 | (crchi[i] & 0xff) << 8) ^ crclo[k];
+		crchi1[i] = crchi[i] >> 8 ^ crchi[k];
+	}
+}
+
+#ifdef BSD2_11
+uint32_t crcblock(uint32_t crc, const unsigned char *p, unsigned n);	/* crcblock.s */
+#else
+static uint32_t
+crcblock(uint32_t crc, const unsigned char *p, unsigned n)
+{
+	uint16_t lo = crc, hi = crc >> 16;
+	int a, b;
+
+	for (; n > 1; n -= 2, p += 2) {
+		a = (lo ^ p[0]) & 0xff;
+		b = lo >> 8 ^ p[1];
+		lo = hi ^ crclo1[a] ^ crclo[b];
+		hi = crchi1[a] ^ crchi[b];
+	}
+	if (n) {
+		a = (lo ^ *p) & 0xff;
+		lo = (lo >> 8 | (hi & 0xff) << 8) ^ crclo[a];
+		hi = hi >> 8 ^ crchi[a];
+	}
+	return (uint32_t)hi << 16 | lo;
+}
+#endif
+
 uint32_t
 crc32(uint32_t crc, const unsigned char *p, size_t n)
 {
-	static uint32_t table[256];
-	uint32_t c;
-	int i, k;
-
-	if (!table[1])
-		for (i = 0; i < 256; i++) {
-			for (c = i, k = 0; k < 8; k++)
-				c = c & 1 ? 0xedb88320UL ^ (c >> 1) : c >> 1;
-			table[i] = c;
-		}
-	crc = ~crc;
-	while (n--)
-		crc = table[(int)(crc ^ *p++) & 0xff] ^ (crc >> 8);
-	return ~crc;
+	if (!crclo[1])
+		crctables();
+	return ~crcblock(~crc, p, n);
 }
 
 int

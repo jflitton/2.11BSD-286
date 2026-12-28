@@ -6,7 +6,7 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"1.0"
+#define PKG_VERSION	"1.0p1"
 #define FORMAT		3	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
@@ -38,6 +38,8 @@ extern const char *root;	/* -r: where to install, "" for / */
 /* util.c */
 void warn(const char *fmt, ...);	/* "pkg: ...", newline added, to stderr */
 void say(const char *fmt, ...);		/* to stdout as given */
+void showstatus(const char *label, long done, long total);	/* on a terminal, how far pkg is */
+void clearstatus(void);
 void *xmalloc(size_t n);		/* these exit if out of memory */
 void *xrealloc(void *p, size_t n);
 char *xstrdup(const char *s);
@@ -160,7 +162,8 @@ void recover(void);		/* once pkg has the lock: what a pkg that was stopped left 
 void showmessages(void);	/* the messages of the packages newly installed, once */
 void checkadvice(void);	/* after check_package: the commands that repair what it found */
 void otherkernels(const char *name);	/* says which kernels are not the package's */
-int check_package(struct record *r);	/* says what has changed; -1 if anything */
+int check_package(struct record *r, const char *label);	/* says what has changed; -1 if
+						   anything. label is for showstatus(). */
 int package_meta(const char *file, struct meta *m);
 
 /* repo.c */
