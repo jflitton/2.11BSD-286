@@ -25,6 +25,7 @@ char sccsid[] = "@(#)database.c 2.9 (2.11BSD) 2026/5/10"
 #include "cron.h"
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/file.h>
 
 #define TMAX(a,b) ((a)>(b)?(a):(b))
@@ -32,6 +33,26 @@ char sccsid[] = "@(#)database.c 2.9 (2.11BSD) 2026/5/10"
 static	void		process_crontab __P((char *, char *, char *,
 					     struct stat *,
 					     cron_db *, cron_db *));
+
+static	time_t		load_start;	/* when load_database() began */
+
+/* 80286: 2.11BSD keeps a file's time in whole seconds.  crontab changes
+ * SPOOL_DIR twice, for its temporary file and for the table.  If we read
+ * between the two, all in one second, the time stays as we saw it, and we
+ * would never see the table.  So remember a time as 0, which no file has,
+ * if it is a second that has not passed since we began to read.  Then we
+ * read again a minute later.  A time in the future is remembered as it is,
+ * or we would read every minute until then.
+ */
+static time_t
+settled(mtime)
+	time_t		mtime;
+{
+	if (mtime >= load_start && mtime <= time((time_t *) 0))
+		return (time_t) 0;
+	return mtime;
+}
+
 
 void
 load_database(old_db)
@@ -45,6 +66,7 @@ load_database(old_db)
 	user		*u, *nu;
 
 	Debug(DLOAD, ("[%d] load_database()\n", getpid()))
+	load_start = time((time_t *) 0);
 
 	/* before we start loading any data, do a stat on SPOOL_DIR
 	 * so that if anything changes as of this moment (i.e., before we've
@@ -78,7 +100,7 @@ load_database(old_db)
 	 * actually changed.  Whatever is left in the old database when
 	 * we're done is chaff -- crontabs that disappeared.
 	 */
-	new_db.mtime = TMAX(statbuf.st_mtime, syscron_stat.st_mtime);
+	new_db.mtime = settled(TMAX(statbuf.st_mtime, syscron_stat.st_mtime));
 	new_db.head = new_db.tail = NULL;
 
 	if (syscron_stat.st_mtime) {
@@ -245,7 +267,7 @@ process_crontab(uname, fname, tabname, statbuf, new_db, old_db)
 	}
 	u = load_user(crontab_fd, pw, fname);
 	if (u != NULL) {
-		u->mtime = statbuf->st_mtime;
+		u->mtime = settled(statbuf->st_mtime);
 		link_user(new_db, u);
 	}
 
