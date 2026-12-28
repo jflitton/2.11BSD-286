@@ -8,16 +8,23 @@
 # needs an entry here: tip takes a name that does not start with a
 # letter, such as /dev/tty01, as a phone number.
 #
+# The entries here all have pa=none, because the ports send 8 bits and no
+# parity.  Without it, tip puts even parity in the top bit of each
+# character typed, and a machine that takes 8 bits gets the wrong ones.
+# If you add an entry, give it pa=none too, or the tc= of an entry that
+# has it.  For a machine that wants 7 bits and parity, use pa=even or
+# pa=odd.
+#
 # General dialer definitions used below
 #
 dial19200|19200 Baud Hayes attributes:\
-	:dv=/dev/tty01:br#19200:at=hayes:du:
+	:dv=/dev/tty01:br#19200:pa=none:at=hayes:du:
 dial9600|9600 Baud Hayes attributes:\
-	:dv=/dev/tty01:br#9600:at=hayes:du:
+	:dv=/dev/tty01:br#9600:pa=none:at=hayes:du:
 dial2400|2400 Baud Hayes attributes:\
-	:dv=/dev/tty01:br#2400:at=hayes:du:
+	:dv=/dev/tty01:br#2400:pa=none:at=hayes:du:
 dial1200|1200 Baud Hayes attributes:\
-	:dv=/dev/tty01:br#1200:at=hayes:du:
+	:dv=/dev/tty01:br#1200:pa=none:at=hayes:du:
 #
 # UNIX system definitions
 #
@@ -33,12 +40,12 @@ tip9600:tc=UNIX-9600:
 cu0|cu1200:tc=UNIX-1200:
 cu2400:tc=UNIX-2400:
 cu9600:tc=UNIX-9600:
-dialer:dv=/dev/tty01:br#1200:
+dialer:dv=/dev/tty01:br#1200:pa=none:
 #
 # Direct lines, with no modem
 #
-com1|tty00|COM1, direct:dv=/dev/tty00:br#9600:
-com2|tty01|COM2, direct:dv=/dev/tty01:br#9600:
+com1|tty00|COM1, direct:dv=/dev/tty00:br#9600:pa=none:
+com2|tty01|COM2, direct:dv=/dev/tty01:br#9600:pa=none:
 
 #--------------------------------------------------------------------
 #The attributes are:

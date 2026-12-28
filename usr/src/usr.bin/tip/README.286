@@ -10,4 +10,11 @@ on the second (the console, docs/console.md). /etc/phones is upstream's,
 and dialling is logged in /usr/adm/aculog. /etc/rc removes the lock
 files left behind when the system went down.
 
-tests/programs has tip take the second serial port and release it.
+The entries in /etc/remote have pa=none. The serial ports send 8 bits
+and no parity (usr/src/sys/i286at/com.c), but tip itself puts even
+parity in the top bit of each character it sends, unless the entry or
+the user's .tiprc says otherwise. A machine that takes 8 bits would then
+get other characters for half of what is typed. cu sends no parity.
+
+tests/programs has tip connect to the second serial port with each entry
+for it, without dialling, and checks what arrives at the other end.
