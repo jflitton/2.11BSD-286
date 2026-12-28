@@ -1300,7 +1300,7 @@ cmd_check(char **args, int n)
 	}
 	if (checked && isatty(2)) {
 		line = xsprintf(wrong ? "%d package%s checked, %d with problems.\n" :
-			"%d package%s checked, nothing changed.\n", checked,
+			"%d package%s checked, no problems found.\n", checked,
 			checked == 1 ? "" : "s", wrong);
 		clearstatus();
 		write(2, line, strlen(line));

@@ -682,7 +682,7 @@ def main():
     check(code == 0 and out == '', 'check -s', out)
     code, lines, seen, _ = on_terminal('check')
     check(code == 0 and '[1/1] Checking hello' in seen and
-          lines == ['1 package checked, nothing changed.', ''],
+          lines == ['1 package checked, no problems found.', ''],
           'check on a terminal says how far it is, and what it found', seen)
     readme = os.path.join(ROOT, 'usr/local/share/hello/README')
     with open(readme, 'w') as f:
