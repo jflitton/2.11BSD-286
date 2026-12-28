@@ -39,6 +39,18 @@ second ntp -sf the seconds the emulated machine ran ahead of the host
 meanwhile.  cron is stopped for the check: woken in the hour that is
 skipped, it would run a table's every minute of it.
 
+The irc checks run tinyirc -dumb with an IRC server on the host
+(ircd.py), whose user bob answers what tinyirc says.  In irc, bob sends
+lines that are too long, that are cut short, and that have control
+characters in them, and tinyirc must go on as before.  In irc-nick the
+server refuses a nick, cuts the next one to 9 characters, and refuses a
+change of nick.  In irc-again it drops the connection, and tinyirc must
+connect and join both its channels again.  In irc-refused nothing listens
+on the port, whose number does not fit in an int.  tinyirc writes to its
+standard error at once, so "User is" comes before the lines that precede
+it at a terminal.  Where it wraps a line it writes a carriage return, which
+irc strips.
+
 The news check uses a news server on the host (nntpd.py), which the
 system reaches at 10.0.2.2.  The check adds the name newshost for it to
 /etc/hosts and to rn's server file, then restores /etc/hosts, so that
@@ -418,6 +430,153 @@ fetched-by-the-proxy
 fetched-by-the-proxy
 1
 fetched-by-the-proxy
+1
+== irc
+(sleep 3; echo "/join #one"; sleep 2; for i in hello act at escape long mode short version
+do echo $i; sleep 2; done; echo "/part #one"; sleep 2) |
+(IRCNAME="A Tester" /usr/local/tinyirc -dumb tester 10.0.2.2 8667; echo $?) 2>&1 | tr -d '\015'
+--
+*** User is A Tester
+TinyIRC 1.1.1 Copyright (C) 1991-1996 Nathan Laredo
+This is free software with ABSOLUTELY NO WARRANTY.
+For details please see the file COPYING.
+*** trying port 8667 of 10.0.2.2
+
+*** Term: vt100 80x24
+
+001 Welcome to the test network tester
+= JOIN #one
+*** Now talking in #one
+332 #one The topic of #one
+*** #one topic set by bob on Thu Jan  1 12:00:00 2026
+353 = #one @bob tester
+366 #one End of /NAMES list.
+324 #one +nt
+*** #one formed Thu Jan  1 12:00:00 2026
+> hello
+<bob> hello tester, see
+   http://far.test/long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-long-
+   for more of it
+> act
+* bob waves
+> at
+<bob> @everybody
+> escape
+<bob> [2Jplain text
+> long
+<bob>
+   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+<bob> after the long line
+> mode
+*** bob changed #one to: -i+mm
+*** bob changed #one to: +s
+> short
+
+
+324
+                              @ :
+*** bob changed #one to:
+***  was kicked from  by bob ()
+*bob*
+*** bob set  topic to ""
+*** bob is now known as 
+<bob> after the short lines
+> version
+*** CTCP VERSION from bob
+= PART #one
+*** tester (user@near.test) left #one
+= QUIT :TinyIRC 1.1.1
+ Closing Link: tester (Quit: TinyIRC 1.1.1)
+0
+== irc-nick
+(sleep 3; echo short-but-not-by-much; sleep 2; echo "/join #one"; sleep 2; echo "/nick taken"; sleep 2
+echo "/nick other"; sleep 2) | /usr/local/tinyirc taken 10.0.2.2 8667 -dumb 2>&1
+--
+*** User is System Administrator
+TinyIRC 1.1.1 Copyright (C) 1991-1996 Nathan Laredo
+This is free software with ABSOLUTELY NO WARRANTY.
+For details please see the file COPYING.
+*** trying port 8667 of 10.0.2.2
+
+*** Term: vt100 80x24
+
+*** You've chosen an invalid nick.  Choose again.
+New Nick? 
+001 Welcome to the test network short-but
+= JOIN #one
+*** Now talking in #one
+332 #one The topic of #one
+*** #one topic set by bob on Thu Jan  1 12:00:00 2026
+353 = #one @bob short-but
+366 #one End of /NAMES list.
+324 #one +nt
+*** #one formed Thu Jan  1 12:00:00 2026
+= NICK taken
+433 taken Nickname is already in use.
+= NICK other
+*** short-but is now known as other
+= QUIT :TinyIRC 1.1.1
+ Closing Link: other (Quit: TinyIRC 1.1.1)
+== irc-again
+(sleep 3; echo "/join #one"; sleep 2; echo "/join #two"; sleep 2; echo drop; sleep 4; echo act; sleep 2) |
+IRCNICK=tester IRCSERVER=10.0.2.2:8667 /usr/local/tinyirc -dumb 2>&1
+--
+*** User is System Administrator
+TinyIRC 1.1.1 Copyright (C) 1991-1996 Nathan Laredo
+This is free software with ABSOLUTELY NO WARRANTY.
+For details please see the file COPYING.
+*** trying port 8667 of 10.0.2.2
+
+*** Term: vt100 80x24
+
+001 Welcome to the test network tester
+= JOIN #one
+*** Now talking in #one
+332 #one The topic of #one
+*** #one topic set by bob on Thu Jan  1 12:00:00 2026
+353 = #one @bob tester
+366 #one End of /NAMES list.
+324 #one +nt
+*** #one formed Thu Jan  1 12:00:00 2026
+= JOIN #two
+*** Now talking in #two
+332 #two The topic of #two
+*** #two topic set by bob on Thu Jan  1 12:00:00 2026
+353 = #two @bob tester
+366 #two End of /NAMES list.
+324 #two +nt
+*** #two formed Thu Jan  1 12:00:00 2026
+> drop
+*** trying port 8667 of 10.0.2.2
+001 Welcome to the test network tester
+*** Joined #two again
+332 #two The topic of #two
+*** #two topic set by bob on Thu Jan  1 12:00:00 2026
+353 = #two @bob tester
+366 #two End of /NAMES list.
+*** Joined #one again
+332 #one The topic of #one
+*** #one topic set by bob on Thu Jan  1 12:00:00 2026
+353 = #one @bob tester
+366 #one End of /NAMES list.
+324 #two +nt
+*** #two formed Thu Jan  1 12:00:00 2026
+324 #one +nt
+*** #one formed Thu Jan  1 12:00:00 2026
+> act
+* bob waves
+= QUIT :TinyIRC 1.1.1
+ Closing Link: tester (Quit: TinyIRC 1.1.1)
+== irc-refused
+/usr/local/tinyirc -dumb tester 10.0.2.2 40001; echo $?
+--
+*** User is System Administrator
+TinyIRC 1.1.1 Copyright (C) 1991-1996 Nathan Laredo
+This is free software with ABSOLUTELY NO WARRANTY.
+For details please see the file COPYING.
+*** trying port 40001 of 10.0.2.2
+
+*** 10.0.2.2: Connection refused
 1
 == nc
 (echo from-listener | nc -l -p 4000 > out &)

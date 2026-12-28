@@ -1,0 +1,73 @@
+tinyirc
+=======
+
+tinyirc is a client for IRC, Internet Relay Chat. 2.11BSD has talk and
+write, which reach only users of this machine or of another UNIX
+machine, and nothing for a public chat network.
+
+This is Nathan Laredo's tinyirc 1.1.1, from 2007, the last version
+(github.com/nlaredo/tinyirc, commit 83ee1dae). Only tinyirc.c and
+COPYING are his files here. The Makefile and tinyirc.1 are this port's
+own. ircII, the usual client of the time, was the other choice. It has
+217K of code, and more static data than the 64K that a program here can
+have. tinyirc is a small-model program with 35K of code.
+
+The changes in tinyirc.c are marked 80286. Many of them fix bugs that
+are not special to the 286, since what a server or another user sends
+must not be able to break the client.
+
+These were needed for the 286 and for this system:
+
+- A time from the server was read with atoi, whose int is 16 bits, and
+  so was a port over 32767. Both now use atol.
+- The escape sequences written as \E are GNU C's. Bold now comes from
+  termcap.
+- utmp has no address field and there is no getutline. tinyirc used
+  them to send the address you logged in from as your real name. It now
+  sends your full name from passwd, or IRCNAME from the environment.
+- gethostbyname does not take an address in numbers, so tinyirc looks
+  for one itself.
+- The terminal is put in CBREAK mode, not RAW, so that a slow terminal
+  can still stop the output with ^S. All 8 bits pass both ways, for
+  UTF-8.
+- The size of the screen is the window's, which telnetd passes on, and
+  termcap's only if the window has none.
+
+These are bugs in 1.1.1 that are fixed:
+
+- A line from the server longer than 511 characters, a nick longer than
+  31 or a channel's name longer than 63 was written past the end of its
+  buffer. A server's line with its last words missing made tinyirc use
+  a null pointer, as did clearing a channel mode that was not set.
+- Control characters in what others say went to the terminal as they
+  were, so that anybody in a channel could send your terminal commands.
+  They are now dropped.
+- The nick in the arguments was ignored.
+- After the nick was refused, a new one was kept only if the old one
+  was shorter than 9 characters.
+- The nick that the server accepts can be shorter than the one asked
+  for. tinyirc now takes it from the server's welcome. Before, tinyirc
+  did not see that it had joined a channel.
+- When the connection was lost with two channels joined, tinyirc sent
+  JOIN for the second without end. It also sent JOIN before the server
+  accepts one. It now joins the channels again after the welcome.
+- /join and /part with no name used the first channel in the list.
+- After ^Z and fg, the terminal was not set up again, and the signal
+  made tinyirc think that the connection was lost.
+- ^Z stopped tinyirc even under sh, which has no way to start it again.
+- When it could not connect again, tinyirc left the terminal in its own
+  mode.
+- With -dumb it read the terminal even when its input was a pipe or a
+  file, and looped at the end of the input. It now quits there.
+
+Two things behave differently on purpose. tinyirc sent a line that
+began with "@" as hexadecimal, and read a last word that began with "@"
+as hexadecimal, which spoiled every "@name". That code is now left out
+unless HEXTEXT is defined. And what another client's /me sends is shown
+as "* name does something".
+
+tinyirc has no TLS and no SASL. The default server, irc.libera.chat,
+takes connections without TLS on port 6667 (December 2026).
+
+tests/network runs tinyirc against a small IRC server on the machine the
+tests run on (tests/network/ircd.py), with -dumb and at a terminal.

@@ -149,6 +149,7 @@ PACKAGES = [
     ('bench', 'bench, the system\'s benchmarks'),
     ('welcome', 'welcome, a banner for logging in'),
     ('wget', 'wget, which fetches files over HTTP and FTP'),
+    ('tinyirc', 'tinyirc, an IRC client'),
 ]
 
 
@@ -314,7 +315,8 @@ RULES = [
     ('base-utilities', ['usr/new/la', 'etc/phones', 'etc/remote', 'usr/spool/uucp',
                         'var/db/find.codes', 'bin/make', 'bin/strip', 'lib/cpp']),
 ] + [(name, ['usr/local/' + name, 'usr/local/lib/' + name + '*']) for name in (
-    'afio', 'bench', 'cxref', 'ddd', 'less', 'qterm', 've', 'welcome')] + [
+    'afio', 'bench', 'cxref', 'ddd', 'less', 'qterm', 'tinyirc', 've',
+    'welcome')] + [
     ('base-gzip', ['usr/local/gzip', 'usr/local/gunzip']),
     ('mtools', files('usr/local', 'mattrib', 'mcd', 'mcopy', 'mdel', 'mdir', 'mformat',
                      'mkmanifest', 'mlabel', 'mmd', 'mrd', 'mread', 'mren', 'mtype',
@@ -426,8 +428,8 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-rcs', ['new/rcs']),
     ('src-pkg', ['local/pkg']),
 ] + [('src-' + name, ['local/' + name]) for name in (
-    'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 'sudo', 've',
-    'welcome', 'wget', 'zmodem')] + [
+    'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 'sudo',
+    'tinyirc', 've', 'welcome', 'wget', 'zmodem')] + [
     # crt is the C library's, but the kernel and the boot programs are built
     # from its long arithmetic too, and src-kernel must build alone.
     ('src-kernel', ['sys', 'lib/libc/i286/crt']),

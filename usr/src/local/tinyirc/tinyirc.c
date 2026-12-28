@@ -48,10 +48,9 @@
 #include <netinet/in.h>
 #include <netdb.h>
 #include <signal.h>
-#include <utmp.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <time.h>
-#include <term.h>
 #include <arpa/inet.h>
 struct dlist {
     char name[64];
@@ -59,6 +58,8 @@ struct dlist {
     struct dlist *next;
 };
 
+/* 80286: isalpha has a table of only 128 characters */
+#define letter(c) (isascii(c) && isalpha(c))
 #define ischan(x) (x && (*x == '#' || *x == '&' || *x == '+'))
 #define OBJ obj->name
 #define raise_sig(x) kill(getpid(), x)
@@ -67,7 +68,13 @@ unsigned short IRCPORT = DEFAULTPORT;
 int my_tcp, sok = 1, my_tty, hline, dumb = 0, CO, LI, column;
 char *tmp, *linein, *CM, *CS, *CE, *SO, *SE, *DC, *ptr, *term, *fromhost,
 *TOK[20], IRCNAME[32], IRCLOGIN[64], IRCGECOS[64], inputbuf[512], ib[IB_SIZE],
- serverdata[512], ch, bp[1024], lineout[512], *hist[HISTLEN], termcap[1024];
+ serverdata[512], ch, bp[1024], *hist[HISTLEN], termcap[1024];
+/* 80286: 1024, since a command or a name goes before a line of 499 */
+char lineout[1024];
+char *MD = "", *ME = "";	/* 80286: bold, from termcap */
+int welcome = 0;		/* 80286: the server has accepted the nick */
+int ateof = 0;			/* 80286: -dumb has read all its input */
+int nostop;			/* 80286: the shell has no job control */
 char *envli, *envco;
 int cursd = 0, curli = 0, curx = 0, noinput = 0, reconnect = 1;
 fd_set readfs;
@@ -88,14 +95,43 @@ tcflag_t _res_oflg, _res_lflg;
 #define resetty() (_tty.c_oflag = _res_oflg, _tty.c_lflag = _res_lflg,\
 	(void) tcsetattr(my_tty, TCSADRAIN, &_tty))
 #else
-struct sgttyb _tty;
-int _res_flg;
-#define raw() (_tty.sg_flags |= RAW, _tty.sg_flags &= ~(ECHO | CRMOD), \
-	ioctl(my_tty, TIOCSETP, &_tty))
-#define savetty() ((void) ioctl(my_tty, TIOCGETP, &_tty), \
-	_res_flg = _tty.sg_flags)
-#define resetty() (_tty.sg_flags = _res_flg, \
-	(void) ioctl(my_tty, TIOCSETP, &_tty))
+/* 80286: CBREAK and not RAW, so that a slow terminal can still stop the
+   output with ^S.  No key makes a signal, and all 8 bits pass both ways. */
+extern short ospeed;
+struct sgttyb _tty, _otty;
+struct tchars _tchars, _otchars;
+struct ltchars _ltchars, _oltchars;
+int _local, _olocal;
+void savetty()
+{
+    ioctl(my_tty, TIOCGETP, &_otty);
+    ioctl(my_tty, TIOCGETC, &_otchars);
+    ioctl(my_tty, TIOCGLTC, &_oltchars);
+    ioctl(my_tty, TIOCLGET, &_olocal);
+    ospeed = _otty.sg_ospeed;
+}
+void raw()
+{
+    _tty = _otty;
+    _tty.sg_flags |= CBREAK;
+    _tty.sg_flags &= ~(ECHO | CRMOD);
+    _tchars = _otchars;
+    _tchars.t_intrc = _tchars.t_quitc = _tchars.t_eofc = _tchars.t_brkc = -1;
+    _ltchars.t_suspc = _ltchars.t_dsuspc = _ltchars.t_rprntc =
+	_ltchars.t_flushc = _ltchars.t_werasc = _ltchars.t_lnextc = -1;
+    _local = _olocal | LLITOUT | LPASS8;
+    ioctl(my_tty, TIOCSETN, &_tty);
+    ioctl(my_tty, TIOCSETC, &_tchars);
+    ioctl(my_tty, TIOCSLTC, &_ltchars);
+    ioctl(my_tty, TIOCLSET, &_local);
+}
+void resetty()
+{
+    ioctl(my_tty, TIOCSETN, &_otty);
+    ioctl(my_tty, TIOCSETC, &_otchars);
+    ioctl(my_tty, TIOCSLTC, &_oltchars);
+    ioctl(my_tty, TIOCLSET, &_olocal);
+}
 #endif
 #endif
 int putchar_x(c)
@@ -104,13 +140,31 @@ int c;
     return putchar(c);
 }
 #define	tputs_x(s) (tputs(s,0,putchar_x))
+/* 80286: put the terminal back as it was, and exit */
+void finish(status)
+int status;
+{
+    if (!dumb) {
+	resetty();
+	tputs_x(tgoto(CS, -1, -1));
+	tputs_x(tgoto(CM, 0, LI - 1));
+    }
+    exit(status);
+}
+/* 80286: whether input typed at the terminal is for this program */
+int foreground()
+{
+    int pgrp;
+    return dumb || ioctl(my_tty, TIOCGPGRP, &pgrp) < 0 ||
+	pgrp == getpgrp(0);
+}
 int my_stricmp(str1, str2)
 char *str1, *str2;
 {
     int cmp;
     if (str1 == NULL || str2 == NULL) return 0;
     while (*str1 != 0 && str2 != 0) {
-	if (isalpha(*str1) && isalpha(*str2)) {
+	if (letter(*str1) && letter(*str2)) {
 	    cmp = *str1 ^ *str2;
 	    if ((cmp != 32) && (cmp != 0))
 		return (*str1 - *str2);
@@ -127,9 +181,13 @@ struct dlist *additem(item, p)
 char *item;
 struct dlist *p;
 {
-    newobj = (struct dlist *) malloc(sizeof(struct dlist));
-    strcpy(newobj->name, item);
-    newobj->mode[0] = '\0';
+    newobj = (struct dlist *) calloc(1, sizeof(struct dlist));
+    if (newobj == NULL) {
+	printf("*** Out of memory\n\r");
+	finish(1);
+    }
+    /* 80286: calloc's zeros end a name that is cut short */
+    strncpy(newobj->name, item, sizeof(newobj->name) - 1);
     newobj->next = p;
     return newobj;
 }
@@ -168,6 +226,12 @@ struct dlist *p;
     return start;
 }
 
+void setnick(name)		/* 80286: a nick no longer than IRCNAME holds */
+char *name;
+{
+    if (*name)
+	strncpy(IRCNAME, name, sizeof(IRCNAME) - 1);
+}
 char encoded[512];
 void hexascii(s)
 char *s;
@@ -204,6 +268,7 @@ int sendline()
 void updatestatus()
 {
     int n;
+    char line[256];
     if (!dumb) {
 	if (60 < (datenow = time(NULL)) - wasdate) {
 	    wasdate = datenow;
@@ -211,12 +276,14 @@ void updatestatus()
 	    tputs_x(tgoto(CM, 0, LI - 2));
 	    tputs_x(SO);
 	    if (obj != NULL)
-		n = printf("%02d:%02d %s %s (%s) %s", timenow->tm_hour,
-			   timenow->tm_min, IRCNAME, OBJ,
-			   obj->mode, RELEASE);
+		sprintf(line, "%02d:%02d %s %s (%s) %s", timenow->tm_hour,
+			timenow->tm_min, IRCNAME, OBJ,
+			obj->mode, RELEASE);
 	    else
-		n = printf("%02d:%02d %s * * %s", timenow->tm_hour,
-			   timenow->tm_min, IRCNAME, RELEASE);
+		sprintf(line, "%02d:%02d %s * * %s", timenow->tm_hour,
+			timenow->tm_min, IRCNAME, RELEASE);
+	    /* 80286: no more than the line holds */
+	    n = printf("%.*s", CO, line);
 	    for (; n < CO; n++)
 		putchar(' ');
 	    tputs_x(SE);
@@ -241,6 +308,14 @@ static int doinvite()
 static int dojoin()
 {
     if (strcmp(TOK[0], IRCNAME) == 0) {
+	/* 80286: a channel joined again after the connection was lost */
+	if ((newobj = finditem(TOK[2], olist)) != NULL) {
+	    newobj->mode[0] = '\0';
+	    sprintf(lineout, "MODE :%s\n", newobj->name);
+	    sendline();
+	    printf("*** Joined %s again", newobj->name);
+	    return 0;
+	}
 	obj = olist = additem(TOK[2], olist);
 	sprintf(lineout, "MODE :%s\n", OBJ);
 	sendline();
@@ -279,10 +354,14 @@ static int domode()
 	while ((t = strpbrk(t, "-+psitnml")) != NULL) {
 	    if (*t == '-' || *t == '+')
 		op = *t;
-	    else if (op == '-')
-		for (tmp = strchr(newobj->mode, *t); *tmp != '\0'; tmp++)
-		    *tmp = *(tmp + 1);
-	    else
+	    else if (op == '-') {
+		/* 80286: a mode may be cleared that was not set, or be
+		   set again */
+		if ((tmp = strchr(newobj->mode, *t)) != NULL)
+		    for (; *tmp != '\0'; tmp++)
+			*tmp = *(tmp + 1);
+	    } else if (strchr(newobj->mode, *t) == NULL &&
+		       strlen(newobj->mode) < sizeof(newobj->mode) - 1)
 		strncat(newobj->mode, t, 1);
 	    t++;
 	}
@@ -295,7 +374,7 @@ static int donick()
 {
     if (strcmp(TOK[0], IRCNAME) == 0) {
 	wasdate = 0;
-	strcpy(IRCNAME, TOK[2]);
+	setnick(TOK[2]);
     }
     printf("*** %s is now known as %s", TOK[0], TOK[2]);
     return 0;
@@ -343,9 +422,20 @@ static int doprivmsg()
 	return 0;
     }
 #endif
+    /* 80286: what another client's /me sends */
+    if (strncmp(TOK[3], "\01ACTION ", 8) == 0) {
+	TOK[3] += 8;
+	if ((tmp = strchr(TOK[3], '\01')) != NULL)
+	    *tmp = '\0';
+	if (ischan(TOK[2]) && obj != NULL && my_stricmp(OBJ, TOK[2]))
+	    column = printf("* %s:%s", TOK[0], TOK[2]);
+	else
+	    column = printf("* %s", TOK[0]);
+	return 3;
+    }
     if (!ischan(TOK[2])) {
 #ifdef USE_ANSICOLOR
-	printf("\E[1m");
+	tputs_x(MD);
 #endif
 	column = printf("*%s*", TOK[0]);
     } else if (obj != NULL && my_stricmp(OBJ, TOK[2]))
@@ -376,7 +466,22 @@ static int dotopic()
 int donumeric(num)
 int num;
 {
+    int i;
+    struct dlist *p;
     switch (num) {
+    case 1:
+	/* 80286: The server says here which nick it gave, which may be
+	   shorter than the one asked for.  It takes JOIN only from now on,
+	   so channels are joined again here after a lost connection. */
+	welcome = 1;
+	setnick(TOK[2]);
+	wasdate = 0;
+	for (p = olist; p != NULL; p = p->next)
+	    if (ischan(p->name)) {
+		sprintf(lineout, "JOIN %s\n", p->name);
+		sendline();
+	    }
+	break;
     case 352:
 	column = printf("%-14s %-10s %-3s %s@%s :", TOK[3], TOK[7],
 			TOK[8], TOK[4], TOK[5]);
@@ -386,12 +491,12 @@ int num;
 	return 6;
     case 324:
 	if ((newobj = finditem(TOK[3], olist)) != NULL) {
-	    strcpy(newobj->mode, TOK[4]);
+	    strncpy(newobj->mode, TOK[4], sizeof(newobj->mode) - 1);
 	    wasdate = 0;
 	}
 	break;
     case 329:
-	tmptime = atoi(TOK[4]);
+	tmptime = atol(TOK[4]);	/* 80286: a time is a long */
 	strcpy(lineout, ctime(&tmptime));
 	tmp = strchr(lineout, '\n');
 	if (tmp != NULL)
@@ -399,7 +504,7 @@ int num;
 	column = printf("*** %s formed %s", TOK[3], lineout);
 	return 0;
     case 333:
-	tmptime = atoi(TOK[5]);
+	tmptime = atol(TOK[5]);
 	strcpy(lineout, ctime(&tmptime));
 	tmp = strchr(lineout, '\n');
 	if (tmp != NULL)
@@ -408,7 +513,7 @@ int num;
 			lineout);
 	return 0;
     case 317:
-	tmptime = atoi(TOK[5]);
+	tmptime = atol(TOK[5]);
 	strcpy(lineout, ctime(&tmptime));
 	tmp = strchr(lineout, '\n');
 	if (tmp != NULL)
@@ -418,18 +523,29 @@ int num;
 	return 0;
     case 432:
     case 433:
+	/* 80286: once the server has accepted a nick, one that it refuses
+	   changes nothing */
+	if (welcome)
+	    break;
 	printf("*** You've chosen an invalid nick.  Choose again.");
 	tmp = IRCNAME;
 	if (!dumb) {
 	    tputs_x(tgoto(CM, 0, LI - 1));
 	    tputs_x(CE);
 	    resetty();
-	}
+	} else
+	    putchar('\n');
 	printf("New Nick? ");
-	while ((ch = getchar()) != '\n')
-	    if (strlen(IRCNAME) < 9)
-		*(tmp++) = ch;
-	*tmp = '\0';
+	fflush(stdout);
+	/* 80286: the old nick's length has nothing to do with the new one's,
+	   and the input may end here */
+	while ((i = getchar()) != '\n' && i != EOF)
+	    if (i > ' ' && tmp < &IRCNAME[sizeof(IRCNAME) - 1])
+		*(tmp++) = i;
+	if (i == EOF)
+	    finish(1);
+	if (tmp != IRCNAME)
+	    *tmp = '\0';
 	if (!dumb) {
 	    raw();
 #ifdef CURSES
@@ -486,7 +602,7 @@ int count;
     while (p != NULL) {
 	if ((tmp = strchr(p, ' ')))
 	    *(tmp++) = '\0';
-	if (strlen(p) < CO - count)
+	if ((int) strlen(p) < CO - count)	/* 80286: count may pass CO */
 	    count += printf(" %s", p);
 	else
 	    count = printf("\n\r   %s", p);
@@ -496,10 +612,10 @@ int count;
 }
 int parsedata()
 {
-    int i, found = 0;
+    int i, n, found = 0;
 
-    if (!dumb)
-	tputs_x(tgoto(CM, 0, LI - 3));
+    if (serverdata[0] == '\0')
+	return 1;
     TOK[i = 0] = serverdata;
     TOK[i]++;
     while (TOK[i] != NULL && i < 15)
@@ -515,18 +631,25 @@ int parsedata()
     if (TOK[i] != NULL && *TOK[i] == ':')
 	TOK[i]++;
     TOK[++i] = NULL;
+    /* 80286: a word that the server leaves out is empty, not NULL */
+    for (n = 0; TOK[n] != NULL; n++);
+    for (i = n; i < 20; i++)
+	TOK[i] = "";
     if ((tmp = strchr(TOK[0], '!'))) {
 	fromhost = &tmp[1];
 	*tmp = '\0';
     } else
-	fromhost = NULL;
-    if (!dumb)
-	putchar('\n');
-    column = 0;
+	fromhost = "";
     if (serverdata[0] == 'P') {
 	sprintf(lineout, "PONG :%s\n", TOK[1]);
 	return sendline();
     }
+    /* 80286: move up a line only when there is something to show */
+    if (!dumb) {
+	tputs_x(tgoto(CM, 0, LI - 3));
+	putchar('\n');
+    }
+    column = 0;
     if ((i = atoi(TOK[1])))
 	i = donumeric(i);
     else {
@@ -538,20 +661,23 @@ int parsedata()
 	    i = nop();
     }
     if (i) {
+#ifdef HEXTEXT			/* 80286: "@name" is not hexadecimal now */
 	if (*TOK[i] == ASCIIHEXCHAR && TOK[i + 1] == NULL) {
 	    hexascii(&TOK[i][1]);
 #ifdef USE_ANSICOLOR
-	    printf("\E[1m");
+	    tputs_x(MD);
 #endif
 	    wordwrapout(encoded);
 #ifdef USE_ANSICOLOR
-	    printf("\E[m");
+	    tputs_x(ME);
 #endif
-	} else {
-	    while (TOK[i])
+	} else
+#endif
+	{
+	    while (i < n)
 		column = wordwrapout(TOK[i++], column);
 #ifdef USE_ANSICOLOR
-	    printf("\E[m");
+	    tputs_x(ME);
 #endif
 	}
     }
@@ -564,16 +690,25 @@ int parsedata()
 int serverinput()
 {
     int count, i;
+    /* 80286: a signal, or nothing there to read, is not the end */
     if ((count = read(my_tcp, ib, IB_SIZE)) < 1)
-	return 0;
+	return count < 0 && (errno == EINTR || errno == EWOULDBLOCK);
     for (i = 0; i < count; i++)
 	if (ib[i] == '\n') {
 	    serverdata[cursd] = '\0';
 	    cursd = 0;
 	    if (!parsedata())
 		return 0;
-	} else if (ib[i] != '\r')
-	    serverdata[cursd++] = ib[i];
+	} else {
+	    /* 80286: Drop the end of a line that is too long.  Drop control
+	       characters, which could be another user's commands to this
+	       terminal, but not the ^A that marks CTCP. */
+	    if (ib[i] == '\t')
+		ib[i] = ' ';
+	    if (cursd < sizeof(serverdata) - 1 && ib[i] != '\177' &&
+		((ib[i] & 0340) != 0 || ib[i] == '\01'))
+		serverdata[cursd++] = ib[i];
+	}
     return 1;
 }
 void parseinput()
@@ -596,7 +731,7 @@ void parseinput()
     }
     if (*TOK[0] == COMMANDCHAR) {
 	TOK[0]++;
-	for (i = 0; i < strlen(TOK[0]) && isalpha(TOK[0][i]); i++)
+	for (i = 0; i < strlen(TOK[0]) && letter(TOK[0][i]); i++)
 	    TOK[0][i] = toupper(TOK[0][i]);
 	for (i = 0; i < LISTSIZE && !found; i++)
 	    found = (strncmp(clist[i], TOK[0], strlen(TOK[0])) == 0);
@@ -607,6 +742,11 @@ void parseinput()
 	if (!found) {
 #endif
 	    printf("*** Invalid command");
+	    return;
+	}
+	/* 80286: these need a channel or a name */
+	if ((i == DO_JOIN || i == DO_PART) && TOK[1] == NULL) {
+	    printf("*** Unable to parse message");
 	    return;
 	}
 #ifndef AUTOJOIN
@@ -654,7 +794,7 @@ void parseinput()
 	    outcol = printf(">%s>", TOK[1]);
 	else {
 #ifdef USE_ANSICOLOR
-	    printf("\E[1m");
+	    tputs_x(MD);
 #endif
 	    outcol = printf("-> *%s*", TOK[1]);
 	}
@@ -665,7 +805,7 @@ void parseinput()
 	    if (j > 1 || i != DO_PRIVMSG)
 		outcol = wordwrapout(TOK[j], outcol);
 #ifdef USE_ANSICOLOR
-	    printf("\E[m");
+	    tputs_x(ME);
 #endif
 	}
 	strcat(lineout, "\n");
@@ -674,6 +814,7 @@ void parseinput()
 	    printf("*** Nowhere to send");
 	    return;
 	}
+#ifdef HEXTEXT
 	if (*TOK[0] == ASCIIHEXCHAR) {
 	    asciihex(&linein[1]);
 	    strcpy(&linein[1], encoded);
@@ -683,6 +824,7 @@ void parseinput()
 	    outcol = wordwrapout(encoded);
 	    return;
 	}
+#endif
 	sprintf(lineout, "PRIVMSG %s :%s\n", OBJ, linein);
 	outcol = printf("> %s", TOK[j = 0]);
 	while (TOK[++j])
@@ -694,7 +836,7 @@ void parseinput()
 void mypchar(c)
 char c;
 {
-    if (c >= ' ')
+    if (c >= ' ' || !isascii(c))	/* 80286: a char is signed */
 	putchar(c);
     else {
 	tputs_x(SO);
@@ -722,14 +864,21 @@ void userinput()
 {
     int i, z;
     if (dumb) {
-	fgets(linein, 500, stdin);
+	if (fgets(linein, 500, stdin) == NULL) {	/* 80286 */
+	    ateof = 1;
+	    strcpy(linein, "/quit");
+	}
 	tmp = strchr(linein, '\n');
 	if (tmp != NULL)
 	    *tmp = '\0';
 	parseinput();
 	putchar('\n');
     } else {
-	read(my_tty, &ch, 1);
+	if ((i = read(my_tty, &ch, 1)) < 1) {
+	    if (i == 0)		/* 80286: the terminal has gone */
+		finish(1);
+	    return;
+	}
 	if (ch == '\177')
 	    ch = '\10';
 	switch (ch) {
@@ -745,7 +894,7 @@ void userinput()
 	    break;
 	case '\4':
 	case '\10':
-	    if (curx) {
+	    if (curx || (ch == '\4' && curli)) {	/* 80286: ^D there too */
 		if (ch == '\4' && curx < curli)
 		    curx++;
 		if (curli == curx)
@@ -859,21 +1008,22 @@ void stopin()
 void redraw()
 {
     signal(SIGCONT, redraw);
-    signal(SIGTSTP, cleanup);
-    if (!dumb) {
-	if (noinput) {
-	    raw();
+    if (!nostop)
+	signal(SIGTSTP, cleanup);
+    /* 80286: Take the terminal back only in the foreground.  main tries
+       again while noinput is set. */
+    noinput = !foreground();
+    if (!dumb && !noinput) {
+	raw();
 #ifdef CURSES
-	    nonl();
-	    noecho();
+	nonl();
+	noecho();
 #endif
-	}
 	wasdate = 0;
 	tputs_x(tgoto(CS, LI - 3, 0));
 	updatestatus();
 	tputs_x(tgoto(CM, LI - 3, 0));
     }
-    noinput = 0;
 }
 int makeconnect(hostname)
 char *hostname;
@@ -881,8 +1031,22 @@ char *hostname;
     struct sockaddr_in sa;
     struct hostent *hp;
     int s, t;
-    if ((hp = gethostbyname(hostname)) == NULL)
+    static struct hostent number;
+    static struct in_addr addr;
+    static char *addrs[2];
+    cursd = welcome = 0;	/* 80286 */
+    /* 80286: gethostbyname does not take an address in numbers */
+    addr.s_addr = inet_addr(hostname);
+    if (addr.s_addr != (unsigned long) -1) {
+	addrs[0] = (char *) &addr;
+	number.h_addr_list = addrs;
+	number.h_addrtype = AF_INET;
+	number.h_length = sizeof(addr);
+	hp = &number;
+    } else if ((hp = gethostbyname(hostname)) == NULL) {
+	fprintf(stderr, "*** %s: unknown host\n", hostname);
 	return -1;
+    }
     for (t = 0, s = -1; s < 0 && hp->h_addr_list[t] != NULL; t++) {
 	bzero(&sa, sizeof(sa));
 	bcopy(hp->h_addr_list[t], (char *) &sa.sin_addr, hp->h_length);
@@ -891,6 +1055,7 @@ char *hostname;
 	s = socket(hp->h_addrtype, SOCK_STREAM, 0);
 	if (s > 0) {
 	    if (connect(s, (struct sockaddr *) &sa, sizeof(sa)) < 0) {
+		fprintf(stderr, "*** %s: %s\n", hostname, strerror(errno));
 		close(s);
 		s = -1;
 	    } else {
@@ -904,10 +1069,6 @@ char *hostname;
 		sprintf(lineout, AUTOJOIN);
 		sendline();
 #endif
-		for (obj = olist; obj != NULL; obj = olist->next) {
-		    sprintf(lineout, "JOIN %s\n", OBJ);
-		    sendline();
-		}		/* error checking will be done later */
 	    }
 	}
     }
@@ -917,7 +1078,7 @@ int main(argc, argv)
 int argc;
 char **argv;
 {
-    struct utmp ut, *utmp;
+    struct winsize ws;
     char hostname[64];
     int i = 0;
     printf("%s Copyright (C) 1991-1996 Nathan Laredo\n\
@@ -926,11 +1087,11 @@ For details please see the file COPYING.\n", RELEASE);
     if (!(tmp = (char *) getenv("IRCSERVER")))
 	strcpy(hostname, DEFAULTSERVER);
     else {
-	while (*tmp && *tmp != ':')
+	while (*tmp && *tmp != ':' && i < sizeof(hostname) - 1)
 	    hostname[i++] = *(tmp++);
 	hostname[i] = '\0';
 	if (*tmp == ':')
-	    IRCPORT = (unsigned short) atoi(++tmp);
+	    IRCPORT = (unsigned short) atol(++tmp);
     }
     if (argc > 1) {
 	for (i = 1; i < argc; i++)
@@ -943,13 +1104,16 @@ For details please see the file COPYING.\n", RELEASE);
 		    exit(1);
 		}
 	    } else if (strchr(argv[i], '.'))
-		strcpy(hostname, argv[i]);
-	    else if (atoi(argv[i]) > 255)
-		IRCPORT = atoi(argv[i]);
+		sprintf(hostname, "%.63s", argv[i]);
+	    else if (atol(argv[i]) > 255)	/* 80286: a port may pass 32767 */
+		IRCPORT = (unsigned short) atol(argv[i]);
 	    else
-		strncpy(IRCNAME, argv[i], sizeof(IRCNAME));
+		setnick(argv[i]);
     }
-    if ((my_tty = open("/dev/tty", O_RDWR, 0)) == -1)
+    if (dumb) {			/* 80286: read a line only when select sees it */
+	my_tty = fileno(stdin);
+	setbuf(stdin, NULL);
+    } else if ((my_tty = open("/dev/tty", O_RDWR, 0)) == -1)
 	my_tty = fileno(stdin);
     IRCGECOS[i = 63] = 0;
 #ifdef USE_GET_PEERNAME
@@ -959,40 +1123,35 @@ For details please see the file COPYING.\n", RELEASE);
 	setenv("TERM", "vt102", 1);
     } else {
 #endif
-	userinfo = getpwuid(getuid());
-	tmp = (char *) getenv("IRCNICK");
-	if (tmp == NULL)
-	    strncpy(IRCNAME, userinfo->pw_name, sizeof(IRCNAME));
-	else
-	    strncpy(IRCNAME, tmp, sizeof(IRCNAME));
-	strcpy(IRCLOGIN, userinfo->pw_name);
-	setutent();
-	strcpy(ut.ut_line, isatty(0) ? strrchr(ttyname(0), '/') + 1 : "");
-	if ((utmp = getutline(&ut)) == NULL || !(utmp->ut_addr) ||
-	    *((char *) utmp->ut_host) == ':' /* X connection */ )
-	    tmp = userinfo->pw_gecos;
-	else {
-	    struct hostent *h;
-	    struct in_addr a;
-	    a.s_addr = utmp->ut_addr;
-	    if (!(h = gethostbyaddr((char *) &a.s_addr,
-				    sizeof(a.s_addr), AF_INET)))
-		tmp = (char *) inet_ntoa(a);
-	    else
-		tmp = (char *) h->h_name;
+	if ((userinfo = getpwuid(getuid())) == NULL) {
+	    fprintf(stderr, "tinyirc: who are you?\n");
+	    exit(1);
 	}
-	strcpy(IRCGECOS, tmp);
+	/* 80286: a nick in the arguments comes before IRCNICK, then the
+	   login name */
+	if (IRCNAME[0] == '\0') {
+	    if ((tmp = (char *) getenv("IRCNICK")) == NULL)
+		tmp = userinfo->pw_name;
+	    setnick(tmp);
+	}
+	strncpy(IRCLOGIN, userinfo->pw_name, sizeof(IRCLOGIN) - 1);
+	/* 80286: The name that the server shows to others is IRCNAME's, or
+	   else the full name.  This system's utmp has no address in it to
+	   use in its place.  A server refuses a name that is empty. */
+	if ((tmp = (char *) getenv("IRCNAME")) == NULL)
+	    tmp = userinfo->pw_gecos;
+	strncpy(IRCGECOS, tmp, sizeof(IRCGECOS) - 1);
 	if ((tmp = strchr(IRCGECOS, ','))) *tmp = '\0';
-	endutent();
+	if (IRCGECOS[0] == '\0')
+	    strcpy(IRCGECOS, IRCLOGIN);
 #ifdef USE_GET_PEERNAME
     }
 #endif
     fprintf(stderr, "*** User is %s\n", IRCGECOS);
-    printf("*** trying port %d of %s\n\n", IRCPORT, hostname);
-    if (makeconnect(hostname) < 0) {
-	fprintf(stderr, "*** %s refused connection, aborting\n", hostname);
-	exit(0);
-    }
+    printf("*** trying port %u of %s\n\n", IRCPORT, hostname);
+    fflush(stdout);
+    if (makeconnect(hostname) < 0)
+	exit(1);
     idletimer = time(NULL);
     ptr = termcap;
     term = getenv("TERM");
@@ -1012,6 +1171,12 @@ For details please see the file COPYING.\n", RELEASE);
 	CO = DEFAULT_COLUMNS;
     if (LI == -1)
 	LI = DEFAULT_LINES;
+    /* 80286: a window's size, which telnet passes on, comes before termcap */
+    if (ioctl(my_tty, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0 &&
+	ws.ws_col > 0) {
+	CO = ws.ws_col;
+	LI = ws.ws_row;
+    }
     if (envli != NULL && envco != NULL) {
 	/* if both LINES and COLUMNS env variables set, use them instead */
 	int rows = atoi(envli), cols = atoi(envco);
@@ -1037,6 +1202,8 @@ For details please see the file COPYING.\n", RELEASE);
 	}
 	if (!dumb) {
 	    DC = tgs("dc");
+	    if ((MD = tgs("md")) == NULL || (ME = tgs("me")) == NULL)
+		MD = ME = "";
 	    savetty();
 	    raw();
 #ifdef CURSES
@@ -1045,6 +1212,8 @@ For details please see the file COPYING.\n", RELEASE);
 #endif
 	}
     }
+    /* 80286: sh leaves SIGTSTP ignored, and could not start us again */
+    nostop = signal(SIGTSTP, SIG_IGN) == SIG_IGN;
     redraw();
     signal(SIGINT, cleanup);
     signal(SIGHUP, cleanup);
@@ -1055,15 +1224,20 @@ For details please see the file COPYING.\n", RELEASE);
 	hist[i] = (char *) calloc(512, sizeof(char));
     linein = hist[hline = 0];
     while (sok) {
+	if (noinput && foreground())
+	    redraw();
 	FD_ZERO(&readfs);
 	FD_SET(my_tcp, &readfs);
-	if (!noinput)
+	if (!noinput && !ateof)
 	    FD_SET(my_tty, &readfs);
 	if (!dumb) {
-	    timeout.tv_sec = 61;
+	    timeout.tv_sec = noinput ? 1 : 61;
 	    timeout.tv_usec = 0;
 	}
-	if (select(FD_SETSIZE, &readfs, NULL, NULL, (dumb ? NULL : &timeout))) {
+	i = select(FD_SETSIZE, &readfs, NULL, NULL, (dumb ? NULL : &timeout));
+	if (i < 0)		/* 80286: a signal: the sets say nothing */
+	    continue;
+	if (i) {
 	    if (FD_ISSET(my_tty, &readfs))
 		userinput();
 	    if (FD_ISSET(my_tcp, &readfs))
@@ -1074,26 +1248,22 @@ For details please see the file COPYING.\n", RELEASE);
 	    updatestatus();
 	if (!sok && reconnect) {
 	    close(my_tcp);	/* dead socket */
-	    printf("*** trying port %d of %s\n\n", IRCPORT, hostname);
-	    if (makeconnect(hostname) < 0) {
-		fprintf(stderr, "*** %s refused connection\n", hostname);
-		exit(0);
+	    if (!dumb) {
+		tputs_x(tgoto(CM, 0, LI - 3));
+		putchar('\n');
 	    }
+	    printf("*** trying port %u of %s", IRCPORT, hostname);
+	    if (dumb)
+		putchar('\n');
+	    fflush(stdout);
+	    if (makeconnect(hostname) < 0)
+		finish(1);
 	    sok++;
 	}
 	if (!dumb)
 	    tputs_x(tgoto(CM, curx % CO, LI - 1));
 	fflush(stdout);
     }
-    if (!dumb) {
-	tputs_x(tgoto(CS, -1, -1));
-	tputs_x(tgoto(CM, 0, LI - 1));
-#ifdef CURSES
-	echo();
-	nl();
-#endif
-	resetty();
-    }
-    exit(0);
+    finish(0);
 }
 /* EOF */

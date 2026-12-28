@@ -382,7 +382,10 @@ above cover the rest.
   articles and `nntpxfer` fetching articles from the host's server. `wget`
   fetches from a web server on the host (`tests/network/httpd.py`) and from
   `ftpd`, follows links, and fetches an `https` URL through a proxy on the
-  host. Mail is sent, read, received by SMTP and fetched by POP3.
+  host. `tinyirc` talks to an IRC server on the host
+  (`tests/network/ircd.py`), which sends it lines that are too long, cut
+  short or full of control characters, refuses a nick, and drops the
+  connection. Mail is sent, read, received by SMTP and fetched by POP3.
 
   Then root reads the news with `rn`, and uses `rlogin` with and without a
   password. Root also uses `talk` to talk to a user whom the host has logged

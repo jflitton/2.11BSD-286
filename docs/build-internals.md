@@ -108,7 +108,8 @@ The Makefiles were changed for the 286 in these ways:
 - A directory's list of programs leaves out the programs the port does
   not have, which are the PDP-11 debugger and the tape format programs.
   `usr/src/local`'s Makefile adds `PORT`, a list of the port's own
-  programs: `adduser`, `bench`, `gzip`, `pkg`, `sudo`, `ve` and `wget`.
+  programs: `adduser`, `bench`, `gzip`, `pkg`, `sudo`, `tinyirc`, `ve`
+  and `wget`.
   That Makefile's list of upstream's programs, `UPSTREAM`, leaves out
   `mkovmake`, which is for the PDP-11's overlays. `man`'s lists have the
   pages for what the port has.

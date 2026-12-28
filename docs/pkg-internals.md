@@ -291,6 +291,7 @@ to turn the daemon on instead (`MESSAGES` in `tools/pkg-base.py`):
 | `bench` | bench, the system's benchmarks |
 | `welcome` | welcome, a banner for logging in |
 | `wget` | wget, which fetches files over HTTP and FTP |
+| `tinyirc` | tinyirc, an IRC client |
 
 Each of these packages has another with its sources, named `src-` and
 the name without `base-`, such as `src-runtime` and `src-games`.

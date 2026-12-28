@@ -220,6 +220,30 @@ http_proxy = http://192.168.0.10:8080/
 After that, `wget https://...` fetches through the proxy. [wget's
 notes](../usr/src/local/wget/README.286) say more.
 
+## Chatting on IRC
+
+`tinyirc` is a client for IRC, a network of chat channels. Install it with
+`pkg install tinyirc`. The machine needs a network connection and a name
+server, both of which DHCP sets up.
+
+To connect to Libera.Chat, where most of the BSD channels are, give the
+name you want to be known by:
+
+```sh
+tinyirc jan
+```
+
+Then type `/join ##bsd` to join a channel, and type a line to say it
+there. `/quit` leaves. `man tinyirc` lists the other commands and the keys.
+
+`tinyirc` has no TLS, so everything it sends can be read on the way,
+including a password. Other people on the network can see your login name,
+your full name and your machine's address. To show another name instead of
+your full name, set `IRCNAME` in the environment first.
+
+A network that accepts only TLS needs a program such as `stunnel` on
+another machine, which takes a plain connection and passes it on over TLS.
+
 ## The Ethernet card
 
 The system works with an NE1000, NE2000 or clone (`ne0`), a 3Com 3C503
