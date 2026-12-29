@@ -666,6 +666,7 @@ Other documents describe these parts of the network:
   notes](../usr/src/usr.sbin/sendmail/README.286)
 - [`wget`](../usr/src/local/wget/README.286), which fetches files over
   HTTP and FTP, and HTTPS through a proxy
+- [`tinyirc`](../usr/src/local/tinyirc/README.286), an IRC client
 - [`rn`](../usr/src/new/rn/README.286), which reads news from an NNTP
   server, and [`nntpd`](../usr/src/new/nntp/README.286), which serves
   news

@@ -1003,6 +1003,7 @@
 /usr/local/man/cat1/sb.0 f 444 0.10 = /usr/local/man/cat1/sb.0
 /usr/local/man/cat1/sx.0 f 444 0.10 = /usr/local/man/cat1/sb.0
 /usr/local/man/cat1/sz.0 f 444 0.10 = /usr/local/man/cat1/sb.0
+/usr/local/man/cat1/tinyirc.0 f 444 0.10
 /usr/local/man/cat1/ve.0 f 444 0.10
 /usr/local/man/cat1/welcome.0 f 444 0.10
 /usr/local/man/cat1/wget.0 f 444 0.10
@@ -1039,6 +1040,7 @@
 /usr/local/sudoedit f 4111 0.0 = /usr/local/sudo
 /usr/local/sx f 755 0.0 = /usr/local/sb
 /usr/local/sz f 755 0.0 = /usr/local/sb
+/usr/local/tinyirc f 755 0.0
 /usr/local/ve f 755 0.0
 /usr/local/visudo f 755 0.0
 /usr/local/welcome f 755 0.0

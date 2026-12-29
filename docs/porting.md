@@ -33,8 +33,9 @@ Users now expect some behaviour that upstream's programs lack. The port
 puts that behaviour in separate programs of its own, which are installed
 beside upstream's and do not replace them. The port's programs are
 `adduser`, `bench` (a benchmark), `ve` (an editor in the style of
-`vim`), `gzip`, `wget`, `sudo` and `pkg` ([pkg](pkg.md)). They are kept
-where 2.11BSD keeps a site's own programs:
+`vim`), `gzip`, `wget`, `tinyirc` (an IRC client), `sudo` and `pkg`
+([pkg](pkg.md)). They are kept where 2.11BSD keeps a site's own
+programs:
 
 - Each has a directory in `usr/src/local`. The Makefile there,
   `usr/src/local/Makefile`, lists the port's programs in `PORT` and
@@ -697,6 +698,7 @@ These notes say what the port changed in each program, and why.
 | [`local/less`](../usr/src/local/less/README.286) | `less` |
 | [`local/mtools`](../usr/src/local/mtools/README.286) | `mtools` |
 | [`local/sudo`](../usr/src/local/sudo/README.286) | `sudo`, `visudo` |
+| [`local/tinyirc`](../usr/src/local/tinyirc/README.286) | `tinyirc` |
 | [`local/ve`](../usr/src/local/ve/README.286) | `ve` |
 | [`local/wget`](../usr/src/local/wget/README.286) | `wget` |
 | [`man`](../usr/src/man/README.286) | the manual, `man`, `whatis` |

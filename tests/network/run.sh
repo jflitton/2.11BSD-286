@@ -13,6 +13,7 @@
 # - ftp as a user, as users it must refuse, and as the anonymous user;
 # - wget, from a web server on the host (httpd.py), from ftpd, following
 #   links, and with an https URL through a proxy there;
+# - tinyirc -dumb, with an IRC server on the host (ircd.py);
 # - nc, whois and traceroute;
 # - the daemons that keep the network informed (rwhod, timed, ntpd and
 #   routed), with the programs that query them;
@@ -37,6 +38,8 @@
 # Then use the programs that need a terminal:
 # - rn, where root reads the two articles, after the page rn shows a
 #   new user once;
+# - tinyirc, full-screen, with a nick that the server refuses, two
+#   channels, and a connection that the server drops;
 # - rlogin as a user with a password, and as one /etc/hosts.equiv lets
 #   in without one, one inside the other, and rlogin's escape;
 # - biff and comsat, which tell the user logged in from the host with
@@ -112,6 +115,13 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 #   takes keys in order, so they are all typed at once: a space for the
 #   page rn shows a new user, y to read the group, n for the second
 #   article, q to leave the group, and q to leave rn.
+# - tinyirc gets a ^Z before the word "act".  root's shell is sh, which
+#   has no job control, so the ^Z must do nothing.  The words "drop",
+#   "act" and "/quit" are typed with a letter missing, which is put in
+#   after the Left arrow.  A terminal sends an arrow as ESC [ or as
+#   ESC O, so both are used.  ESC [ 5 ~ is Page Up, which must do nothing.
+#   Two Up arrows bring back "act", to say it again.  Before "/quit" is
+#   mended, two Up and two Down arrows must come back to it.
 # - Before the telnet from the host, a loop waits until both rlogin
 #   sessions are gone: their rlogind and guest's processes.  They free
 #   their pseudo-terminals some time after the escape, and until then
@@ -121,6 +131,8 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 #   the first character where the two lines differ.
 CTRLC=$(printf '\003')
 CTRLD=$(printf '\004')
+CTRLZ=$(printf '\032')
+ESC=$(printf '\033')
 # A news server for rn and nntpxfer on the host (nntpd.py), which the
 # system reaches at 10.0.2.2.  The news check adds the name newshost to
 # /etc/hosts and rn's server file, then removes it from /etc/hosts, so
@@ -128,14 +140,17 @@ CTRLD=$(printf '\004')
 # the terminal adds the name back only while rn runs.
 # A web server for wget, at 10.0.2.2 port 8286 (httpd.py).
 # An NTP server for ntp, at 10.0.2.2 (ntpd.py).
-rm -f posted commands requests
+# An IRC server for tinyirc, at 10.0.2.2 port 8667 (ircd.py).
+rm -f posted commands requests irc
 python3 -I "$top/tests/network/nntpd.py" "$out" &
 nntpd=$!
 python3 -I "$top/tests/network/httpd.py" "$out" &
 httpd=$!
 python3 -I "$top/tests/network/ntpd.py" &
 ntpd=$!
-trap 'kill $nntpd $httpd $ntpd 2>/dev/null' EXIT
+python3 -I "$top/tests/network/ircd.py" "$out" &
+ircd=$!
+trap 'kill $nntpd $httpd $ntpd $ircd 2>/dev/null' EXIT
 # The steps: log in and run the checks, then the steps that need a
 # terminal, then stop.  With ONLY set, only the checks it names run
 # (tests/harness/checks.py), and then the system stops.
@@ -169,7 +184,17 @@ else
     set -- "$@" \
     --type "checks: " 'cp /etc/hosts /tmp/hosts; echo "10.0.2.2 newshost" >> /etc/hosts; /usr/new/rn -T' \
     --type "[MORE]" ' ynqq' \
-    --type "# " 'cp /tmp/hosts /etc/hosts; rlogin localhost -l guest' \
+    --type "# " 'cp /tmp/hosts /etc/hosts; /usr/local/tinyirc taken 10.0.2.2 8667' \
+    --type "New Nick? " 'tester' \
+    --type "Welcome to the test" '/join #one' \
+    --type "#one formed" '/join #two' \
+    --type "#two formed" 'escape' \
+    --type "plain text" "drp${ESC}[Do" \
+    --type "Joined #two again" "${CTRLZ}ct${ESC}OD${ESC}OD${ESC}[5~a" \
+    --type "bob waves" '/me waves' \
+    --type "* tester waves" "${ESC}[A${ESC}OA" \
+    --type "bob waves" "/qit${ESC}[A${ESC}[A${ESC}[B${ESC}OB${ESC}[D${ESC}[Du" \
+    --type "Closing Link" 'rlogin localhost -l guest' \
     --type "$ " 'who am i; echo "rl""-in" $TERM `tty`' \
     --type "rl-in" "${CTRLD}" \
     --type "# " 'rm /home/guest/.rhosts; rlogin localhost -l guest' \
@@ -259,6 +284,28 @@ for want in "^Newsgroups: test.news" \
         exit 1
     fi
 done
+# tinyirc at the terminal must keep the last two lines out of the part of
+# the screen that scrolls, and give the whole screen back at the end.  It
+# must drop the escape character from what bob says.  irc has the commands
+# of the terminal's two connections last.  On the second, tinyirc must
+# join both channels again, and still have the terminal after the ^Z.
+for want in "$ESC\[1;22r" "$ESC\[0;0r" "<bob> \[2Jplain text" "\* bob waves"; do
+    if ! grep -a -q -- "$want" "$serial"; then
+        echo "network: no \"$want\" in what tinyirc wrote" >&2
+        exit 1
+    fi
+done
+n2=$(tail -1 irc | sed 's/ .*//')
+for want in "JOIN #one" "JOIN #two" "PRIVMSG #two :.ACTION waves" "QUIT :"; do
+    if ! grep -q "^$n2 $want" irc; then
+        echo "network: tinyirc did not send \"$want\" after the connection was dropped" >&2
+        exit 1
+    fi
+done
+if [ "$(grep -c "^$n2 PRIVMSG #two :act$" irc)" != 2 ]; then
+    echo "network: tinyirc did not send \"act\" twice, typed and brought back" >&2
+    exit 1
+fi
 # What the user logged in from the host saw:
 # - the login, which tcpd let through to telnetd;
 # - comsat's notice that mail had come, with a bell after the address,
@@ -283,4 +330,4 @@ if grep -a -q "Cron Daemon" "$out/telnet.txt"; then
     exit 1
 fi
 python3 -I "$top/tools/fsck.py" network.img
-echo "network: $n checks of the network's programs, the printers', mail and news, and rn, rlogin, biff and talk at terminals, one of them a telnet from the host"
+echo "network: $n checks of the network's programs, the printers', mail and news, and rn, tinyirc, rlogin, biff and talk at terminals, one of them a telnet from the host"

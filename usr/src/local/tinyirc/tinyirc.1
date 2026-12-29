@@ -1,0 +1,205 @@
+.\"	tinyirc.1: the 286 port's own, for tinyirc 1.1.1
+.\"
+.TH TINYIRC 1 "December 28, 2026"
+.UC 4
+.SH NAME
+tinyirc \- chat on IRC, Internet Relay Chat
+.SH SYNOPSIS
+.B tinyirc
+[
+.I nick
+] [
+.I server
+] [
+.I port
+] [
+.B \-dumb
+]
+.SH DESCRIPTION
+.I Tinyirc
+connects to an IRC server, where people talk to each other in channels.
+.I Nick
+is the name that others see you under.
+.I Server
+must have a dot in it, and
+.I port
+must be more than 255: that is how
+.I tinyirc
+tells them from the nick.
+They can be given in any order.
+Without them, the server is
+.BR irc.libera.chat ,
+the port is 6667, and the nick is your login name.
+If the server says that somebody else has the nick,
+.I tinyirc
+asks for another.
+.PP
+What people say scrolls up the screen.
+Below it, a line in reverse video shows the time, your nick, and the
+channel or person that you are talking to.
+The bottom line is where you type.
+The terminal must be able to scroll part of its screen (the
+.B cs
+capability in
+.IR termcap (5)).
+On one that can't,
+.I tinyirc
+runs as with
+.BR \-dumb .
+.PP
+For example, to connect as
+.B jan
+and join the channel
+.BR ##bsd :
+.PP
+.RS
+.nf
+% tinyirc jan
+/join ##bsd
+Hello, everyone.
+/quit
+.fi
+.RE
+.SH COMMANDS
+A line that starts with
+.B /
+is a command.
+Any other line goes to the channel or person that you are talking to.
+A command can be shortened, as long as it is the first in alphabetical
+order that starts with those letters:
+.B /j
+is
+.BR /join .
+.TP
+.BI /join " #channel"
+Join a channel and talk there.
+If you are already in it, go back to talking there.
+.TP
+.BI /join " nick"
+Talk to one person: the lines that you type go only to
+.IR nick .
+.TP
+.BI /part " #channel"
+Leave a channel, or stop talking to a person.
+.TP
+.BI /msg " nick text"
+Send one message to a person, or to a channel.
+.TP
+.BI /me " text"
+Say that you do something, to the channel or person that you are talking
+to.
+.B "/me waves"
+is shown as
+.BR "* jan waves" .
+.TP
+.BI /nick " name"
+Change your nick.
+.TP
+.BI /names " #channel"
+List who is in a channel.
+.TP
+.BI /whois " nick"
+Show what the server knows about a person.
+.TP
+.BI /topic " #channel text"
+Set a channel's topic, or show it when there is no
+.IR text .
+.TP
+.BI /away " text"
+Tell people who send you a message that you are away.
+With no
+.IR text ,
+you are back.
+.TP
+.BI /quit " text"
+Leave IRC.
+.PP
+The other commands of the IRC protocol, such as
+.BR /mode ,
+.B /kick
+and
+.BR /invite ,
+are sent to the server as they are typed.
+.B /list
+with no channel lists every channel, and a large network has tens of
+thousands.
+.SH KEYS
+.nf
+.ta 1.5i
+Up or ^P	the line typed before: 8 are kept
+Down or ^N	the line typed after
+Left or ^B	back one character
+Right or ^F	forward one character
+^@ and ^E	the start and the end of the line
+Backspace	delete the character before the cursor
+^D	delete the character under the cursor
+^W	talk in the next channel you have joined
+^L	draw the line being typed again
+^Z	stop \fItinyirc\fP, until \fBfg\fP (in csh and tcsh)
+^C	leave without telling the server
+.fi
+.PP
+The arrow keys work on the console, and on a terminal that sends what a
+VT100 or
+.I xterm
+sends.
+A line longer than the screen is shown a part at a time.
+.SH OPTIONS
+.TP
+.B \-dumb
+Read lines from the standard input, and write what the server says to
+the standard output, without moving the cursor.
+At the end of the input,
+.I tinyirc
+quits.
+.SH ENVIRONMENT
+.TP
+.B IRCSERVER
+The server, or
+.IR server : port .
+.TP
+.B IRCNICK
+The nick.
+.TP
+.B IRCNAME
+The name that
+.B /whois
+shows beside your nick, instead of your full name in
+.IR passwd (5).
+.TP
+.BR LINES ", " COLUMNS
+The size of the screen, if both are set.
+Otherwise it is the window's size, or the one in
+.IR termcap (5).
+.SH PRIVACY
+Anyone on the network can see your login name, your full name (or
+.BR IRCNAME )
+and your machine's address.
+.I Tinyirc
+has no TLS: what it sends, passwords too, crosses the Internet as plain
+text.
+.SH SEE ALSO
+talk(1), write(1)
+.br
+RFC 1459,
+.I Internet Relay Chat Protocol
+.SH AUTHOR
+Nathan Laredo.
+The changes for this system are described in README.286 beside its
+source.
+.SH BUGS
+There is no SASL, which some networks ask for from some addresses.
+.PP
+A character outside ASCII is shown as the server sent it, usually in
+UTF-8.
+The console has another character set, and shows UTF-8 as two or more
+wrong characters.
+While you type one, the cursor is too far to the right.
+.PP
+The size of a window is read only when
+.I tinyirc
+starts.
+.PP
+Do not leave
+.I tinyirc
+running in the background: it goes on writing to the screen.
