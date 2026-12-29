@@ -1,0 +1,176 @@
+.\"	uweb.8: the 286 port's own, for uWeb 1.1
+.\"
+.TH UWEB 8 "December 29, 2026"
+.UC 4
+.SH NAME
+uweb \- a small web server
+.SH SYNOPSIS
+.B /usr/local/uweb
+[
+.B \-dq
+] [
+.B \-p
+.I port
+] [
+.B \-u
+.I user
+] [
+.I directory
+]
+.SH DESCRIPTION
+.I Uweb
+sends the files in
+.I directory
+to web browsers.
+Without
+.IR directory ,
+it sends the files in
+.BR /var/www/docs .
+It runs in the background until it is killed.
+.PP
+To start it each time the system starts, put
+.B uweb=YES
+in
+.BR /etc/rc.conf .
+Options and a directory can be given there too, in
+.BR uwebflags .
+.PP
+The address
+.B http://machine/
+shows the file
+.B index.html
+in the directory, and
+.B http://machine/pics/
+shows
+.BR pics/index.html .
+A directory without an
+.B index.html
+is not listed: the browser is told that it was not found.
+.PP
+The options are:
+.TP 10
+.B \-d
+Stay in the foreground, and show each request on the terminal too.
+.TP
+.B \-q
+Don't record the requests.
+.TP
+.BI \-p " port"
+Wait for browsers on
+.I port
+instead of 80.
+The address is then
+.BR http://machine:port/ .
+.TP
+.BI \-u " user"
+Run as
+.I user
+instead of
+.BR nobody .
+.SH "WHO CAN READ WHAT"
+Only the super-user can use a port below 1024, so
+.I uweb
+is started by the super-user for port 80.
+Once it has the port, it makes
+.I directory
+its root directory (see
+.IR chroot (2))
+and becomes the user
+.BR nobody .
+From then on it can't reach a file outside the directory, not even
+through a symbolic link.
+.PP
+Each file must be readable by everyone, and so must the directories that
+lead to it.
+Otherwise the browser is told that the file is forbidden.
+.IR Chmod (1)
+changes this:
+.PP
+.RS
+.nf
+# chmod 644 /var/www/docs/index.html
+.fi
+.RE
+.PP
+Any other user can run
+.I uweb
+too, with a port above 1023.
+It then runs as that user, and can follow a symbolic link out of the
+directory.
+.SH "KINDS OF FILE"
+A browser is told what a file is by the end of its name:
+.BR .html ,
+.BR .htm ,
+.BR .css ,
+.BR .js ,
+.BR .gif ,
+.BR .jpg ,
+.BR .jpeg
+and
+.BR .png .
+A name that ends in
+.BR .txt ,
+.BR .c ,
+.BR .h ,
+.B .y
+or
+.BR .lex ,
+or that has no dot, is plain text.
+A browser saves any other file instead of showing it.
+.SH "THE LOG"
+.I Uweb
+records each request with
+.IR syslog (3),
+which puts it in
+.BR /usr/adm/daemonlog :
+.PP
+.RS
+.nf
+Dec 29 15:06:51  uweb[107]: 192.168.0.12 "GET /index.html" 200 254
+.fi
+.RE
+.PP
+The last two numbers are the result and the size of the file.
+200 is a file that was sent, 301 a directory asked for without its last
+slash, 403 a file that
+.I uweb
+may not read, and 404 one that does not exist.
+.SH FILES
+.nf
+.ta \w'/usr/adm/daemonlog    'u
+/var/www/docs	the files to send
+/var/run/uweb.pid	the process number, to stop it with
+/usr/adm/daemonlog	the log
+.fi
+.SH EXAMPLES
+To stop
+.IR uweb :
+.PP
+.RS
+.nf
+# kill `cat /var/run/uweb.pid`
+.fi
+.RE
+.PP
+To try your pages without being the super-user:
+.PP
+.RS
+.nf
+% /usr/local/uweb \-d \-p 8080 $HOME/pages
+.fi
+.RE
+.SH "SEE ALSO"
+wget(1), chroot(2), syslogd(8)
+.SH AUTHOR
+Alan Cox wrote uWeb for 2.11BSD on the PDP-11.
+Tom Zanussi made it run on Linux too.
+.SH BUGS
+It only sends files: it does not run programs (CGI) or take forms.
+.PP
+It has no TLS, so an address that begins with
+.B https:
+does not work.
+.PP
+Each browser that it answers takes two of the 30 files a process can have
+open, so it answers 12 at once.
+Up to 8 more wait their turn.

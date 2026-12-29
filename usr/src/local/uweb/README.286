@@ -1,0 +1,77 @@
+uWeb
+====
+
+uWeb is a small web server. 2.11BSD comes from before the web, and has
+none.
+
+This is Alan Cox's uWeb 1.1, which he wrote for 2.11BSD on the PDP-11.
+He attached it to issue #103 of this port in December 2026. The files in
+his archive are dated 2013 and 2014. README, COPYING and uweb.c are his
+files here, and html/index.html is his page with a longer text. The
+Makefile and uweb.8 are this port's own.
+
+One process answers every client. It waits in select for whichever client
+is ready next, and gives each one a block of its file at a time. NCSA's
+httpd, the usual server of the time, starts a process for each request.
+uWeb is a small-model program with 23K of code and 12K of data.
+
+The changes in uweb.c are marked 80286. Most of them fix bugs that are
+not special to the 286, since anyone who can reach the machine can send
+the server whatever they like.
+
+These are bugs in 1.1 that are fixed:
+
+- A request for //etc/passwd was answered with the machine's own
+  /etc/passwd, and so was any other file that the server could read. uWeb
+  removed one slash from the path and opened the rest, which still began
+  with a slash. It now removes them all, and refuses any "..".
+- After a bad request, or one for a file that does not exist, uWeb
+  stopped reading. If the rest of the request was in a later packet, the
+  client was never answered. The function that stops the reading was
+  also called without its argument, so it stopped whichever client it
+  found on the stack.
+- A client takes two open files, and a process can have 30. uWeb took up
+  to 16 clients, and told the last ones that their file did not exist, or
+  closed the connection. When it could not take another client it tried
+  again at once, without end. It now counts the files that it can open,
+  and lets the other clients wait in the queue.
+- When TCP has no mbuf left, write returns ENOBUFS, though the data is
+  already in the queue. uWeb sent the same data again, which put a block
+  into the file twice. The client now loses its connection instead, and
+  can tell that the file is not whole.
+- Clients that stopped reading in the middle of a file could take the
+  whole machine off the network, because the data queued for them used up
+  the mbufs. With 12 such clients, even ping stopped. A connection now
+  queues 2K at most, not 4K, and a file is sent as fast as before.
+- With every place taken, a client that was slow to read its file was
+  dropped after 5 seconds. That limit is now only for a client that has
+  not finished its request.
+- A date that was sent in two parts closed the connection.
+- A path longer than about 65 characters was refused as a bad protocol.
+  The limit is now about 240, and a longer one gets its own error.
+- A file that grew while it was sent could be longer than its
+  Content-Length said.
+- The type of a file with no dot in its name was looked for after a dot
+  in its directory's name.
+
+These are new here:
+
+- The directory, the port and the user are arguments, and uWeb runs in
+  the background. They were set when uWeb was compiled.
+- Started by root, uWeb makes the directory its root directory and
+  becomes the user nobody once it has its port.
+- Each request is logged with syslog.
+- A directory below the top one is its index.html. Its address without
+  the last slash is redirected to the one with it, because the links in
+  the page need the slash.
+- The errors are in the program, not in files. An error can then be sent
+  when no more files can be opened, and from the new root directory.
+- .png, .css and .js files have their types, and an ending in capitals,
+  as DOS writes them, counts too.
+- With no client connected, uWeb sleeps until one comes. It woke every
+  five seconds.
+
+uWeb has no TLS, no CGI and no directory listings.
+
+tests/network runs uWeb with wget and nc as its clients, and with 16
+clients at once.

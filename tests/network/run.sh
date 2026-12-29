@@ -13,6 +13,8 @@
 # - ftp as a user, as users it must refuse, and as the anonymous user;
 # - wget, from a web server on the host (httpd.py), from ftpd, following
 #   links, and with an https URL through a proxy there;
+# - uweb, with wget and nc fetching from it, requests for files outside
+#   its directory, and more clients at once than it has files for;
 # - tinyirc -dumb, with an IRC server on the host (ircd.py);
 # - nc, whois and traceroute;
 # - the daemons that keep the network informed (rwhod, timed, ntpd and

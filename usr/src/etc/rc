@@ -227,6 +227,10 @@ then
 	(cd /usr/spool/mqueue; rm -f lf*)
 	sendmail -bd -q1h; echo -n ' sendmail'	>/dev/console 2>&1
 fi
+if [ "${uweb-NO}" = YES ]
+then
+	/usr/local/uweb $uwebflags; echo -n ' uweb'	>/dev/console 2>&1
+fi
 echo '.'					>/dev/console 2>&1
 
 date						>/dev/console 2>&1

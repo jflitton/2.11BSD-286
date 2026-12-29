@@ -2,6 +2,8 @@
  *	uWeb 1.1
  *
  *	A minimal http server for small machines
+ *
+ * 80286: the port's changes are marked 80286.  README.286 lists them.
  */
 
 #include <stdio.h>
@@ -14,6 +16,8 @@
 #include <sys/stat.h>
 #include <sys/socket.h>
 #include <errno.h>
+#include <pwd.h>
+#include <syslog.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netdb.h>
@@ -26,12 +30,18 @@
 #include <time.h>
 #endif
 
+/* 80286: the arguments can change each of these */
 #ifndef WEBROOT
-#define WEBROOT "html"
+#define WEBROOT "/var/www/docs"
 #endif
 #ifndef WEBPORT
-#define WEBPORT 8080
+#define WEBPORT 80
 #endif
+#ifndef WEBUSER
+#define WEBUSER "nobody"
+#endif
+#define WEBINDEX "index.html"
+#define WEBPID "/var/run/uweb.pid"
 
 static fd_set rx_set;
 static fd_set tx_set;
@@ -63,6 +73,7 @@ struct client {
 
 #define HTTP_ERROR_IN	100	/* Reading rest of input then sending error */
 #define HTTP_ERROR	101	/* Sending an error */
+#define HTTP_ERROR_BODY	102	/* Sending the error's page */
 
 	unsigned char	command;/* What HTTP are we doing */
 #define CMD_NONE	0
@@ -75,8 +86,16 @@ struct client {
 	struct in_addr addr;
 
 	/* Input low level state */
-	char linebuf[80];	/* Used in S1_LINE to build input */
+	/* 80286: linebuf was 80 bytes, and a longer path was refused as a
+	   bad protocol.  It now holds the command line until the reply is
+	   sent.  The lines after the command are not kept. */
+#define LINESZ		256
+	char linebuf[LINESZ];	/* Used in S1_LINE to build input */
 	int lbp;
+	int badline;		/* 80286: an error in the command line */
+	char *path;		/* 80286: the path asked for, in linebuf */
+	int error;		/* 80286: which of errors[] to send */
+	long size;		/* 80286: the size of the file */
 
 	/* Output low level state */
 	int out_fd;	/* Output file descriptor */
@@ -92,6 +111,7 @@ struct client {
 #define MAX_IDLE	60	
 #define BUSY_IDLE	5
 #define TICK_GRAN	5
+#define SENDBUF		2048	/* 80286: what a connection may queue */
 
 static char *whitespace = " \t\r\n";
 
@@ -103,6 +123,9 @@ static struct client client[MAX_CLIENT];
 static int client_max_fd = -1;
 static int client_run_reaper;
 static int client_idle = MAX_CLIENT;
+static int client_max = MAX_CLIENT;
+static int accept_wait;		/* 80286: no file is free for a new client */
+static int quiet;		/* 80286: don't log requests */
 static int server_fd;
 
 static char *file_type[] = {
@@ -110,7 +133,10 @@ static char *file_type[] = {
 	"text/html",
 	"image/jpeg",
 	"image/gif",
-	"text/plain"
+	"text/plain",
+	"image/png",
+	"text/css",
+	"text/javascript"
 };
 
 #define FILE_TYPE_BIN	0
@@ -118,6 +144,9 @@ static char *file_type[] = {
 #define FILE_TYPE_JPEG	2
 #define FILE_TYPE_GIF	3
 #define FILE_TYPE_PLAIN	4
+#define FILE_TYPE_PNG	5
+#define FILE_TYPE_CSS	6
+#define FILE_TYPE_JS	7
 
 struct ext_ent {
 	char *ext;
@@ -135,23 +164,55 @@ static struct ext_ent ext[] = {
 	{"h", FILE_TYPE_PLAIN},
 	{"y", FILE_TYPE_PLAIN},
 	{"lex", FILE_TYPE_PLAIN},
+	{"png", FILE_TYPE_PNG},
+	{"css", FILE_TYPE_CSS},
+	{"js", FILE_TYPE_JS},
 	{NULL, 0}
+};
+
+/* 80286: the errors were files, read from ../err.  They are here so that
+   an error can be sent when no more files can be opened, and by a server
+   that has changed its root directory. */
+#define ERR_MOVED	0
+#define ERR_BAD		1
+#define ERR_FORBIDDEN	2
+#define ERR_NOTFOUND	3
+#define ERR_TOOLONG	4
+#define ERR_METHOD	5
+#define ERR_BUSY	6
+
+static struct {
+	char *status;
+	char *text;
+} errors[] = {
+	{"301 Moved Permanently", "This is a directory."},
+	{"400 Bad Request",
+	 "This server does not understand the requested protocol"},
+	{"403 Forbidden", "The server may not read this file."},
+	{"404 Not Found",
+"The content requested does not exist, is not accessible with your authentication\n\
+or maybe I just hate you."},
+	{"414 Request-URI Too Long", "The address requested is too long."},
+	{"501 Not Implemented", "The requested method is not implemented."},
+	{"503 Service Unavailable", "The server is busy.  Try again."}
 };
 
 static int decide_file_type(name)
 char *name;
 {
-	char *p; 
+	char *p;
 	struct ext_ent *ep = &ext[0];
 
-	if (strcmp(name, "/") == 0)
-	        return FILE_TYPE_HTML;
-	
+	/* 80286: look for the dot in the file's own name, not in a
+	   directory's, and take the capitals of a file from DOS */
+	p = strrchr(name, '/');
+	if (p)
+		name = p + 1;
 	p = strrchr(name, '.');
 	if (p) {
 		p++;
 		while(ep->ext) {
-			if (strcmp(ep->ext, p) == 0)
+			if (strcasecmp(ep->ext, p) == 0)
 				return ep->type;
 			ep++;
 		}
@@ -184,7 +245,7 @@ static struct client *client_alloc()
 			return &client[i];
 		}
 	}
-	fprintf(stderr, "idlebotch");
+	syslog(LOG_ERR, "idlebotch");
 	return NULL;
 }
 
@@ -203,9 +264,10 @@ static void client_free(c)
 struct client *c;
 {	
 	if(c->fd != -1)
-		fprintf(stderr, "fdbotch");
+		syslog(LOG_ERR, "fdbotch");
 	else
 		client_idle++;
+	accept_wait = 0;
 	c->fd = -1;
 	c->flags &= ~CLIENT_LIVE;
 	client_set_maxfd();
@@ -222,7 +284,7 @@ struct client *c;
  *	Establish our listening socket
  */
 static int tcp_listener(port)
-int port;
+unsigned int port;
 {
 	struct sockaddr_in self;
 	int fd;
@@ -234,6 +296,7 @@ int port;
 		exit(1);
 	}
 
+	bzero((char *)&self, sizeof(self));
 	self.sin_port = htons(port);
 	self.sin_family = AF_INET;
 	self.sin_addr.s_addr = INADDR_ANY;
@@ -246,7 +309,7 @@ int port;
 		exit(1);
 	}
 	if (bind(fd, (struct sockaddr *)&self, sizeof(self)) == -1) {
-		perror("bind");
+		fprintf(stderr, "uweb: port %u: %s\n", port, strerror(errno));
 		exit(1);
 	}
 	if (listen(fd, 5) == -1) {
@@ -259,13 +322,6 @@ int port;
 	
 }
 
-static int writestr(fd, p)
-int fd;
-char *p;
-{
-	return write(fd, p, strlen(p));
-}
-
 /*
  *	Invoked for each new client. 
  */
@@ -276,14 +332,25 @@ int fd;
 	struct client *c;
 	int size = sizeof(remote);
 	int one = 1;
+	int buf = SENDBUF;
 	int rfd = accept(fd, (struct sockaddr *)&remote, &size);
-	if (rfd == -1)
+	if (rfd == -1) {
+		/* 80286: with no file free the client stays in the queue,
+		   and select would return at once, over and over.  Leave
+		   the queue alone until a client goes or a tick passes. */
+		if (errno == EMFILE || errno == ENFILE)
+			accept_wait = 1;
 		return NULL;
+	}
 	if (ioctl(rfd, FIONBIO, (char *)&one) == -1) {
-		perror("ioctl");
+		syslog(LOG_ERR, "ioctl: %m");
 		close(rfd);
 		return NULL;
 	}
+	/* 80286: with the usual 4096, clients that stop reading could fill
+	   every mbuf with what is queued for them.  Then nothing on the
+	   machine could use the network. */
+	(void)setsockopt(rfd, SOL_SOCKET, SO_SNDBUF, (char *)&buf, sizeof(buf));
 	c = client_alloc();
 	if (c == NULL) {
 		close(rfd);
@@ -293,7 +360,10 @@ int fd;
 	FD_SET(rfd, &ex_set);
 	FD_SET(rfd, &tx_set);	/* Testing */
 	c->fd = rfd;
+	c->addr = remote.sin_addr;
 	c->lbp = 0;
+	c->badline = 0;
+	c->out_fmt = 0;
 	c->state_1 = S1_LINE;
 	c->state_2 = O1_STOP;
 	c->command = CMD_NONE;
@@ -383,13 +453,15 @@ struct client *c;
 }
 
 /* Begin the s1 state machine for sending a file to the client */
+/* 80286: send as much as Content-Length said, though the file may since
+   have grown */
 static void client_sendfile(c, fd)
 struct client *c;
 int fd;
 {
 	c->out_fd = fd;
 	c->out_pos = 0;
-	c->out_len = 0x7FFFFFFFL;
+	c->out_len = c->size;
 	c->state_2 = O1_FILE;
 	client_waitw(c);
 	ctrace(c, "sendfile");
@@ -431,6 +503,7 @@ long l2;
 static void client_reply_file();
 static void client_reply_stat();
 static void client_reply_type();
+static void client_error_body();
 
 /* We have finished the write operation. Kick off the next one according to
    the state_3 machine */
@@ -447,6 +520,9 @@ struct client *c;
 			break;
 		case HTTP_REPLY_STAT:
 			client_reply_file(c);
+			break;
+		case HTTP_ERROR:
+			client_error_body(c);
 			break;
 		default:
 			/* We don't support keepalive */
@@ -466,7 +542,11 @@ int g;
 
 	w = write(c->fd, buf, g);
 	if (w <= 0) {
-		if (w == -1 && (errno == ENOBUFS || errno == EWOULDBLOCK))
+		/* 80286: ENOBUFS was also taken to mean that nothing was
+		   written.  TCP returns it when it has queued the data but
+		   has no mbuf for a header, so the client got the same data
+		   twice.  Now it loses its connection, and can see that. */
+		if (w == -1 && errno == EWOULDBLOCK)
 			return 0;
 		client_destroy(c);
 		return -1;
@@ -490,6 +570,12 @@ char *buf;
 		v = c->out_param[1];
 
 	switch(c->out_buf[2]) {
+	case 's':	/* 80286: for the errors */
+		if (c->out_buf[1] == '1')
+			return errors[c->error].status;
+		if (c->out_buf[1] == '2')
+			return errors[c->error].text;
+		return c->path;
 	case 'd':
 		sprintf(buf, "%ld", v);
 		return buf;
@@ -512,7 +598,8 @@ struct client *c;
 	/* This must be at least about 512 bytes, if you use less then the
 	   2.11 BSD TCP stack reports an error of -1, ENOBUFS but actually
 	   commits some of the data) */
-	char buf[512];
+	/* 80286: 1024, the size of a block of the file system */
+	char buf[1024];
 	char *tp;
 	ctrace(c, "write_event");
 	client_active(c);
@@ -525,13 +612,20 @@ struct client *c;
 			if (l > c->out_len)
 				l = c->out_len;
 			g = read(c->out_fd, buf, l);
+			if (g < 0) {	/* 80286: this was not checked */
+				syslog(LOG_ERR, "read: %m");
+				client_destroy(c);
+				return;
+			}
 			if (g) {
 				w = client_write_helper(c, buf, g);
 				if (w == -1)
 					return;
 				if (w < g)
-					if (lseek(c->out_fd, c->out_pos, L_SET) < 0)
-                                        	perror("lseek");
+					if (lseek(c->out_fd, c->out_pos, L_SET) < 0) {
+						syslog(LOG_ERR, "lseek: %m");
+						client_destroy(c);
+					}
 			} else {
 				close(c->out_fd);
 				c->out_fd = -1;
@@ -561,13 +655,19 @@ struct client *c;
 			/* Write the rest of the formatted block */
 			w = write(c->fd, tp + c->out_fmt, g);
 			if (w <= 0) {
+				/* 80286: wait here too */
+				if (w == -1 && errno == EWOULDBLOCK)
+					break;
 				client_destroy(c);
 				return;
 			}
 			c->out_fmt += w;
 			/* Incomplet - wait for a wakeup */
-			if (c->out_fmt != g)
+			/* 80286: this compared out_fmt, which counts from
+			   the start of the text, with g, which does not */
+			if (w != g)
 				break;
+			c->out_fmt = 0;
 			c->out_buf += 3;	/* Skip %nx */
 			c->out_len -= 3;
 			/* We can try and stuff the rest in */
@@ -589,17 +689,9 @@ twrite:
 			}
 			break;
 		default:
-			fprintf(stderr,"s2botch");
+			syslog(LOG_ERR, "s2botch");
 			exit(1);
 	}
-}
-
-static int open_error(code)
-char *code;
-{
-	char buf[16];
-	sprintf(buf, "../err/%s", code);
-	return open(buf, O_RDONLY);
 }
 
 static int dequote(c, l)
@@ -622,64 +714,140 @@ char l;
 	return -1;
 }
 
-static int open_with_care(path)
-char *path;
+/* 80286: open the file that c->path names, and set its type and size.
+   Otherwise return -1, with c->error set.  This took "//etc/passwd" for
+   the file /etc/passwd: only the first slash was removed.  It now removes
+   them all, and refuses any "..", also one at the end.  A directory is its
+   index.html, not only the top one.  What follows a "?" is ignored. */
+static int open_with_care(c)
+struct client *c;
 {
-	char *ep = path;
-	char *wp = path;
-	unsigned char c;
+	char name[LINESZ + sizeof(WEBINDEX)];
+	char *ep = c->path;
+	char *wp = name;
+	char *p;
+	unsigned char ch;
 	int fd;
+	int index = 0;
 	struct stat st;
 
+	c->error = ERR_NOTFOUND;
+	/* URI should start with a / */
+	if (*ep != '/')
+		return -1;	/* Invalid */
 	/* De-quote */
-	while(*ep) {
-		c = *ep++;
-		if (c == '%') {
+	while(*ep && *ep != '?') {
+		ch = *ep++;
+		if (ch == '%') {
 			/* Quoting */
-			c = 0;
-			if (dequote(&c, *ep++))
+			ch = 0;
+			if (dequote(&ch, *ep++))
 				return -1;
-			c <<= 4;
-			if (dequote(&c, *ep++))
+			fd = ch << 4;
+			if (dequote(&ch, *ep++))
+				return -1;
+			ch |= fd;
+			if (ch == 0)
 				return -1;
 		}
-		*wp++ = c;	/* May be a no-op which is fine */
+		*wp++ = ch;
 	}
 	*wp = 0;
-	/* Check for ../ path escapes */
-	if (strstr(path,"../"))
-		return -1;
-	/* URI should start with a / */
-	if (*path != '/')
-		return -1;	/* Invalid */
-	/* Sop to compatibility for the top dir only */
-	if (strcmp(path, "/") == 0)
-		fd = open("index.html", O_RDONLY);
-	else
-	/* Open the rest of it relative to our cwd */
-		fd = open(path + 1, O_RDONLY);
-	if (fd == -1)
-		return -1;
+	/* Open it relative to our cwd */
+	p = name;
+	while (*p == '/')
+		p++;
+	/* Check for .. path escapes */
+	for (ep = p; (ep = strstr(ep, "..")) != NULL; ep += 2)
+		if ((ep == p || ep[-1] == '/') &&
+		    (ep[2] == 0 || ep[2] == '/'))
+			return -1;
+	if (*p == 0 || wp[-1] == '/') {
+		strcpy(wp, WEBINDEX);
+		index = 1;
+	}
 	/* Check it is regular */
-	if (fstat(fd, &st) == 0)
-		if ((st.st_mode & S_IFMT) == S_IFREG)
-			return fd;
-	close(fd);
-	return -1;
+	if (stat(p, &st) < 0) {
+		if (errno == EACCES)
+			c->error = ERR_FORBIDDEN;
+		return -1;
+	}
+	if ((st.st_mode & S_IFMT) == S_IFDIR && !index) {
+		/* The links in its index.html need the slash */
+		c->error = ERR_MOVED;
+		return -1;
+	}
+	if ((st.st_mode & S_IFMT) != S_IFREG)
+		return -1;
+	fd = open(p, O_RDONLY);
+	if (fd == -1) {
+		if (errno == EACCES)
+			c->error = ERR_FORBIDDEN;
+		else if (errno == EMFILE || errno == ENFILE)
+			c->error = ERR_BUSY;
+		return -1;
+	}
+	c->size = st.st_size;
+	c->file_type = decide_file_type(p);
+	return fd;
 }
 
-static void http_bad(c, code)
+/* 80286: record a request.  syslogd puts it in /usr/adm/daemonlog. */
+static void client_log(c, cmd, status, size)
 struct client *c;
-char *code;
+char *cmd;
+char *status;
+long size;
 {
-	client_throttle();
-	c->out_fd = open_error(code);
-	if (c->out_fd == -1) {
-		fprintf(stderr, "Error file %s missing.\n", code);
+	if (!quiet)
+		syslog(LOG_INFO, "%s \"%s %s\" %.3s %ld", inet_ntoa(c->addr),
+		    cmd ? cmd : "", c->path ? c->path : "", status, size);
+}
+
+/* 80286: this called client_throttle, with no argument.  The rest of the
+   request has to be read before the error is sent, so if that was not in
+   the same packet as the command, the client was never answered. */
+static void http_bad(c, cmd, error)
+struct client *c;
+char *cmd;
+int error;
+{
+	char *p;
+
+	c->error = error;
+	client_log(c, cmd, errors[error].status, 0L);
+	if (error == ERR_MOVED) {
+		/* The new address is this one with a slash.  Two slashes
+		   at the start would make the path a machine's name. */
+		if ((p = strchr(c->path, '?')) != NULL)
+			*p = 0;
+		while (c->path[1] == '/')
+			c->path++;
+	}
+	client_unthrottle(c);
+	c->state_3 = HTTP_ERROR_IN;
+}
+
+/* 80286: send an error, then its page unless only the head is wanted */
+static void client_error(c)
+struct client *c;
+{
+	c->state_3 = HTTP_ERROR;
+	if (c->error == ERR_MOVED)
+		client_sendtextfmt(c, "HTTP/1.1 %1s\r\nConnection: close\r\nLocation: %3s/\r\nContent-type: text/html\r\n\r\n", 0L, 0L);
+	else
+		client_sendtextfmt(c, "HTTP/1.1 %1s\r\nConnection: close\r\nContent-type: text/html\r\n\r\n", 0L, 0L);
+}
+
+static void client_error_body(c)
+struct client *c;
+{
+	if (c->command == CMD_HEAD) {
 		client_destroy(c);
 		return;
 	}
-	c->state_3 = HTTP_ERROR_IN;
+	c->state_3 = HTTP_ERROR_BODY;
+	client_sendtextfmt(c, "<html>\n<head><title>%1s</title></head>\n<body>\n<h1>%1s</h1>\n<p>\n%2s\n</p>\n</body>\n</html>\n", 0L, 0L);
 }
 
 /* Begin the reply, we will work through a few states sending the lines out */
@@ -704,14 +872,10 @@ static void client_reply_stat(c)
 struct client *c;
 {
 	struct stat st;
-	off_t size;
 	c->state_3 = HTTP_REPLY_STAT;
 	if (fstat(c->out_fd, &st) < 0)
-		perror("fstat");
-	if (st.st_size <= 0L)
-		client_sendtextfmt(c, "\r\nLast Modified: %1t\r\n\r\n", (long)st.st_mtime);
-	else
-		client_sendtextfmt(c, "\r\nLast-Modified: %1t\r\nContent-Length: %2d\r\n\r\n", (long)st.st_mtime, (long)st.st_size);
+		syslog(LOG_ERR, "fstat: %m");
+	client_sendtextfmt(c, "\r\nLast-Modified: %1t\r\nContent-Length: %2d\r\n\r\n", (long)st.st_mtime, c->size);
 }
 
 
@@ -731,28 +895,31 @@ struct client *c;
 static void client_s1_line(c)
 struct client *c;
 {
-	int fd;
 	char *np;
 	char *cmd;
-	char *path;
 	char *ver;
+	int blank = (c->lbp == 0);
 
 	ctrace(c, "s1_line");
 	c->lbp = 0;
-	
-	np = strchr(c->linebuf, '\r');
-	if (np)
-		*np = 0;
 
 	/* We have a line of something. Decide what we do next */
 	switch (c->state_3) {
 	case HTTP_CMD:
+		np = strchr(c->linebuf, '\r');
+		if (np)
+			*np = 0;
+		c->path = NULL;
 		cmd = strtok(c->linebuf, whitespace);
 		if (cmd == NULL)
 			goto bad400;
-		path = strtok(NULL, whitespace);
-		if (path == NULL)
+		c->path = strtok(NULL, whitespace);
+		if (c->path == NULL)
 			goto bad400;
+		if (c->badline) {
+			http_bad(c, cmd, c->badline);
+			return;
+		}
 		ver = strtok(NULL, whitespace);
 		if (ver == NULL)
 			goto bad400;
@@ -764,27 +931,23 @@ struct client *c;
 		else if (strcmp(cmd, "HEAD") == 0)
 			c->command = CMD_HEAD;
 		else {
-			http_bad(c, "501");
+			http_bad(c, cmd, ERR_METHOD);
 			return;
 		}
 		/* So far so good */
-		/* FIXME: should 415 an overlong entry here but in truth
-		   we'll lose the HTTP/ and throw up anyway */
-		/* Now open the file, so we can throw away the
-		   pathname */
-		c->out_fd = open_with_care(path, O_RDONLY);
+		c->out_fd = open_with_care(c);
 		if (c->out_fd == -1) {
-			http_bad(c, "404");
+			http_bad(c, cmd, c->error);
 			return;
 		}
-		c->file_type = decide_file_type(path);
+		client_log(c, cmd, "200", c->size);
 		/* Ready to parse the parameters */
 		c->state_3 = HTTP_PARAM;
 		ctrace(c, "move to param");
 		client_unthrottle(c);
 		return;
 	case HTTP_PARAM:
-		if (*c->linebuf == 0) {
+		if (blank) {
 			ctrace(c, "move to reply");
 			/* Blank line - commence reply */
 			c->state_3 = HTTP_REPLY;
@@ -797,12 +960,11 @@ struct client *c;
 		client_unthrottle(c);
 		return;
 	case HTTP_ERROR_IN:
-		if (*c->linebuf == 0) {
+		if (blank) {
 			ctrace(c, "move to reply");
 			/* Blank line - commence reply */
-			c->state_3 = HTTP_ERROR;
 			/* Keep throttled */
-			client_sendfile(c, c->out_fd);
+			client_error(c);
 			return;
 		}
 		/* Cookies, accept and other crap */
@@ -816,17 +978,17 @@ struct client *c;
 		   discard it as we don't do keepalive */
 		return;
 	default:
-		fprintf(stderr, "s3botch %d\n", c->state_3);
+		syslog(LOG_ERR, "s3botch %d", c->state_3);
 		exit(1);
 	}
 bad400:
-	http_bad(c, "400");
+	http_bad(c, cmd, ERR_BAD);
 }
 
 static void client_read_event(c)
 struct client *c;
 {
-	char buf[80];
+	char buf[512];		/* 80286: was 80 */
 	int l;
 	int p;
 
@@ -834,8 +996,8 @@ struct client *c;
 
 	client_active(c);
 
-	l = read(c->fd, buf, 80);
-	
+	l = read(c->fd, buf, sizeof(buf));
+
 	if (l == 0 || (l < 0 && errno != EWOULDBLOCK)) {
 		client_destroy(c);
 		return;
@@ -846,19 +1008,35 @@ struct client *c;
 		switch(c->state_1) {
 		case S1_LINE:
 			if (buf[p] == '\n') {
-				c->linebuf[c->lbp] = 0;
+				if (c->state_3 == HTTP_CMD)
+					c->linebuf[c->lbp] = 0;
 				client_throttle(c);
 				client_s1_line(c);
 			}
-			else if (c->lbp < sizeof(c->linebuf))
-				c->linebuf[c->lbp++] = buf[p];
+			else if (c->state_3 != HTTP_CMD) {
+				/* 80286: only whether it is blank matters */
+				if (buf[p] != '\r')
+					c->lbp = 1;
+			}
+			else {
+				/* 80286: leave room for the 0, and keep
+				   control characters out of the log */
+				if ((buf[p] < ' ' && buf[p] != '\r' &&
+				    buf[p] != '\t') || buf[p] == 0177 ||
+				    (buf[p] & 0200))
+					c->badline = ERR_BAD;
+				if (c->lbp < sizeof(c->linebuf) - 1)
+					c->linebuf[c->lbp++] = buf[p];
+				else if (c->badline == 0)
+					c->badline = ERR_TOOLONG;
+			}
 			p++;
 			break;
 		case S1_DISCARD:
 			p = l;
 			break;
 		default:
-			fprintf(stderr, "s1 botch\n");
+			syslog(LOG_ERR, "s1 botch");
 			exit(1);
 		}
 	}
@@ -876,15 +1054,37 @@ time_t now;
 {
 	struct client *c;
 	int i;
+	accept_wait = 0;
 	for (i = 0; i < MAX_CLIENT; i++) {
 		c = &client[i];
 		if (c->fd == -1)
 			continue;
 		if ((now - c->tick) > MAX_IDLE)
 			client_destroy(c);
-		if (client_idle == 0 && (now - c->tick) > BUSY_IDLE)
+		/* 80286: a slow client, whose file is being sent, is not
+		   idle.  This dropped it too. */
+		if (client_idle == 0 && (now - c->tick) > BUSY_IDLE &&
+		    (c->state_3 == HTTP_CMD || c->state_3 == HTTP_PARAM ||
+		    c->state_3 == HTTP_ERROR_IN))
 			client_destroy(c);
 	}
+}
+
+static void usage()
+{
+	fprintf(stderr, "usage: uweb [-dq] [-p port] [-u user] [directory]\n");
+	exit(1);
+}
+
+/* 80286: write our process number where kill can find it */
+static void write_pid()
+{
+	FILE *fp = fopen(WEBPID, "w");
+
+	if (fp == NULL)
+		return;
+	fprintf(fp, "%d\n", getpid());
+	fclose(fp);
 }
 
 int main(argc, argv)
@@ -893,27 +1093,100 @@ char *argv[];
 {
 	fd_set rv,wv,ev;
 	struct timeval tv;
+	char *root = WEBROOT;
+	char *user = WEBUSER;
+	long port = WEBPORT;
+	int debug = 0;
+	struct passwd *pw = NULL;
+	extern char *optarg;
+	extern int optind;
 	int i;
 	int fd;
 	struct client *c;
 	time_t last_tick = time(NULL);
 	time_t this_tick;
 	
-	if (chdir(WEBROOT)) {
-	        perror("html");
-                exit(1);
-        }
+	/* 80286: the arguments, the log and running as a daemon are new */
+	while ((i = getopt(argc, argv, "dp:qu:")) != EOF)
+		switch (i) {
+		case 'd':
+			debug = 1;
+			break;
+		case 'p':
+			port = atol(optarg);
+			if (port < 1 || port > 65535L) {
+				fprintf(stderr, "uweb: %s: bad port\n", optarg);
+				exit(1);
+			}
+			break;
+		case 'q':
+			quiet = 1;
+			break;
+		case 'u':
+			user = optarg;
+			break;
+		default:
+			usage();
+		}
+	if (argc - optind > 1)
+		usage();
+	if (argc - optind == 1)
+		root = argv[optind];
+
+	for (i = getdtablesize(); --i > 2; )
+		close(i);
+	if (geteuid() == 0) {
+		pw = getpwnam(user);
+		if (pw == NULL) {
+			fprintf(stderr, "uweb: %s: unknown user\n", user);
+			exit(1);
+		}
+		endpwent();
+	}
+	if (chdir(root)) {
+		fprintf(stderr, "uweb: %s: %s\n", root, strerror(errno));
+		exit(1);
+	}
 
 	signal(SIGPIPE, SIG_IGN);
 
-	server_fd = tcp_listener(WEBPORT);
+	server_fd = tcp_listener((unsigned int)port);
+
+	openlog("uweb", LOG_PID | LOG_NDELAY | (debug ? LOG_PERROR : 0),
+	    LOG_DAEMON);
+	if (!debug && daemon(1, 0) < 0) {
+		perror("uweb: fork");
+		exit(1);
+	}
+	/* This also reads the time zone, which is out of reach later */
+	syslog(LOG_INFO, "serving %s on port %u", root, (unsigned int)port);
+	if (pw) {
+		/* Only root can open port 80.  From here on nothing outside
+		   the directory can be reached, and nothing in it changed. */
+		write_pid();
+		if (initgroups(pw->pw_name, pw->pw_gid) || setgid(pw->pw_gid) ||
+		    chroot(".") || setuid(pw->pw_uid)) {
+			syslog(LOG_ERR, "%s: %m", user);
+			exit(1);
+		}
+	}
+
+	/* A client needs two files, its connection and what it is sent.
+	   Take only as many as there are files for: the others wait in the
+	   queue.  Any more were told that their file did not exist. */
+	i = dup(0);
+	close(i);
+	client_max = (getdtablesize() - i) / 2;
+	if (client_max > MAX_CLIENT)
+		client_max = MAX_CLIENT;
+	client_idle = client_max;
 
 	FD_ZERO(&rx_set);
 	FD_ZERO(&tx_set);
 	FD_ZERO(&ex_set);
 
 	client_init();
-	client_set_maxfd(server_fd);
+	client_set_maxfd();
 
 	while(1) {
 		rv = rx_set;
@@ -925,13 +1198,19 @@ char *argv[];
 
 		/* Don't bother with taking new connections if
 		   we are busy */
-		if (client_idle) {
+		if (client_idle && !accept_wait) {
 			FD_SET(server_fd, &rv);
 			FD_SET(server_fd, &ev);
 		}
 
-		if (select(client_max_fd, &rv, &wv, &ev, &tv) < 0) {
-			perror("select");
+		/* 80286: with no clients there is nothing to time, so sleep
+		   until one comes and let the memory be used */
+		if (select(client_max_fd, &rv, &wv, &ev,
+		    client_idle == client_max && !accept_wait ?
+		    (struct timeval *)NULL : &tv) < 0) {
+			if (errno == EINTR)
+				continue;
+			syslog(LOG_ERR, "select: %m");
 			exit(1);
 		}
 		if (FD_ISSET(server_fd, &rv))

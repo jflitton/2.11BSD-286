@@ -178,6 +178,7 @@ doesn't start the server by itself:
 | `timed` | the clock, from other machines that run `timed` | |
 | `ntpd` | the clock, from the machines in `/etc/ntp.conf` | `ntp` |
 | `sendmail` | mail from other machines ([mail](#mail)) | |
+| `uweb` | the web server ([serving web pages](#serving-web-pages)) | `uweb` |
 | `lpd` | the printer spooler ([printers](#printers)) | `lp` |
 | `accounting` | a record of each command as it ends, for `lastcomm` and `sa` | `acct` |
 
@@ -219,6 +220,32 @@ http_proxy = http://192.168.0.10:8080/
 
 After that, `wget https://...` fetches through the proxy. [wget's
 notes](../usr/src/local/wget/README.286) say more.
+
+## Serving web pages
+
+`uweb` is a small web server. Alan Cox wrote it for 2.11BSD on the PDP-11.
+Install it with `pkg install uweb`. Then open `/etc/rc.conf` in an editor
+and change `uweb=NO` to `uweb=YES`, so that it starts each time the system
+starts. To start it now, without waiting for that, type this as root:
+
+```sh
+/usr/local/uweb
+```
+
+In a browser on another computer, open `http://` and the 286's address,
+such as `http://192.168.0.40/`. The page that you see is
+`/var/www/docs/index.html`. Replace it with your own, and put your other
+pages and pictures beside it or in directories there. Everyone has to be
+able to read each file, so if the browser says 403 Forbidden, use `chmod`:
+
+```sh
+chmod 644 /var/www/docs/index.html
+```
+
+`uweb` only sends files. It has no TLS, so an address that begins with
+`https://` doesn't work, and it doesn't run programs or take forms. It
+records each request in `/usr/adm/daemonlog`. `man uweb` says how to use
+another directory or port, and how to stop it.
 
 ## Chatting on IRC
 

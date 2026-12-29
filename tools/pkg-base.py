@@ -150,6 +150,7 @@ PACKAGES = [
     ('welcome', 'welcome, a banner for logging in'),
     ('wget', 'wget, which fetches files over HTTP and FTP'),
     ('tinyirc', 'tinyirc, an IRC client'),
+    ('uweb', 'uweb, a web server'),
 ]
 
 
@@ -171,6 +172,9 @@ MESSAGES = {
     'ntp': [
         'To start ntpd when the system starts, name the machines to take the time from',
         'in /etc/ntp.conf and set ntpd=YES in /etc/rc.conf.'],
+    'uweb': [
+        'To start uweb when the system starts, set uweb=YES in /etc/rc.conf.  Its pages',
+        'are in /var/www/docs.'],
     'learn': [
         'The lessons on C need the C compiler: pkg install cc.  The lessons on eqn and',
         'macros need nroff: pkg install text.'],
@@ -323,6 +327,7 @@ RULES = [
                      'mwrite')),
     ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
     ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
+    ('uweb', ['usr/local/uweb', 'var/www']),
     ('base-sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
      ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise
@@ -429,7 +434,7 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-pkg', ['local/pkg']),
 ] + [('src-' + name, ['local/' + name]) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 'sudo',
-    'tinyirc', 've', 'welcome', 'wget', 'zmodem')] + [
+    'tinyirc', 'uweb', 've', 'welcome', 'wget', 'zmodem')] + [
     # crt is the C library's, but the kernel and the boot programs are built
     # from its long arithmetic too, and src-kernel must build alone.
     ('src-kernel', ['sys', 'lib/libc/i286/crt']),
