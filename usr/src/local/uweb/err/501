@@ -1,0 +1,13 @@
+HTTP/1.1 501 Not Implemented
+Content-type: text/html
+
+<html>
+<title>Not implemented</title>
+<body>
+<h1>Not implemented</h1>
+<p>
+The requested method is not implemented.
+</p>
+</body>
+</html>
+
