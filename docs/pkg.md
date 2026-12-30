@@ -61,8 +61,10 @@ upgrades the ones of these that are installed. There is
 A package can need other packages. `cc` needs `include`, the headers, and
 `clibs`, the libraries, so `pkg install cc` installs all three.
 `pkg install` adds the ones that are not installed yet, and tells you
-which. `pkg delete` won't remove a package that an installed package
-needs, and names that package. Delete both, or add `-f`.
+which. If a package needs a later version of one that you have,
+`pkg install` upgrades that one first. `pkg delete` won't remove a
+package that an installed package needs, and names that package. Delete
+both, or add `-f`.
 
 `pkg delete cc` leaves `include` and `clibs` installed, because you may
 want them for something else. If no installed package needs them any

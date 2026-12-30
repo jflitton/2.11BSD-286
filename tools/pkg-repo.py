@@ -86,14 +86,18 @@ def package_meta(path):
 
 def entry(full, rel):
     """The list's line for the package FULL, which the server has at REL.  A package
-    that needs others has an eighth field, their names with spaces between them."""
+    that needs others has an eighth field, their names with spaces between them.  If it
+    needs a version of one, a second line says so, "#needs NAME>=VERSION ...", with all that
+    it needs.  pkg 1.0p1 and before skip that line.  They refuse the whole list, and so can't
+    upgrade even themselves, if the eighth field has anything but names."""
     data = open(full, 'rb').read()
     m = package_meta(full)
     if '\t' in rel or '\t' in m['comment']:
         die('%s: no tabs allowed' % rel)
     return '\t'.join((m['name'], m['version'], str(len(data)), m['flatsize'],
                       hashlib.blake2s(data).hexdigest(), rel, m['comment']) +
-                     ((m['needs'],) if m['needs'] else ()))
+                     ((re.sub('>=[^ ]*', '', m['needs']),) if m['needs'] else ())) + \
+        ('\n#needs ' + m['needs'] if '>=' in m['needs'] else '')
 
 
 def debcmp(a, b):

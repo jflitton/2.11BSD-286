@@ -154,10 +154,12 @@ ofsystem(struct meta *m)
 	return r;
 }
 
+/* Each string is the package's name. After its NUL comes what is left of name>=version,
+   "=version", for needversion, or another NUL. */
 char **
 metaneeds(struct meta *m)
 {
-	char **lines = metavalues(m, "needs"), **v = xmalloc(sizeof(char *));
+	char **lines = metavalues(m, "needs"), **v = xmalloc(sizeof(char *)), *version;
 	const char *p, *e;
 	int i, n = 0;
 
@@ -170,13 +172,23 @@ metaneeds(struct meta *m)
 			for (e = p; *e && *e != ' '; e++)
 				;
 			v = xrealloc(v, (n + 2) * sizeof(char *));
-			v[n] = xmalloc(e - p + 1);
+			v[n] = xmalloc(e - p + 2);
 			memcpy(v[n], p, e - p);
-			v[n++][e - p] = 0;
+			v[n][e - p] = v[n][e - p + 1] = 0;
+			if ((version = strchr(v[n], '>')))
+				*version = 0;
+			n++;
 		}
 	freev(lines);
 	v[n] = NULL;
 	return v;
+}
+
+const char *
+needversion(const char *need)
+{
+	need += strlen(need) + 1;
+	return *need == '=' ? need + 1 : NULL;
 }
 
 static char *

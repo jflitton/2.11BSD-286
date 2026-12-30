@@ -179,7 +179,8 @@ MESSAGES = {
 # The packages a package needs, which pkg installs with it and won't delete
 # while it is installed.  A base- package needs none: the base- packages are
 # always all there.  Only the lessons of learn named in its message need
-# more, so learn has no line here.
+# more, so learn has no line here.  A package that needs a file as it is from
+# some version on names it with that version, 'base-runtime>=1.2'.
 NEEDS = {
     'cc': ['include', 'clibs'],         # cc reads the headers, ld the libraries
     'fortran': ['cc'],                  # f77 runs cc, c1, c2, as and ld
@@ -189,6 +190,11 @@ NEEDS = {
     # them, sys/sys/init_sysent.c (docs/building-on-the-286.md).
     'src-clibs': ['src-kernel'],
 }
+
+
+def needs(name):
+    """the names of the packages that the package NAME needs"""
+    return [n.partition('>=')[0] for n in NEEDS.get(name, [])]
 
 
 def base(name):

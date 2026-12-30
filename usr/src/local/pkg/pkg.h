@@ -6,8 +6,8 @@
 #include "sha.h"
 #include "blake2s.h"
 
-#define PKG_VERSION	"1.0p1"
-#define FORMAT		3	/* of packages and records this pkg reads */
+#define PKG_VERSION	"1.1p3"
+#define FORMAT		4	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	2	/* of package lists: 2 may have packages of format 2 */
 #define ABI		"2.11BSD:1:i286"	/* the system its packages are built for */
 
@@ -70,7 +70,8 @@ int splittab(char *line, char **f, int max);	/* number of fields */
 int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
 	void *arg);			/* mkdir -p; made() for each one created */
 int validname(const char *s);
-int validneeds(const char *s);		/* package names with spaces between them */
+int validneeds(const char *s);		/* package names with spaces between them, each alone or
+				   as name>=version */
 int validversion(const char *s);
 const char *validpath(const char *s);	/* NULL, or why it isn't */
 int vercmp(const char *a, const char *b);
@@ -108,6 +109,8 @@ int metahas(struct meta *m, const char *key, const char *path);	/* a "key /path"
 							   path (without its /)? */
 int ofsystem(struct meta *m);	/* made by the system's build: its origin is system/... */
 char **metaneeds(struct meta *m);	/* the packages its "needs" lines name, NULL-ended */
+const char *needversion(const char *need);	/* the version that one of metaneeds's names has
+				   to have or be later than; NULL if any will do */
 
 /* What a package installed (docs/pkg-internals.md, "What pkg keeps") */
 struct entry {

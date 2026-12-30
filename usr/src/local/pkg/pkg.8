@@ -114,6 +114,7 @@ unless
 .BI \-r " repo"
 names another.
 If a package needs other packages that are not installed,
+or later versions than those that are,
 .I pkg
 installs those too, first, and says so.
 .TP
@@ -130,7 +131,8 @@ to do the rest.
 .TP
 .B add \fR[\fP\-f\fR]\fP \fIfile \&...\fP
 Install package files.
-A package file that needs a package that is not installed is refused.
+A package file that needs a package that is not installed,
+or a later version than the one that is, is refused.
 .B \-f
 installs a package again if that version is installed,
 and installs one whose needed packages are not.
@@ -225,7 +227,8 @@ are as they were installed: there, of the same size and checksum,
 with the same mode, and, when root runs it, the same owner and group.
 A settings file is only checked to be there.
 Says what has changed,
-and names a package that one of them needs and that is not installed.
+and names a package that one of them needs and that is not installed,
+or is too old.
 On a terminal it also shows which package it is checking,
 and ends with how many it checked.
 Then it says which command puts the files back,
@@ -304,7 +307,10 @@ for each line of a message to whoever installs it,
 .B shell
 for each of its programs that is a login shell, and
 .B needs
-for the packages it needs, their names with spaces between them.
+for the packages it needs, their names with spaces between them,
+each alone or as
+.IR name >= version
+if it has to be that version or a later one.
 .I Pkg
 adds the shells to
 .I /etc/shells
