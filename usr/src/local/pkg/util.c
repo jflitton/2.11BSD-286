@@ -436,7 +436,7 @@ validname(const char *s)
 int
 validneeds(const char *s)
 {
-	char name[65];
+	char need[64 + 2 + 64 + 1], *v;
 	const char *e;
 
 	for (;; s = e) {
@@ -446,11 +446,16 @@ validneeds(const char *s)
 			return 1;
 		for (e = s; *e && *e != ' '; e++)
 			;
-		if (e - s > 64)
+		if (e - s >= (int)sizeof(need))
 			return 0;
-		memcpy(name, s, e - s);
-		name[e - s] = 0;
-		if (!validname(name))
+		memcpy(need, s, e - s);
+		need[e - s] = 0;
+		if ((v = strchr(need, '>'))) {
+			if (v[1] != '=' || !validversion(v + 2))
+				return 0;
+			*v = 0;
+		}
+		if (!validname(need))
 			return 0;
 	}
 }

@@ -120,20 +120,26 @@ ignore_needs(int on)
 	needless = on;
 }
 
-/* Whether a package that the one being installed needs is not installed: fails if so */
+/* Whether a package that the one being installed needs is not installed, or is too old:
+   fails if so */
 static int
 lacks(struct inst *s)
 {
 	char **v = metaneeds(&s->new.m);
+	const char *version;
 	struct record r;
 	int i;
 
 	for (i = 0; v[i] && !s->err[0]; i++)
 		if (!strcmp(v[i], s->new.m.name))
 			;
-		else if (readhead(v[i], &r) == 0)
+		else if (readhead(v[i], &r) == 0) {
+			version = needversion(v[i]);
+			if (version && vercmp(r.m.version, version) < 0)
+				fail(s, "it needs %s %s or later, and %s is installed", v[i],
+					version, r.m.version);
 			freerecord(&r);
-		else
+		} else
 			fail(s, "it needs %s, which is not installed", v[i]);
 	freev(v);
 	return s->err[0] != 0;
@@ -1842,8 +1848,17 @@ check_package(struct record *r, const char *label)
 				sh[i]);
 			bad++;
 			addname(&lack, sh[i]);
-		} else if (strcmp(sh[i], r->m.name))
+		} else if (strcmp(sh[i], r->m.name)) {
+			const char *version = needversion(sh[i]);
+
+			if (version && vercmp(other.m.version, version) < 0) {
+				say("%s-%s: needs %s %s or later, and %s is installed\n",
+					r->m.name, r->m.version, sh[i], version, other.m.version);
+				bad++;
+				addname(&lack, sh[i]);
+			}
 			freerecord(&other);
+		}
 	freev(sh);
 	return bad ? -1 : 0;
 }

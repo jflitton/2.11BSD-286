@@ -510,10 +510,11 @@ unit(struct index *ix, struct job *j, int *nj, struct server *from)
 }
 
 /*
- * A package can name others that it needs ("needs" lines). Those that are not installed
- * and have no job get one, and so in turn for what they need. A needed package comes from
- * the repository of the package that needs it, or if that repository does not have it,
- * from the first that does. -1, having said so, if no repository has one.
+ * A package can name others that it needs ("needs" lines), and the version that one has to
+ * have or be later than. Those that are not installed, or are too old, and have no job get
+ * one, and so in turn for what they need. A needed package comes from the repository of the
+ * package that needs it, or if that repository does not have it, or not a version late
+ * enough, from the first that does. -1, having said so, if no repository has one.
  */
 static int
 needed(struct index *ix, struct job *j, int *nj)
@@ -521,29 +522,48 @@ needed(struct index *ix, struct job *j, int *nj)
 	struct record r;
 	struct avail *a;
 	struct job *p;
-	char **v;
-	int i, k, bad = 0;
+	const char *version, *has;
+	char **v, *what;
+	int i, k, s, old, bad = 0;
 
 	for (i = 0; i < *nj; i++) {	/* the jobs added here are gone through too */
 		if (!j[i].a)
 			continue;
 		v = metaneeds(&j[i].a->m);
 		for (k = 0; v[k]; k++) {
-			if (jobof(j, *nj, v[k]) >= 0)
+			version = needversion(v[k]);
+			if ((s = jobof(j, *nj, v[k])) >= 0) {
+				has = j[s].a ? j[s].a->m.version : NULL;
+				if (version && has && vercmp(has, version) < 0) {
+					warn("%s needs %s %s or later, and %s is to be installed",
+						j[i].name, v[k], version, has);
+					bad = 1;
+				}
 				continue;
-			if (readhead(v[k], &r) == 0) {
+			}
+			old = readhead(v[k], &r) == 0;
+			if (old && (!version || vercmp(r.m.version, version) >= 0)) {
 				freerecord(&r);
 				continue;
 			}
-			if (!(a = findavail(ix, v[k], j[i].a->s)) &&
-			    !(a = findavail(ix, v[k], NULL))) {
-				warn("%s needs %s, which no repository has", j[i].name, v[k]);
+			a = findavail(ix, v[k], j[i].a->s);
+			for (s = 0; s < ix->ns && (!a ||
+			    (version && vercmp(a->m.version, version) < 0)); s++)
+				a = findavail(ix, v[k], &ix->s[s]);
+			what = version ? xsprintf("%s %s or later", v[k], version) : xstrdup(v[k]);
+			if (!a || (version && vercmp(a->m.version, version) < 0)) {
+				warn("%s needs %s, which no repository has", j[i].name, what);
 				bad = 1;
-			} else if ((p = addjob(j, nj, a->m.name, INSTALL))) {
+			} else if ((p = addjob(j, nj, a->m.name, old ? UPGRADE : INSTALL))) {
 				p->a = a;
-				say("%s needs %s, so %s is installed too.\n", j[i].name,
-					a->m.name, a->m.name);
+				if (old)
+					setold(p, &r);
+				say("%s needs %s, so %s is %s too.\n", j[i].name, what,
+					a->m.name, old ? "upgraded" : "installed");
 			}
+			free(what);
+			if (old)
+				freerecord(&r);
 		}
 		freev(v);
 	}
