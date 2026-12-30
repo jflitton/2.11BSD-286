@@ -17,6 +17,15 @@ minutes=${1-480}
 watch=${2-44}
 cd /
 
+# cron does not run its nightly, weekly and monthly jobs (/usr/adm/daily
+# and the others) here.  The kernel has room for 96 inodes and 96 open
+# files, and the nightly job on top of this load needs more: a soak that
+# ran past midnight printed "inode: table full".  Without these jobs the
+# load is the same at any time of day, and a full table is a fault.
+grep -v '/bin/sh /usr/adm/' /etc/crontab > /tmp/crontab
+cp /tmp/crontab /etc/crontab
+rm -f /tmp/crontab
+
 # The network, as tests/network's setup check brings it up.  inetd gets
 # its echo service, and tcpmux with date, which makes inetd start a
 # program for each connection.  ftpd gets a file to serve the
