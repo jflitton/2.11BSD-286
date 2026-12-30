@@ -335,7 +335,8 @@ loaduntil(long n)
 
 /*
  * Return whether the command at s can run before the rest of the file
- * is read: one that leaves the file for another, or quits.
+ * is read: one that leaves the file for another, or quits.  :tag may
+ * stay in this file, and then reads as much of it as it needs.
  */
 static int
 early(register char *s)
@@ -347,7 +348,8 @@ early(register char *s)
 	return (is(s, n, "quit", 1) || is(s, n, "qall", 2) ||
 	    is(s, n, "edit", 1) || is(s, n, "next", 1) ||
 	    is(s, n, "previous", 4) || is(s, n, "Next", 1) ||
-	    is(s, n, "rewind", 3));
+	    is(s, n, "rewind", 3) || is(s, n, "tag", 2) ||
+	    is(s, n, "pop", 2));
 }
 
 /*
@@ -1240,6 +1242,10 @@ ex(char *line)
 		gofile(filen - 1, force);
 	else if (is(name, nlen, "rewind", 3))
 		gofile(0, force);
+	else if (is(name, nlen, "tag", 2))
+		tagjump(arg, force);
+	else if (is(name, nlen, "pop", 2))
+		tagpop(force);
 	else if (is(name, nlen, "args", 2)) {
 		sbuf[0] = 0;
 		for (r = 0; r < nfiles && strlen(sbuf) < COLMAX - 80; r++)

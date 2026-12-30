@@ -1,6 +1,6 @@
 .\"	ve.1: the 286 port's own
 .\"
-.TH VE 1 "November 20, 2026"
+.TH VE 1 "December 30, 2026"
 .UC 4
 .SH NAME
 ve \- screen editor in the manner of vim
@@ -11,6 +11,13 @@ ve \- screen editor in the manner of vim
 ] [
 .BI + line
 ] [ file ... ]
+.br
+.B ve
+[
+.B \-R
+]
+.B \-t
+tag
 .SH DESCRIPTION
 .I Ve
 is a screen editor with the modes and the most used commands of
@@ -37,6 +44,11 @@ the files are not to be written.
 puts the cursor on that line of the first file, and
 .B +
 alone on its last.
+.B \-t
+.I tag
+edits the file in which
+.I tag
+is defined, with the cursor on its definition (see TAGS below).
 .PP
 A line may be 2000 characters; a longer one is cut in two when it is
 read.
@@ -103,6 +115,7 @@ zt z. zb	put the cursor's line at the top, middle, bottom
 ^G ^L ^Z	say where; draw again; stop for a while
 ZZ ZQ	write and quit; quit without
 & ^^	repeat the last :s; edit the file before this one
+^] ^T	go to where the name at the cursor is defined; go back
 .fi
 .PP
 The last 40 changes can be undone.
@@ -163,6 +176,7 @@ g/\fIpat\fP/\fIcommand\fP, v/\fIpat\fP/\fIcommand\fP	for every line with, or wit
 !\fIcommand\fP, \fIlines\fP!\fIcommand\fP, sh	the shell; filter lines
 p, nu, =	show lines, with numbers, a line's number
 k\fIx\fP, u, red	mark, undo, redo
+ta[!] [\fIname\fP], po[!]	go to where a name is defined; go back
 se \fIoption\fP	set
 so \fIfile\fP, cd \fIdir\fP, h	commands from a file, change directory, this page
 .fi
@@ -188,7 +202,31 @@ as in
 and
 .B "\e+ \e? \es \eS \ed \ew \et"
 besides.
-.PP
+.SH TAGS
+A tags file lists the functions and types of a program, with the file
+and the line in which each is defined.
+.IR Ctags (1)
+makes one from the program's source files.
+.BI :ta " name"
+goes to where
+.I name
+is defined, in whichever file that is, and
+.B ^]
+does the same for the name at the cursor.
+.B :ta
+alone goes to the last name again.
+.B ^T
+and
+.B :po
+go back to where the cursor was before, as many as ten times.
+.I Ve
+looks for a name in the file
+.B tags
+in the current directory, and then in /usr/lib/tags.
+The lines of a tags file must be sorted by name, as
+.I ctags
+leaves them.
+.SH OPTIONS
 The options, with their short names:
 .B autoindent
 (ai),
@@ -214,11 +252,13 @@ before its name.
 .ta 1.5i
 $HOME/.verc	commands done at the start, a line each
 .br
+tags, /usr/lib/tags	where names are defined
+.br
 \fIfile\fP.save	what was being edited when the terminal hung up
 .br
 /tmp/ve*	the text that is not in memory; it has no name once it is open
 .SH "SEE ALSO"
-ex(1), vi(1), ed(1), segalloc(2)
+ex(1), vi(1), ed(1), ctags(1), segalloc(2)
 .SH BUGS
 When /tmp is full a file is read only as far as there was room, and
 is not to be written; a change is still made, but may be one that

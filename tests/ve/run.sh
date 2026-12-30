@@ -30,7 +30,7 @@ $cc $old -Dstatic= -c -o "$out/termcap.o" "$lib/termcap.c"
 $cc $old -D__far= -I"$here/host" -I"$src" -o "$out/ve" \
     "$src/main.c" "$src/term.c" "$src/screen.c" "$src/text.c" \
     "$src/edit.c" "$src/normal.c" "$src/insert.c" "$src/search.c" \
-    "$src/ex.c" "$here/host/shim.c" \
+    "$src/ex.c" "$src/tag.c" "$here/host/shim.c" \
     "$out/termcap.o" "$lib/tgoto.c" "$lib/tputs.c"
 python3 -I "$here/check.py" "$out/ve" "$here/checks" "$@"
 

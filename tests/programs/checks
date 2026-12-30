@@ -3585,6 +3585,13 @@ cp /mnt/d/edit .
 /usr/local/ve /etc/termcap < k > /dev/null
 grep -v '^#' /etc/termcap | cmp - out && cmp out und && echo same
 man ve | col -b | sed -n 9p
+(echo int; echo 'alpha()'; echo '{'; echo '}'; echo 'beta(n)'; echo '{'; echo '}') > t.c
+ctags t.c
+(echo ':ta beta'; echo 'x:.w tag'; echo ':q!') > k
+/usr/local/ve t.c < k > /dev/null
+echo 'zed@zz.c@2' | tr @ '\011' > /usr/lib/tags; (echo one; echo two) > /usr/lib/zz.c
+(echo 'x:.w>>tag'; echo ':q!') > k
+/usr/local/ve -t zed < k > /dev/null; rm /usr/lib/tags /usr/lib/zz.c; cat tag
 --
 AlphA
 gAmmA
@@ -3593,6 +3600,8 @@ new
 betA
 same
      ve - screen editor in the manner of vim
+eta(n)
+wo
 == lptest
 lptest 20 3
 --

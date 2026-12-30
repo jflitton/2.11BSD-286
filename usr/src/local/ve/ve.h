@@ -217,6 +217,10 @@ int	loaduntil(long);
 void	exinit(void);
 int	shell(char *);
 
+/* tag.c */
+void	tagjump(char *, int);
+void	tagpop(int);
+
 /* search.c */
 int	re_set(char *);
 int	re_match(char *, int);

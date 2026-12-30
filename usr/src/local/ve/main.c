@@ -1,5 +1,6 @@
 /*
- * ve [-R] [+line] [file ...]: a screen editor in the style of vim.
+ * ve [-R] [+line] [file ...], ve [-R] -t tag: a screen editor in the
+ * style of vim.
  *
  * Written for this port (README.286).  It works on a terminal of
  * any size and on a file of almost any length.  The text is kept
@@ -154,7 +155,7 @@ waitload(void)
 /*
  * Return whether k begins a command that can run before the whole file
  * is read.  Such a command only moves over what is already there and
- * changes nothing, or reads what it needs itself (search, ex).
+ * changes nothing, or reads what it needs itself (search, ex, tags).
  */
 static int
 early(register int k)
@@ -173,6 +174,7 @@ early(register int k)
 	case CTL('E'): case CTL('Y'): case CTL('L'): case CTL('Z'):
 	case '/': case '?': case 'n': case 'N': case '*': case '#':
 	case ':': case 'Z': case ESC: case CTL('C'):
+	case CTL(']'): case CTL('T'):
 		return (1);
 	}
 	return (0);
@@ -193,7 +195,8 @@ onintr(int sig)
 static void
 usage(void)
 {
-	(void)fprintf(stderr, "usage: ve [-R] [+line] [file ...]\n");
+	(void)fprintf(stderr,
+	    "usage: ve [-R] [+line] [file ...]\n       ve [-R] -t tag\n");
 	exit(1);
 }
 
@@ -203,6 +206,7 @@ main(int argc, char **argv)
 	register int k;
 	long line = 0;
 	int i;
+	char *tag = 0;
 
 	for (argv++, argc--; argc > 0; argv++, argc--) {
 		if (argv[0][0] == '+') {
@@ -217,22 +221,26 @@ main(int argc, char **argv)
 		}
 		if (strcmp(argv[0], "-R") == 0)
 			readonly = 1;
-		else
+		else if (strcmp(argv[0], "-t") == 0 && argc > 1) {
+			tag = argv[1];
+			argv++, argc--;
+		} else
 			usage();
 	}
 	files = argv;
-	nfiles = argc;
+	nfiles = tag ? 0 : argc;
 	t_open();
 	t_init(&buf);
 	for (i = 0; i < NREG; i++)
 		t_init(&regs[i].r_text);
 	(void)t_ins(&buf, 1L, "", 0);
 	exinit();
-	if (nfiles) {
-		i = readonly;
+	i = readonly;
+	if (tag)
+		tagjump(tag, 0);	/* the file that defines it */
+	else if (nfiles)
 		(void)edit(files[0]);
-		readonly |= i;
-	}
+	readonly |= i;
 	if (line) {
 		(void)loaduntil(line < 0 ? ALL : line + 2L * rows);
 		cur.p_line = line < 0 ? buf.t_lines : line;

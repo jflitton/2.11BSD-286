@@ -74,6 +74,47 @@ main(argc, argv)
 28 abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ
 29 abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ
 30 abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ
+=file a.c
+int
+first()
+{
+	return (second(1));
+}
+/* not static int a_function_with_a_long_line_of_argumen, nor half(a, b)
+half(a, b)
+{
+	c = '\\';
+	return (a / b);
+}
+static int a_function_with_a_long_line_of_arguments(one, two, three, four)
+{
+}
+=file b.c
+second(n);	/* third; */
+int
+second(n)
+{
+	return (n + third);
+}
+int	third;
+typedef int word;
+dup()
+dup()
+dup()
+=file tags
+back	a.c	/^	c = '\\\\';$/
+dup	b.c	?^dup()$?
+first	a.c	/^first()$/
+gone	a.c	/^gone()$/
+half	a.c	/^half(a, b)$/
+long	a.c	/^static int a_function_with_a_long_line_of_argumen/
+mid	a.c	/(a \/ b)/
+nofile	nofile.c	1
+odd	a.c	;x
+second	b.c	/^second(n)$/
+tail	b.c	/third;$/
+third	b.c	/^int	third;$/
+word	b.c	8;"	t
 == motions
 k 'wwx$xbx0x^xjx:wq\r' words; sed 2q words
 --
@@ -1699,3 +1740,181 @@ cursor 6,11
 ~
 
 cursor 1,1
+== tag
+# :tag and -t put the cursor where the tags file says the name is: on a
+# line given by its text (whole, by its start, by its end or by a part;
+# line 6 of a.c and line 1 of b.c have the text of four tags, but not
+# all of the line or not at that end of it,
+# with ctags' \ before a \ or a /), by its number, or looked for from
+# the end of the file.  x then shows the line and the column.
+t() { keys=$1; shift; k "$keys"'x:.w>>out\r:q!\r' "$@"; }
+t ':ta second\r' a.c
+t ':tag word\r' a.c
+t ':ta third\r' a.c
+t ':ta half\r' b.c
+t ':ta back\r' b.c
+t ':ta mid\r' b.c
+t ':ta tail\r' a.c
+t ':ta long\r' b.c
+t ':ta first\rG:ta\r' b.c
+t '' -t third
+cat -t out
+k ':ta dup\rx:wq\r' a.c; sed -n 9,11p b.c
+k 'x:w\r' -R -t third; sed -n 7p b.c
+--
+econd(n)
+ypedef int word;
+nt^Ithird;
+alf(a, b)
+c = '\\';
+^Ireturn a / b);
+int^Ihird;
+tatic int a_function_with_a_long_line_of_arguments(one, two, three, four)
+irst()
+nt^Ithird;
+dup()
+dup()
+up()
+int	third;
+== tag-key
+# ^] takes the name at the cursor, or the next one in the line.  ^T and
+# :pop go back to the line and the column the cursor was on, in the
+# same file or in the file before, which is also the alternate file.
+# Within a file, `` goes to where the cursor was before either.
+t() { keys=$1; shift; k "$keys"'x:.w>>out\r:q!\r' "$@"; }
+t '/second\r\035' a.c
+t '/second\r\035\024' a.c
+t '/second\r\035:pop\r' a.c
+t '5Gf+\035' b.c
+t '5Gf+\035\024' b.c
+t '4G$:ta first\r\024' a.c
+t ':ta second\r\036' a.c
+t '5Gf+\035``' b.c
+t '4G$:ta first\r\024``' a.c
+cat -t out
+--
+econd(n)
+^Ireturn (econd(1));
+^Ireturn (econd(1));
+nt^Ithird;
+^Ireturn (n  third);
+^Ireturn (second(1))
+nt
+^Ireturn (n  third);
+irst()
+== tag-refused
+# What ve says when it cannot go to a tag or back, and that it stays
+# where it was: line 1 of the screen and the last row.  The file with
+# no name that ve -t starts in is not a place to go back to.
+m() { s "$@" | sed -n '1p;24p'; }
+m 'x:ta second\r' a.c
+m 'x:ta! second\r' a.c
+m 'x/second\r\035' a.c
+m ':ta second\rx\024' a.c
+m ':ta second\rx:pop!\r' a.c
+m ':ta nosuch\r' a.c
+m ':ta gone\r' b.c
+m ':ta nofile\r' a.c
+m ':ta odd\r' b.c
+m ':ta\r' a.c
+m '\024' a.c
+m ':pop\r' a.c
+m '5G\035' a.c
+m '' -t nosuch
+m '\024' -t third
+rm tags; m ':ta first\r' a.c
+--
+nt
+{No write since last change (:ta! overrides)}                  1,1           All
+second(n);      /* third; */
+"b.c" 11 lines, 110 characters                               3,1           All
+nt
+{No write since last change (:ta! overrides)}                  4,10-17       All
+second(n);      /* third; */
+{No write since last change (:pop! overrides)}                 3,1           All
+int
+"a.c" 14 lines, 232 characters                               1,1           All
+int
+{nosuch: No such tag}                                          1,1           All
+int
+{gone: its line is not in a.c (the tags file is old)}          1,1           All
+int
+{nofile.c: No such file or directory}                          1,1           All
+second(n);      /* third; */
+{odd: Bad line in the tags file tags}                          1,1           All
+int
+{No tag name given}                                            1,1           All
+int
+{No tag to go back from}                                       1,1           All
+int
+{No tag to go back from}                                       1,1           All
+int
+                                                             5,1           All
+
+{nosuch: No such tag}                                          1,1           All
+second(n);      /* third; */
+{No tag to go back from}                                       7,1           All
+int
+{No tags file (ctags makes one)}                               1,1           All
+== tag-big
+# A tags file of 60K, in which ve finds a name by halving: the first
+# name, the last, names between, a name next to a line too long to
+# read whole, and names that are not there.  zzz is there, but out of
+# order at the start, where only reading the whole file would find it.
+# The file big.c is read only as far as the tag's line, also when ^T
+# comes back to it.  Then a tags file whose halving first meets a line
+# too long to read whole, and one that does not end with a newline.
+awk 'BEGIN { for (i = 0; i < 3000; i++) printf "line %d\n", i + 1 }' > big.c
+awk 'BEGIN { printf "zzz\tbig.c\t5\nfirst\ta.c\t2\np2999\tbig.c\t/^line 2999$/\nsecond\tb.c\t3\n"
+    for (i = 0; i < 3000; i++) {
+	printf "tag%04d\tbig.c\t%d\n", i, i + 1
+	if (i == 1500) { printf "tag1500x\t"
+	    for (j = 0; j < 300; j++) printf "yyyyyyyyyy"; printf "\tbig.c\t1\n" } } }' > tags
+for t in p2999 tag0000 tag0001 tag0700 tag1234 tag1500 tag1501 tag2998 tag2999
+do k ":ta $t\r:.w>>out\r:q\r" big.c; done; cat out
+for t in a tag tag00000 tag1500x tag15000 tag3000 z zzz
+do s ":ta $t\r" big.c | sed -n 24p; done
+k ':ta tag2999\r:ta first\r:ta second\r\024\024:.w back\r:q\r' big.c; cat back
+awk 'BEGIN { for (i = 0; i < 150; i++) { s = sprintf("tag%04d\tbig.c\t%d\n", i, i + 1); n += length(s); printf "%s", s }
+    printf "tag0150\tbig.c\t/^"; for (j = 0; j < 40; j++) printf "xxxxxxxxxx"; printf "/\n"
+    printf "tag0150x\t"; for (j = 0; j < n / 10; j++) printf "yyyyyyyyyy"; printf "\n"
+    printf "tag0151\tbig.c\t152\ntag0152\tbig.c\t153" }' > tags
+for t in tag0000 tag0149 tag0151 tag0152
+do k ":ta $t\r:.w>>out2\r:q\r" big.c; done; cat out2
+--
+line 2999
+line 1
+line 2
+line 701
+line 1235
+line 1501
+line 1502
+line 2999
+line 3000
+{a: No such tag}                                               1,1           Top
+{tag: No such tag}                                             1,1           Top
+{tag00000: No such tag}                                        1,1           Top
+{tag1500x: No such tag}                                        1,1           Top
+{tag15000: No such tag}                                        1,1           Top
+{tag3000: No such tag}                                         1,1           Top
+{z: No such tag}                                               1,1           Top
+{zzz: No such tag}                                             1,1           Top
+line 3000
+line 1
+line 150
+line 152
+line 153
+== tag-stack
+# ve goes back through ten places, the oldest of twelve being forgotten.
+awk 'BEGIN { for (i = 0; i < 300; i++) printf "line %d\n", i + 1 }' > big.c
+awk 'BEGIN { for (i = 0; i < 300; i++) printf "tag%04d\tbig.c\t%d\n", i, i + 1 }' > tags
+k ':ta tag0010\r:ta tag0020\r:ta tag0030\r\024:.w>>out\r\024:.w>>out\r\024:.w>>out\r:q\r' big.c; cat out
+J=':ta tag0010\r:ta tag0011\r:ta tag0012\r:ta tag0013\r:ta tag0014\r:ta tag0015\r:ta tag0016\r:ta tag0017\r:ta tag0018\r:ta tag0019\r:ta tag0020\r:ta tag0021\r'
+k "$J"'\024\024\024\024\024\024\024\024\024\024:.w o2\r:q\r' big.c; cat o2
+s "$J"'\024\024\024\024\024\024\024\024\024\024\024' big.c | sed -n 24p
+--
+line 21
+line 11
+line 1
+line 12
+{No tag to go back from}                                       12,1          Top

@@ -15,8 +15,8 @@ from vi in these ways:
 ve is a screen editor with the modes and the most used commands of vim
 (ve(1) has the list): counts, registers, operators with motions and text
 objects, the visual modes, ., undo and redo of the last 40 changes,
-searches with patterns, and colon commands, among them :s, :g, filters
-and reading from a command. It is this port's own program, in
+searches with patterns, tags, and colon commands, among them :s, :g,
+filters and reading from a command. It is this port's own program, in
 usr/src/local/ve, and compiles with either compiler.
 
 - The file is not in its data segment, nor all in memory. The text is in
@@ -78,6 +78,12 @@ usr/src/local/ve, and compiles with either compiler.
   the rest of a command. Until then the window still moves over the
   file to follow the cursor, so the result is the same as when the keys
   are typed one at a time (screen.c).
+- Tags work as in vi. :tag, ^] and ve -t go to where a name is defined,
+  as a tags file made by ctags says, and ^T goes back. The lines of a
+  tags file are sorted, so ve finds a name by halving the part of the
+  file that can hold it. That reads a few pieces of the file, where a
+  search from its start would read all of it, and the tags file of a
+  large program is hundreds of kilobytes (tag.c).
 - It reads $HOME/.verc for :set commands, and on a hangup writes what
   was being edited to *file*.save.
 

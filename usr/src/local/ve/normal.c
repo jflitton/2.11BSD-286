@@ -1475,6 +1475,26 @@ normal(int k)
 	case 'V':
 		visual(k == 'V');
 		break;
+	case CTL(']'):
+		/* the name at the cursor, or the next one in the line */
+		len = t_get(&buf, cur.p_line, lbuf);
+		for (c = cur.p_col; c < len && cls(lbuf[c], 0) != 1; c++)
+			;
+		if (c >= len) {
+			t_bell();
+			break;
+		}
+		while (c > 0 && cls(lbuf[c - 1], 0) == 1)
+			c--;
+		for (i = 0; c < len && cls(lbuf[c], 0) == 1 &&
+		    i < sizeof (pline) - 1; c++)
+			pline[i++] = lbuf[c];
+		pline[i] = 0;
+		tagjump(pline, 0);
+		break;
+	case CTL('T'):
+		tagpop(0);
+		break;
 	case ':':
 		pline[0] = 0;
 		if (hascount)
