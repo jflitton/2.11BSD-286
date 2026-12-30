@@ -3592,6 +3592,8 @@ ctags t.c
 echo 'zed@zz.c@2' | tr @ '\011' > /usr/lib/tags; (echo one; echo two) > /usr/lib/zz.c
 (echo 'x:.w>>tag'; echo ':q!') > k
 /usr/local/ve -t zed < k > /dev/null; rm /usr/lib/tags /usr/lib/zz.c; cat tag
+echo '@[200~dd:q!@[201~:wq' | tr @ '\033' > k
+/usr/local/ve edit < k > /dev/null; sed 1q edit
 --
 AlphA
 gAmmA
@@ -3602,6 +3604,7 @@ same
      ve - screen editor in the manner of vim
 eta(n)
 wo
+dd:q!AlphA
 == lptest
 lptest 20 3
 --

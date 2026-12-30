@@ -3,7 +3,8 @@
  * the cursor until ESC.  In replace mode (R) it overwrites what is
  * there.  The arrow keys and similar keys move the cursor without
  * leaving the mode.  Backspace deletes whatever is before the cursor,
- * including the end of the line before.
+ * including the end of the line before.  Text that is pasted goes in
+ * as it is (pastein).
  */
 #include <string.h>
 #include "ve.h"
@@ -171,6 +172,75 @@ glue(long n)
 	return (0);
 }
 
+/*
+ * Put a line of pasted text into the file: the n bytes in lbuf.  The
+ * first takes the place of the cursor's line, and each one after it
+ * goes in as a new line after the cursor's, with the cursor moving on
+ * to it.
+ */
+static int
+pasteline(int n, int first)
+{
+	if (first)
+		return (b_put(cur.p_line, lbuf, n));
+	if (b_ins(cur.p_line + 1, lbuf, n) < 0)
+		return (-1);
+	cur.p_line++;
+	return (0);
+}
+
+/*
+ * Put the text that is being pasted (t_paste) into the file at the
+ * cursor, as it is.  Its lines have their own indents, so they are
+ * given none, and a tab stays a tab.  Each line is put together here
+ * and goes into the file whole.  That is far less work than a character
+ * at a time, which copies the line for every one.  A line that would be
+ * too long is cut in two.  In replace mode each character takes the
+ * place of one after the cursor, as it does when typed.  The cursor is
+ * left after the text.
+ */
+void
+pastein(void)
+{
+	register int c, n;
+	int len, tail = 0, tlen, cr = 0, first = 1, bad = 0, any = 0;
+
+	len = t_get(&buf, cur.p_line, lbuf);
+	if ((n = cur.p_col) > len)
+		n = len;
+	/* what follows the cursor goes after the text */
+	tlen = len - n;
+	memcpy(lbuf2, lbuf + n, tlen);
+	while ((c = t_paste()) >= 0) {
+		if (bad || c == 0 || c == '\n' && cr) {
+			cr = 0;		/* a newline after a return is one end */
+			continue;
+		}
+		any = 1;
+		cr = c == '\r';
+		if (cr || c == '\n' || n >= LINEMAX) {
+			if (pasteline(n, first) < 0)
+				bad = 1;
+			first = n = 0;
+			if (cr || c == '\n')
+				continue;
+		}
+		lbuf[n++] = c;
+		if (mode == M_REPLACE && tail < tlen)
+			tail++;
+	}
+	if (!any || bad)
+		return;
+	if (n + tlen - tail > LINEMAX) {
+		if (pasteline(n, first) < 0)
+			return;
+		first = n = 0;
+	}
+	memcpy(lbuf + n, lbuf2 + tail, tlen - tail);
+	if (pasteline(n + tlen - tail, first) == 0)
+		cur.p_col = n;
+}
+
 void
 insert(int m, long count)
 {
@@ -184,7 +254,7 @@ insert(int m, long count)
 	for (;;) {
 		clampcur(1);
 		s_update();
-		if ((k = getkey()) == K_NONE)
+		if ((k = getk(1)) == K_NONE)
 			continue;
 		msgbuf[0] = msgattr = 0;
 		if (k == ESC || k == CTL('C'))
@@ -193,6 +263,10 @@ insert(int m, long count)
 		len = t_len(&buf, cur.p_line);
 		tr = s_textrows();
 		switch (k) {
+		case K_PASTE:
+			pastein();
+			isimple = ai_pending = 0;
+			continue;
 		case '\r':
 		case '\n':
 			if (newline() == 0)

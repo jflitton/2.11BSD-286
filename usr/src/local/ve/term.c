@@ -27,6 +27,7 @@ extern char	PC;
 static char	tbuf[1024], area[512];
 static char	*CM, *CE, *CL, *SO, *SE, *AL, *DL, *CS, *SF, *SR, *TI, *TE;
 static char	*NAL, *NDL;	/* AL and DL: n lines at once */
+static char	*BE, *BD;	/* mark pasted text, and stop marking it */
 static char	obuf[1024];
 static int	olen;
 static int	crow = -1, ccol;	/* where the terminal's cursor is */
@@ -142,6 +143,18 @@ t_open(void)
 	TE = tgetstr("te", &p);
 	if (tgetstr("pc", &p))
 		PC = p[-2];
+	/*
+	 * A terminal can mark the text that is pasted into it, so that
+	 * ve takes it as text (t_paste).  Few termcap entries say how
+	 * that is turned on, but every terminal that calls itself an
+	 * xterm does it as xterm does.
+	 */
+	BE = tgetstr("BE", &p);
+	BD = tgetstr("BD", &p);
+	if (BE == 0 && strncmp(term, "xterm", 5) == 0) {
+		BE = "\033[?2004h";
+		BD = "\033[?2004l";
+	}
 	if (SF == 0)
 		SF = "\n";
 	if (tgetnum("sg") > 0)
@@ -159,7 +172,7 @@ t_open(void)
  * Set the terminal up for ve: each key is read as it is struck,
  * nothing is echoed, and no character is turned into a signal (except
  * ^C, below) or changed on the way.  With quiet, the terminal itself
- * is not told yet (t_ti).
+ * is not told to give up its screen yet (t_ti).
  */
 void
 t_raw(int quiet)
@@ -196,6 +209,7 @@ t_raw(int quiet)
 	raw = 1;
 	crow = -1;
 	cattr = 0;
+	cap(BE, 1);
 	if (!quiet)
 		t_ti();
 }
@@ -223,6 +237,7 @@ t_cooked(void)
 	t_attr(0);
 	t_move(rows - 1, 0);
 	t_clreol();
+	cap(BD, 1);
 	cap(TE, 1);
 	t_flush();
 	(void)ioctl(0, TIOCSETN, (char *)&osg);
@@ -395,6 +410,7 @@ static int	nrec, recording, recover;
 static short	stuffbuf[REDOMAX];
 static int	nstuff, stuffpos;
 static int	ungot = -1;
+static int	pstuffed;	/* the text being pasted is a repeated change's */
 static unsigned char ibuf[64];
 static int	icnt, ipos;
 
@@ -516,7 +532,8 @@ rdchar(int wait)
  * Read a key from the terminal.  ESC by itself is a key.  It also
  * begins what the arrow keys and the like send: ESC [ or ESC O, an
  * optional number, and a letter or ~.  Whether more follows at once
- * tells which it is.
+ * tells which it is.  ESC [ 200 ~ is not a key: the terminal sends it
+ * before text that is pasted.
  */
 static int
 readkey(void)
@@ -552,6 +569,8 @@ readkey(void)
 		return (K_END);
 	case '~':
 		switch (n) {
+		case 200:
+			return (K_PASTE);
 		case 1:
 		case 7:
 			return (K_HOME);
@@ -571,8 +590,112 @@ readkey(void)
 	return (K_NONE);
 }
 
+/*
+ * Record the key k as part of the command being typed.  A command with
+ * more keys than there is room for is not one that . can repeat.
+ */
+void
+rec_key(int k)
+{
+	if (!recording)
+		return;
+	if (nrec < REDOMAX)
+		rec[nrec++] = k;
+	else
+		recover = 1;
+}
+
+/*
+ * Pasted text.  A terminal that has been asked to (BE) sends ESC [ 200 ~
+ * before text that is pasted into it and ESC [ 201 ~ after, so the
+ * text can be told from what is typed.  It is put into the file as it
+ * is, or thrown away where text has no place, and is never taken for
+ * commands.  ve also reads it as fast as it comes, and draws the screen
+ * once.
+ *
+ * Return the next byte of the text, or -1 at its end.  Bytes that begin
+ * like the end are held back until it is clear whether they are the end
+ * or text.  ^C stops the paste: what is left of the text is thrown away
+ * as long as more comes at once.  That is also the way out if the end
+ * never comes.
+ */
+static int
+pbyte(void)
+{
+	static char pend[] = "\033[201~";
+	static int held;	/* bytes of pend that have come, */
+	static int give;	/*   how many of them are text after all, */
+	static int after = -1;	/*   and the byte that followed them */
+	register int c;
+	int wait = 1;
+
+	if (pstuffed) {
+		if (stuffpos >= nstuff)
+			return (-1);
+		c = stuffbuf[stuffpos++];
+		return (c == K_PEND ? -1 : c);
+	}
+	for (;;) {
+		if (give) {
+			c = pend[held - give];
+			if (--give == 0)
+				held = 0;
+			if (wait)
+				return (c);
+			continue;
+		}
+		if ((c = after) >= 0)
+			after = -1;
+		else if ((c = rdchar(wait)) < 0) {
+			if (wait)
+				continue;	/* the window size changed */
+			held = 0;
+			return (-1);
+		}
+		if (c == CTL('C') || intr) {
+			intr = 0;
+			wait = 0;
+			continue;
+		}
+		if (c == pend[held]) {
+			if (++held == sizeof (pend) - 1) {
+				held = 0;
+				return (-1);
+			}
+			continue;
+		}
+		if (held) {
+			give = held;
+			after = c;
+			continue;
+		}
+		if (wait)
+			return (c);
+	}
+}
+
+/*
+ * Return the next byte of the text being pasted, or -1 at its end, for
+ * a caller that got K_PASTE.  The text is recorded with the command's
+ * keys, so that . can repeat it.
+ */
 int
-getkey(void)
+t_paste(void)
+{
+	register int c = pbyte();
+
+	rec_key(c < 0 ? K_PEND : c);
+	return (c);
+}
+
+/*
+ * Return the next key.  Before text that is pasted comes K_PASTE, if
+ * paste says that the caller takes such text: it then reads the text
+ * with t_paste.  For any other caller the text is thrown away and no
+ * key is returned.
+ */
+int
+getk(int paste)
 {
 	register int k;
 
@@ -581,22 +704,17 @@ getkey(void)
 		ungot = -1;
 		return (k);
 	}
-	if (stuffpos < nstuff)
+	if ((pstuffed = stuffpos < nstuff) != 0)
 		k = stuffbuf[stuffpos++];
 	else
 		k = readkey();
-	if (recording && k != K_NONE) {
-		if (nrec < REDOMAX)
-			rec[nrec++] = k;
-		else
-			recover = 1;
+	if (k == K_PASTE && !paste) {
+		while (pbyte() >= 0)
+			;
+		t_bell();
+		return (K_NONE);
 	}
+	if (k != K_NONE)
+		rec_key(k);
 	return (k);
-}
-
-void
-rec_key(int k)
-{
-	if (recording && nrec < REDOMAX)
-		rec[nrec++] = k;
 }

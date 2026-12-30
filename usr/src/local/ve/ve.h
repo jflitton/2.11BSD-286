@@ -84,6 +84,8 @@ struct reg {
 #define	K_PGDN	0x108
 #define	K_INS	0x109
 #define	K_DEL	0x10A
+#define	K_PASTE	0x10B		/* pasted text follows: read it with t_paste */
+#define	K_PEND	0x10C		/* the end of pasted text kept for . */
 #define	K_NONE	0x1FF		/* no key came: the window size changed */
 #define	ESC	033
 #define	CTL(c)	((c) & 037)
@@ -134,7 +136,9 @@ void	t_close(void);
 void	t_raw(int);
 void	t_ti(void);
 void	t_cooked(void);
-int	getkey(void);
+int	getk(int);
+#define	getkey()	getk(0)	/* a key; pasted text is thrown away */
+int	t_paste(void);
 void	ungetkey(int);
 void	stuff(short *, int);
 int	stuffed(void);
@@ -205,6 +209,7 @@ void	insert(int, long);
 int	openline(int);
 int	mkindent(char *, int);
 int	indentof(char *, int *);
+void	pastein(void);
 extern int	ai_pending;
 
 /* ex.c */

@@ -275,9 +275,14 @@ main(int argc, char **argv)
 		u_begin();
 		rec_start();
 		i = stuffed();
-		k = getkey();
-		if (k != K_NONE && loading && !early(k) && waitload() < 0)
+		k = getk(1);
+		if (k != K_NONE && loading && !early(k) && waitload() < 0) {
+			/* the command is given up, and so is text pasted */
+			if (k == K_PASTE)
+				while (t_paste() >= 0)
+					;
 			k = K_NONE;
+		}
 		if (k != K_NONE) {
 			msgbuf[0] = msgattr = 0;
 			changed = 0;

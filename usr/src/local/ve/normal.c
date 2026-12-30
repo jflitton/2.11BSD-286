@@ -1428,9 +1428,10 @@ normal(int k)
 			t_bell();
 			break;
 		}
-		/* a new count replaces the one the change had */
+		/* a new count replaces the one the change had; pasted text
+		   takes no count */
 		i = len = 0;
-		if (hascount) {
+		if (hascount && redo[0] != K_PASTE) {
 			(void)sprintf(pline, "%ld", count);
 			for (; pline[len]; len++)
 				keys[len] = pline[len];
@@ -1474,6 +1475,17 @@ normal(int k)
 	case 'v':
 	case 'V':
 		visual(k == 'V');
+		break;
+	case K_PASTE:
+		/*
+		 * Text pasted outside insert mode goes in after the cursor,
+		 * or before it when the cursor is at the start of the line.
+		 */
+		if (cur.p_col > 0)
+			cur.p_col++;
+		pastein();
+		if (cur.p_col > 0)
+			cur.p_col--;
 		break;
 	case CTL(']'):
 		/* the name at the cursor, or the next one in the line */

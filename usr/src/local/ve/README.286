@@ -78,6 +78,15 @@ usr/src/local/ve, and compiles with either compiler.
   the rest of a command. Until then the window still moves over the
   file to follow the cursor, so the result is the same as when the keys
   are typed one at a time (screen.c).
+- Pasted text is taken as text. ve asks an xterm, or a terminal whose
+  termcap entry has BE and BD, to mark the text that is pasted into it.
+  ve puts that text into the file as it is, a whole line at a time. No
+  line of it gets an automatic indent, nothing in it runs as a command,
+  and one u undoes it. Without the marks, pasted text is typed keys:
+  each character goes through insert mode by itself, autoindent adds to
+  every line's own indent, and text pasted outside insert mode runs as
+  commands. Where text has no place, in the middle of a command, ve
+  throws it away (term.c, insert.c).
 - Tags work as in vi. :tag, ^] and ve -t go to where a name is defined,
   as a tags file made by ctags says, and ^T goes back. The lines of a
   tags file are sorted, so ve finds a name by halving the part of the

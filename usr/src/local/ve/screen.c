@@ -661,11 +661,24 @@ s_prompt(int c, char *line, int max)
 		putrow(rows - 1);
 		t_attr(0);
 		t_move(rows - 1, 1 + n - first);
-		k = getkey();
+		k = getk(1);
 		switch (k) {
 		case K_NONE:
 			if (resized)
 				s_refresh();
+			continue;
+		case K_PASTE:
+			/*
+			 * Pasted text: its first line, and not the newline
+			 * after it, so that pasting never runs a command.
+			 */
+			i = 0;
+			while ((k = t_paste()) >= 0) {
+				if (k == '\r' || k == '\n')
+					i = 1;
+				if (!i && k != 0 && n < max - 1)
+					line[n++] = k;
+			}
 			continue;
 		case ESC:
 		case CTL('C'):

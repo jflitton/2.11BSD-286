@@ -140,6 +140,26 @@ shift the line,
 puts in the next key whatever it is, and the arrows, Home, End, PgUp,
 PgDn and Delete do what they say.
 Insert changes between inserting and replacing.
+.PP
+Text that is pasted into the terminal goes into the file as it is, if
+the terminal marks it.
+Nothing in it is taken for a command, its lines get no indent from
+.B autoindent,
+and a tab in it stays a tab.
+Outside insert mode it goes in after the cursor, or before the cursor
+when that is at the start of its line, and
+.B u
+takes all of it out again.
+In the middle of a command it is thrown away, and after a colon or the
+/ of a search only its first line is taken.
+^C stops a paste.
+.I Ve
+asks any terminal whose name begins with xterm to mark pasted text.
+It asks another terminal only if the termcap entry has the capabilities
+.B BE
+and
+.B BD,
+which turn the marks on and off.
 .SH "COMMAND LINE"
 After a colon come the commands of
 .IR ex ,

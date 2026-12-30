@@ -1918,3 +1918,138 @@ line 11
 line 1
 line 12
 {No tag to go back from}                                       12,1          Top
+== paste
+# Text between the marks a terminal puts around pasted text goes in as
+# it is: in insert mode, after the cursor or at the start of the line
+# in normal mode, with no indent added and no tab expanded, with a
+# return and a newline as one end of line, in replace mode over what
+# is there, and with an ESC [ in it that is not the end mark.
+p() { cp five t; k "$1"':wq\r' t; cat -v -t t | sed "$2"; }
+k 'ione \033[200~two\rthree\033[201~ four\033:wq\r' new; cat new
+p '\033[200~new\r\033[201~x' 3q
+p 'l\033[200~XY\033[201~x' 1q
+p '$\033[200~XY\033[201~x' 1q
+p '\033[200~:q!\rdd\033[201~' 3q
+p ':se ai\rO\tfoo\033o\033[200~bar\r  baz\033[201~\033' 4q
+p 'A\033[200~a\r\nb\nc\r\r\033[201~!\033' 6q
+p 'jjlR\033[200~XY\rZ\033[201~\033' 5q
+p '\033[200~a\033[20b\033\033[201~' 1q
+p 'i\033[200~a\tb\033[201~\033x' 1q
+p ':se et\ri\033[200~a\tb\033[201~\033' 1q
+--
+one two
+three four
+new
+ne
+two
+onXe
+oneX
+:q!
+ddone
+two
+^Ifoo
+^Ibar
+  baz
+one
+onea
+b
+c
+
+!
+two
+one
+two
+tXY
+Ze
+four
+a^[[20b^[one
+a^Ione
+a^Ibone
+== paste-not-keys
+# Pasted text is never taken for commands.  In the middle of a command
+# it is thrown away and the command goes on.  At the : and / prompts
+# its first line is taken and its newline does not end the prompt.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'd\033[200~G\033[201~d'
+p '2\033[200~dd\033[201~x'
+p 'v\033[200~d\033[201~\033'
+p 'r\033[200~Z\033[201~Q'
+p ':%%p\r\033[200~xjdd\033[201~ '
+p ':\033[200~s/one/ONE/\rdd\033[201~\r'
+p '/\033[200~thr\ndd\033[201~ee\rx'
+p 'i\026\033[200~a\033[201~b\033'
+--
+two three four five 
+e two three four five 
+one two three four five 
+Qne two three four five 
+one two three four five 
+ONE two three four five 
+one two hree four five 
+bone two three four five 
+== paste-repeat
+# Pasted text is one change: . repeats it, a count is not used, u
+# undoes it and ^R makes it again.  Pasting nothing changes nothing.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p '\033[200~ab\033[201~j.'
+p '\033[200~ab\033[201~j3.'
+p '\033[200~a\rb\r\033[201~G.'
+p '\033[200~a\rb\r\033[201~uGp'
+p '\033[200~a\rb\r\033[201~u'
+p '\033[200~a\rb\r\033[201~u\022'
+p 'ix\033[200~a\rb\033[201~y\033u'
+p 'ix\033[200~a\rb\033[201~y\033j.'
+p '3ix\033[200~a\033[201~\033'
+p '!!\033[200~tr a-z A-Z\033[201~\rj.'
+k '\033[200~\033[201~:q\r' five; test -f five.save || echo unchanged
+--
+abone twabo three four five 
+abone twabo three four five 
+a b one two three four a b five 
+one two three four five 
+one two three four five 
+a b one two three four five 
+one two three four five 
+xa byone txa bywo three four five 
+xaone two three four five 
+ONE TWO three four five 
+unchanged
+== paste-long
+# Text of 600 characters is too long for . to repeat.  A line that
+# would be longer than 2000 characters is cut in two.
+P() { awk -v n=$1 -v k="$2" 'BEGIN { printf "\033[200~"; for (i = 0; i < n; i++) printf "a"
+    printf "\033[201~%s:wq\r", k }' | "$VE" t >/dev/null; awk '{ print length($0) }' t | sed 3q | tr '\n' ' '; echo; }
+cp five t; P 600 j.
+cp five t; P 2500
+P 600
+--
+603 3 5 
+2000 503 3 
+600 2000 503 
+== paste-interrupted
+# ^C stops a paste: the rest of the text is thrown away, and when the
+# end mark never comes, what is typed a moment later is keys again.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p '\033[200~abc\003def\033[201~x'
+p '\033[200~abc\033[2\003def\033[201~x'
+cp five t; (printf '\033[200~abc\003'; sleep 1; printf 'x:wq\r') | "$VE" t >/dev/null; sed 1q t
+--
+abone two three four five 
+abone two three four five 
+abone
+== paste-terminal
+# ve asks a terminal named xterm to mark pasted text, and stops asking
+# when it gives the terminal up; another terminal is asked only if its
+# termcap entry says how (BE, BD).
+X='xterm-x|x:co#80:li#24:cm=\E[%%i%%d;%%dH:cl=\E[H\E[2J:'
+printf ':q\r' | TERM=xterm-x TERMCAP=$(printf "$X") "$VE" five | tr -d '\033' | grep -o '?2004[hl]'
+printf ':!true\r :q\r' | TERM=xterm-x TERMCAP=$(printf "$X") "$VE" five | tr -d '\033' | grep -o '?2004[hl]' | tr -d '\n'; echo
+printf ':q\r' | TERMCAP="$TERMCAP"'BE=\E[?77h:BD=\E[?77l:' "$VE" five | tr -d '\033' | grep -o '?[0-9]*[hl]'
+printf ':q\r' | "$VE" five | tr -d '\033' | grep -c '?2004'
+--
+?2004h
+?2004l
+?2004h?2004l?2004h?2004l
+?77h
+?77l
+0
