@@ -16,6 +16,15 @@
  * line goes to a new block.  And when t_del finds that two neighbouring
  * blocks fit in one, it merges them.
  *
+ * Many lines at once are not handled a line at a time.  To move a run
+ * of lines from one text to another (t_take), the blocks at its two
+ * ends are each cut in two where the run begins and ends.  The run is
+ * then whole blocks, and those are taken out of one chain and put into
+ * the other.  What is in them is not looked at, so a block that is in
+ * the file of blocks stays there.  To copy a run (t_copy), each of its
+ * blocks is copied whole.  Deleting many lines, putting a register,
+ * and undoing a change are done with these.
+ *
  * Only some of the blocks are in memory: as many as the cache can hold,
  * which is 128K unless set otherwise (:set cache).  The memory is in
  * segments got from the system as they are needed (segalloc(2)), 16
@@ -60,6 +69,7 @@
 #define	NBLK	4096		/* most blocks there can be: 16 megabytes */
 #define	TABSTEP	256		/* the table grows by this many entries */
 #define	NOSLOT	255
+#define	FEW	16		/* lines: so few are handled one at a time */
 
 struct blk {
 	unsigned b_used;	/* bytes of it in use */
@@ -67,7 +77,7 @@ struct blk {
 	short	b_next, b_prev;	/* chain links, and b_next if it is free */
 	short	b_home;		/* its place in the file of blocks, or -1 */
 	u_char	b_slot;		/* its place in memory, or NOSLOT */
-	u_char	b_spare;
+	u_char	b_marks;	/* a line in it may be marked for :global */
 };
 
 static struct blk __far *blk;	/* the table, in a segment of its own */
@@ -322,6 +332,7 @@ balloc(void)
 	blk[b].b_slot = s;
 	blk[b].b_used = blk[b].b_lines = 0;
 	blk[b].b_next = blk[b].b_prev = -1;
+	blk[b].b_marks = 0;
 	inuse++;
 	return (b);
 }
@@ -527,6 +538,8 @@ t_setmark(struct text *t, long n, int on)
 	off = locate(t, n);
 	p = bp(t->t_blk, 1) + off;
 	RAW(p) = on ? RAW(p) | MARK : RAW(p) & ~MARK;
+	if (on)
+		blk[t->t_blk].b_marks = 1;
 }
 
 int
@@ -636,6 +649,7 @@ t_ins(register struct text *t, long n, char *from, int len)
 			moved = count(q, tail);
 			blk[nb].b_used = tail;
 			blk[nb].b_lines = moved;
+			blk[nb].b_marks = blk[b].b_marks;
 			blk[b].b_used = off;
 			blk[b].b_lines -= moved;
 		}
@@ -705,6 +719,7 @@ t_del(register struct text *t, long n)
 		fcopy(q, p + blk[into].b_used, blk[gone].b_used);
 		blk[into].b_used += blk[gone].b_used;
 		blk[into].b_lines += blk[gone].b_lines;
+		blk[into].b_marks |= blk[gone].b_marks;
 	}
 	if (blk[gone].b_prev >= 0)
 		blk[blk[gone].b_prev].b_next = blk[gone].b_next;
@@ -752,21 +767,259 @@ t_put(register struct text *t, long n, char *from, int len)
 }
 
 /*
+ * Make line n the first line of a block, by moving it and what follows
+ * it in its block to a new block.  Return -1 if there is no memory for
+ * that.
+ */
+static int
+split(register struct text *t, long n)
+{
+	register int b, nb;
+	unsigned off, tail, moved;
+	char __far *p, __far *q;
+
+	if (n <= 1 || n > t->t_lines || (off = locate(t, n)) == 0)
+		return (0);
+	b = t->t_blk;
+	if ((nb = balloc()) < 0)
+		return (-1);
+	blk[nb].b_prev = b;
+	if ((blk[nb].b_next = blk[b].b_next) >= 0)
+		blk[blk[nb].b_next].b_prev = nb;
+	else
+		t->t_tail = nb;
+	blk[b].b_next = nb;
+	tail = blk[b].b_used - off;
+	q = bp(nb, 1);
+	p = bp(b, 1);
+	fcopy(p + off, q, tail);
+	moved = blk[b].b_lines - (unsigned)(n - t->t_first);
+	blk[nb].b_used = tail;
+	blk[nb].b_lines = moved;
+	blk[nb].b_marks = blk[b].b_marks;
+	blk[b].b_used = off;
+	blk[b].b_lines -= moved;
+	t->t_line = 0;
+	return (0);
+}
+
+/*
+ * Line n is the first line of a block, or n is not a line of the text.
+ * If that block and the one before it fit in one, make them one.
+ */
+static void
+seam(register struct text *t, long n)
+{
+	register int b, nb;
+	char __far *p, __far *q;
+
+	if (n <= 1 || n > t->t_lines || locate(t, n) != 0)
+		return;
+	nb = t->t_blk;
+	b = blk[nb].b_prev;
+	if (blk[b].b_used + blk[nb].b_used > BLKSIZE)
+		return;
+	q = bp(nb, 0);
+	p = bp(b, 1);
+	fcopy(q, p + blk[b].b_used, blk[nb].b_used);
+	blk[b].b_used += blk[nb].b_used;
+	blk[b].b_lines += blk[nb].b_lines;
+	blk[b].b_marks |= blk[nb].b_marks;
+	if ((blk[b].b_next = blk[nb].b_next) >= 0)
+		blk[blk[b].b_next].b_prev = b;
+	else
+		t->t_tail = b;
+	bfree(nb);
+	t->t_blk = -1;
+}
+
+/*
+ * Take the marks for :global off the lines of block b, if it may have
+ * any.  A line that leaves the file, or is a copy, is not marked.
+ */
+static void
+scrub(register int b)
+{
+	register unsigned off;
+	char __far *p;
+
+	if (!blk[b].b_marks)
+		return;
+	blk[b].b_marks = 0;
+	p = bp(b, 1);
+	for (off = 0; off < blk[b].b_used; off += LEN(p + off) + 2)
+		RAW(p + off) &= ~MARK;
+}
+
+static char tline[LINEMAX + 2];	/* a line on its way between two texts */
+
+/*
+ * Move count lines, starting at line first of from, into to before its
+ * line at.  to and from are two different texts.  Return how many
+ * lines moved: fewer than count if memory ran out.  More than a few
+ * lines move as whole blocks, and then all of them move or none does.
+ * That needs memory only to cut blocks in two where the lines begin,
+ * where they end, and where they go.
+ */
+long
+t_take(register struct text *to, long at, register struct text *from,
+    long first, long count)
+{
+	register int b;
+	int b1, b2, pb, nb, len;
+	long n;
+
+	if (count < FEW) {
+		for (n = 0; n < count; n++) {
+			if ((len = t_get(from, first, tline)) < 0 ||
+			    t_ins(to, at + n, tline, len) < 0)
+				break;
+			t_del(from, first);
+		}
+		return (n);
+	}
+	if (split(from, first) < 0)
+		return (0);
+	if (split(from, first + count) < 0 || split(to, at) < 0) {
+		seam(from, first + count);
+		seam(from, first);
+		return (0);
+	}
+	/* take the blocks b1 to b2 out of from */
+	(void)locate(from, first + count - 1);
+	b2 = from->t_blk;
+	(void)locate(from, first);
+	b1 = from->t_blk;
+	pb = blk[b1].b_prev;
+	nb = blk[b2].b_next;
+	if (pb >= 0)
+		blk[pb].b_next = nb;
+	else
+		from->t_head = nb;
+	if (nb >= 0)
+		blk[nb].b_prev = pb;
+	else
+		from->t_tail = pb;
+	from->t_lines -= count;
+	from->t_blk = -1;
+	seam(from, first);
+	for (b = b1; ; b = blk[b].b_next) {
+		scrub(b);
+		if (b == b2)
+			break;
+	}
+	/* and put them into to, between the blocks pb and nb */
+	if (at > to->t_lines) {
+		pb = to->t_tail;
+		nb = -1;
+	} else {
+		(void)locate(to, at);
+		nb = to->t_blk;
+		pb = blk[nb].b_prev;
+	}
+	blk[b1].b_prev = pb;
+	if (pb >= 0)
+		blk[pb].b_next = b1;
+	else
+		to->t_head = b1;
+	blk[b2].b_next = nb;
+	if (nb >= 0)
+		blk[nb].b_prev = b2;
+	else
+		to->t_tail = b2;
+	to->t_lines += count;
+	to->t_blk = -1;
+	seam(to, at + count);
+	seam(to, at);
+	return (count);
+}
+
+/*
+ * Delete count lines, starting at line first.
+ */
+void
+t_cut(struct text *t, long first, long count)
+{
+	struct text c;
+
+	if (count >= FEW) {
+		t_init(&c);
+		count -= t_take(&c, 1L, t, first, count);
+		t_free(&c);
+	}
+	while (count-- > 0)
+		t_del(t, first);
+}
+
+/*
  * Copy count lines, starting at line first of from, into to before its
  * line at.  Return -1 if memory ran out part way.  to then keeps the
- * lines already copied.
+ * lines already copied.  to and from may be the same text.  More than a
+ * few lines are copied a block at a time, into a text of their own,
+ * which then moves into to.
  */
 int
-t_copy(struct text *to, long at, struct text *from, long first, long count)
+t_copy(struct text *to, long at, register struct text *from, long first,
+    long count)
 {
-	static char line[LINEMAX + 2];
-	register int len;
+	register int b, nb;
+	int len, r = 0;
+	unsigned off, end;
+	long n, k, last;
+	struct text c;
+	char __far *p, __far *q;
 
-	while (count-- > 0) {
-		if ((len = t_get(from, first++, line)) < 0)
-			break;
-		if (t_ins(to, at++, line, len) < 0)
-			return (-1);
+	if (count > from->t_lines - first + 1)
+		count = from->t_lines - first + 1;
+	if (count < FEW && to != from) {
+		while (count-- > 0) {
+			if ((len = t_get(from, first++, tline)) < 0)
+				break;
+			if (t_ins(to, at++, tline, len) < 0)
+				return (-1);
+		}
+		return (0);
 	}
-	return (0);
+	t_init(&c);
+	for (n = first, last = first + count; n < last; n += k) {
+		if (count < FEW) {
+			len = t_get(from, n, tline);
+			if (t_ins(&c, c.t_lines + 1, tline, len) < 0) {
+				r = -1;
+				break;
+			}
+			k = 1;
+			continue;
+		}
+		/* the lines of this block that are to be copied */
+		off = locate(from, n);
+		b = from->t_blk;
+		k = from->t_first + blk[b].b_lines - n;
+		if (k > last - n) {
+			k = last - n;
+			end = locate(from, last);
+		} else
+			end = blk[b].b_used;
+		if ((nb = balloc()) < 0) {
+			r = -1;
+			break;
+		}
+		q = bp(nb, 1);
+		p = bp(b, 0);
+		fcopy(p + off, q, end - off);
+		blk[nb].b_used = end - off;
+		blk[nb].b_lines = (unsigned)k;
+		blk[nb].b_marks = blk[b].b_marks;
+		scrub(nb);
+		if ((blk[nb].b_prev = c.t_tail) >= 0)
+			blk[c.t_tail].b_next = nb;
+		else
+			c.t_head = nb;
+		c.t_tail = nb;
+		c.t_lines += k;
+	}
+	if (t_take(to, at, &c, 1L, c.t_lines) < c.t_lines)
+		r = -1;
+	t_free(&c);
+	return (r);
 }

@@ -40,6 +40,8 @@ int	t_ins(struct text *, long, char *, int);
 void	t_del(struct text *, long);
 int	t_put(struct text *, long, char *, int);
 int	t_copy(struct text *, long, struct text *, long, long);
+long	t_take(struct text *, long, struct text *, long, long);
+void	t_cut(struct text *, long, long);
 long	t_blocks(long *);
 int	t_cache(int);
 char	*t_err(void);
@@ -185,6 +187,8 @@ void	s_wait(void);
 /* edit.c: every change to the file goes through these */
 int	b_ins(long, char *, int);
 void	b_del(long);
+void	b_dels(long, long);
+int	b_copy(long, struct text *, long, long);
 int	b_put(long, char *, int);
 void	u_begin(void);
 void	u_end(void);

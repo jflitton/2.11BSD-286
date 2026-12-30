@@ -762,8 +762,8 @@ cp orig f; k 'yGGp:1,40000d\r:w\r:q\r' f; cmp f orig && echo put
                                                          39999,1       Bot
                                                          40000,52      Bot
 "f" changed, line 35992 of 36000, 3996K of text, 3872K in /tmp
-"f" changed, line 1 of 40000, 3796K of text, 3960K in /tmp
-"f" changed, line 40001 of 80000, 5984K of text, 5860K in /tmp
+"f" changed, line 1 of 40000, 3996K of text, 3876K in /tmp
+"f" changed, line 40001 of 80000, 5988K of text, 5864K in /tmp
 same
 edited
 put
@@ -2242,3 +2242,118 @@ printf 'ab\n' > m
 sleep 1; kill -INT $!; sleep 2; kill -9 $! 2>/dev/null; cat m
 --
 b
+== blocks
+# Many lines deleted at once go as whole blocks of the text, not a line
+# at a time.  Whatever the first and last line are, the file is what
+# sed makes of it, u brings all of it back, and ^R deletes again.  15
+# lines still go one at a time, 16 and 17 as blocks.  Deleting every
+# line leaves an empty file, which is one empty line to ve.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+D() { K ":$1,$2d\r:w a\ru:w b\r\022:w c\r:q!\r" f; sed "$1,$2d" f | cmp - a && cmp f b && cmp a c && echo "$1,$2"; }
+D 2 2999; D 500 1500; D 1 100; D 2901 3000; D 37 53; D 37 52; D 37 51; D 1 2999
+K ':1,3000d\r:w a\ru:w b\r:q!\r' f; wc -c < a | tr -d ' '; cmp f b && echo back
+VEROWS=4 VECOLS=76 s ':1,3000d\r:f\r' f | grep -o 'line [0-9]* of [0-9]*'
+K '500Gd1000j:w a\ru:w b\r:q!\r' f; sed 500,1500d f | cmp - a && cmp f b && echo dj
+K '500GV1000jd:w a\r:q!\r' f; sed 500,1500d f | cmp - a && echo Vd
+K '500Gc1000jnew\033:w a\ru:w b\r:q!\r' f; (sed 499q f; echo new; sed 1,1500d f) | cmp - a && cmp f b && echo c
+K '100G5|v1000j9|d:w a\ru:w b\r:q!\r' f; (sed 99q f; echo "$(sed -n 100p f | cut -c1-4)$(sed -n 1100p f | cut -c10-)"; sed 1,1100d f) | cmp - a && cmp f b && echo vd
+--
+2,2999
+500,1500
+1,100
+2901,3000
+37,53
+37,52
+37,51
+1,2999
+0
+back
+line 1 of 1
+dj
+Vd
+c
+vd
+== blocks-put
+# A register of many lines is put as copies of whole blocks: at the
+# start of the file, in the middle, at the end, and twice with a count.
+# Text that is not whole lines is yanked and put with its lines between
+# the first and the last as blocks.  Lines copied from the middle of a
+# block, and put where they then share a block with the lines around
+# them, are those lines and no more.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+K ':500,1500y a\r:0pu a\r:w a\ru:w b\r:q!\r' f; (sed -n 500,1500p f; cat f) | cmp - a && cmp f b && echo pu0
+K ':500,1500y a\r2000G"ap:w a\ru:w b\r\022:w c\r:q!\r' f; (sed 2000q f; sed -n 500,1500p f; sed 1,2000d f) | cmp - a && cmp f b && cmp a c && echo p
+K ':500,1500y a\r2000G"aP:w a\r:q!\r' f; (sed 1999q f; sed -n 500,1500p f; sed 1,1999d f) | cmp - a && echo P
+K '"ay99jG2"ap:w a\ru:w b\r:q!\r' f; (cat f; sed 100q f; sed 100q f) | cmp - a && cmp f b && echo 2p
+K '100G5|v1000j9|yG$p:w a\ru:w b\r:q!\r' f; (sed 2999q f; echo "$(sed -n 3000p f)$(sed -n 100p f | cut -c5-)"; sed -n 101,1099p f; sed -n 1100p f | cut -c1-9) | cmp - a && cmp f b && echo vp
+seq 1 100 > g; K ':10,30y a\r50G"ap:w a\ru:w b\r:q!\r' g; (sed 50q g; sed -n 10,30p g; sed 1,50d g) | cmp - a && cmp g b && echo small
+K ':10,30t70\r:w a\r:q!\r' g; (sed 70q g; sed -n 10,30p g; sed 1,70d g) | cmp - a && echo smallt
+--
+pu0
+p
+P
+2p
+vp
+small
+smallt
+== blocks-move
+# :t copies many lines as blocks, to before, after and inside the lines
+# themselves, and :m moves them up and down the file.  u undoes each.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+T() { K ":500,1500t$1\r:w a\ru:w b\r:q!\r" f; (sed -n "1,$1p" f; sed -n 500,1500p f; sed "1,$1d" f) | cmp - a && cmp f b && echo "t$1"; }
+K ':500,1500t0\r:w a\ru:w b\r:q!\r' f; (sed -n 500,1500p f; cat f) | cmp - a && cmp f b && echo t0
+T 2000; T 1000; T 3000; T 1; T 499; T 1500
+M() { K ":500,1500m$1\r:w a\ru:w b\r:q!\r" f; cmp f b && cmp - a && echo "m$1"; }
+(sed -n 500,1500p f; sed 499q f; sed 1,1500d f) | M 0
+(sed 499q f; sed 1,1500d f; sed -n 500,1500p f) | M 3000
+(sed 499q f; sed -n 1501,2500p f; sed -n 500,1500p f; sed 1,2500d f) | M 2500
+(sed 100q f; sed -n 500,1500p f; sed -n 101,499p f; sed 1,1500d f) | M 100
+--
+t0
+t2000
+t1000
+t3000
+t1
+t499
+t1500
+m0
+m3000
+m2500
+m100
+== blocks-marks
+# A mark after many deleted lines moves up with its line, and one on a
+# deleted line is gone.  A mark after many lines put in moves down.
+# Lines that :g marked and a command then deleted are not marked when
+# u brings them back: the next :g leaves them alone.  That holds when
+# the marked lines came to share a block with lines that had no marks.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+K "2000Gma:500,1500d\r1G'a:.w a\r:q!\r" f; sed -n 2000p f | cmp - a && echo after
+s "1000Gma:500,1500d\r1G'a" f | tail -2
+K "2000Gma:500,1500y a\r:0pu a\r'a:.w a\r:q!\r" f; sed -n 2000p f | cmp - a && echo put
+seq 1 200 > g; K ':g/5$/20,60d\r:w a\ru:g/^7$/s/$/!/\r:w b\r:q!\r' g
+(sed 19q g; sed 1,183d g) | cmp - a && sed '7s/$/!/' g | cmp - b && echo global
+K ':g/^2... /1490,2010d\r:w a\ru:g/^7 /s/$/!/\r:w b\r:q!\r' f
+(sed 1489q f; sed 1,2531d f) | cmp - a && sed '7s/$/!/' f | cmp - b && echo global2
+--
+after
+{Mark not set}                                                 1,1           Top
+cursor 1,1
+put
+global
+global2
+== blocks-full
+# With no room left in /tmp, many lines are still deleted, a line at a
+# time, and ve says that the change cannot be undone.
+awk 'BEGIN { for (i = 1; i <= 40000; i++) print i, "the quick brown fox jumps over the lazy dog" }' < /dev/null > h
+export VEFULL=400000
+k ':1000,9000d\r:w a\r:q!\r' h; sed 10389q h | sed 1000,9000d | cmp - a && echo deleted
+VEROWS=4 VECOLS=76 s ':1000,9000d\r' h | sed -n 4p
+VEROWS=4 VECOLS=76 s ':1000,9000d\ru' h | sed -n 4p
+--
+deleted
+{No room to save that change: can't undo it}               1000,1        41%
+Already at the oldest change                             1000,1        41%

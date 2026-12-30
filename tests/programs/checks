@@ -3596,6 +3596,9 @@ echo '@[200~dd:q!@[201~:wq' | tr @ '\033' > k
 /usr/local/ve edit < k > /dev/null; sed 1q edit
 (echo 'qaxjq2@a:w mac'; echo ':q!') > k
 /usr/local/ve t.c < k > /dev/null; sed 2q mac
+(echo ':100,900d'; echo ':w del'; echo 'u:w back'; echo ':500,600t0'; echo ':1,101m$'; echo ':w mov'; echo ':q!') > k
+/usr/local/ve /etc/termcap < k > /dev/null
+sed 100,900d /etc/termcap | cmp - del && cmp /etc/termcap back && (cat /etc/termcap; sed -n 500,600p /etc/termcap) | cmp - mov && echo blocks
 --
 AlphA
 gAmmA
@@ -3609,6 +3612,7 @@ wo
 dd:q!AlphA
 nt
 lpha()
+blocks
 == lptest
 lptest 20 3
 --

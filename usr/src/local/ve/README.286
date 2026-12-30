@@ -49,10 +49,18 @@ usr/src/local/ve, and compiles with either compiler.
   typed. Movement over the part already read happens at once; a search
   reads as far as it goes; anything else, such as G or a change, waits
   for the rest, and ^C ends the wait. :q, :e and :n do not wait.
+- Many lines at once move as whole blocks. To take a run of lines out
+  of a text, ve cuts the block at each end of the run in two, and then
+  moves the blocks of the run from one chain to another. It does not
+  look at what is in them, so a block that is in /tmp stays there.
+  Deleting many lines, putting a register, :m, :t and undo work this
+  way; fewer than 16 lines still go one at a time. Lines that are
+  deleted move into the record that undo keeps, and only the copy for
+  the register is made (text.c, edit.c).
 - Undo keeps lines, not commands. A command's change is recorded as one
   run of lines: where it starts, how many lines it is now, and the lines
   it was before. To undo it, the current lines and the saved lines are
-  exchanged, a line at a time so that no memory is needed, and the
+  exchanged, by moving them so that no memory is needed, and the
   record then serves to make the change again (edit.c). When there is no
   memory to keep a change, the change is made all the same, and ve says
   that it cannot be undone.
@@ -117,7 +125,9 @@ in /tmp:
 - The window appears at once, and :q takes half a second.
 - Reading the whole file takes 13 seconds: 8 for the file and 5 to put
   most of it in /tmp. Writing it takes 13.
-- Deleting half its lines and undoing that takes 40 seconds.
+- Deleting half its lines and undoing that takes 6 seconds. Copying
+  that half to the end of the file (:t) takes 6 too, and moving it
+  there (:m) 17, nearly all of it reading and writing /tmp.
 - A search that goes through the whole file and finds nothing until the
   end takes up to 25 seconds, when every line begins as the pattern
   does.

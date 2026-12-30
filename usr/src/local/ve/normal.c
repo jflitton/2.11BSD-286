@@ -624,6 +624,14 @@ yank(int reg, struct pos *a, struct pos *b, int lines)
 			goto nomem;
 	} else
 		for (n = a->p_line; n <= b->p_line; n++) {
+			if (n > a->p_line && n < b->p_line) {
+				/* the whole lines between, all at once */
+				if (t_copy(&r->r_text, r->r_text.t_lines + 1,
+				    &buf, n, b->p_line - n) < 0)
+					goto nomem;
+				n = b->p_line - 1;
+				continue;
+			}
 			len = t_get(&buf, n, lbuf);
 			from = n == a->p_line && a->p_col < len ? a->p_col :
 			    n == a->p_line ? len : 0;
@@ -657,15 +665,13 @@ nomem:
 int
 dodelete(int reg, struct pos *a, struct pos *b, int lines)
 {
-	long n;
 	int len, l2, bc, kept;
 
 	/* without memory to keep it, it is deleted anyway */
 	if ((kept = yank(reg, a, b, lines) == 0) == 0)
 		msgbuf[0] = msgattr = 0;
 	if (lines) {
-		for (n = a->p_line; n <= b->p_line; n++)
-			b_del(a->p_line);
+		b_dels(a->p_line, b->p_line - a->p_line + 1);
 		cur.p_line = a->p_line > buf.t_lines ? buf.t_lines : a->p_line;
 		cur.p_col = firstnb(cur.p_line);
 		if (!kept)
@@ -684,8 +690,7 @@ dodelete(int reg, struct pos *a, struct pos *b, int lines)
 	memcpy(lbuf + a->p_col, lbuf2 + bc, l2 - bc);
 	if (b_put(a->p_line, lbuf, a->p_col + l2 - bc) < 0)
 		return (-1);
-	for (n = a->p_line; n < b->p_line; n++)
-		b_del(a->p_line + 1);
+	b_dels(a->p_line + 1, b->p_line - a->p_line);
 	cur = *a;
 	if (!kept)
 		msg("No room to save the deleted text");
@@ -701,7 +706,7 @@ void
 put(int reg, int after, long count)
 {
 	register struct reg *r = &regs[reg];
-	long n = r->r_text.t_lines, at, i, c;
+	long n = r->r_text.t_lines, at, c;
 	int len, col, l1, ln;
 
 	if (n == 0) {
@@ -711,12 +716,8 @@ put(int reg, int after, long count)
 	if (r->r_lines) {
 		at = cur.p_line + (after ? 1 : 0);
 		for (c = 0; c < count; c++)
-			for (i = 1; i <= n; i++) {
-				len = t_get(&r->r_text, i, lbuf);
-				if (b_ins(at + c * n + i - 1, lbuf, len) < 0)
-					goto out;
-			}
-	out:
+			if (b_copy(at + c * n, &r->r_text, 1L, n) < 0)
+				break;
 		cur.p_line = at;
 		clampcur(0);
 		cur.p_col = firstnb(cur.p_line);
@@ -756,11 +757,7 @@ put(int reg, int after, long count)
 	(void)t_get(&r->r_text, 1L, lbuf2);
 	memcpy(lbuf + col, lbuf2, l1);
 	(void)b_put(cur.p_line, lbuf, col + l1);
-	for (i = 2; i < n; i++) {
-		len = t_get(&r->r_text, i, lbuf);
-		if (b_ins(cur.p_line + i - 1, lbuf, len) < 0)
-			break;
-	}
+	(void)b_copy(cur.p_line + 1, &r->r_text, 2L, n - 2);
 	cur.p_col = col;
 }
 
@@ -855,8 +852,7 @@ doop(int op, int reg, struct pos *a, struct pos *b, int lines, int amount)
 			i = o_ai ? indentof(lbuf, &w) : 0;
 			if (b_put(a->p_line, lbuf, i) < 0)
 				break;
-			for (n = a->p_line; n < b->p_line; n++)
-				b_del(a->p_line + 1);
+			b_dels(a->p_line + 1, b->p_line - a->p_line);
 			cur.p_line = a->p_line;
 			cur.p_col = i;
 			ai_pending = i > 0;

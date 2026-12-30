@@ -1075,7 +1075,6 @@ ex(char *line)
 	long a1, a2, d, n, i;
 	int naddr = 0, r, force = 0, nlen, c, len;
 	struct pos a, b;
-	struct text t;
 
 	(void)strncpy(cbuf, line, sizeof (cbuf) - 1);
 	cbuf[sizeof (cbuf) - 1] = 0;
@@ -1296,28 +1295,15 @@ ex(char *line)
 				emsg("Can't move lines into themselves");
 			return;
 		}
-		t_init(&t);
-		if (t_copy(&t, 1L, &buf, a1, n) < 0) {
-			t_free(&t);
-			emsg("%s", t_err());
-			return;
-		}
-		for (i = 1; i <= n; i++) {
-			len = t_get(&t, i, lbuf);
-			if (b_ins(d + i, lbuf, len) < 0)
-				break;
-		}
-		t_free(&t);
-		if (i <= n) {
+		i = buf.t_lines;
+		if (b_copy(d + 1, &buf, a1, n) < 0) {
 			/* delete the lines that did go in */
-			while (--i >= 1)
-				b_del(d + 1);
+			b_dels(d + 1, buf.t_lines - i);
 			return;
 		}
 		cur.p_line = d + n;
 		if (c == 'm') {
-			for (i = 0; i < n; i++)
-				b_del(d < a1 ? a1 + n : a1);
+			b_dels(d < a1 ? a1 + n : a1, n);
 			if (d > a2)
 				cur.p_line = d;
 		}
