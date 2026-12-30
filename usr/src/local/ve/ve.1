@@ -116,6 +116,7 @@ zt z. zb	put the cursor's line at the top, middle, bottom
 ZZ ZQ	write and quit; quit without
 & ^^	repeat the last :s; edit the file before this one
 ^] ^T	go to where the name at the cursor is defined; go back
+q\fIx\fP q @\fIx\fP @@	record a macro, end it; run it, run the last again
 .fi
 .PP
 The last 40 changes can be undone.
@@ -222,6 +223,46 @@ as in
 and
 .B "\e+ \e? \es \eS \ed \ew \et"
 besides.
+.SH MACROS
+.BI q x
+begins to record the keys that are typed, and the next
+.B q
+ends it.
+The keys are then the text of register
+.I x,
+a to z, and the last line of the screen says so while they are
+recorded.
+.BI @ x
+types the text of register
+.I x
+again, as many times as the count before it says, and
+.B @@
+runs again the macro that was run last.
+.PP
+A macro is a register's text like any other.
+.BI \(dq x p
+puts it into the file, where it can be changed and yanked again, and
+text that was written in the file and yanked runs as a macro too.
+Each Return in a macro ends a line of the register.
+When a register is run, a Return is typed between its lines, and after
+the last one if whole lines were yanked.
+A key that is not a character, such as an arrow key, is kept as ESC [
+and what a terminal sends for it after that.
+^J is recorded as Return.
+.PP
+A macro stops when one of its commands fails, and at ^C.
+So a macro whose last command runs the macro again goes on until a
+command fails, at the end of the file perhaps.
+A macro can run another, eight deep.
+The screen is drawn when the macro ends.
+One
+.B u
+undoes all that a macro did; a
+.B u
+in a macro undoes what the macro has changed so far.
+A macro can have 2000 keys with no Return among them, and a
+.B q
+in a macro records nothing.
 .SH TAGS
 A tags file lists the functions and types of a program, with the file
 and the line in which each is defined.
@@ -284,7 +325,7 @@ When /tmp is full a file is read only as far as there was room, and
 is not to be written; a change is still made, but may be one that
 cannot be undone.
 There is one file at a time, one window, no folding of long lines,
-no maps or macros, and no alternation in patterns.
+no maps, and no alternation in patterns.
 A count before
 .B o
 or

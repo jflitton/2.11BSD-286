@@ -15,8 +15,8 @@ from vi in these ways:
 ve is a screen editor with the modes and the most used commands of vim
 (ve(1) has the list): counts, registers, operators with motions and text
 objects, the visual modes, ., undo and redo of the last 40 changes,
-searches with patterns, tags, and colon commands, among them :s, :g,
-filters and reading from a command. It is this port's own program, in
+searches with patterns, tags, macros, and colon commands, among them
+:s, :g, filters and reading from a command. It is this port's own program, in
 usr/src/local/ve, and compiles with either compiler.
 
 - The file is not in its data segment, nor all in memory. The text is in
@@ -93,6 +93,20 @@ usr/src/local/ve, and compiles with either compiler.
   file that can hold it. That reads a few pieces of the file, where a
   search from its start would read all of it, and the tags file of a
   large program is hundreds of kilobytes (tag.c).
+- A macro is the text of a register. q and a letter record the keys
+  that are typed, until the next q, as the text of that register, and @
+  and the letter types the text again. Text that was yanked runs the
+  same way, so a macro can be put into the file, changed there and
+  yanked again. A Return in a macro is the end of a line of the
+  register, and a key that is not a character is kept as the ESC [
+  sequence a terminal sends for it. The keys of a running macro are a
+  copy, cut into pieces of 128 bytes, so that a macro of any length
+  needs little of the program's own data and can change its own
+  register. They are read where the terminal's bytes are read, below
+  the code that turns bytes into keys, so every command takes them as
+  typed keys. A macro stops at a command that fails, which is what ends
+  a macro that runs itself. The screen is not drawn until the macro
+  ends, and one u undoes all that the macro did (macro.c).
 - It reads $HOME/.verc for :set commands, and on a hangup writes what
   was being edited to *file*.save.
 
@@ -115,6 +129,14 @@ it changed. A file that fits in the cache has none of that. The editor's
 own time for work on such a file is about a tenth more than when all the
 text was in memory; that tenth is what finding a block in the cache
 costs.
+
+With a file of 200 lines, and what ve writes to the terminal thrown
+away:
+
+- Pasted text of 10,000 characters goes in within 1.4 seconds when the
+  terminal marks it. As typed keys the same text takes 21 seconds.
+- A macro that adds a character to the end of a line and moves down a
+  line runs 198 times in 2.6 seconds.
 
 tests/ve tests ve on the machine the system is built on. There ve is
 built from the same sources, with tests/ve/host in place of the 286's

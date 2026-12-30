@@ -13,6 +13,9 @@
  * it needs almost no extra memory.  The record then holds what is
  * needed to redo the change.  So the records form a stack: those that
  * can be undone sit below those that can be redone.
+ *
+ * All the commands of a macro have one record between them, so one u
+ * undoes what the macro did (main.c).
  */
 #include <string.h>
 #include "ve.h"
@@ -256,9 +259,25 @@ swap(register struct undo *u)
 	return (0);
 }
 
+/*
+ * An undo or a redo is about to be done.  If the record is open and yet
+ * the current command has changed nothing, then earlier commands of a
+ * macro that is running made the changes.  They are undone as far as
+ * they have got, as one change: close their record.
+ */
+static void
+split(void)
+{
+	if (open && !changed) {
+		u_end();
+		u_begin();
+	}
+}
+
 void
 undo(void)
 {
+	split();
 	if (open)
 		emsg("Can't undo in the middle of a change");
 	else if (nu == 0)
@@ -272,6 +291,7 @@ undo(void)
 void
 redo_change(void)
 {
+	split();
 	if (open)
 		emsg("Can't undo in the middle of a change");
 	else if (nr == 0)

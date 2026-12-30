@@ -131,6 +131,7 @@ extern int	rows, cols;
 extern int	resized;
 int	t_pending(void);
 int	t_ahead(void);
+int	t_typed(void);
 void	t_open(void);
 void	t_close(void);
 void	t_raw(int);
@@ -221,6 +222,18 @@ extern int	loading;	/* the file is not fully read yet */
 int	loaduntil(long);
 void	exinit(void);
 int	shell(char *);
+
+/* macro.c */
+int	m_running(void);
+int	m_byte(void);
+int	m_peek(void);
+void	m_stop(void);
+void	m_run(int, long);
+int	m_recording(void);
+void	m_record(int);
+void	m_mark(void);
+void	m_rec(int);
+void	m_end(void);
 
 /* tag.c */
 void	tagjump(char *, int);

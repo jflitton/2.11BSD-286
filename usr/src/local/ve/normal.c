@@ -1160,6 +1160,7 @@ visual(int lines)
 		pc = cur;
 		pm = mode;
 		s_update();
+		m_mark();
 		k = key();
 		msgbuf[0] = msgattr = 0;
 		count = 0;
@@ -1200,6 +1201,13 @@ visual(int lines)
 			b = cur;
 			cur = vstart;
 			vstart = b;
+			continue;
+		case 'q':
+			/* end the recording of a macro */
+			if (m_recording() && t_typed())
+				m_end();
+			else
+				t_bell();
 			continue;
 		case 'X':
 		case 'D':
@@ -1486,6 +1494,23 @@ normal(int k)
 		pastein();
 		if (cur.p_col > 0)
 			cur.p_col--;
+		break;
+	case 'q':
+		/*
+		 * End the recording of a macro, or begin one.  Only a q
+		 * that is typed does: a macro cannot record.
+		 */
+		if (!t_typed())
+			t_bell();
+		else if (m_recording())
+			m_end();
+		else if ((c = key()) >= 'a' && c <= 'z')
+			m_record(c);
+		else
+			t_bell();
+		break;
+	case '@':
+		m_run(key(), n);
 		break;
 	case CTL(']'):
 		/* the name at the cursor, or the next one in the line */

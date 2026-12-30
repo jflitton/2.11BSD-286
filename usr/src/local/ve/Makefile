@@ -9,9 +9,9 @@ CFLAGS=	-O -mm
 LDFLAGS= -i
 PROGRAM= ve
 SRCS=	main.c term.c screen.c text.c edit.c normal.c insert.c search.c ex.c \
-	tag.c
+	tag.c macro.c
 COBJS=	main.o term.o screen.o text.o edit.o normal.o insert.o search.o ex.o \
-	tag.o
+	tag.o macro.o
 OBJS=	${COBJS} fmem.o
 MAN=	ve.0
 LIBS=	-ltermcap

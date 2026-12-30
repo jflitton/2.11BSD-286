@@ -58,7 +58,8 @@ msg(char *fmt, ...)
 }
 
 /*
- * The same, for an error: something could not be done.
+ * The same, for an error: something could not be done.  That also stops
+ * a macro that is running.
  */
 void
 emsg(char *fmt, ...)
@@ -71,6 +72,7 @@ emsg(char *fmt, ...)
 	mbuf[COLMAX] = 0;
 	(void)strcpy(msgbuf, mbuf);
 	msgattr = 1;
+	m_stop();
 }
 
 /*
@@ -174,7 +176,7 @@ early(register int k)
 	case CTL('E'): case CTL('Y'): case CTL('L'): case CTL('Z'):
 	case '/': case '?': case 'n': case 'N': case '*': case '#':
 	case ':': case 'Z': case ESC: case CTL('C'):
-	case CTL(']'): case CTL('T'):
+	case CTL(']'): case CTL('T'): case 'q': case '@':
 		return (1);
 	}
 	return (0);
@@ -205,7 +207,7 @@ main(int argc, char **argv)
 {
 	register int k;
 	long line = 0;
-	int i;
+	int i, hold = 0;
 	char *tag = 0;
 
 	for (argv++, argc--; argc > 0; argv++, argc--) {
@@ -261,7 +263,8 @@ main(int argc, char **argv)
 			quit(-1);
 		if (loading) {
 			/* what the window may show, and as much again */
-			intr = 0;
+			if (!m_running())
+				intr = 0;
 			(void)loaduntil(cur.p_line + 2L * rows);
 		}
 		s_update();
@@ -272,8 +275,15 @@ main(int argc, char **argv)
 			if (!loading)
 				s_refresh();
 		}
-		u_begin();
+		/*
+		 * Each command is a change of its own to undo, but all the
+		 * commands of a macro are one change between them: hold
+		 * says that this command is not the macro's first.
+		 */
+		if (!hold)
+			u_begin();
 		rec_start();
+		m_mark();
 		i = stuffed();
 		k = getk(1);
 		if (k != K_NONE && loading && !early(k) && waitload() < 0) {
@@ -286,13 +296,18 @@ main(int argc, char **argv)
 		if (k != K_NONE) {
 			msgbuf[0] = msgattr = 0;
 			changed = 0;
-			intr = 0;
+			/* an interrupt not yet seen is to stop a macro (getk) */
+			if (t_typed())
+				intr = 0;
 			normal(k);
 			/* drop keys a repeated command left unused */
 			if (i && stuffed())
 				stuff((short *)0, 0);
 		}
 		rec_end(changed);
-		u_end();
+		/* a macro's last command may be a . whose keys are to come */
+		hold = m_running() || hold && stuffed();
+		if (!hold)
+			u_end();
 	}
 }

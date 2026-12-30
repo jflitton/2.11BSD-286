@@ -330,7 +330,7 @@ mkstatus(void)
 	memset(nt, ' ', cols);
 	memset(na, 0, cols);
 	m = msgbuf;
-	if (*m == 0)
+	if (*m == 0) {
 		switch (mode) {
 		case M_INSERT:
 			m = "-- INSERT --";
@@ -345,6 +345,13 @@ mkstatus(void)
 			m = "-- VISUAL LINE --";
 			break;
 		}
+		if (m_recording()) {
+			/* after the mode: which macro is being recorded */
+			(void)sprintf(ruler, "%s%srecording @%c", m,
+			    *m ? " " : "", m_recording());
+			m = ruler;
+		}
+	}
 	len = strlen(m);
 	if (len > cols - 1)
 		len = cols - 1;
@@ -603,14 +610,17 @@ s_refresh(void)
  * moves over the file to follow the cursor, as it would have, because
  * commands such as H and ^F go by where the window is.  The terminal is
  * brought up to date when the keys that are here have been used.  A
- * message is always shown.
+ * message is always shown, except one from a command of a macro that
+ * has more commands to come: a macro that is run many times would draw
+ * the screen as many times.  The message of an error is shown, because
+ * the error stops the macro.
  */
 void
 s_update(void)
 {
 	if (stuffed())
 		return;		/* . is repeating a change: draw it whole */
-	if (!t_ahead() || msgbuf[0] || resized) {
+	if (!t_ahead() || msgbuf[0] && !m_running() || resized) {
 		s_refresh();
 		return;
 	}

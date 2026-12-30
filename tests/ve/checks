@@ -2053,3 +2053,192 @@ printf ':q\r' | "$VE" five | tr -d '\033' | grep -c '?2004'
 ?77h
 ?77l
 0
+== macro
+# q and a letter record the keys typed until the next q, and @ and the
+# letter types them again: with a count that many times, and @@ runs
+# the last one again.  The q that ends the recording is not recorded,
+# nor is a count typed before it, nor register names, however many.  A
+# macro stops at a command that fails: the j on the last line, and a
+# search that finds nothing, so the x after it is not done again.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaA!\033jq@a2@a'
+p 'qaA!\033jq@aj@@'
+p 'qaA!\033jq9@a'
+p 'qaxq@A'
+p 'qax3qG"ap'
+p 'qax"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b3qG"ap'
+p 'qa/zzz\rxqj@a'
+p 'qaixq\033@a'
+--
+one! two! three! four! five 
+one! two! three four! five 
+one! two! three! four! five! 
+e two three four five 
+ne two three four fxive 
+ne two three four fxive 
+ne two three four five 
+xqone two three four five 
+== macro-register
+# A macro is the text of its register.  It can be put into the file,
+# with a Return in it as the end of a line.  Text that was yanked runs
+# as a macro: a Return is typed between its lines, and after each when
+# whole lines were yanked.  A macro can change the register it came
+# from, and still runs to its end.  A register that held whole lines
+# holds a recorded macro as text that is not.  A recording with no keys
+# leaves the register empty.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaA!\033jqGo\033"ap' | cat -v
+p 'qa:s/o/0/\rjq@a"ap'
+p 'qa"aylxq@a"ap'
+p '"ayyqaA!\033qj@ax'
+printf 'one\ntwo\n:s/one/1/\n:2s/two/2/\n' > m; k '3G"a2yy1G@a:wq\r' m; sed 2q m | tr '\n' ' '; echo
+p 'qaq@a'
+s 'qaxqqaq"ap' five | tail -2
+s '@a' five | tail -2
+--
+one! two three four five A!^[j 
+0ne tw0 t:s/o/0/ jhree four five 
+en two three four five 
+one! two three four five 
+1 2 
+one two three four five 
+{Nothing in register}                                          1,1           All
+cursor 1,1
+{Nothing in register}                                          1,1           All
+cursor 1,1
+== macro-keys
+# Keys that are not characters are recorded and typed again: an arrow
+# key in insert mode, and pasted text, in which a return and a newline
+# together are one line end, as a newline by itself is.  Pasted text
+# that is thrown away, here after d, is not recorded.  Nor is a null,
+# which is not a key.  ^J is recorded as a Return: put into the file,
+# it is the end of a line and not a character in one.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaix\033[Cy\033q+@a'
+p 'qa\033[200~P\r\nQ\033[201~qG@a'
+p 'qa\033[200~P\nQ\033[201~qG@a'
+p 'qaix\000y\033q+@a'
+s 'qa\nqG"ap' five | sed -n 5,6p
+p 'qad\033[200~junk\033[201~wq"ap'
+p 'qaix\033[Cy\033[200~P\033[201~\033qGo\033"ap' | cat -v
+--
+xoyne xtywo three four five 
+P Qone two three four P Qfive 
+P Qone two three four P Qfive 
+xyone xytwo three four five 
+f
+ive
+dw two three four five 
+xoyPne two three four five ix^[[Cy^[[200~P^[[201~^[ 
+== macro-yanked
+# In a macro that was written as text, an ESC and then an O are two
+# keys, an ESC that ^V quotes is text whatever follows it, and ESC [ D
+# is the left arrow key, also after a ^V that is itself quoted.  Pasted text that the macro does not end ends
+# with the macro: the keys typed after it are keys.  A q in a macro
+# does not begin a recording.
+printf 'ix\033Oz\033\ni\026\033[A\033\niab\033[Dy\033\none\n' > m
+k '"ay$j"by$j"cy$j@a@b@c:wq\r' m; sed -n '4,$p' m | cat -v
+printf 'i\026\026\033[Dy\033\none\n' > m; k '"ay$j@a:wq\r' m; sed -n 2p m | cat -v
+printf '\033[200~abc\nxyz\n' > m; k '"ay$j@aA!\033:wq\r' m; sed -n 2p m
+printf 'qbx\n' > m; s '"ay$@a' m | tail -2
+--
+^[[aybAz
+xone
+y^Vone
+abcxyz!
+                                                             1,1           All
+cursor 1,1
+== macro-nested
+# A macro can run another.  One that runs itself as its last command
+# goes on until a command fails, however many times that is.  One that
+# runs itself before its end stops with an error.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qbxqqa@bjq2@a'
+seq 1 30 > n; k 'qaqqaA!\033j@aq@a:wq\r' n; grep -c '!' n
+s 'qaqqa@axq@a' five | tail -2
+--
+e wo hree four five 
+30
+{Macros nested too deep}                                       1,1           All
+cursor 1,1
+== macro-undo
+# One u undoes all that a macro did, and ^R does it again, also when
+# the macro's last command is a . that repeats a change.  After a
+# macro, . repeats the macro's last change.  A u in a macro undoes what
+# the macro changed before it.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaA!\033jq3@au'
+p 'qaA!\033jq3@au\022'
+p 'qaxj.q@au'
+p 'qaxjq@aj.'
+p 'qaxxujq@a'
+--
+one! two three four five 
+one! two! three! four! five 
+ne wo three four five 
+ne wo three our five 
+ne two three four five 
+== macro-screen
+# The last row says which macro is being recorded, after the mode.  q
+# ends the recording in visual mode too.  A key that names no register
+# rings the bell and records or runs nothing.  While a macro runs, the
+# message of each command but the last is not shown: here that of the
+# second ^G of three, with the keys typed one at a time, so that each
+# message that is shown is written whole.  The screen is right when the
+# macro ends.
+s 'qa' five | tail -2
+s 'qaix' five | tail -2
+s 'qavj' five | tail -2
+s 'qavjq' five | tail -2
+cp five t; k 'qavjq\033G"ap:wq\r' t; sed -n '$p' t
+s 'q1' five | tail -2
+printf 'qaj\007q2@a:q\r' | env -u VEAHEAD "$VE" five | grep -ao 'line [0-9]' | tr '\n' ' '; echo
+s 'qaA!\033jq3@a' five | sed -n '1,5p;$p'
+--
+recording @a                                                 1,1           All
+cursor 1,1
+-- INSERT -- recording @a                                    1,2           All
+cursor 1,2
+-- VISUAL -- recording @a                                    2,1           All
+cursor 2,1
+-- VISUAL --                                                 2,1           All
+cursor 2,1
+fvjive
+                                                             1,1           All
+cursor 1,1
+line 2 line 4 
+one!
+two!
+three!
+four!
+five
+cursor 5,4
+== macro-long
+# A macro can be longer than the 128 keys that are kept together: 300
+# characters are inserted again as they were.  A macro of 2000 keys
+# with no Return among them is kept and runs, and one of 2001 is not.
+# A count before the q that ends a recording is left out even when the
+# macro before it is 127 keys.  A macro that runs another before its
+# 128th key goes on from where it was.
+K() { awk -v n=$1 -v c=$2 -v a="$3" -v b="$4" 'BEGIN { printf "%s", a; for (i = 0; i < n; i++) printf("%s", c == "d" ? i % 10 : c); printf "%s", b }'; }
+cp five t; k "$(K 300 d qai '\\033q+@a:wq\\r')" t; awk '{ print length($0) }' t | tr '\n' ' '; sed -n 2p t | cut -c1-12,290-303
+s "$(K 2000 l qa 'q@a')" five | tail -2
+s "$(K 2001 l qa 'q')" five | tail -2
+cp five t; k "$(K 127 l qa '3qGo\\033"ap:wq\\r')" t; awk 'END { print length($0) }' t
+cp five t; k "$(K 300 d 'qbxqqa@bi' '\\033q+@a:wq\\r')" t; awk '{ print length($0) }' t | tr '\n' ' '; echo
+--
+303 303 5 4 4 01234567890190123456789two
+                                                             1,3           All
+cursor 1,3
+{Macro not saved: over 2000 keys with no Return}               1,3           All
+cursor 1,3
+127
+301 302 5 4 4 
+== macro-interrupt
+# The interrupt key stops a macro that would never end: the x typed
+# after it is carried out.
+printf 'ab\n' > m
+(printf 'qamb@aq@a'; sleep 2; printf 'x:wq\r') | "$VE" m >/dev/null 2>&1 &
+sleep 1; kill -INT $!; sleep 2; kill -9 $! 2>/dev/null; cat m
+--
+b

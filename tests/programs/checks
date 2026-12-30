@@ -3594,6 +3594,8 @@ echo 'zed@zz.c@2' | tr @ '\011' > /usr/lib/tags; (echo one; echo two) > /usr/lib
 /usr/local/ve -t zed < k > /dev/null; rm /usr/lib/tags /usr/lib/zz.c; cat tag
 echo '@[200~dd:q!@[201~:wq' | tr @ '\033' > k
 /usr/local/ve edit < k > /dev/null; sed 1q edit
+(echo 'qaxjq2@a:w mac'; echo ':q!') > k
+/usr/local/ve t.c < k > /dev/null; sed 2q mac
 --
 AlphA
 gAmmA
@@ -3605,6 +3607,8 @@ same
 eta(n)
 wo
 dd:q!AlphA
+nt
+lpha()
 == lptest
 lptest 20 3
 --
