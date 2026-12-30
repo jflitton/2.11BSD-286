@@ -68,8 +68,9 @@ The last command makes `disk.img`, a bootable 40 MB IDE disk with a
 machine that can boot from an IDE disk, with 977 cylinders, 5 heads and
 17 sectors, and log in as `root`. Or run it in QEMU, with
 `qemu-system-i386 -m 16 -drive file=disk.img,format=raw -nic user,model=ne2k_isa`.
-The first build takes about 7 minutes, and later builds remake only what
-changed.
+The first build takes about 5 minutes, and later builds remake only what
+changed. After a change to a header, that is the directories where
+something includes it.
 
 `make -C usr/src root` copies the tree to `obj/nbuild` and runs the
 system's own Makefiles there, as `make build` and `make installsrc` do
@@ -88,6 +89,8 @@ These options go on the `make` command line:
 | `KERNEL=`, `STAND=` | another kernel, or another directory with `/boot` and the boot block |
 | `JOBS=` | how many commands run at once; by default one per processor |
 | `STRIP=no` | keep the symbols in the root's programs |
+| `WHOLE=yes` | compile everything again if a header has changed since everything was last compiled |
+| `SERVER=no` | start Python again for each command of the build, instead of keeping one running; the result is the same, and takes more than twice as much processor time |
 | `TOOLS=cross` | build with the cross compiler, in `obj/PC`, `obj/stand` and `obj/build` |
 
 [Booting](boot.md) and [disks](disks.md) give more detail, and [How the
@@ -182,12 +185,14 @@ the automation socket.
 | one program | its own disk, below | 1 minute |
 | the C library | `tests/libc`, with a check of what changed | 1 minute |
 | the C library, as linked into each program | `tests/programs`: the build links every program again, then its checks run | 8½ minutes, 5½ of them for the build |
-| `login`, `init`, Ctrl-Alt-Del, the shells, `telnetd`, `vi`, `top`, or the kernel's reading and setting of the clock chip | `tests/system` | 1¼ minutes, 6½ when the build rebuilds every program |
-| a header, or the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 7 minutes |
+| `login`, `init`, Ctrl-Alt-Del, the shells, `telnetd`, `vi`, `top`, or the kernel's reading and setting of the clock chip | `tests/system` | 1¼ minutes, 6 when the build rebuilds every program |
+| a header | the build that `tests/programs` or `tests/system` starts with, which rebuilds the directories that use the header | 1 to 5 minutes |
+| the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 5 minutes |
+| the host build itself, in `tools/build` | `tests/hostbuild`, and with `FULL=1` for what is built again and when | 5 seconds; 20 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
 | the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
 | the memory the kernel or `/boot` finds, or how `/boot` loads the miniroot | `tests/kernel` | |
-| the scheduler, or how the kernel wakes a process | `ONLY=sleep-spin,wake-priority,fair-share` of `tests/programs` | ¼ minute, 7 minutes when the build rebuilds every program |
+| the scheduler, or how the kernel wakes a process | `ONLY=sleep-spin,wake-priority,fair-share` of `tests/programs` | ¼ minute, 5 minutes when the build rebuilds every program |
 | swapping, the kernel's tables, or anything that could leak or go wrong only after hours | `tests/soak`, or one cycle of it with `MINUTES=1` | 50 minutes; 6 minutes |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
@@ -202,10 +207,10 @@ the automation socket.
 | the serial port driver, where the kernel prints on a terminal's port or a port is closed | `tests/serial` | ¼ minute |
 | which device `/dev/console` is, `/boot`'s options, or which lines `init` starts logins on | `tests/console`; `tests/netinstall` for the install diskette | ½ minute, 8 minutes when the build rebuilds every program; 6½ minutes |
 | the parallel port driver, or `lpr` and `lpd` printing to it | `tests/lp` | 2 minutes |
-| the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 7 minutes when the build rebuilds every program |
+| the PS/2 mouse driver, `moused`, or the console's pointer and paste | `tests/mouse` | 15 seconds, 5 minutes when the build rebuilds every program |
 | the console's screens, how it turns the display off, or how the kernel finds the display adapter | `tests/video` for an MDA, a Hercules card, a CGA and an EGA; `tests/system` for a VGA | 1 minute, 8 minutes when the build rebuilds every program |
-| the 287's driver, the 287 emulator, or floating point in the libraries or `awk` | `tests/fpu` | ½ minute, 7 minutes when the build rebuilds every program |
-| the diskette driver, `flformat`, or booting from a diskette | `tests/floppy` | ½ minute, 7 minutes when the build rebuilds every program |
+| the 287's driver, the 287 emulator, or floating point in the libraries or `awk` | `tests/fpu` | ½ minute, 5 minutes when the build rebuilds every program |
+| the diskette driver, `flformat`, or booting from a diskette | `tests/floppy` | ½ minute, 5 minutes when the build rebuilds every program |
 | the SCSI tape driver, `mt`, `tcopy`, `ansitape`, or `dump` and `restor` on a tape; the Adaptec driver, with `tests/kernel` for the disks | `tests/tape` | 3 minutes |
 | `sendmail.MX`, or what `sendmail.cf` does with mail for another machine | `tests/mx` | 2½ minutes |
 | `pkg`, or the tools that make packages and lists | `tests/pkg`, then `ONLY=pkg` of `tests/programs` | 5 seconds; 3 minutes |

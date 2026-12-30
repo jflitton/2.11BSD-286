@@ -662,7 +662,7 @@ def main():
         check_tree(version)
     card.take_lock()
     try:
-        card.build()
+        card.build(whole=True)
         os.makedirs(OUT, exist_ok=True)
         if "--packages" in flags:
             fix(version, "--all" in flags)

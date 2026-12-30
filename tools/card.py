@@ -306,9 +306,14 @@ def take_lock():
     fail("a build is running (pid %d); wait for it to finish" % pid)
 
 
-def build():
+def build(whole=False):
+    """Build the system.  WHOLE is for what is published: everything is
+    compiled again if a header has changed since everything last was
+    (tools/build/build.sh)."""
     say("building the system with its own tools (TOOLS=native)")
     env = dict(os.environ, TOOLS="native")
+    if whole:
+        env["WHOLE"] = "yes"
     watcom = os.path.join(TOP, "toolchain", "openwatcom")
     if os.path.isdir(watcom):
         env["WATCOM"] = watcom

@@ -2,7 +2,14 @@
 # commands, in forms that run on the host, for the Makefiles that
 # tools/build/build.sh runs.  MODE is native, cross or xlib, and says
 # which compiler to use (cc.py).  LIBROOT is the root whose libraries
-# cc links with.  The commands:
+# cc links with.
+#
+# Most of the commands are Python scripts.  Each of those is client.c
+# under the command's name.  client.c has the build's server run the
+# script, which saves starting Python (server.py).  OUT/commands/NAME
+# holds the script and its first arguments.  The other commands are shell
+# scripts.  Both kinds also work outside a build, when there is no
+# server.  The commands:
 #
 #	sh		sh.py, the shell make runs commands with.  When a
 #			Makefile builds a program and runs it, sh.py runs
@@ -15,7 +22,9 @@
 #	cc		cc.py
 #	as		the system's, compiled for the host.  With
 #			the cross compiler, NASM (as.py).
-#	cpp		the system's, compiled for the host
+#	cpp		the system's, compiled for the host.  It adds a
+#			line to OUT/headers (cc.py) that says that its
+#			directory depends on every header.
 #	ld		the same, set to find the root's libraries
 #			(ld.py).  With the cross compiler, cc.py links.
 #	yacc, lex	the same
@@ -76,7 +85,8 @@
 #			group wheel.  tar xp keeps each file's owner, and
 #			the files of the system's /usr/src belong to root
 #			and wheel.
-#	strip		tools/strip.py
+#	strip		strip.py, which writes over each file with what
+#			tools/strip.py makes of it
 #	install		install.py
 #	expr		the host's, plus the system's substr
 #	size		does nothing
@@ -101,10 +111,11 @@
 top=$1 out=$2 mode=${3:-native} libroot=${4:-$2/dest}
 hostmake=$(command -v make)
 b=$out/bin
+c=$out/commands
 h=$out/hostbin
 here=$top/tools/build
-rm -rf "$b"
-mkdir -p "$b" "$h"
+rm -rf "$b" "$c"
+mkdir -p "$b" "$c" "$h"
 hostcc="cc -std=gnu89 -w -fno-strict-aliasing -Wno-error=return-mismatch
     -Wno-error=int-conversion -Wno-error=implicit-function-declaration
     -Wno-error=implicit-int"
@@ -154,9 +165,17 @@ run() {		# run NAME COMMAND...: write OUT/bin/NAME to run COMMAND
     shift
     { echo '#!/bin/sh'; echo "exec $* \"\$@\""; } > "$b/$n"
 }
-run sh python3 -I "$here/sh.py" "$h" "$out"
-run cc python3 -I "$here/cc.py" "$top" "$out" "$mode" "$libroot"
-run install python3 -I "$here/install.py" "$out"
+python() {	# python NAME SCRIPT ARG...: make OUT/bin/NAME run SCRIPT
+    n=$1
+    shift
+    printf '%s\n' "$@" > "$c/$n"
+    ln "$h/client" "$b/$n"
+}
+rm -f "$h/client"
+cc -O -DCOMMANDS="\"$c\"" -o "$h/client" "$here/client.c" || exit 1
+python sh "$here/sh.py" "$h" "$out"
+python cc "$here/cc.py" "$top" "$out" "$mode" "$libroot"
+python install "$here/install.py" "$out"
 # expr substr, which the system's expr has and the host's may not
 cat > "$b/expr" <<'END'
 #!/bin/sh
@@ -166,19 +185,27 @@ else
     exec /bin/expr "$@"
 fi
 END
-for t in as cpp; do run $t "$top/obj/host/ccom/$t"; done
-run ld python3 -I "$here/ld.py" "$top" "$out" "$mode" "$libroot"
-[ "$mode" = native ] || run as python3 -I "$here/as.py" "$top" "$out" "$mode"
+cat > "$b/cpp" <<END
+#!/bin/sh
+printf '%s\t*\n' "\$(pwd -P)" >> "$out/headers"
+exec "$top/obj/host/ccom/cpp" "\$@"
+END
+python ld "$here/ld.py" "$top" "$out" "$mode" "$libroot"
+if [ "$mode" = native ]; then
+    run as "$top/obj/host/ccom/as"
+else
+    python as "$here/as.py" "$top" "$out" "$mode"
+fi
 for t in yacc lex eqn; do run $t "$top/obj/host/$t"; done
-run ex python3 -I "$here/ex.py" "$top"
-run ed python3 -I "$here/ex.py" "$top" -ed
-run tar python3 -I "$here/tar.py" "$out"
+python ex "$here/ex.py" "$top"
+python ed "$here/ex.py" "$top" -ed
+python tar "$here/tar.py" "$out"
 run makewhatis "$b/sh" "$s/usr.sbin/makewhatis/makewhatis.sh"
 for t in xstr mkstr tsort what spellin tbl; do run $t "$h/$t"; done
-run mkerrlst python3 -I "$top/tools/mkerrlst.py" \
+python mkerrlst "$top/tools/mkerrlst.py" \
     "$s/usr.lib/liberrlst/errlst.c" "$out/dest/etc/syserrlst"
 run manroff nroff -man -h
-run mknod python3 -I "$here/mknod.py" "$out"
+python mknod "$here/mknod.py" "$out"
 cat > "$b/f77" <<END
 #!/bin/sh
 if [ "\$*" != "-O -c ioinit.f" ]; then
@@ -212,24 +239,16 @@ END
 for t in size ranlib; do
     printf '#!/bin/sh\nexit 0\n' > "$b/$t"
 done
-for t in chown chgrp; do run $t python3 -I "$here/chown.py" "$out" $t; done
-run chmod python3 -I "$here/chmod.py" "$out"
+for t in chown chgrp; do python $t "$here/chown.py" "$out" $t; done
+python chmod "$here/chmod.py" "$out"
 cat > "$b/make" <<END
 #!/bin/sh
 exec $hostmake \$(sed 's/^/-o /' "$out/dirs") "\$@"
 END
-run ar python3 -I "$here/ar.py" "$top"
-run lorder python3 -I "$top/tools/lorder.py"
-run nroff python3 -I "$here/nroff.py" "$top"
-# strip writes over the file in place, as the system's strip does.  So
-# the file keeps its inode and its mode.
-cat > "$b/strip" <<END
-#!/bin/sh
-for f; do
-    python3 -I "$top/tools/strip.py" "\$f" "\$f.strip" &&
-        cat "\$f.strip" > "\$f" && /bin/rm "\$f.strip" || exit 1
-done
-END
+python ar "$here/ar.py" "$top"
+python lorder "$top/tools/lorder.py"
+python nroff "$here/nroff.py" "$top" "$out"
+python strip "$here/strip.py"
 for t in ln rm mv cp mkdir; do
     cat > "$b/$t" <<END
 #!/bin/sh

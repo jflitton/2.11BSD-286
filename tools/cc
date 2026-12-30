@@ -3,7 +3,7 @@
 
 usage: cc [-c|-E] [-o OUT] [-O] [-s] [-ms|-mm|-ml] [-Dname[=val]] [-Uname]
           [-Idir] [-Ldir] [-lname] [-stack N] [-packcode N] [-ccom]
-          [-sysroot DIR] FILE ...
+          [-sysroot DIR] [-headers LIST] FILE ...
 
 FILE is a C source (.c), assembly for NASM (.s, which may include the
 library's DEFS.inc), an object (.o) or a library (.lib, or with -ccom
@@ -67,6 +67,10 @@ names again.  A variable defined twice with a value is an error.
                 Without -ccom these are the cross compiler's objects,
                 and the libraries are ar archives of them, as the
                 system's Makefiles make them with that compiler
+    -headers LIST
+                for each .c, add a line to the file LIST: the current
+                directory, and each file that the .c includes, with tabs
+                between them
 
 Each file is compiled for the model, and linked with the model's
 library and start-up code, obj/lib/s, obj/lib/m or obj/lib/l.
@@ -88,6 +92,7 @@ with -f, -w or -z is passed to the compiler.  Needs `. tools/env.sh`.
 """
 import hashlib
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -102,6 +107,8 @@ LIBS = os.path.join(TOP, "obj", "lib")
 NLIBS = os.path.join(TOP, "obj", "nlib")        # -ccom
 HOST = os.path.join(TOP, "obj", "host", "ccom") # and its as and ld
 CRT = os.path.join(TOP, "usr", "src", "lib", "libc", "i286", "crt")
+# The line markers in what the cross compiler's preprocessor writes
+LINE = re.compile(rb'^#line \d+ "([^"\n]+)"', re.M)
 IGNORED = {"-i", "-n", "-z", "-V", "-g"}
 # Names that old programs use and the compiler takes for its own: cat
 # has a variable inline, which is a keyword, and getty a function
@@ -219,7 +226,17 @@ def compiler_flags(cflags):
         ["-U" + k for k in MACROS] + ["-Dinline=inline_"]
 
 
-def preprocess(src, model, cflags, ccom):
+def record(where, src, names):
+    """Add a line to the file WHERE for -headers.  SRC includes NAMES."""
+    here = os.getcwd()
+    line = "\t".join([here] + [os.path.join(here, n)
+                               for n in dict.fromkeys(names) if n != src])
+    # One write, because several compilers add lines to the file at once.
+    with open(where, "ab", 0) as f:
+        f.write(os.fsencode(line) + b"\n")
+
+
+def preprocess(src, model, cflags, ccom, headers):
     """The preprocessor's output for SRC, to the standard output: with
     ccom, the system's own (tools/ncc -E)."""
     fd, out = tempfile.mkstemp(suffix=".i", prefix="cc286.")
@@ -227,7 +244,8 @@ def preprocess(src, model, cflags, ccom):
     try:
         if ccom:
             r = subprocess.run([os.path.join(TOOLS, "ncc"), "-E",
-                                "-m" + model, "-o", out] + cflags + [src])
+                                "-m" + model, "-o", out] + cflags +
+                               headers_flag(headers) + [src])
             if r.returncode != 0:
                 sys.exit(1)
         else:
@@ -240,15 +258,27 @@ def preprocess(src, model, cflags, ccom):
                 sys.exit(1)
         sys.stdout.flush()
         with open(out, "rb") as f:
-            sys.stdout.buffer.write(f.read())
+            text = f.read()
+        if headers and not ccom:
+            record(headers, src, [os.fsdecode(n) for n in LINE.findall(text)])
+        sys.stdout.buffer.write(text)
         sys.stdout.flush()
     finally:
         os.unlink(out)
 
 
-def compile_c(src, obj, model, cflags):
-    """cc286, which prints the compiler's messages; an error is fatal."""
+def headers_flag(headers):
+    """The flag that has tools/ncc write the file HEADERS"""
+    return ["-headers", headers] if headers else []
+
+
+def compile_c(src, obj, model, cflags, headers, tmp):
+    """cc286, which prints the compiler's messages; an error is fatal.
+    For -headers, the compiler writes a dependency line for make into a
+    file in TMP, which names SRC and then each header."""
+    made = os.path.join(tmp, "headers.d")
     r = subprocess.run([os.path.join(TOOLS, "cc286"), "-m" + model] + cflags +
+                       (["-ad=" + made] if headers else []) +
                        ["-o", obj, src], capture_output=True, text=True)
     out = r.stdout + r.stderr
     sys.stderr.write(out)
@@ -258,16 +288,20 @@ def compile_c(src, obj, model, cflags):
         except OSError:
             pass
         sys.exit(1)
+    if headers:
+        with open(made) as f:
+            record(headers, src, f.read().replace("\\\n", " ")
+                   .split(" : ", 1)[1].split())
     commonize.commonize(obj)
 
 
-def compile_ccom(src, obj, model, cflags, improve):
+def compile_ccom(src, obj, model, cflags, improve, headers):
     """The same with the tree's compiler, which tools/ncc runs."""
     r = subprocess.run([os.path.join(TOOLS, "ncc"), "-m" + model, "-o", obj] +
                        (["-O"] if improve else []) +
                        [f for f in cflags if f[:2] in ("-D", "-U", "-I") or
                         f == "-local"] +
-                       [src])
+                       headers_flag(headers) + [src])
     if r.returncode != 0:
         sys.exit(1)
 
@@ -285,6 +319,7 @@ def main():
     model = "s"
     packcode = None
     sysroot = None
+    headers = None
     cflags = []
     libdirs = []
     files = []          # (path, kind)
@@ -339,6 +374,11 @@ def main():
                 fail("-sysroot needs an argument")
             sysroot = args[i]
             i += 1
+        elif a == "-headers":
+            if i >= len(args):
+                fail("-headers needs an argument")
+            headers = args[i]
+            i += 1
         elif a == "-local":
             cflags.append(a)
         elif a[:2] in ("-D", "-U", "-I"):
@@ -377,7 +417,7 @@ def main():
             if f.endswith(".c"):
                 preprocess(f, model, [a for a in own if a[:2] in
                                       ("-D", "-U", "-I")] if ccom else cflags,
-                           ccom)
+                           ccom, headers)
         return
     sources = [f for f in files if f.endswith((".c", ".s"))]
     if compile_only and out and len(sources) > 1:
@@ -403,9 +443,9 @@ def main():
             else:
                 obj = os.path.join(tmp, "%d-%s" % (len(objs), base))
             if f.endswith(".c") and ccom:
-                compile_ccom(f, obj, model, own, improve)
+                compile_ccom(f, obj, model, own, improve, headers)
             elif f.endswith(".c"):
-                compile_c(f, obj, model, cflags)
+                compile_c(f, obj, model, cflags, headers, tmp)
             elif ccom:
                 run([os.path.join(HOST, "as"), "-m" + model, "-I", CRT] +
                     far + ["-o", obj, f])
