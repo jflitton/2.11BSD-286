@@ -112,7 +112,15 @@ again:
 	if (SEQ_LT(tp->snd_nxt + len, tp->snd_una + so->so_snd.sb_cc))
 		flags &= ~TH_FIN;
 	win = sbspace(&so->so_rcv);
-
+	/*
+	 * 80286: When mbufs are short (mbuf.h), let nothing more come until
+	 * the process has read all there is.  Then offer half of the space.
+	 * With any less, the other end could wait for more before it sends
+	 * (the silly window avoidance below).
+	 */
+	if (mbfree < MBSHORT)
+		win = so->so_rcv.sb_cc ? 0 : MIN(win,
+		    (int)(so->so_rcv.sb_hiwat / 2));
 
 	/*
 	 * If our state indicates that FIN should be sent
@@ -166,7 +174,14 @@ again:
 	if (win > 0) {
 		int adv = win - (tp->rcv_adv - tp->rcv_nxt);
 
-		if (so->so_rcv.sb_cc == 0 && adv >= 2 * tp->t_maxseg)
+		/*
+		 * 80286: a quarter of the space is enough when mbufs are
+		 * short, and half of it always is.  See tcp_attach().
+		 */
+		if (so->so_rcv.sb_cc == 0 &&
+		    (adv >= (int)MIN(2 * tp->t_maxseg,
+			so->so_rcv.sb_hiwat / 2) ||
+		     mbfree < MBSHORT && adv >= (int)so->so_rcv.sb_hiwat / 4))
 			goto send;
 		/*
 		 * With 16-bit ints this test is never true.  100 * adv
@@ -224,7 +239,7 @@ send:
 	 */
 	MGET(m, M_DONTWAIT, MT_HEADER);
 	if (m == NULL)
-		return (ENOBUFS);
+		goto nobufs;
 	m->m_off = MMAXOFF - sizeof (struct tcpiphdr);
 	m->m_len = sizeof (struct tcpiphdr);
 	if (len) {
@@ -238,8 +253,10 @@ send:
 			tcpstat.tcps_sndbyte += len;
 		}
 		m->m_next = m_copy(so->so_snd.sb_mb, off, len);
-		if (m->m_next == 0)
-			len = 0;
+		if (m->m_next == 0) {
+			(void) m_free(m);
+			goto nobufs;
+		}
 	} else if (tp->t_flags & TF_ACKNOW)
 		tcpstat.tcps_sndacks++;
 	else if (flags & (TH_SYN|TH_FIN|TH_RST))
@@ -285,7 +302,7 @@ send:
 		if (m->m_next == 0) {
 			(void) m_free(m);
 			m_freem(m0);
-			return (ENOBUFS);
+			goto nobufs;
 		}
 		m->m_next->m_next = m0;
 		m0 = m->m_next;
@@ -306,6 +323,8 @@ send:
 	 */
 	if (win < (so->so_rcv.sb_hiwat / 4) && win < tp->t_maxseg)
 		win = 0;
+	if (mbfree < MBSHORT)			/* 80286: do shrink it */
+		tp->rcv_adv = tp->rcv_nxt;
 	if (win < (int)(tp->rcv_adv - tp->rcv_nxt))
 		win = (int)(tp->rcv_adv - tp->rcv_nxt);
 	if (win > IP_MAXPACKET)
@@ -423,6 +442,19 @@ send:
 	tp->t_flags &= ~(TF_ACKNOW|TF_DELACK);
 	if (sendalot)
 		goto again;
+	return (0);
+
+nobufs:
+	/*
+	 * 80286: There are no mbufs to send this with.  Have the retransmit
+	 * timer try again, as if it had been sent and lost.  The data is in
+	 * the queue, so it is not an error for the process that wrote it.
+	 * Upstream returned ENOBUFS, or sent the segment without its data but
+	 * with its FIN, and could leave no timer running.
+	 */
+	if ((len || flags & (TH_SYN|TH_FIN)) &&
+	    tp->t_timer[TCPT_REXMT] == 0 && tp->t_timer[TCPT_PERSIST] == 0)
+		tp->t_timer[TCPT_REXMT] = tp->t_rxtcur;
 	return (0);
 }
 

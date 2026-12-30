@@ -52,6 +52,22 @@ standard error at once, so "User is" comes before the lines that
 precede it at a terminal.  Where it wraps a line it writes a carriage
 return, which irc strips.
 
+The stall checks open connections to stalld.py on the host that then
+make no progress, with stall.c, so that the kernel is short of network
+buffers.  In stall-send the host reads nothing of what 12 connections
+send, as a client does whose download has stalled.  In stall-recv the
+host sends on 16 connections, and the system's own program reads
+nothing.  While they are stalled, "answers" runs ping, wget and rsh,
+which must work as they do at any other time.  Then the stalled
+connections go on, and every byte must arrive.  In stall-refused the
+system connects to itself, with refuse.c, until the kernel refuses a
+connection because buffers are short.  It must do that early enough that
+ping and wget still work.  In stall-killed the program with 12 stalled
+downloads is killed.  The connections that it leaves still have data to
+send, and the kernel must give up enough of them that half of the
+network's buffers are free again within 200 seconds.  It keeps the rest
+for some minutes, so stall-killed is the last of these checks.
+
 The uweb checks fetch from uweb, which runs as nobody with docs as its
 root directory.  In uweb, wget follows the redirect from /sub to /sub/,
 and none of the ways out of docs may work: two slashes, "..", and a
@@ -679,6 +695,300 @@ cc -o many /mnt/d/many.c
 kill `cat /var/run/uweb.pid`
 --
 2000 bytes, 16 times
+=file stall.c
+/* stall send N: open N connections to stalld.py on the host, which reads
+   nothing from them, and send on all of them until none has taken
+   anything for 5 seconds.  One process does it, with sockets that do not
+   block, as a server with many clients does.
+   stall recv N: open N connections that stalld.py sends on, and read
+   nothing until next to nothing has come for 5 seconds.
+   Then make the file full.  When there is a file go, finish: send reads
+   how many bytes the host got on each connection, and recv reads what
+   the host sent.  Print how many connections were right.
+   stall go: have stalld.py read what it has been sent.
+   stall hold: have it stop reading again. */
+#include <stdio.h>
+#include <errno.h>
+#include <sys/types.h>
+#include <sys/time.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+
+#define	PORT	8868
+#define	SIZE	16384L		/* stalld.py's */
+#define	CYCLE	251
+
+int s[32], n;
+long count[32];
+char buf[CYCLE + 1024];
+
+/* Connect to the host, and say what the connection is for. */
+opencon(what)
+char *what;
+{
+	struct sockaddr_in a;
+	int f;
+
+	bzero((char *)&a, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_port = htons(PORT);
+	a.sin_addr.s_addr = htonl(0x0a000202L);
+	if ((f = socket(AF_INET, SOCK_STREAM, 0)) < 0 ||
+	    connect(f, (struct sockaddr *)&a, sizeof(a)) < 0 ||
+	    write(f, what, 1) != 1) {
+		perror("stall");
+		exit(1);
+	}
+	return (f);
+}
+
+full()
+{
+	close(creat("full", 0644));
+}
+
+sender()
+{
+	int i, j, on = 1, off = 0, quiet = 0, good = 0;
+	fd_set w;
+	struct timeval t;
+	char answer[20], want[20];
+
+	for (i = 0; i < n; i++)
+		ioctl(s[i], FIONBIO, &on);
+	while (access("go", 0) < 0) {
+		FD_ZERO(&w);
+		for (i = 0; i < n; i++)
+			FD_SET(s[i], &w);
+		t.tv_sec = 1;
+		t.tv_usec = 0;
+		if (select(32, (fd_set *)0, &w, (fd_set *)0, &t) <= 0) {
+			if (++quiet == 5)
+				full();
+			continue;
+		}
+		quiet = 0;
+		for (i = 0; i < n; i++) {
+			if (!FD_ISSET(s[i], &w))
+				continue;
+			j = write(s[i], buf + count[i] % CYCLE, 1024);
+			if (j > 0)
+				count[i] += j;
+			else if (errno != EWOULDBLOCK) {
+				perror("stall: write");
+				exit(1);
+			}
+		}
+	}
+	for (i = 0; i < n; i++) {
+		ioctl(s[i], FIONBIO, &off);
+		shutdown(s[i], 1);
+		for (j = 0; j < sizeof(answer) - 1 &&
+		    read(s[i], answer + j, 1) == 1; j++)
+			;
+		answer[j] = 0;
+		sprintf(want, "%ld\n", count[i]);
+		if (count[i] > 0 && strcmp(answer, want) == 0)
+			good++;
+		else
+			printf("connection %d: sent %sarrived %s", i, want,
+			    j ? answer : "nothing\n");
+		close(s[i]);
+	}
+	return (good);
+}
+
+receiver()
+{
+	int i, j, k, quiet = 0, good = 0;
+	long got, all, was = 0;
+
+	while (quiet < 5) {
+		sleep(1);
+		for (all = i = 0; i < n; i++) {
+			ioctl(s[i], FIONREAD, &got);
+			all += got;
+		}
+		quiet = all - was < 100 ? quiet + 1 : 0;	/* a few may trickle */
+		was = all;
+	}
+	full();
+	while (access("go", 0) < 0)
+		sleep(1);
+	for (i = 0; i < n; i++) {
+		while ((j = read(s[i], buf, sizeof(buf))) > 0)
+			for (k = 0; k < j; k++, count[i]++)
+				if ((buf[k] & 0377) != count[i] % CYCLE) {
+					printf("connection %d: wrong at %ld\n",
+					    i, count[i]);
+					exit(1);
+				}
+		if (count[i] == SIZE)
+			good++;
+		else
+			printf("connection %d: %ld bytes\n", i, count[i]);
+		close(s[i]);
+	}
+	return (good);
+}
+
+main(argc, argv)
+int argc;
+char **argv;
+{
+	int i;
+
+	if (argc == 2) {
+		close(opencon(argv[1]));
+		exit(0);
+	}
+	for (i = 0; i < sizeof(buf); i++)
+		buf[i] = i % CYCLE;
+	n = atoi(argv[2]);
+	for (i = 0; i < n; i++)
+		s[i] = opencon(argv[1][0] == 's' ? "s" : "f");
+	i = argv[1][0] == 's' ? sender() : receiver();
+	printf("%d of %d connections right\n", i, n);
+	exit(0);
+}
+=file refuse.c
+/* Connect to this machine itself, until nothing answers for 5 seconds
+   because the kernel is short of network buffers.  Say so, make the file
+   full, and keep the connections open until there is a file go.  Nobody
+   accepts them, so that they take only one open file each, and there are
+   four sockets to connect to, as each holds only a few waiting ones. */
+#include <stdio.h>
+#include <sys/types.h>
+#include <sys/time.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+
+#define	PORT	8869		/* and the three after it */
+#define	EACH	6
+#define	MOST	22
+
+main()
+{
+	struct sockaddr_in a;
+	struct timeval t;
+	fd_set w;
+	int f, n, on = 1;
+
+	bzero((char *)&a, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_addr.s_addr = htonl(0x7f000001L);
+	for (n = 0; n < 4; n++) {
+		f = socket(AF_INET, SOCK_STREAM, 0);
+		a.sin_port = htons(PORT + n);
+		if (bind(f, (struct sockaddr *)&a, sizeof(a)) < 0 ||
+		    listen(f, 5) < 0) {
+			perror("refuse");
+			exit(1);
+		}
+	}
+	for (n = 0; n < MOST; n++) {
+		if ((f = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+			perror("refuse");
+			break;
+		}
+		ioctl(f, FIONBIO, &on);
+		a.sin_port = htons(PORT + n / EACH);
+		connect(f, (struct sockaddr *)&a, sizeof(a));
+		FD_ZERO(&w);
+		FD_SET(f, &w);
+		t.tv_sec = 5;
+		t.tv_usec = 0;
+		if (select(32, (fd_set *)0, &w, (fd_set *)0, &t) <= 0)
+			break;
+	}
+	if (n < 10 || n == MOST)
+		printf("%d connections\n", n);
+	else
+		printf("refused\n");
+	fflush(stdout);
+	close(creat("full", 0644));
+	while (access("go", 0) < 0)
+		sleep(1);
+	exit(0);
+}
+=file answers
+# The commands that stall-send and stall-recv run while their connections
+# are stalled.  First wait for stall to say that they all are.
+i=0
+while [ ! -f full -a $i -lt 120 ]; do sleep 1; i=`expr $i + 1`; done
+ls full
+ping -c 3 10.0.2.2 | grep -c "3 packets received"
+/usr/local/wget -q -O - http://10.0.2.2:8286/hello.txt | cat
+/usr/local/wget -q http://10.0.2.2:8286/big.bin; cmp big.bin /mnt/d/big.bin && echo big-same
+rsh localhost -l guest cat /etc/services > s; cmp s /etc/services && echo rsh-same
+== stall-send
+cc -o stall /mnt/d/stall.c
+./stall hold
+./stall send 12 > out 2>&1 &
+sh /mnt/d/answers
+touch go; ./stall go; wait
+cat out
+--
+full
+1
+hello-from-the-host
+big-same
+rsh-same
+12 of 12 connections right
+== stall-recv
+cc -o stall /mnt/d/stall.c
+./stall recv 16 > out 2>&1 &
+sh /mnt/d/answers
+touch go; wait
+cat out
+--
+full
+1
+hello-from-the-host
+big-same
+rsh-same
+16 of 16 connections right
+== stall-refused
+cc -o refuse /mnt/d/refuse.c
+./refuse > out 2>&1 &
+i=0
+while [ ! -f full -a $i -lt 200 ]; do sleep 1; i=`expr $i + 1`; done
+cat out
+ping -c 3 10.0.2.2 | grep -c "3 packets received"
+/usr/local/wget -q -O - http://10.0.2.2:8286/hello.txt | cat
+touch go; wait
+sh /mnt/d/answers
+--
+refused
+1
+hello-from-the-host
+full
+1
+hello-from-the-host
+big-same
+rsh-same
+== stall-killed
+cc -o stall /mnt/d/stall.c
+./stall hold
+sh -c './stall send 12 > out 2>&1 & echo $! > pid'
+i=0
+while [ ! -f full -a $i -lt 120 ]; do sleep 1; i=`expr $i + 1`; done
+ls full
+kill -9 `cat pid`
+i=0
+while used=`netstat -m | sed -n 's,/.* mbufs in use:,,p'`; [ $used -ge 128 -a $i -lt 40 ]; do sleep 5; i=`expr $i + 1`; done
+[ $used -lt 128 ] && echo half are free
+sh /mnt/d/answers
+--
+full
+half are free
+full
+1
+hello-from-the-host
+big-same
+rsh-same
 == irc
 (sleep 3; echo "/me waves"; echo "/join #one"; sleep 2; echo /me; echo "/me waves at @bob"
 for i in hello act at escape long mode short version; do echo $i; sleep 2; done; echo "/part #one"; sleep 2) |

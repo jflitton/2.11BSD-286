@@ -16,6 +16,8 @@
 # - uweb, with wget and nc fetching from it, requests for files outside
 #   its directory, more clients at once than it has files for, and
 #   directories to list;
+# - ping, wget and rsh while other connections are stalled, and hold as
+#   many network buffers as the kernel lets them (stalld.py);
 # - tinyirc -dumb, with an IRC server on the host (ircd.py);
 # - nc, whois and traceroute;
 # - the daemons that keep the network informed (rwhod, timed, ntpd and
@@ -148,6 +150,8 @@ ESC=$(printf '\033')
 # A web server for wget, at 10.0.2.2 port 8286 (httpd.py).
 # An NTP server for ntp, at 10.0.2.2 (ntpd.py).
 # An IRC server for tinyirc, at 10.0.2.2 port 8667 (ircd.py).
+# The other end of the stalled connections, at 10.0.2.2 port 8868
+# (stalld.py).
 rm -f posted commands requests irc
 python3 -I "$top/tests/network/nntpd.py" "$out" &
 nntpd=$!
@@ -157,7 +161,9 @@ python3 -I "$top/tests/network/ntpd.py" &
 ntpd=$!
 python3 -I "$top/tests/network/ircd.py" "$out" &
 ircd=$!
-trap 'kill $nntpd $httpd $ntpd $ircd 2>/dev/null' EXIT
+python3 -I "$top/tests/network/stalld.py" &
+stalld=$!
+trap 'kill $nntpd $httpd $ntpd $ircd $stalld 2>/dev/null' EXIT
 # The steps: log in and run the checks, then the steps that need a
 # terminal, then stop.  With ONLY set, only the checks it names run
 # (tests/harness/checks.py), and then the system stops.

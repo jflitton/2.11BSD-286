@@ -108,7 +108,7 @@ struct socket {
 
 /* can we write something to so? */
 #define	sowriteable(so) \
-    (sbspace(&(so)->so_snd) > 0 && \
+    (sbspace(&(so)->so_snd) > 0 && sosendmbufs(so, 0) > 0 && \
 	(((so)->so_state&SS_ISCONNECTED) || \
 	  ((so)->so_proto->pr_flags&PR_CONNREQUIRED)==0) || \
      ((so)->so_state & SS_CANTSENDMORE) || \

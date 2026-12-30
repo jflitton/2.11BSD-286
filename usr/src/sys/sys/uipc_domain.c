@@ -14,6 +14,7 @@
 
 #include "param.h"
 #ifdef INET
+#include "mbuf.h"
 #include "socket.h"
 #include "protosw.h"
 #include "domain.h"
@@ -162,6 +163,15 @@ pfslowtimo()
 		for (pr = dp->dom_protosw; pr < dp->dom_protoswNPROTOSW; pr++)
 			if (pr->pr_slowtimo)
 				(*pr->pr_slowtimo)();
+	/*
+	 * 80286: have the processes look again that sosendmbufs() had no
+	 * mbufs for.
+	 */
+	if (mbwanted) {
+		mbwanted = 0;
+		WAKEUP((caddr_t)&mfree);
+		SELWAKEUP((struct proc *)0, 1L);
+	}
 	TIMEOUT(pfslowtimo, (caddr_t)0, hz/PR_SLOWHZ);
 }
 

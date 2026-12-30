@@ -55,6 +55,8 @@ socreate(dom, aso, type, proto)
 		return (EPROTONOSUPPORT);
 	if (prp->pr_type != type)
 		return (EPROTOTYPE);
+	if (mbfree < MBKEEP)		/* 80286: see mbuf.h */
+		return (ENOBUFS);
 	m = m_getclr(M_WAIT, MT_SOCKET);
 	so = mtod(m, struct socket *);
 	so->so_options = 0;
@@ -307,6 +309,7 @@ sosend(so, nam, uio, flags, rights)
 	register struct mbuf *m, * ANYSPACE *mp;
 	register int space;
 	int len, rlen = 0, error = 0, s, dontroute, first = 1;
+	int mbufs;		/* 80286: how many this may take */
 
 	if (sosendallatonce(so) && uio->uio_resid > so->so_snd.sb_hiwat)
 		return (EMSGSIZE);
@@ -336,11 +339,14 @@ restart:
 			if (nam == 0)
 				snderr(EDESTADDRREQ);
 		}
+		mbufs = NMBUFS;
 		if (flags & MSG_OOB)
 			space = 1024;
 		else {
 			space = sbspace(&so->so_snd);
-			if (space <= rlen ||
+			if (mbfree < MBSHORT)
+				mbufs = sosendmbufs(so, (int)uio->uio_resid);
+			if (space <= rlen || mbufs == 0 ||
 			   (sosendallatonce(so) &&
 				space < uio->uio_resid + rlen) ||
 			   (uio->uio_resid >= CLBYTES && space < CLBYTES &&
@@ -353,7 +359,11 @@ restart:
 					goto release;
 				}
 				sbunlock(&so->so_snd);
-				sbwait(&so->so_snd);
+				if (mbufs == 0 && so->so_snd.sb_mb == 0) {
+					m_want++;
+					SLEEP((caddr_t)&mfree, PZERO+1);
+				} else
+					sbwait(&so->so_snd);
 				splx(s);
 				goto restart;
 			}
@@ -361,7 +371,7 @@ restart:
 		splx(s);
 		mp = &top;
 		space -= rlen;
-		while (space > 0) {
+		while (space > 0 && --mbufs >= 0) {
 			MGET(m, M_WAIT, MT_DATA);
 			if (uio->uio_resid >= CLBYTES / 2 && space >= CLBYTES) {
 				MCLGET(m);

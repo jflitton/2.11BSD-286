@@ -45,6 +45,40 @@ machines, the 286 uses the PDP-11's value. An interface's queue holds at
 most 15 packets, and a socket buffer, whose counts are 16 bits, at most
 8K.
 
+### When mbufs run short
+
+What a connection has sent stays in mbufs until the other machine
+acknowledges it, and the acknowledgement needs an mbuf to come in. So the
+network must never run out of them. Upstream had nothing against that. A
+dozen downloads whose clients had stopped reading took all 256 mbufs, and
+then the machine did not even answer `ping` until it was restarted.
+
+With no connections, the daemons in `/etc/rc` use about 60 mbufs, and
+each TCP connection needs 4 besides its data. While more than half of all
+the mbufs are free, a connection may use as many as its socket buffers
+hold. Below that, these limits apply (`h/mbuf.h`):
+
+- A connection may hold only a share of the free mbufs, which gets smaller
+  as there are fewer. `write` waits when the share is used up, or returns
+  `EWOULDBLOCK` if the socket does not block.
+- The other machine may send one segment. It may send the next when the
+  program here has read that one.
+- Data that comes in for a program that is not reading is dropped once the
+  connection's share is used up. The other machine sends it again later.
+- A connection whose program has ended is dropped if the other machine
+  takes none of the data that is left. That happens at the third try,
+  within about a minute. With enough mbufs free, the kernel keeps trying
+  for some minutes.
+- The last 32 mbufs are not given to new connections from other machines.
+  The last 16 are only for packets that come in and for the answers to
+  them.
+
+Between 15 and 20 stalled connections from other machines fit within these
+limits. The kernel refuses more, but `ping`, the connections there are, and
+those that this machine opens itself still work. The `stall` checks of
+`tests/network` try it with 12 stalled downloads, with 16 stalled uploads,
+and with connections until one is refused.
+
 ## Its stack
 
 The network runs on the kernel's stacks. During a system call it runs on

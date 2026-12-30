@@ -944,6 +944,28 @@ step6:
 	}
 
 	/*
+	 * 80286: When mbufs are short (mbuf.h), drop data that no process may
+	 * read soon, and data that came out of order, as if it had been lost
+	 * on the way.  If data has come before and none is left, the process
+	 * has read it, and will read this.  Have tcp_output() close the
+	 * window; it opens again when the process has read what there is.
+	 * But the other end takes notice of a smaller window only if more is
+	 * acknowledged with it, so take one byte.  Otherwise it would only
+	 * try again when its retransmit timer says so, maybe a minute later.
+	 */
+	if (mbfree < MBSHORT && ti->ti_len && (ti->ti_seq != tp->rcv_nxt ||
+	    sbrefuse(&so->so_rcv, m, tp->rcv_nxt != tp->irs + 1))) {
+		todrop = ti->ti_len;
+		if (ti->ti_seq == tp->rcv_nxt && mbfree >= MBKEEP / 2 &&
+		    SEQ_GT(tp->rcv_adv, tp->rcv_nxt))
+			todrop--;
+		m_adj(m, -todrop);
+		ti->ti_len -= todrop;
+		tiflags &= ~TH_FIN;
+		tp->t_flags |= TF_ACKNOW;
+	}
+
+	/*
 	 * Process segments with URG.
 	 */
 	if ((tiflags & TH_URG) && ti->ti_urp &&
@@ -1014,6 +1036,13 @@ dodata:							/* XXX */
 	 */
 	if ((ti->ti_len || (tiflags&TH_FIN)) &&
 	    TCPS_HAVERCVDFIN(tp->t_state) == 0) {
+		/*
+		 * 80286: TCP_REASS looks for the FIN in ti_flags.  If the
+		 * data before it was dropped above, it must not find one, or
+		 * the connection would end without that data.
+		 */
+		if ((tiflags & TH_FIN) == 0)
+			ti->ti_flags &= ~TH_FIN;
 		TCP_REASS(tp, ti, m, so, tiflags);
 		if (tcpnodelack == 0)
 			tp->t_flags |= TF_DELACK;
