@@ -84,6 +84,9 @@
 # variables, go on past one that exits and one with a syntax error, leave
 # alone a file whose name does not end in .sh, and run rc.local last.
 # A program that rc.local starts with & must still run after root logs in.
+# The test also sets named=YES in /etc/rc.conf and renames named, as if its
+# package were not installed.  /etc/rc must say which package to install,
+# and must not say that named has started.
 #
 # A second boot, in an 86Box started again, finds the clock chip at the
 # host's date, years behind the root's last write.  The kernel must say
@@ -318,7 +321,7 @@ TIMEOUT=${TIMEOUT:-900} python3 -I "$top/tests/harness/runtest.py" \
     --type "% " "awk 'BEGIN { for (i = 1; i <= 99; i++) print \"line\" i }' </dev/null >pg; vi pg" \
     --type '"pg" 99 lines' "${KPGDN}${KPGDN}${KPGUP}:.w pgat${CR}:q!" \
     --type "% " 'echo "pg""-at-`cat pgat`"' \
-    --type "% " 'sleep 20 & ps axu | grep "[s]leep 20"; w -s | grep "^gu""est"; echo "est-`netstat -n | grep -c ESTAB`"; kill %1' \
+    --type "% " 'sleep 20 & sleep 1; ps axu | grep "[s]leep 20"; w -s | grep "^gu""est"; echo "est-`netstat -n | grep -c ESTAB`"; kill %1' \
     --type "% " 'crontab -l; echo "* * * * * date >/tmp/gcron" >ct; crontab ct; crontab -l | grep gcron; echo "echo ran >/tmp/gat" | at 2359; atq' \
     --type "% " 'sudo -l' \
     --type "Password:" 'not-the-pw' \
@@ -367,7 +370,8 @@ $services$services$services${CTRLD}" \
     --type "logs" 'sed -n "s/.*sudo: *guest : /alog /p" /usr/adm/authlog; echo "msgs-`grep -c sudo: /usr/adm/messages`"; echo "mail-`grep -c SECURITY /usr/spool/mail/root`"; echo "su""do-done"' \
     --type "sudo-done" 'mkdir /usr/local/etc /usr/local/etc/rc.d; cd /usr/local/etc/rc.d; echo "echo one >/tmp/rcd; exit 1" >1.sh; echo "if then" >2.sh; echo "echo no >>/tmp/rcd" >3.sh.pkgnew; echo "ma""de-1"' \
     --type "made-1" "echo 'echo rcd-\$screen_off >>/tmp/rcd; echo -n \" four\"' >4.sh; echo 'sleep 9999 & echo local-\$screen_off >>/tmp/rcd; exit 1' >/etc/rc.local; cd /; echo \"ma\"\"de-2\"" \
-    --type "made-2" 'sleep 5; who; cat /tmp/k; kill `ps ax | grep "[c]ron *$" | sed "s/^ *//;s/ .*//"`; date -u 3102030405 >/dev/null; echo "cad-n""ow" >/dev/console' \
+    --type "made-2" 'mv /usr/sbin/named /usr/sbin/named-; echo named=YES >>/etc/rc.conf; echo "ma""de-3"' \
+    --type "made-3" 'sleep 5; who; cat /tmp/k; kill `ps ax | grep "[c]ron *$" | sed "s/^ *//;s/ .*//"`; date -u 3102030405 >/dev/null; echo "cad-n""ow" >/dev/console' \
     --key "*cad-now" '{Ctrl-Alt-Del}' \
     --key "login: " 'root' \
     --key "# " 'echo rc-`cat /tmp/rcd`-`ps ax | grep -c "[s]leep 9999"` >/dev/tty00' \
@@ -538,8 +542,9 @@ EOF
 # - what the keyboard typed, with the Backspace key also erasing a
 #   character on the screen, as root's .profile sets it to;
 # - after Ctrl-Alt-Del, on the login screen of the restarted system,
-#   fsck saying the root was clean.  The screen the test waited for
-#   before pressing the keys shows "cad-now", and the next is that one.
+#   fsck saying the root was clean, and /etc/rc saying that named is not
+#   installed.  The screen the test waited for before pressing the keys
+#   shows "cad-now", and the next is that one.
 python3 -I - "$out/screen.txt" <<'EOF'
 import re, sys
 screens = open(sys.argv[1], encoding="utf-8").read().split("=" * 80 + "\n")
@@ -563,6 +568,9 @@ cad = [i for i, s in enumerate(rows) if any("cad-now" in r for r in s)]
 if not cad or cad[0] + 1 >= len(rows) or \
         "/dev/wd0a: file system is clean; not checking" not in rows[cad[0] + 1]:
     bad.append("a clean root after Ctrl-Alt-Del")
+if not cad or not {"named not started: type `pkg install named'",
+                   "starting network daemons: inetd."} <= set(rows[cad[0] + 1]):
+    bad.append("that named is not installed")
 if bad:
     sys.exit("system: the screens did not show %s" % ", ".join(bad))
 EOF
