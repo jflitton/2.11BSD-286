@@ -61,6 +61,12 @@ toohard:
 	}
 	added[0] = 0;
 	while (c = *cp++) {
+		/*
+		 * 80286: CM can make more than result holds.  Each turn of
+		 * this loop adds up to 3 characters, and added comes last.
+		 */
+		if (dp > &result[MAXRETURNSIZE - sizeof added - 3])
+			goto toohard;
 		if (c != '%') {
 			*dp++ = c;
 			continue;
@@ -138,6 +144,9 @@ casedot:
 					 * to be the successor of tab.
 					 */
 					do {
+						/* 80286: BC and UP can be longer than added. */
+						if (strlen(added) + strlen(oncol ? (BC ? BC : "\b") : UP) >= sizeof added)
+							goto toohard;
 						strcat(added, oncol ? (BC ? BC : "\b") : UP);
 						which++;
 					} while (which == '\n');

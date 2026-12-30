@@ -82,7 +82,7 @@ def install(paths, root=None):
 
     def place(name):
         if name in by_name and by_name[name] not in order:
-            for n in pkg_base.NEEDS.get(name, []):
+            for n in pkg_base.needs(name):
                 place(n)
             order.append(by_name[name])
     for name in by_name:
@@ -201,7 +201,7 @@ def reach(name):
         n = more.pop()
         if n not in out:
             out.add(n)
-            more += pkg_base.NEEDS.get(n, [])
+            more += pkg_base.needs(n)
     return out
 
 

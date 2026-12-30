@@ -65,8 +65,9 @@ What was carried goes to obj/card/report.txt.  With --no-write the
 card is only read: no backup is made and the script stops after making
 obj/card/new.hda.
 
-card.py will not run while tests/run.sh or a build is running: both
-build obj/root/root.fs.
+card.py will not run while tests/run.sh or a build is running in the same
+checkout: both build obj/root/root.fs.  Another checkout, such as a git
+worktree, has its own obj, so what runs there does not matter.
 """
 import hashlib
 import os
@@ -84,6 +85,8 @@ NEW = os.path.join(OBJ, "new.hda")
 PROTO = os.path.join(TOP, "obj", "nbuild", "root.proto")
 STAND = os.path.join(TOP, "obj", "nstand")
 LOCK = os.path.join(TOP, "obj", "tests", "run.lock")
+# tools/build/build.sh writes its process number here while it runs.
+BUILD = os.path.join(TOP, "obj", "build.pid")
 PY = [sys.executable, "-I"]
 # The records of the system's packages: the new build's, never carried.
 RECORDS = re.compile(r"/var/db/pkg/installed/(base|src)-")
@@ -285,10 +288,13 @@ def take_lock():
             os.mkdir(LOCK)
     with open(os.path.join(LOCK, "pid"), "w") as f:
         f.write("%d\n" % os.getpid())
-    if subprocess.run(["pgrep", "-f", r"tools/build/build\.sh"],
-                      capture_output=True).returncode == 0:
-        shutil.rmtree(LOCK)
-        fail("a build is running; wait for it to finish")
+    try:
+        pid = int(open(BUILD).read())
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        return          # no build here, or one that was killed
+    shutil.rmtree(LOCK)
+    fail("a build is running (pid %d); wait for it to finish" % pid)
 
 
 def build():

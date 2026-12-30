@@ -199,7 +199,7 @@ readlist(const char *path, struct index *ix, struct server *s)
 {
 	struct reader r;
 	char *line, *end;
-	int len, lineno = 2, n = 0, ret = -1, cap = ix ? ix->n : 0;
+	int len, lineno = 2, n = 0, ret = -1, cap = ix ? ix->n : 0, last = -1;
 
 	if (openreader(&r, path) < 0)
 		return -2;
@@ -223,6 +223,17 @@ readlist(const char *path, struct index *ix, struct server *s)
 		int nf = 0;
 
 		lineno++;
+		/* What the package on the line before needs, where a version matters. The
+		   eighth field has only the names, as pkg 1.0 refuses a whole list for
+		   anything else there, and has to read the list to upgrade itself. So a line
+		   that this pkg can't read is no reason to refuse the list either: the
+		   package's own format says whether pkg can install it. */
+		if (len > 7 && !strncmp(line, "#needs ", 7) && ix && last >= 0 &&
+		    validneeds(line + 7)) {
+			free(ix->a[last].m.extra);
+			ix->a[last].m.extra = xsprintf("%s\n", line + 1);
+		}
+		last = -1;
 		if (len == 0 || *line == '#')
 			continue;
 		memset(&a, 0, sizeof(a));
@@ -261,6 +272,7 @@ readlist(const char *path, struct index *ix, struct server *s)
 		}
 		if (nf == 8 && *f[7])
 			a.m.extra = xsprintf("needs %s\n", f[7]);
+		last = ix->n;
 		ix->a[ix->n++] = a;
 	}
 	ret = n;

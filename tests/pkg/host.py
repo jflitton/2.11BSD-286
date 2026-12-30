@@ -484,7 +484,7 @@ def main():
     raw_package(os.path.join(bad, 'nopkg.pkg'), [('usr/x', b'x')])
     raw_package(os.path.join(bad, 'dotdot.pkg'), [('+PKG', META), ('../etc/x', b'x')])
     raw_package(os.path.join(bad, 'future.pkg'), [('+PKG', META.replace(b'format 1',
-                                                                        b'format 4'))])
+                                                                        b'format 5'))])
     raw_package(os.path.join(bad, 'noshell.pkg'), [('+PKG', META + b'shell /usr/x\n'),
                                                    ('usr/y', b'1')])
     raw_package(os.path.join(bad, 'relshell.pkg'), [('+PKG', META + b'shell usr/y\n'),
@@ -1748,6 +1748,112 @@ def main():
           'pkg-build refuses a needs line that does not name packages', r.stderr)
     code, out = pkg('delete', '-yf', 'needy', 'lib-a', 'lib-b', 'deep', 'extra-c', 'orphan')
     check(code == 0 and not record('needy'), 'and they delete', out)
+
+    # A package can need a version of another, or a later one.  wants needs lib-v 1.1.
+    needing('lib-v', '1')
+    index()
+    pkg('install', '-y', 'lib-v')
+    wants = needing('wants', '1', 'lib-v>=1.1')
+    index()
+    text = open(os.path.join(REPO, 'index')).read()
+    lines = text.splitlines()
+    at = next(i for i, l in enumerate(lines) if l.startswith('wants\t'))
+    check('format 4\n' in package_members(wants)[0] and
+          'needs lib-v>=1.1\n' in package_members(wants)[0] and
+          lines[at].split('\t')[7:] == ['lib-v'] and lines[at + 1] == '#needs lib-v>=1.1',
+          'a package that needs a version is format 4, and the list says which on a line '
+          'of its own', lines[at:at + 2])
+    # pkg 1.0 refuses the whole list, and can't even upgrade itself, for one line that has
+    # anything but names in the eighth field
+    check(all(re.match(r'[a-z0-9][a-z0-9+._ -]*$', l.split('\t')[7]) for l in lines
+              if l[:1] != '#' and l.count('\t') > 6),
+          '...so that pkg 1.0 can read the list', text)
+    spec = importlib.util.spec_from_file_location('pkg_publish',
+                                                  os.path.join(TOOLS, 'pkg-publish.py'))
+    publish = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(publish)
+    have = {e[0]: e[5] for e in publish.entries(text.encode())[1]}
+    check(have['wants'] == '\n'.join(lines[at:at + 2]) and '\n' not in have['lib-v'],
+          'pkg-publish keeps that line with the package\'s', have['wants'])
+    code, out = pkg('install', '-y', 'wants')
+    check(code == 1 and 'pkg: wants needs lib-v 1.1 or later, which no repository has\n' in out
+          and not record('wants'), 'install refuses it if no repository has the version', out)
+    code, out = pkg('add', wants)
+    check(code == 1 and 'it needs lib-v 1.1 or later, and 1 is installed' in out and
+          not record('wants'), 'add refuses it while an older version is installed', out)
+    code, out = pkg('add', '-f', wants)
+    checked = pkg('check', 'wants')
+    check(code == 0 and checked[0] == 1 and
+          'wants-1: needs lib-v 1.1 or later, and 1 is installed\n' in checked[1] and
+          "`pkg install lib-v'" in checked[1],
+          '...add -f installs it, and check then says what is wrong', (out, checked))
+    pkg('delete', '-y', 'wants')
+    needing('lib-v', '1.2')
+    index()
+    code, out = pkg('install', '-y', 'wants')
+    check(code == 0 and 'wants needs lib-v 1.1 or later, so lib-v is upgraded too.' in out and
+          out.index('Upgrading lib-v from 1 to 1.2') < out.index('Installing wants-1') and
+          pkg('check', 'wants')[0] == 0, 'install upgrades a needed package that is too old, '
+          'first', out)
+    needing('lib-v', '1.3')
+    needing('also', '1', 'lib-v>=1.2')
+    index()
+    code, out = pkg('install', '-y', 'also')
+    check(code == 0 and record('also') and 'version 1.2\n' in record('lib-v'),
+          '...and leaves one that is new enough, though there is a newer one', out)
+    code, out = pkg('info', 'also')
+    code2, out2 = pkg('info', 'lib-v')
+    check(re.search(r'Needs +: lib-v>=1\.2\n', out) and
+          re.search(r'Needed by +: also wants\n', out2), 'info shows the version', (out, out2))
+    code, out = pkg('delete', '-y', 'lib-v')
+    check(code == 1 and record('lib-v'), 'delete refuses the needed package', out)
+    pkg('delete', '-y', 'wants', 'also', 'lib-v')
+    code, out = pkg('install', '-y', 'wants')
+    check(code == 0 and 'wants needs lib-v 1.1 or later, so lib-v is installed too.' in out and
+          'version 1.3\n' in record('lib-v'), 'install installs one that is missing', out)
+    needing('strict', '1', 'lib-v>=2')
+    index()
+    code, out = pkg('install', '-y', 'strict', 'lib-v')
+    check(code == 1 and 'strict needs lib-v 2 or later, which no repository has' in out,
+          'install refuses a version that is too old, though it is named', out)
+    # what a later pkg may write there must not cost this one the list
+    with open(os.path.join(REPO, 'index')) as f:
+        later = f.read().replace('#needs lib-v>=2', '#needs lib-v<>2 | other')
+    publish.pkg_repo.write(REPO, publish.pkg_repo.newest(
+        [e[5] for e in publish.entries(later.encode())[1]]), KEY, date + 1)
+    code, out = pkg('update')
+    code2, out2 = pkg('search', 'strict')
+    check(code == 0 and code2 == 0 and 'strict-1' in out2,
+          'a #needs line that pkg can\'t read is no reason to refuse the list', (out, out2))
+    for i, need in enumerate(('lib-v>1', 'lib-v>=', 'lib-v>=1 >=2')):
+        bad = os.path.join(WORK, 'src', 'badversion%d' % i)
+        make_tree(bad, [('name', 'badversion'), ('version', '1'), ('comment', 'c'),
+                        ('needs', need)], {'f': b'f\n'})
+        r = subprocess.run([sys.executable, os.path.join(TOOLS, 'pkg-build.py'), bad, WORK],
+                           capture_output=True, text=True)
+        check(r.returncode != 0 and 'each alone or as NAME>=VERSION' in r.stderr,
+              'pkg-build refuses needs %s' % need, r.stderr)
+    # The system's packages are upgraded together, also when a package that can be left
+    # out needs a later version of one: a daemon that /etc/rc has to know, say
+    system('base-a', '20', {'bin/a': (b'a 20\n', 0o755)})
+    system('base-b', '20', {'bin/b': (b'b 20\n', 0o755)})
+    index()
+    pkg('install', '-y', 'base-a')
+    system('base-a', '21', {'bin/a': (b'a 21\n', 0o755)})
+    system('base-b', '21', {'bin/b': (b'b 21\n', 0o755)})
+    system('daemon', '1', {'bin/daemon': (b'd 1\n', 0o755)}, [('needs', 'base-a>=21')])
+    index()
+    code, out = pkg('install', '-y', 'daemon')
+    check(code == 0 and 'daemon needs base-a 21 or later, so base-a is upgraded too.' in out and
+          'version 21\n' in record('base-a') and 'version 21\n' in record('base-b') and
+          out.index('Upgrading base-a from 20 to 21') < out.index('Installing daemon-1'),
+          'a package that needs a later base- package upgrades the system', out)
+    pkg('delete', '-yf', 'daemon', 'base-a', 'base-b', 'wants', 'lib-v')
+    check(not record('daemon') and not record('base-a') and not record('wants'),
+          'and all of them delete')
+    for name in ('daemon-1', 'strict-1', 'base-a-20', 'base-a-21', 'base-b-20', 'base-b-21'):
+        os.unlink(os.path.join(REPO, 'All', name + '.pkg'))
+    index()
 
     # After a delete, pkg names the packages that the deleted ones needed and that no
     # installed package needs now.  top needs mid and shared, and second needs shared.

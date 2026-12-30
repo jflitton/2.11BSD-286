@@ -67,7 +67,16 @@ tgetent(bp, name)
 			c = tnamatch(name);
 			tbuf = bp;
 			if (c) {
-				strcpy(bp,cp);
+				/*
+				 * 80286: TERMCAP can be longer than bp.
+				 * Keep what fits, as for an entry in a file.
+				 */
+				for (i = 0; bp[i] = cp[i]; i++)
+					if (i == BUFSIZ-1) {
+						write(2,"Termcap entry too long\n", 23);
+						bp[i] = 0;
+						break;
+					}
 				return(tnchktc());
 			}
 		}
@@ -98,7 +107,8 @@ tgetent(bp, name)
 				}
 				break;
 			}
-			if (cp >= bp+BUFSIZ) {
+			/* 80286: keep one byte for the 0 at the end. */
+			if (cp >= bp+BUFSIZ-1) {
 				write(2,"Termcap entry too long\n", 23);
 				break;
 			} else
@@ -141,10 +151,15 @@ tnchktc()
 	/* p now points to beginning of last field */
 	if (p[0] != 't' || p[1] != 'c')
 		return(1);
-	strcpy(tcname,p+3);
+	/* 80286: do not copy more of the name than tcname holds. */
 	q = tcname;
-	while (*q && *q != ':')
-		q++;
+	for (l = 3; p[l] && p[l] != ':'; l++) {
+		if (q == &tcname[sizeof tcname - 1]) {
+			write(2, "Bad termcap entry\n", 18);
+			return (0);
+		}
+		*q++ = p[l];
+	}
 	*q = 0;
 	if (++hopcount > MAXHOP) {
 		write(2, "Infinite tc= loop\n", 18);
@@ -159,7 +174,8 @@ tnchktc()
 	l = p - holdtbuf + strlen(q);
 	if (l > BUFSIZ) {
 		write(2, "Termcap entry too long\n", 23);
-		q[BUFSIZ - (p-tbuf)] = 0;
+		/* 80286: p is in holdtbuf.  tgetent has set tbuf to tcbuf. */
+		q[BUFSIZ - (p-holdtbuf)] = 0;
 	}
 	strcpy(p, q+1);
 	tbuf = holdtbuf;
@@ -315,6 +331,13 @@ tdecode(str, area)
 
 	cp = *area;
 	while ((c = *str++) && c != ':') {
+		/*
+		 * 80286: stop at an escape that the end of the entry cuts
+		 * short.  Decoding it would take str past the end.
+		 */
+		if ((c == '^' || c == '\\') && *str == 0 ||
+		    c == '\\' && isdigit(*str) && str[1] == 0)
+			break;
 		switch (c) {
 
 		case '^':

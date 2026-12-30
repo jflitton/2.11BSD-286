@@ -2738,7 +2738,8 @@ whoami () {
     ruid = real_uid();			/* get our uid */
 
   /* how about $USER or $LOGNAME? */
-    if ((c = getenv(NAMEENV)) != NULL) { /* check the env variable */
+    /* 80286: a name too long for envname is nobody's. */
+    if ((c = getenv(NAMEENV)) != NULL && strlen(c) < sizeof(envname)) {
 	strcpy (envname, c);
 	if ((p = getpwnam(envname)) != NULL) {
 	    if (p->pw_uid == ruid) {	/* get passwd entry for envname */
@@ -2793,6 +2794,8 @@ tilde_expand(dirname) char *dirname; {
 
     if (dirname[0] != '~')		/* Not a tilde...return param */
       return(dirname);
+    if (strlen(dirname) >= BUFLEN)	/* 80286: too long for temp */
+      return(dirname);
     if (!strcmp(olddir,dirname)) {	/* Same as last time */
       return(oldrealdir);		/* so return old answer. */
     } else {
@@ -2808,7 +2811,9 @@ tilde_expand(dirname) char *dirname; {
 	    user = getpwnam(&temp[1]);	/* otherwise on the specified user */
 	}
     }
-    if (user != NULL) {			/* valid user? */
+    if (user != NULL &&			/* valid user? */
+	/* 80286: and does the name fit in oldrealdir? */
+	strlen(user->pw_dir) + strlen(&dirname[i]) < BUFLEN) {
 	strcpy(olddir, dirname);	/* remember the directory */
 	strcpy(oldrealdir,user->pw_dir); /* and their home directory */
 	strcat(oldrealdir,&dirname[i]);

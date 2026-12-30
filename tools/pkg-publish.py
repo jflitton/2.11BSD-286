@@ -96,13 +96,14 @@ def signed_by(index, sig, pubs):
 
 
 def entries(index):
-    """the list's date, and its packages as (name, version, size, hash, path, line)"""
+    """the list's date, and its packages as (name, version, size, hash, path, line).  The
+    line has its #needs line after it, if there is one (pkg-repo.py's entry)."""
     lines = index.decode('ascii').splitlines()
     if len(lines) < 2 or lines[0] not in ('pkg-index 1', 'pkg-index 2') or \
             not lines[1].startswith('date '):
         die('the server\'s index isn\'t a package list (pkg-index 1 or 2)')
     out = []
-    for line in lines[2:]:
+    for i, line in enumerate(lines[2:], 3):
         if not line or line.startswith('#'):
             continue
         f = line.split('\t')
@@ -112,6 +113,8 @@ def entries(index):
         parts = path.split('/')
         if path.startswith('/') or '..' in parts or '' in parts or '.' in parts:
             die('the server\'s index has a bad path: %s' % path)
+        if lines[i:i + 1] and lines[i].startswith('#needs '):
+            line += '\n' + lines[i]
         out.append((name, version, int(size), sha, path, line))
     return int(lines[1][5:]), out
 

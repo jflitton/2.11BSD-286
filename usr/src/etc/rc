@@ -5,7 +5,8 @@
 #
 # Upstream's rc is the PDP-11's (its buses, its network interfaces).
 # The steps this file keeps from it work as upstream's do.  It starts
-# sendmail the way upstream's rc.local does.
+# sendmail the way upstream's rc.local does.  There is no rc.local as
+# shipped, and if you make one, rc runs it last.
 
 HOME=/; export HOME
 PATH=/bin:/sbin:/usr/sbin:/usr/ucb:/usr/bin; export PATH
@@ -232,6 +233,31 @@ then
 	/usr/local/uweb $uwebflags; echo -n ' uweb'	>/dev/console 2>&1
 fi
 echo '.'					>/dev/console 2>&1
+
+# Start what the packages in /usr/local have to start.  Each one brings a
+# script for that in /usr/local/etc/rc.d, so this file does not have to
+# know them.  FreeBSD starts its packages the same way.  The scripts run
+# in order of name.  Each runs in a shell of its own, which has the
+# variables of rc.conf, so that an error or an exit in one ends that one
+# only.
+if [ -d /usr/local/etc/rc.d ]
+then
+	echo -n starting local daemons:		>/dev/console 2>&1
+	for f in /usr/local/etc/rc.d/*.sh
+	do
+		if [ -f $f ]
+		then
+			(. $f)			>/dev/console 2>&1
+		fi
+	done
+	echo '.'				>/dev/console 2>&1
+fi
+
+# This system's own start-up commands.  No package has this file.
+if [ -f /etc/rc.local ]
+then
+	(. /etc/rc.local)
+fi
 
 date						>/dev/console 2>&1
 exit 0

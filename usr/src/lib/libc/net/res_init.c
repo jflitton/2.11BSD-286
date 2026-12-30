@@ -119,8 +119,9 @@ res_init()
     }
 
     /* Allow user to override the local domain definition */
+    /* 80286: keep the last byte, a 0, when LOCALDOMAIN is too long. */
     if ((cp = getenv("LOCALDOMAIN")) != NULL)
-        (void)strncpy(_res.defdname, cp, sizeof(_res.defdname));
+        (void)strncpy(_res.defdname, cp, sizeof(_res.defdname) - 1);
 
     /* find components of local domain that might be searched */
     pp = _res.dnsrch;

@@ -479,7 +479,9 @@ cmdini() {
     if (rcflag) {			/* If init file name from cmd line */
 	strcpy(lp,kermrc);		/* use it */
     } else {				/* otherwise */
-	if (homdir) {			/* look in home directory for it */
+	if (homdir &&			/* look in home directory for it */
+	    /* 80286: unless HOME is too long for line */
+	    strlen(homdir) + strlen(kermrc) + 2 <= LINBUFSIZ) {
 	    strcpy(lp,homdir);
 	    if (lp[0] == '/') strcat(lp,"/");
 	}

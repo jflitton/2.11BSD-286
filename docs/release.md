@@ -164,7 +164,25 @@ free.
 A fix is a new version of only the packages it changes, such as
 `1.0p1`. Commit the fix, run the
 [tests that it needs](building-and-testing.md#which-test-a-change-wants), and
-tag the commit `v1.0p1`. Then make the packages:
+tag the commit `v1.0p1`.
+
+If you tested the fix on a branch and then merged it, the commit you tag is
+not the one you tested. Compare the two before you make the packages, with
+`git diff BRANCH v1.0p1`:
+
+- If there is no difference, you have tested what you are about to publish.
+  Make the packages in the checkout where you ran the tests. The system is
+  already built there, so nothing is compiled again.
+- If there is a difference, something else was merged too, and nobody has
+  tested the two together. Check out the tag, and run the tests that both
+  changes need before you make the packages. In the checkout where you ran
+  the first tests, the build compiles again only what the difference
+  affects. After a change to a library, a header or the compiler, that is
+  everything.
+
+`release.py` doesn't make this comparison, and doesn't run the tests.
+
+Then make the packages:
 
 ```sh
 python3 tools/release.py --packages v1.0p1

@@ -11,7 +11,7 @@ extern long *alloc();
 extern			/* it is defined in libtermlib (libtermcap) */
 #endif lint
 	short ospeed;		/* terminal baudrate; used by tputs */
-static char tbuf[512];
+static char tbuf[1024];	/* 80286: was 512, but an entry has up to 1023 */
 static char *HO, *CL, *CE, *UP, *CM, *ND, *XD, *BC, *SO, *SE, *TI, *TE;
 static char *VS, *VE;
 static int SG;

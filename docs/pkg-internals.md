@@ -28,7 +28,7 @@ table:
 
 | key | |
 |---|---|
-| `format` | 1, or 2 for a package with a hard link, a `config` line or a `kernel` line, which `pkg` 0.8 first reads, or 3 for a package with a `needs` line, which `pkg` 0.21 first reads |
+| `format` | 1, or 2 for a package with a hard link, a `config` line or a `kernel` line, which `pkg` 0.8 first reads, 3 for a package with a `needs` line, which `pkg` 0.21 first reads, or 4 for a package that needs a version of another, which `pkg` 1.1p3 first reads |
 | `name` | lower-case letters, digits and `+ - . _`, starting with a letter or digit, at most 64; not ending in `.pkg` |
 | `version` | letters, digits and `+ - . _ ~`, at most 64. Versions compare as Debian's do: `1.10` is after `1.9`, and `1.0~rc1` before `1.0` |
 | `comment` | one line saying what the package is |
@@ -41,7 +41,7 @@ table:
 | `shell` | a program in the package that is a login shell, as a path from `/`, as many as it has |
 | `config` | a file of the package that the system may change, its settings, as a path from `/`, as many as it has ([below](#settings-and-the-kernel)) |
 | `kernel` | a file of the package that is a kernel ([below](#settings-and-the-kernel)) |
-| `needs` | the names of packages that this package needs, with spaces between them, on as many lines as it takes ([below](#packages-that-need-others)) |
+| `needs` | the names of packages that this package needs, each alone or as `name>=version`, with spaces between them, on as many lines as it takes ([below](#packages-that-need-others)) |
 
 `pkg` keeps the keys it does not know in its record of the package, and
 shows them nowhere. `pkg` adds each `shell` to `/etc/shells` when it
@@ -78,19 +78,31 @@ needs cc clibs
 needs include
 ```
 
-A need has no version. Any installed version of the named package
-satisfies it.
+Any installed version of the named package satisfies a need like these.
+A package can also need a version of another, or a later one:
 
-`install` and `upgrade` add the needed packages that are not installed
-to what they will do, then the packages those need, and say so
-([`needed`](../usr/src/local/pkg/main.c)). A needed package comes from
-the repository of the package that needs it, or from the first
-repository that has it. If no repository has it, `pkg` refuses before it
-installs anything. Each package is installed after the packages it needs
-(`order`).
+```
+needs base-runtime>=1.2
+```
 
-An install also checks for itself that every needed package is installed
-(`lacks` in [`install.c`](../usr/src/local/pkg/install.c)). So a package
+That is for a package that depends on something in another that is new.
+For example, a system from before that version has an `/etc/rc` that does
+not start a new daemon.
+
+`install` and `upgrade` add the needed packages that are not installed,
+or are too old, to what they will do, then the packages those need, and
+say so ([`needed`](../usr/src/local/pkg/main.c)). A needed package that is
+new enough is left as it is, even if the repository has a newer one. A
+needed package comes from the repository of the package that needs it, or
+from the first repository that has it. If no repository has it, or not a
+version late enough, `pkg` refuses before it installs anything. Each
+package is installed after the packages it needs (`order`). If one of
+them is a `base-` package that is too old, the rest of [the
+system](#the-system-as-one) is upgraded with it.
+
+An install also checks for itself that every needed package is installed,
+and new enough (`lacks` in
+[`install.c`](../usr/src/local/pkg/install.c)). So a package
 is not installed if one that it needs failed to install, and `pkg add`
 refuses a package file whose needs are not installed, unless `-f` is
 given. Two packages that need each other can therefore not be installed
@@ -108,8 +120,8 @@ installed package's record. It keeps no list of them.
 ones needed and that no installed package needs now, and says how to
 remove them ([`unneeded`](../usr/src/local/pkg/main.c)).
 
-`pkg` 0.20 and earlier refuse a package of format 3, and say to upgrade
-`pkg`.
+`pkg` 0.20 and earlier refuse a package of format 3, and `pkg` 1.0p1 and
+earlier one of format 4, and say to upgrade `pkg`.
 
 ### Making one
 
@@ -160,7 +172,24 @@ has an eighth field, the names of those packages with spaces between
 them, so `pkg` knows what to add before it fetches anything. The list's
 format is still 2, because `pkg` 0.20 and earlier take the eighth
 field as part of the comment, and have to read the list to upgrade
-themselves. The list names only the
+themselves.
+
+The eighth field never has a version. `pkg` 0.21 to 1.0p1 take only names
+there, and refuse the whole list for anything else, so one such package
+would keep every system from upgrading. If a package needs a version of
+another, the line after the package's says so, with everything that the
+package needs:
+
+```
+hello	1.0	304	36	f96429ac...	All/hello-1.0.pkg	Prints a greeting	base-runtime
+#needs base-runtime>=1.2
+```
+
+Those versions of `pkg` skip a line that starts with `#`. Later versions
+skip a `#needs` line that they can't read, so that the line can change
+again.
+
+The list names only the
 newest version of each package, because `pkg` uses only that one, so the
 list grows with the number of packages, not with each new version. Older
 versions stay in the repository, unlisted.

@@ -3918,3 +3918,397 @@ echo quit | tn3270 nosuchhost; echo
 --
 nosuchhost: unknown host
 tn3270> 
+=file termlib.c
+/*
+ * termlib: give the termcap library entries and strings that are longer
+ * than its buffers.  Each test runs in a process of its own, because the
+ * library may write over that process's stack.  A test says what it saw.
+ * If a signal ended the test, the parent says which one.
+ */
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <stdio.h>
+#include <string.h>
+
+#define	SIZE	1024		/* the buffer tgetent asks for */
+
+extern char *UP, *BC;
+char	*tgetstr(), *tgoto(), *malloc();
+char	*env[3], **environ;
+
+struct {
+	char	buf[SIZE];	/* what tgetent may write */
+	char	after[1024];	/* what it may not */
+} b;
+
+char	area[4096];
+
+/* Return n letters c. */
+char *
+letters(c, n)
+	int c, n;
+{
+	char *p = malloc(n + 1);
+
+	memset(p, c, n);
+	p[n] = '\0';
+	return (p);
+}
+
+/* Look up name with TERMCAP set to value, and say what tgetent wrote. */
+entry(value, name)
+	char *value, *name;
+{
+	char *p = malloc(strlen(value) + 9);
+	int i, r, n = 0;
+
+	strcpy(p, "TERMCAP=");
+	strcat(p, value);
+	env[0] = p;
+	environ = env;
+	memset(&b, 'J', sizeof b);
+	r = tgetent(b.buf, name);
+	for (i = 0; i < sizeof b.after; i++)
+		if (b.after[i] != 'J')
+			n++;
+	printf("tgetent %d, length %d, %d written after it\n",
+	    r, strlen(b.buf), n);
+}
+
+/* An entry of 1500 bytes in TERMCAP. */
+longenv()
+{
+	char s[2000];
+
+	sprintf(s, "x:co#80:cl=%s:", letters('c', 1500));
+	entry(s, "x");
+	printf("co %d\n", tgetnum("co"));
+}
+
+/* An entry of 1500 bytes in a file that TERMCAP names. */
+longfile()
+{
+	FILE *f = fopen("caps", "w");
+
+	fprintf(f, "x:co#80:cl=%s:\n", letters('c', 1500));
+	fclose(f);
+	entry("/tmp/w/caps", "x");
+}
+
+/* tc= with a name of 200 letters. */
+longname()
+{
+	char s[400];
+
+	sprintf(s, "x:co#80:tc=%s:", letters('n', 200));
+	entry(s, "x");
+}
+
+/* Two entries of 700 bytes, joined by tc=. */
+longchain()
+{
+	FILE *f = fopen("chain", "w");
+
+	fprintf(f, "x:co#80:cl=%s:tc=y:\n", letters('c', 700));
+	fprintf(f, "y:li#24:ho=%s:\n", letters('h', 700));
+	fclose(f);
+	entry("/tmp/w/chain", "x");
+}
+
+/* An entry that ends in the middle of an escape. */
+halfescape()
+{
+	char *a = area;
+
+	entry("x:cl=ab^", "x");
+	tgetstr("cl", &a);
+	printf("cl takes %d\n", a - area);
+	a = area;
+	entry("x:cl=ab\\", "x");
+	tgetstr("cl", &a);
+	printf("cl takes %d\n", a - area);
+}
+
+/* Cursor strings that make more than tgoto's 64 characters. */
+longgoto()
+{
+	char s[300];
+
+	sprintf(s, "%s%%d;%%d", letters('m', 20));
+	printf("%s\n", tgoto(s, 5, 7));
+	sprintf(s, "%s%%d;%%d", letters('m', 200));
+	printf("%s\n", tgoto(s, 5, 7));
+	UP = letters('u', 200);
+	printf("%s\n", tgoto("%.%.", 0, 0));
+	BC = UP;
+	printf("%s\n", tgoto("%.%.", 0, 0));
+}
+
+run(name, test)
+	char *name;
+	int (*test)();
+{
+	int status;
+
+	printf("%s: ", name);
+	fflush(stdout);
+	if (fork() == 0) {
+		(*test)();
+		fflush(stdout);
+		_exit(0);
+	}
+	wait(&status);
+	if (status)
+		printf("signal %d\n", status & 0177);
+}
+
+main()
+{
+	run("longenv", longenv);
+	run("longfile", longfile);
+	run("longname", longname);
+	run("longchain", longchain);
+	run("halfescape", halfescape);
+	run("longgoto", longgoto);
+}
+=file resdomain.c
+/*
+ * resdomain: print how long a default domain the resolver takes from
+ * LOCALDOMAIN.  The resolver's buffer has room for 255 letters.
+ */
+#include <sys/types.h>
+#include <netinet/in.h>
+#include <arpa/nameser.h>
+#include <resolv.h>
+
+main()
+{
+	res_init();
+	printf("%d\n", strlen(_res.defdname));
+	exit(0);
+}
+=file cursterm.c
+/*
+ * Start curses with a terminal whose full name is longer than TERM, and
+ * print the environment afterwards.
+ */
+#include <curses.h>
+
+extern	char **environ;
+char	area[2000] = "TERM=x\0NEXT=still here";
+char	*env[] = { area, area + 7,
+	"TERMCAP=x|a terminal with a name of more than forty-nine letters:co#80:li#24:",
+	0 };
+
+main()
+{
+	char *getenv(), *p;
+
+	environ = env;
+	initscr();
+	endwin();
+	fprintf(stderr, "TERM %s\n", getenv("TERM"));
+	fprintf(stderr, "NEXT %s\n", (p = getenv("NEXT")) ? p : "is gone");
+	fprintf(stderr, "ttytype %s\n", ttytype);
+	exit(0);
+}
+=file limit.c
+/*
+ * limit SECONDS FILE PROGRAM ARG...: run PROGRAM with its output in FILE,
+ * and say how it ended.  End it if it is still running after SECONDS.
+ * PROGRAM gets a process group, so that what it started ends with it.
+ */
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <stdio.h>
+
+int	pid, late;
+
+void
+stop()
+{
+	late = 1;
+	killpg(pid, SIGKILL);
+}
+
+main(argc, argv)
+	int argc;
+	char **argv;
+{
+	int status;
+
+	if ((pid = fork()) == 0) {
+		setpgrp(0, getpid());
+		freopen(argv[2], "w", stdout);
+		dup2(1, 2);
+		execv(argv[3], argv + 3);
+		perror(argv[3]);
+		_exit(127);
+	}
+	signal(SIGALRM, stop);
+	alarm(atoi(argv[1]));
+	while (wait(&status) != pid)
+		;
+	killpg(pid, SIGKILL);
+	if (late)
+		printf("still running after %s seconds\n", argv[1]);
+	else if (status & 0177)
+		printf("signal %d\n", status & 0177);
+	else
+		printf("exit %d\n", status >> 8 & 0377);
+	exit(0);
+}
+== termlib
+cc -O -o termlib /mnt/d/termlib.c -ltermlib && ./termlib 2>&1
+--
+longenv: Termcap entry too long
+tgetent 1, length 1023, 0 written after it
+co 80
+longfile: Termcap entry too long
+tgetent 1, length 1023, 0 written after it
+longname: Bad termcap entry
+tgetent 0, length 212, 0 written after it
+longchain: Termcap entry too long
+tgetent 1, length 1023, 0 written after it
+halfescape: tgetent 1, length 8, 0 written after it
+cl takes 3
+tgetent 1, length 8, 0 written after it
+cl takes 3
+longgoto: mmmmmmmmmmmmmmmmmmmm7;5
+OOPS
+OOPS
+OOPS
+== curses-term
+cc -O -o cursterm /mnt/d/cursterm.c -lcurses -ltermlib && ./cursterm 2>&1 >/dev/null
+--
+TERM x
+NEXT still here
+ttytype a terminal with a name of more than forty-nine le
+== res-localdomain
+a=dddddddddddddddddddddddddddddddddddddddddddddddddd
+cc -O -o resdomain /mnt/d/resdomain.c && LOCALDOMAIN=$a$a$a$a$a$a ./resdomain
+--
+255
+== rlogin-term
+a=tttttttttttttttttttttttttttttttttttttttttttttttttt; b=$a$a$a$a; b=$b$b$b$b$b
+TERM=$a rlogin localhost; echo $?
+TERM=$b$b rlogin localhost; echo $?
+--
+localhost: Connection refused
+1
+localhost: Connection refused
+1
+== lpq-termcap
+a=cccccccccccccccccccccccccccccccccccccccccccccccccc; b=$a$a$a$a; c=$b$b$b
+TERM=x TERMCAP="x:co#80:cl=$b$c$c:" lpq; echo $?
+TERM=x TERMCAP="x:co#80:cl=$b$b:cm=$b$b:" lpq; echo $?
+--
+Termcap entry too long
+no entries
+0
+no entries
+0
+== tip-remote
+a=cccccccccccccccccccccccccccccccccccccccccccccccccc; b=$a$a$a$a; c=$b$b$b
+HOST=x REMOTE="x:dv=/dev/nosuch:br#1200:at=$c$c:" tip x </dev/tty; echo $?
+HOST=x REMOTE="x:dv=/dev/nosuch:br#1200:tc=$b:" tip x </dev/tty; echo $?
+--
+Remcap entry too long
+/dev/nosuch: No such file or directory
+link down
+3
+Bad remcap entry
+tip: unknown host x
+3
+== tip-home
+a=hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh; b=$a$a$a$a; b=$b$b$b$b$b
+HOST=x REMOTE=x:dv=/dev/tty01:br#1234: tip x </dev/tty; echo $?
+HOME=$b HOST=x REMOTE=x:dv=/dev/tty01:br#1234: tip x </dev/tty; echo $?
+--
+tip: bad baud rate 1234
+3
+tip: bad baud rate 1234
+3
+== hack-path
+a=pppppppppppppppppppppppppppppppppppppppppppppppppp; b=$a$a$a$a; b=$b$b$b$b$b
+(TERM=vt100; export TERM; PATH=/usr/games:$PATH hack -ux >o 2>&1; echo $?; tail -1 o | cat -v)
+(TERM=vt100; export TERM; PATH=/$b:/usr/games:$PATH hack -ux >o 2>&1; echo $?; tail -1 o | cat -v)
+--
+0
+Hack (settty): Operation not supported by device
+0
+Hack (settty): Operation not supported by device
+== hack-termcap
+a=cccccccccccccccccccccccccccccccccccccccccccccccccc; b=$a$a$a$a
+TERM=x TERMCAP="x:co#80:li#24:bs:cl=$b$b:ho=$b$b:cm=%d%d:nd=n:up=u:" /usr/games/hack -ux >o 2>&1; echo $?
+tail -1 o | cat -v | sed 's/ccc*/c/g'
+--
+0
+Hack (settty): Operation not supported by device
+== rogue-home
+# rogue plays on without input until limit ends it.
+cc -O -o limit /mnt/d/limit.c
+a=hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh; b=$a$a$a$a; b=$b$b$b$b$b
+printf 'S\n   Q y   ' | HOME=$b TERM=vt100 ROGUEOPTS='file=~/x' ./limit 30 o /usr/games/rogue
+grep -c 'problem accessing' o
+--
+still running after 30 seconds
+1
+== snake-termcap
+cc -O -o limit /mnt/d/limit.c
+a=cccccccccccccccccccccccccccccccccccccccccccccccccc; b=$a$a$a$a; b=$b$b$b$b$b
+TERM=x TERMCAP="x:co#80:li#24:bc=b:cl=$a$a$a$a:ho=$a$a$a$a:cm=%d%d:nd=n:up=u:ta=t:kl=l:" \
+    ./limit 60 o /usr/games/snake -l1 -w1
+cat -v o | sed 's/ccc*/c/g'
+--
+exit 0
+Screen too small for a fair game^M
+== warp-user
+# warp plays on without input until limit ends it.
+cc -O -o limit /mnt/d/limit.c
+a=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu; b=$a$a$a$a; b=$b$b$b$b$b
+TERM=vt100 USER=$b ./limit 20 o /usr/games/warp -x; grep -c 'internal error' o
+--
+still running after 20 seconds
+0
+== warp-home
+cc -O -o limit /mnt/d/limit.c
+a=hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh; b=$a$a$a$a; b=$b$b$b$b$b
+TERM=vt100 HOME=$b WARPMACRO='~/x' ./limit 60 o /usr/games/warp -s
+grep 'interp' o | cat -v
+TERM=vt100 WARPMACRO="%{$b}" ./limit 60 o /usr/games/warp -s
+grep 'interp' o | cat -v
+--
+exit 1
+% interp buffer overflow!^M
+exit 1
+% interp buffer overflow!^M
+== kermit-home
+# With no init file in HOME, kermit reads the one in the current directory.
+cc -O -o limit /mnt/d/limit.c
+a=hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh; b=$a$a$a$a; b=$b$b$b$b$b
+echo 'echo init file read' >.kermrc
+echo exit | HOME=$b ./limit 60 o /usr/new/kermit; cat o
+--
+exit 0
+init file read
+== kermit-user
+cc -O -o limit /mnt/d/limit.c
+a=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu; b=$a$a$a$a; b=$b$b$b$b$b
+(echo 'cd ~'; echo pwd; echo exit) | USER=$b ./limit 60 o /usr/new/kermit -Y; cat o
+--
+exit 0
+/root
+/root
+== kermit-commands
+cc -O -o limit /mnt/d/limit.c
+a=cccccccccccccccccccccccccccccccccccccccccccccccccc; b=$a$a$a$a; b=$b$b$b$b$b
+echo hello >f
+(echo directory; echo type f; echo who; echo exit) |
+    CK_DIR="echo $b" CK_TYPE="echo $b" CK_WHO="echo $b" ./limit 60 o /usr/new/kermit -Y
+egrep -c 'ccc' o; grep hello o
+--
+exit 0
+0
+hello

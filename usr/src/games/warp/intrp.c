@@ -89,6 +89,12 @@ char *tcbuf;
     if (logname == Nullch)
 	logname = savestr(getlogin());
 #endif
+    /*
+     * 80286: USER can have any length.  savefilename holds "save." and 34
+     * more characters.
+     */
+    if (logname != Nullch && strlen(logname) > 34)
+	logname[34] = '\0';
     
     /* get the real name of the person (%N) */
     /* Must be done after logname is read in because BERKNAMES uses that */
@@ -164,6 +170,8 @@ Reg1 char *s;
     s = filename;
     if (*s == '~') {	/* does destination start with ~? */
 	if (!*(++s) || *s == '/') {
+	    if (strlen(homedir) + strlen(s) >= sizeof scrbuf)
+		abort_interp();		/* 80286: HOME can be too long */
 	    Sprintf(scrbuf,"%s%s",homedir,s);
 				/* swap $HOME for it */
 #ifdef DEBUGGING
@@ -178,6 +186,8 @@ Reg1 char *s;
 		*d = *s;
 	    *d = '\0';
 	    if (tildedir && strEQ(tildename,scrbuf)) {
+		if (strlen(tildedir) + strlen(s) >= sizeof scrbuf)
+		    abort_interp();	/* 80286 */
 		strcpy(scrbuf,tildedir);
 		strcat(scrbuf, s);
 		strcpy(filename, scrbuf);
@@ -198,6 +208,8 @@ Reg1 char *s;
 		    struct passwd *getpwnam();
 		    struct passwd *pwd = getpwnam(tildename);
 
+		    if (strlen(pwd->pw_dir) + strlen(s) >= sizeof scrbuf)
+			abort_interp();		/* 80286 */
 		    Sprintf(scrbuf,"%s%s",pwd->pw_dir,s);
 		    tildedir = savestr(pwd->pw_dir);
 		    strcpy(filename,scrbuf);
@@ -229,6 +241,8 @@ Reg1 char *s;
 			    if (d) {
 				Cpytill(scrbuf,d+1,':');
 				tildedir = savestr(scrbuf);
+				if (strlen(scrbuf) + strlen(s) >= sizeof scrbuf)
+				    abort_interp();	/* 80286 */
 				strcat(scrbuf,s);
 				strcpy(filename,scrbuf);
 			    }
@@ -252,6 +266,8 @@ Reg1 char *s;
 	}
     }
     else if (*s == '$') {	/* starts with some env variable? */
+	if (strlen(s) + 3 > sizeof scrbuf)
+	    abort_interp();		/* 80286: it gains a % and a } */
 	d = scrbuf;
 	*d++ = '%';
 	if (s[1] == '{')
@@ -378,6 +394,9 @@ dointerp(dest,destsize,pattern,stoppers)
 		    lastcomp = TRUE;
 		    break;
 		case '{':
+		    /* 80286: cpytill does not know how much scrbuf holds. */
+		    if (strlen(pattern) > sizeof scrbuf)
+			abort_interp();
 		    pattern = cpytill(scrbuf,pattern+1,'}');
 		    if (s = index(scrbuf,'-'))
 			*s++ = '\0';
@@ -396,6 +415,8 @@ dointerp(dest,destsize,pattern,stoppers)
 			pattern++;
 		    if (*pattern != '=')
 			goto getout;
+		    if (strlen(pattern) > sizeof scrbuf)
+			abort_interp();		/* 80286: as for %{ */
 		    pattern = cpytill(scrbuf,pattern+1,'?');
 		    if (!*pattern)
 			goto getout;

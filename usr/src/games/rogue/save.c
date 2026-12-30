@@ -67,6 +67,11 @@ char *sfile;
 
 	if (sfile[0] == '~') {
 		if (hptr = md_getenv("HOME")) {
+			/* 80286: HOME can be longer than name_buffer. */
+			if (strlen(hptr) + strlen(sfile) > sizeof(name_buffer)) {
+				message("problem accessing the save file", 0);
+				return;
+			}
 			(void) strcpy(name_buffer, hptr);
 			(void) strcat(name_buffer, sfile+1);
 			sfile = name_buffer;
