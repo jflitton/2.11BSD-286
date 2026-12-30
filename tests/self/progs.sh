@@ -43,8 +43,10 @@
 #	make
 #	make install
 #
-# in each, in the order given.  Everything those directories' Makefiles
-# installed on the build host must have been installed on the system.
+# in each, in the order given.  Kermit's makefile has a target for each
+# system, so there the first command is make bsd211, as in new/Makefile.
+# Everything those directories' Makefiles installed on the build host
+# must have been installed on the system.
 #
 # The whole build takes more than ten hours of 286 time.  The machine
 # emulates the faster processor unless CPU=286 is in the environment,
@@ -103,7 +105,11 @@ do
 	log=/usr/src/log.\`echo \$d | tr / .\`
 	case "$dirs" in
 	"")	run="cd /usr/src && make \$d" ;;
-	*)	run="cd /usr/src/\$d && make && make install" ;;
+	*)	case \$d in
+		new/kermit*)	target=bsd211 ;;
+		*)		target= ;;
+		esac
+		run="cd /usr/src/\$d && make \$target && make install" ;;
 	esac
 	if (eval \$run) > \$log 2>&1
 	then
