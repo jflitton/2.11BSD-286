@@ -374,6 +374,12 @@ again:
 		bzero(csp, NSEG * sizeof (struct pseg));
 		setldts(rpp);
 		u.u_dsize = rip->p_dsize = rpp->p_dsize;
+		/*
+		 * 80286: the child may have moved the break, by calling
+		 * sbrk before exec.  It is where the segment ends.
+		 */
+		if (u.u_dseg)
+			u.u_break = psp[u.u_dseg].ps_limit + 1;
 		rpp->p_dsize = 0;
 		rip->p_textp = rpp->p_textp;
 		rpp->p_textp = NULL;

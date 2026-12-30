@@ -4332,3 +4332,29 @@ egrep -c 'ccc' o; grep hello o
 exit 0
 0
 hello
+=file grow.csh
+set a = (x)
+@ i = 0
+while ($i < 250)
+	set a = ($a word$i)
+	/bin/echo $a > /dev/null
+	@ i++
+end
+echo all $i done
+== tcsh-grow
+# tcsh starts a command with vfork, and the child uses the shell's memory
+# until it runs the command.  Here each command has one argument more than
+# the last, so now and then it is the child that needs more memory.  The
+# shell must not lose what it had there: tcsh used to stop with an IOT
+# trap, because the kernel cleared some of the shell's memory.
+tcsh -f /mnt/d/grow.csh
+echo $?
+--
+all 250 done
+0
+== csh-grow
+csh -f /mnt/d/grow.csh
+echo $?
+--
+all 250 done
+0

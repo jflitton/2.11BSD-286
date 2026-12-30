@@ -226,6 +226,26 @@ main(argc, argv, envp)
 	check(status == (7 << 8), "the same after vfork");
 	p = sbrk(0);
 	check(sbrk(64) == p && p[0] == 0, "and the parent has its memory back");
+	/*
+	 * The child of a vfork can move the parent's break, as the C
+	 * shell's does when it calls malloc before it runs a program.  The
+	 * break starts 16 bytes into a click here, and what the child adds
+	 * ends in the same click.  When the parent moves the break again,
+	 * the kernel must clear only what the parent adds.
+	 */
+	sbrk(512 - ((int)sbrk(0) & 511) + 16);
+	pid = vfork();
+	if (pid == 0) {
+		p = sbrk(100);
+		for (n = 0; n < 100; n++)
+			p[n] = 'v';
+		_exit(0);
+	}
+	wait4(pid, &status, 0, (char *)0);
+	check(sbrk(100) == p + 100, "the break is where the vfork child left it");
+	for (n = 0; n < 100 && p[n] == 'v' && p[n + 100] == 0; n++)
+		;
+	check(n == 100, "what the child put there is still there");
 
 	/* Signals. */
 	check(signal(SIGUSR1, catch) == 0L, "catch a signal");
