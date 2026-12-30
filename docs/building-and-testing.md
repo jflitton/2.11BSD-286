@@ -257,9 +257,16 @@ makes a 128 MB image that holds the root, swap, and the sources on
 image. These are `/etc/rc.conf`, the accounts, and files the machine
 changed or added, such as those under `/home`. Where the new build
 changed the same file, the new build's copy goes beside the machine's as
-`FILE.new`. Then the script writes the card, checks the card's copy
-against the new image, and ejects the card. `obj/card/report.txt` lists
+`FILE.new`. Then the script writes the new image over the one on the
+card, compares the two, and ejects the card. `obj/card/report.txt` lists
 what was carried over.
+
+The image on the card keeps its place and its size, so it must be at
+least 128 MB. This matters because a disk emulator works best with an
+image that is in one piece on the card. Deleting files from the card and
+copying new ones to it leaves holes, and the next large file is then
+written in pieces to fill them. To get an image in one piece, format the
+card and copy the images to it first, before any other files.
 
 With `--no-write`, `card.py` only makes the image, `obj/card/new.hda`.
 With `--from IMAGE`, it takes the machine's files from another image,

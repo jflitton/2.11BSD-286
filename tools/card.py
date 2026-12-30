@@ -30,9 +30,12 @@ emulator (ZuluSCSI, BlueSCSI) gives the machine, such as
    releases, such as 0.5p1, whose fixes the build may already have, and
    before the next release.
 4. Check the new image (tools/fsck.py).
-5. Write the new image to the card: delete the old image first, copy
-   the new image under a temporary name, compare checksums, rename the
-   copy, compare again.
+5. Write the new image over CARD-IMAGE, from its start, and compare the
+   two.  CARD-IMAGE keeps its place on the card and its size, so it must
+   be at least 128 MB.  An image in one piece stays in one piece, and no
+   other file on the card is made or deleted.  (An image that is copied
+   to the card anew goes into whatever holes are free, in pieces, and a
+   disk emulator has to follow the pieces.)
    Keep the new build's own root, before anything was carried into it,
    as obj/card/base.fs, and eject the card.
 
@@ -137,11 +140,17 @@ def skipped(path):
             or os.path.basename(path) == "core" or RECORDS.match(path))
 
 
-def sha256(path):
+def sha256(path, size=None):
+    """The checksum of the file PATH, or of its first SIZE bytes."""
     h = hashlib.sha256()
+    left = os.path.getsize(path) if size is None else size
     with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
+        while left > 0:
+            block = f.read(min(left, 1 << 20))
+            if not block:
+                break
             h.update(block)
+            left -= len(block)
     return h.hexdigest()
 
 
@@ -489,18 +498,36 @@ def mount_point(path):
     return path
 
 
+def check_room(card, size):
+    """Stop unless SIZE bytes fit in the image that is on the card."""
+    if os.path.getsize(card) < size:
+        fail("%s has %d bytes, and the new image has %d: put a longer image "
+             "on the card first" % (card, os.path.getsize(card), size))
+
+
+def overwrite(src, dst):
+    """Copy SRC over the start of the file DST, which stays where it is."""
+    # macOS may note who wrote a file in a second file, ._NAME, on a card
+    # that has no place for the note.  It makes ._NAME as the file is
+    # opened, so ._NAME can go at once, unless it was there before.
+    d, name = os.path.split(dst)
+    beside = os.path.join(d, "._" + name)
+    had = os.path.exists(beside)
+    with open(src, "rb") as f, open(dst, "r+b") as g:
+        if not had and os.path.exists(beside):
+            os.remove(beside)
+        shutil.copyfileobj(f, g, 1 << 20)
+        g.flush()
+        os.fsync(g.fileno())
+
+
 def write(card):
     say("writing the image to the card")
-    d, name = os.path.split(card)
-    os.remove(card)
-    if os.path.exists(os.path.join(d, "._" + name)):
-        os.remove(os.path.join(d, "._" + name))
+    size = os.path.getsize(NEW)
+    check_room(card, size)
+    overwrite(NEW, card)
     os.sync()
-    tmp = os.path.join(d, "new-" + name + ".tmp")
-    copy_checked(NEW, tmp)
-    os.rename(tmp, card)
-    os.sync()
-    if sha256(card) != sha256(NEW):
+    if sha256(card, size) != sha256(NEW):
         fail("the image on the card differs from obj/card/new.hda")
     shutil.copyfile(os.path.join(WORK, "plain.fs"), BASE)
     vol = mount_point(card)
@@ -531,6 +558,9 @@ def main():
     card = os.path.abspath(args[0])
     if not os.path.isfile(card):
         fail("no image " + card)
+    if write_it:
+        c, h, s = map(int, GEOMETRY.split(","))
+        check_room(card, c * h * s * 512)
     os.makedirs(OBJ, exist_ok=True)
     take_lock()
     try:
