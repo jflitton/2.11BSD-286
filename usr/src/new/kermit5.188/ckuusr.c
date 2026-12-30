@@ -1865,7 +1865,9 @@ docmd(cx) int cx; {
 	    return(-2);
 	}
 #ifndef MAC
-	if (!(tc = getenv("CK_TYPE"))) tc = TYPCMD;
+	/* 80286: use CK_TYPE only if the command fits in line. */
+	if (!(tc = getenv("CK_TYPE")) || strlen(tc) + strlen(s) + 2 > LINBUFSIZ)
+	  tc = TYPCMD;
 	sprintf(line,"%s %s",tc,s);
 	if ((y = cmcfm()) < 0) return(y); /* Confirm the command */
 	xsystem(line);
@@ -1965,7 +1967,9 @@ docmd(cx) int cx; {
         xsystem(WHOCMD);
 #else
 	if ((y = cmtxt("user name","",&s,xxstring)) < 0) return(y);
-	if (!(wc = getenv("CK_WHO"))) wc = WHOCMD;
+	/* 80286: use CK_WHO only if the command fits in line. */
+	if (!(wc = getenv("CK_WHO")) || strlen(wc) + strlen(s) + 2 > LINBUFSIZ)
+	  wc = WHOCMD;
 	sprintf(line,"%s %s",wc,s);
 	xsystem(line);
 #endif /* datageneral */

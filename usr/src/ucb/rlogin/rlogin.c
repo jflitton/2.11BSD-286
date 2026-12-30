@@ -113,8 +113,14 @@ another:
 		exit(2);
 	}
 	cp = getenv("TERM");
-	if (cp)
-		strcpy(term, cp);
+	/*
+	 * 80286: TERM can be longer than term, and rlogin is still root here.
+	 * Keep what fits, with room for the speed, at most "/38400".
+	 */
+	if (cp) {
+		strncpy(term, cp, sizeof term - sizeof "/38400");
+		term[sizeof term - sizeof "/38400"] = '\0';
+	}
 	if (ioctl(0, TIOCGETP, &ttyb) == 0) {
 		strcat(term, "/");
 		strcat(term, speeds[ttyb.sg_ospeed]);

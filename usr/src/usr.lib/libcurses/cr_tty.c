@@ -71,6 +71,7 @@ setterm(type)
 reg char	*type; {
 
 	reg int		unknown;
+	reg char	*bp, *cp;
 	static char	genbuf[1024];
 # ifdef TIOCGWINSZ
 	struct winsize win;
@@ -132,8 +133,24 @@ reg char	*type; {
 
 	PC = _PC ? _PC[0] : FALSE;
 	aoftspace = _tspace;
-	strncpy(ttytype, longname(genbuf, type), sizeof(ttytype) - 1);
-	ttytype[sizeof(ttytype) - 1] = '\0';
+	/*
+	 * 80286: this called longname(genbuf, type), which writes the
+	 * terminal's long name over type.  type is TERM in the environment,
+	 * so a longer name also went over the variables after it.  Copy the
+	 * name to ttytype from genbuf, or from type if genbuf has no long
+	 * name.
+	 */
+	for (bp = genbuf; *bp && *bp != ':' && *bp != '|'; bp++)
+		;
+	if (*bp == '|')
+		bp++;
+	else
+		bp = type;
+	cp = ttytype;
+	while (*bp && *bp != ':' && *bp != '|' &&
+	    cp < &ttytype[sizeof(ttytype) - 1])
+		*cp++ = *bp++;
+	*cp = '\0';
 	if (unknown)
 		return ERR;
 	return OK;

@@ -83,7 +83,8 @@ tgetent(bp, name)
 			if (rc1 == 1)
 				while (*p++ != ':')
 					;
-			if (strlen(bp) + strlen(p) > BUFSIZ) {
+			/* 80286: >=, because the 0 at the end needs a byte. */
+			if (strlen(bp) + strlen(p) >= BUFSIZ) {
 				write(2, "Remcap entry too long\n", 23);
 				return (-1);
 			}
@@ -115,7 +116,16 @@ getent(bp, name, cp)
 		if (*cp!='/') {
 			cp2 = getenv(V_TERM);
 			if (cp2 == (char *)0 || strcmp(name,cp2) == 0) {
-				strcpy(bp,cp);
+				/*
+				 * 80286: REMOTE can be longer than bp.
+				 * Keep what fits, as for an entry in a file.
+				 */
+				for (i = 0; bp[i] = cp[i]; i++)
+					if (i == BUFSIZ-1) {
+						write(2,"Remcap entry too long\n", 22);
+						bp[i] = 0;
+						break;
+					}
 				return (tnchktc());
 			} else
 				tf = open(E_TERMCAP, O_RDONLY);
@@ -145,7 +155,8 @@ getent(bp, name, cp)
 				}
 				break;
 			}
-			if (cp >= bp+BUFSIZ) {
+			/* 80286: keep one byte for the 0 at the end. */
+			if (cp >= bp+BUFSIZ-1) {
 				write(2,"Remcap entry too long\n", 23);
 				break;
 			} else
@@ -189,10 +200,15 @@ tnchktc()
 	/* p now points to beginning of last field */
 	if (p[0] != 't' || p[1] != 'c')
 		return (1);
-	strcpy(tcname, p+3);
+	/* 80286: do not copy more of the name than tcname holds. */
 	q = tcname;
-	while (*q && *q != ':')
-		q++;
+	for (l = 3; p[l] && p[l] != ':'; l++) {
+		if (q == &tcname[sizeof tcname - 1]) {
+			write(2, "Bad remcap entry\n", 17);
+			return (0);
+		}
+		*q++ = p[l];
+	}
 	*q = 0;
 	if (++hopcount > MAXHOP) {
 		write(2, "Infinite tc= loop\n", 18);
@@ -207,9 +223,10 @@ tnchktc()
 	for (q = tcbuf; *q++ != ':'; )
 		;
 	l = p - holdtbuf + strlen(q);
-	if (l > BUFSIZ) {
+	/* 80286: the 0 at the end needs a byte too. */
+	if (l >= BUFSIZ) {
 		write(2, "Remcap entry too long\n", 23);
-		q[BUFSIZ - (p-holdtbuf)] = 0;
+		q[BUFSIZ - 1 - (p-holdtbuf)] = 0;
 	}
 	strcpy(p, q);
 	tbuf = holdtbuf;
@@ -364,6 +381,13 @@ tdecode(str, area)
 
 	cp = *area;
 	while ((c = *str++) && c != ':') {
+		/*
+		 * 80286: stop at an escape that the end of the entry cuts
+		 * short.  Decoding it would take str past the end.
+		 */
+		if ((c == '^' || c == '\\') && *str == 0 ||
+		    c == '\\' && isdigit(*str) && str[1] == 0)
+			break;
 		switch (c) {
 
 		case '^':

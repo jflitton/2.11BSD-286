@@ -208,13 +208,13 @@ char *tcbuf;		/* temp area for "uncompiled" termcap entry */
     if (COLS <= 0)
 	COLS = 80;
 
-    BCsize = comp_tc(bsptr,BC,1);
+    BCsize = comp_tc(bsptr,BC,1,(sizeof filler)-1);
     BC = bsptr;
 
     if (!*ND)				/* not defined? */
 	NDsize = 1000;			/* force cursor addressing */
     else {
-	NDsize = comp_tc(cmbuffer,ND,1);
+	NDsize = comp_tc(cmbuffer,ND,1,sizeof cmbuffer);
 	myND = malloc((unsigned)NDsize);
 	movc3(NDsize,cmbuffer,myND);
 	if (debugging) {
@@ -230,7 +230,7 @@ char *tcbuf;		/* temp area for "uncompiled" termcap entry */
     if (!*UP)				/* not defined? */
 	UPsize = 1000;			/* force cursor addressing */
     else {
-	UPsize = comp_tc(cmbuffer,UP,1);
+	UPsize = comp_tc(cmbuffer,UP,1,sizeof cmbuffer);
 	myUP = malloc((unsigned)UPsize);
 	movc3(UPsize,cmbuffer,myUP);
 	if (debugging) {
@@ -248,7 +248,7 @@ char *tcbuf;		/* temp area for "uncompiled" termcap entry */
 	DOsize = 1;
     }
     else {
-	DOsize = comp_tc(cmbuffer,DO,1);
+	DOsize = comp_tc(cmbuffer,DO,1,sizeof cmbuffer);
 	myDO = malloc((unsigned)DOsize);
 	movc3(DOsize,cmbuffer,myDO);
 	if (debugging) {
@@ -263,7 +263,7 @@ char *tcbuf;		/* temp area for "uncompiled" termcap entry */
     if (debugging)
 	Fgets(cmbuffer,(sizeof cmbuffer),stdin);
 
-    CMsize = comp_tc(cmbuffer,tgoto(CM,20,20),0);
+    CMsize = comp_tc(cmbuffer,tgoto(CM,20,20),0,sizeof cmbuffer);
     if (PC != '\0') {
 	char *p;
 
@@ -476,13 +476,16 @@ int l;
 }
 
 int
-comp_tc(dest,s,l)
+comp_tc(dest,s,l,size)
 char *dest;
 char *s;
 int l;
+int size;				/* 80286: what dest holds */
 {
     maxcmstring = dest;
+    cmend = dest + size;
     tputs(s,l,cmstore);
+    cmend = cmbuffer + sizeof cmbuffer;
     return(maxcmstring-dest);
 }
 
@@ -560,7 +563,8 @@ char
 cmstore(ch)
 Reg1 char ch;
 {
-    *maxcmstring++ = ch;
+    if (maxcmstring < cmend)		/* 80286: TERMCAP can have more */
+	*maxcmstring++ = ch;
 }
 
 /* discard any characters typed ahead */

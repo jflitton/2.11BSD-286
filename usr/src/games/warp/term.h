@@ -82,6 +82,8 @@ EXT char gfillen INIT(25);
 
 EXT char *maxcmstring;
 EXT char cmbuffer[512];
+EXT char *cmend INIT(cmbuffer + sizeof cmbuffer);	/* 80286: the end of the
+				   buffer that cmstore writes to */
 
 #define BREAKCH '\0'
 

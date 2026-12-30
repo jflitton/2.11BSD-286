@@ -624,7 +624,9 @@ dodir() {
 #endif /* AMIGA */
     /* General case again */
     lp = line;
-    if (!(dc = getenv("CK_DIR"))) dc = DIRCMD;
+    /* 80286: use CK_DIR only if the command fits in line. */
+    if (!(dc = getenv("CK_DIR")) || strlen(dc) + strlen(s) + 2 > LINBUFSIZ)
+      dc = DIRCMD;
     sprintf(lp,"%s %s",dc,s);
     xsystem(line);
     return(success = 1);		/* who cares... */

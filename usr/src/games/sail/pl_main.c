@@ -34,7 +34,7 @@ initialize()
 	register struct File *fp;
 	register struct ship *sp;
 	char captain[80];
-	char message[60];
+	char message[sizeof captain + 30];	/* 80286: was 60 */
 	int load;
 	register int n;
 	char *nameptr, *cp;

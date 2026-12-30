@@ -115,15 +115,18 @@ char filename[MAXPATHLEN+1];
 	for (;;) {
 		if ((np = index(path, ':')) == NULL)
 			np = path + strlen(path);	/* point to end str */
-		if (np - path <= 1)			/* %% */
-			(void) strcpy(filename, name);
-		else {
-			(void) strncpy(filename, path, np - path);
-			filename[np - path] = '/';
-			(void) strcpy(filename + (np - path) + 1, name);
+		/* 80286: skip a directory that makes too long a name. */
+		if (np - path + 1 + strlen(name) <= MAXPATHLEN) {
+			if (np - path <= 1)			/* %% */
+				(void) strcpy(filename, name);
+			else {
+				(void) strncpy(filename, path, np - path);
+				filename[np - path] = '/';
+				(void) strcpy(filename + (np - path) + 1, name);
+			}
+			if (stat(filename, &hbuf) == 0)
+				return;
 		}
-		if (stat(filename, &hbuf) == 0)
-			return;
 		if (*np == '\0')
 			break;
 		path = np + 1;

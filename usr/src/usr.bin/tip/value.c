@@ -36,9 +36,14 @@ vinit()
 	 * Read the .tiprc file in the HOME directory
 	 *  for sets
 	 */
-	strcpy(file, value(HOME));
-	strcat(file, "/.tiprc");
-	if ((f = fopen(file, "r")) != NULL) {
+	/* 80286: with a HOME that does not fit in file, there is no .tiprc. */
+	f = NULL;
+	if (strlen(value(HOME)) <= sizeof file - sizeof "/.tiprc") {
+		strcpy(file, value(HOME));
+		strcat(file, "/.tiprc");
+		f = fopen(file, "r");
+	}
+	if (f != NULL) {
 		register char *tp;
 
 		while (fgets(file, sizeof(file)-1, f) != NULL) {

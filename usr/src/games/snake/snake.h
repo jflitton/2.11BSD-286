@@ -28,7 +28,7 @@ int	LINES, COLUMNS;	/* physical screen size. */
 int	lcnt, ccnt;	/* user's idea of screen size */
 char	xBC, PC;
 int	AM, BW;
-char	tbuf[1024], tcapbuf[128];
+char	tbuf[1024], tcapbuf[1024];	/* 80286: was 128, too small for some terminals */
 char	*tgetstr(), *tgoto();
 int	Klength;	/* length of KX strings */
 int	chunk;		/* amount of money given at a time */
