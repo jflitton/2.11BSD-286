@@ -256,8 +256,7 @@ main(int argc, char **argv)
 			intr = 0;
 			(void)loaduntil(cur.p_line + 2L * rows);
 		}
-		if (!stuffed())
-			s_refresh();
+		s_update();
 		/* read the rest of the file while no key is waiting */
 		while (loading && !t_pending()) {
 			intr = 0;

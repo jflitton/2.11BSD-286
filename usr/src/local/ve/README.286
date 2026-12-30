@@ -70,6 +70,14 @@ usr/src/local/ve, and compiles with either compiler.
   sequences of the cursor keys, Home, End, Insert, Delete, Page Up and
   Page Down, whatever the terminal's entry says. A long line is not
   folded: the window moves sideways.
+- The screen is not drawn after a key when the next key is already
+  there. That happens when text is pasted or a key is held down: the
+  keys come faster than ve can show what each one does, and ve reads
+  several of them at once. ve draws the screen when it has used the
+  keys it read, when it has a message to show, and before it waits for
+  the rest of a command. Until then the window still moves over the
+  file to follow the cursor, so the result is the same as when the keys
+  are typed one at a time (screen.c).
 - It reads $HOME/.verc for :set commands, and on a hangup writes what
   was being edited to *file*.save.
 

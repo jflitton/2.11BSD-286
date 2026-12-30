@@ -15,6 +15,13 @@
 # unless VEROWS and VECOLS say otherwise.  TERMCAP=$TERMCAP_N gives ve
 # a terminal that inserts and deletes several lines at once (AL and DL).
 # Standout text on it is shown between { and }.
+#
+# ve gets a check's keys one at a time, as when they are typed, and
+# draws the screen after each.  With VEAHEAD=1 before k or s, ve gets
+# the keys together, as when text is pasted, and does not draw the
+# screen between them.  run.sh runs every check a second time with
+# VEAHEAD=1 set for all of it: the files and the screens must be the
+# same.
 =file five
 one
 two
@@ -1651,3 +1658,44 @@ cursor 1,1
 ~
 6 fewer lines
 cursor 2,1
+== ahead
+keys='iThe quick brown fox jumps over the lazy dog.\033'
+t=$(printf "$keys" | (unset VEAHEAD; "$VE" five) | wc -c)
+a=$(printf "$keys" | VEAHEAD=1 "$VE" five | wc -c)
+[ $((2 * a)) -lt $t ] && echo less than half is written
+printf ':nosuch\rj' | VEAHEAD=1 "$VE" five | grep -c 'Not an editor command'
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'G:' long
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'Gd' long
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'G:%%p\r' long
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'GHdd' long
+--
+less than half is written
+1
+26 abcdefghijklmnopqrstuvwxyz0
+27 abcdefghijklmnopqrstuvwxyz0
+28 abcdefghijklmnopqrstuvwxyz0
+29 abcdefghijklmnopqrstuvwxyz0
+30 abcdefghijklmnopqrstuvwxyz0
+:
+cursor 6,2
+26 abcdefghijklmnopqrstuvwxyz0
+27 abcdefghijklmnopqrstuvwxyz0
+28 abcdefghijklmnopqrstuvwxyz0
+29 abcdefghijklmnopqrstuvwxyz0
+30 abcdefghijklmnopqrstuvwxyz0
+
+cursor 5,1
+1 abcdefghijklmnopqrstuvwxyz0
+2 abcdefghijklmnopqrstuvwxyz0
+3 abcdefghijklmnopqrstuvwxyz0
+4 abcdefghijklmnopqrstuvwxyz0
+5 abcdefghijklmnopqrstuvwxyz0
+{-- more --}
+cursor 6,11
+27 abcdefghijklmnopqrstuvwxyz0
+28 abcdefghijklmnopqrstuvwxyz0
+29 abcdefghijklmnopqrstuvwxyz0
+30 abcdefghijklmnopqrstuvwxyz0
+~
+
+cursor 1,1

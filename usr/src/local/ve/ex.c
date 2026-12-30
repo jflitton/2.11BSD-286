@@ -71,6 +71,9 @@ list(char *s)
 	if (!active || liststop)
 		return;
 	if (!listing) {
+		/* the listing goes over the screen, which is drawn again
+		   after it (s_wait) and not before */
+		s_all();
 		listing = 1;
 		listrow = 0;
 		t_attr(0);

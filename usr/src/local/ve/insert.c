@@ -183,8 +183,7 @@ insert(int m, long count)
 	isimple = 1;
 	for (;;) {
 		clampcur(1);
-		if (!stuffed())
-			s_refresh();
+		s_update();
 		if ((k = getkey()) == K_NONE)
 			continue;
 		msgbuf[0] = msgattr = 0;

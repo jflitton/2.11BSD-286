@@ -38,6 +38,7 @@ key(void)
 {
 	register int k;
 
+	s_catchup();
 	while ((k = getkey()) == K_NONE)
 		if (resized)
 			s_refresh();
@@ -1158,8 +1159,7 @@ visual(int lines)
 		pv = vstart;
 		pc = cur;
 		pm = mode;
-		if (!stuffed())
-			s_refresh();
+		s_update();
 		k = key();
 		msgbuf[0] = msgattr = 0;
 		count = 0;

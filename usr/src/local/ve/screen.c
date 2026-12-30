@@ -31,6 +31,7 @@ static long	scrtop = 1;	/* the line on the copy's first row */
 static int	scrleft;
 static int	scrnw;		/* how wide the line numbers were */
 static int	clearfirst = 1;
+static int	stale;		/* a key's work is not on the terminal yet */
 static long	pend_at;	/* lines inserted or deleted since the */
 static long	pend_n;		/*   screen was last drawn: where, how many */
 static int	pend;		/* 0 none, 1 one run, 2 too many to track */
@@ -75,6 +76,7 @@ s_all(void)
 {
 	clearfirst = 1;
 	pend = 0;
+	stale = 0;
 }
 
 /*
@@ -522,6 +524,7 @@ s_refresh(void)
 	int tr = s_textrows(), k;
 	long d;
 
+	stale = 0;
 	if (resized) {
 		resized = 0;
 		t_size();
@@ -592,6 +595,42 @@ s_refresh(void)
 }
 
 /*
+ * A key is about to be read, at the start of a command or in insert
+ * mode.  Bring the terminal up to date first, unless the key is already
+ * here.  Then keys are coming faster than ve shows what they do, as
+ * when text is pasted or a key is held down, and drawing the screen for
+ * each of them would only put ve further behind.  The window still
+ * moves over the file to follow the cursor, as it would have, because
+ * commands such as H and ^F go by where the window is.  The terminal is
+ * brought up to date when the keys that are here have been used.  A
+ * message is always shown.
+ */
+void
+s_update(void)
+{
+	if (stuffed())
+		return;		/* . is repeating a change: draw it whole */
+	if (!t_ahead() || msgbuf[0] || resized) {
+		s_refresh();
+		return;
+	}
+	s_scrollto();
+	stale = 1;
+}
+
+/*
+ * A key is about to be read in the middle of a command.  If ve must
+ * wait for it, and the terminal does not yet show what the keys before
+ * it did (s_update), bring the terminal up to date now.
+ */
+void
+s_catchup(void)
+{
+	if (stale && !t_ahead())
+		s_refresh();
+}
+
+/*
  * Read a line typed on the last row after the prompt character c, for
  * a command or a search.  Put it in line, which holds max bytes.  What
  * is in line at the start is shown as already typed.  Return the
@@ -610,6 +649,7 @@ s_prompt(int c, char *line, int max)
 
 	n = strlen(line);
 	for (;;) {
+		s_catchup();
 		/* show the end of it, if it is longer than the row */
 		w = cols - 2;
 		first = n > w ? n - w : 0;

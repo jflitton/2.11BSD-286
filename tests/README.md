@@ -623,9 +623,13 @@ above cover the rest.
   terminal, of which there is none. The file that `ve`'s blocks go to can be
   made to fill up (`VEFULL`). Each check in `tests/ve/checks` types keys at
   `ve` and gives what it must leave in a file or on the screen. `check.py`
-  works out the screen from what `ve` wrote, as a terminal would. These
-  checks do not show that `ve` runs on the system, which `tests/programs`
-  does.
+  works out the screen from what `ve` wrote, as a terminal would. The
+  checks run twice. The first time `ve` gets the keys one at a time, as
+  when they are typed, and draws the screen after each. The second time
+  it gets them together (`VEAHEAD`), as when text is pasted, and does not
+  draw the screen between them. Both must end with the same file and the
+  same screen. These checks do not show that `ve` runs on the system,
+  which `tests/programs` does.
 
 ## Not done, or not tested
 

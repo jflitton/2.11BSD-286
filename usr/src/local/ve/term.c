@@ -441,6 +441,17 @@ ungetkey(int k)
 }
 
 /*
+ * Return whether the next key is already here: one that was given back,
+ * one of a change being repeated, or one that was read from the
+ * terminal along with the keys before it.  This takes no system call.
+ */
+int
+t_ahead(void)
+{
+	return (ungot >= 0 || stuffpos < nstuff || ipos < icnt);
+}
+
+/*
  * Return whether there is typed input not yet read, or something else
  * to handle before reading more.
  */
