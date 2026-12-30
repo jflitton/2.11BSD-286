@@ -129,6 +129,10 @@ geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
 #   sessions are gone: their rlogind and guest's processes.  They free
 #   their pseudo-terminals some time after the escape, and until then
 #   telnetd may find ttyp0 and ttyp1 still in use.
+# - The user waits 5 seconds before answering root's talk.  talk writes
+#   on the user's terminal first, and leaves its invitation with talkd
+#   after that.  An answer that comes in between finds no invitation, and
+#   then each side calls the other for good.
 # - talk draws with cursor motions.  Its last line, "[Connection
 #   closing. Exiting]", is written over the line before it, starting at
 #   the first character where the two lines differ.
@@ -214,7 +218,7 @@ else
     --type "# " 'sleep 20; echo comsat-body | mail guest' \
     --telnet "comsat-body" '' \
     --type "# " 'talk guest' \
-    --telnet "respond with" 'talk root@pc286' \
+    --telnet "respond with" 'sleep 5; talk root@pc286' \
     --telnet "established" 'hello-from-guest' \
     --type "hello-from-guest" 'hello-from-root' \
     --telnet "hello-from-root" "${CTRLC}" \

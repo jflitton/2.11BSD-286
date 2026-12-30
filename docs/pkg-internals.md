@@ -140,6 +140,16 @@ The command writes `OUTDIR/NAME-VERSION.pkg`, and writes the same bytes
 each time for the same `DIR`. Copy the package to a 286 and install it
 with `pkg add`, or put it in a repository.
 
+A package with a server can bring a script that starts it, in
+`usr/local/etc/rc.d`, with a name that ends in `.sh`. `/etc/rc` runs the
+scripts there as the system starts ([Starting your own
+programs](configuring.md#starting-your-own-programs)). The script should
+start the server only if a variable in `/etc/rc.conf` is `YES`, and work
+if `/etc/rc.conf` doesn't have that variable, because the package can't
+add it. `/etc/rc` has done this since `base-runtime` 1.1p3, so the package
+also has to say `needs base-runtime>=1.1p3`.
+[`uweb.sh`](../usr/src/local/uweb/uweb.sh) is an example.
+
 ## The package list
 
 A repository is a directory that holds packages, a list of them called

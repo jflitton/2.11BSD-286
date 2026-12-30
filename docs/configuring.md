@@ -178,7 +178,7 @@ doesn't start the server by itself:
 | `timed` | the clock, from other machines that run `timed` | |
 | `ntpd` | the clock, from the machines in `/etc/ntp.conf` | `ntp` |
 | `sendmail` | mail from other machines ([mail](#mail)) | |
-| `uweb` | the web server ([serving web pages](#serving-web-pages)) | `uweb` |
+| `uweb` | the web server, whose line you add yourself ([serving web pages](#serving-web-pages)) | `uweb` |
 | `lpd` | the printer spooler ([printers](#printers)) | `lp` |
 | `accounting` | a record of each command as it ends, for `lastcomm` and `sa` | `acct` |
 
@@ -252,8 +252,9 @@ notes](../usr/src/local/wget/README.286) say more.
 
 `uweb` is a small web server. Alan Cox wrote it for 2.11BSD on the PDP-11.
 Install it with `pkg install uweb`. Then open `/etc/rc.conf` in an editor
-and change `uweb=NO` to `uweb=YES`, so that it starts each time the system
-starts. To start it now, without waiting for that, type this as root:
+and add the line `uweb=YES` at the end, so that it starts each time the
+system starts. To start it now, without waiting for that, type this as
+root:
 
 ```sh
 /usr/local/uweb
@@ -269,8 +270,8 @@ able to read each file, so if the browser says 403 Forbidden, use `chmod`:
 chmod 644 /var/www/docs/index.html
 ```
 
-You can also share a directory without writing a page for it. Change the
-next line of `/etc/rc.conf` to `uwebflags=-X`, and a browser that opens a
+You can also share a directory without writing a page for it. Add the line
+`uwebflags=-X` to `/etc/rc.conf` too, and a browser that opens a
 directory with no `index.html` gets a list of the files there. Without `-X`
 it is told that the page was not found. To keep one directory's list
 private, use `chmod o-r` on the directory. Its files can still be fetched

@@ -174,7 +174,9 @@ if [ "$from" = diskette ]; then
     fi
     served=served.proto
 fi
-python3 -I "$top/tools/pkg-base.py" packages "$served" 1 repo/All >/dev/null
+# Version 2, because a package may need a base- package of a 1.x version or
+# later (NEEDS in pkg-base.py).
+python3 -I "$top/tools/pkg-base.py" packages "$served" 2 repo/All >/dev/null
 python3 -I "$top/tools/pkg-self.py" package "$(dirname "$proto")/dest" \
     repo/All >/dev/null
 python3 -I -c 'import importlib.util, sys
@@ -450,7 +452,7 @@ fi
 if ! grep -q "UNIX (pc286)" "$serial" ||
     ! grep -q "^netinstall: check $check" "$serial" ||
     [ "$(tr -d '\r' < "$serial" |
-        sed -n 's/^base-kernel-1: checksum mismatch for //p' | sort |
+        sed -n 's/^base-kernel-2: checksum mismatch for //p' | sort |
         tr '\n' ' ')" != "$changed" ] ||
     [ "$(tr -d '\r' < "$serial" | grep -c '^[a-z0-9-]*-1: ')" != \
         "$(echo $changed | wc -w | tr -d ' ')" ]; then

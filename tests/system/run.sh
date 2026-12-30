@@ -365,7 +365,7 @@ $services$services$services${CTRLD}" \
     --type "waited" 'ls -l /tmp/gat /tmp/gcron; atq; echo cronlog-`grep -c "(guest) CMD (date" /usr/adm/cron`; echo tabs-`ls /var/cron/tabs`; echo "cr""on-done"' \
     --type "cron-done" 'logger -p authpriv.info -t test "pri""vate"; sleep 2; echo priv-`grep -c "test: private" /usr/adm/authlog`-`grep -c "test: private" /usr/adm/messages`; ls -l /etc/gedit /usr/adm/authlog; echo "ged-`cat /etc/gedit`"; echo "lo""gs"' \
     --type "logs" 'sed -n "s/.*sudo: *guest : /alog /p" /usr/adm/authlog; echo "msgs-`grep -c sudo: /usr/adm/messages`"; echo "mail-`grep -c SECURITY /usr/spool/mail/root`"; echo "su""do-done"' \
-    --type "sudo-done" 'mkdir /usr/local/etc /usr/local/etc/rc.d; cd /usr/local/etc/rc.d; echo "echo one >/tmp/rcd; exit 1" >1.sh; echo "if then" >2.sh; echo "echo no >>/tmp/rcd" >3.sh.pkgnew; echo "ma""de-1"' \
+    --type "sudo-done" 'cd /usr/local/etc/rc.d; echo "echo one >/tmp/rcd; exit 1" >1.sh; echo "if then" >2.sh; echo "echo no >>/tmp/rcd" >3.sh.pkgnew; echo "ma""de-1"' \
     --type "made-1" "echo 'echo rcd-\$screen_off >>/tmp/rcd; echo -n \" four\"' >4.sh; echo 'sleep 9999 & echo local-\$screen_off >>/tmp/rcd; exit 1' >/etc/rc.local; cd /; echo \"ma\"\"de-2\"" \
     --type "made-2" 'sleep 5; who; cat /tmp/k; kill `ps ax | grep "[c]ron *$" | sed "s/^ *//;s/ .*//"`; date -u 3102030405 >/dev/null; echo "cad-n""ow" >/dev/console' \
     --key "*cad-now" '{Ctrl-Alt-Del}' \

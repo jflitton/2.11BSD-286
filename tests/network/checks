@@ -58,6 +58,9 @@ and none of the ways out of docs may work: two slashes, "..", and a
 symbolic link.  The request for /split comes in two packets.  uWeb 1.1
 never answered such a request if it was for a page that does not exist.
 A client that sends back the date of the page must get 304 and no page.
+uweb-start runs uweb.sh, which /etc/rc runs as the system starts, with
+the variables that /etc/rc.conf would give it.  It must start uweb only
+for uweb=YES, and name uweb on the console only if uweb started.
 In uweb-list, uweb -X lists directories with no index.html.  The names in
 odd have characters that HTML and addresses give a meaning to, and one of
 them is as long as a name can be.  nc asks for each address in odd's list
@@ -595,6 +598,19 @@ char **argv;
 		printf("%ld bytes, %d times\n", sizes[j], count[j]);
 	exit(0);
 }
+== uweb-start
+mkdir docs; echo page > docs/index.html; rc=/usr/local/etc/rc.d/uweb.sh
+(. $rc); (uweb=NO; . $rc); ps ax | grep -c "[u]web -p"
+(uweb=YES uwebflags="-p 8000 `pwd`/docs"; . $rc; echo .); sleep 2
+/usr/local/wget -q -O - http://localhost:8000/ | cat
+kill `cat /var/run/uweb.pid`; sleep 1
+(uweb=YES uwebflags="-p 8000 `pwd`/none"; . $rc; echo .)
+--
+0
+ uweb.
+page
+uweb: /tmp/w/none: No such file or directory
+.
 == uweb-list
 mkdir docs docs/own docs/shut docs/odd docs/odd/deep docs/none; echo own > docs/own/index.html
 chmod 711 docs/shut; echo seen > docs/shut/file; cd docs/odd; amp='&&&&&&&&&&&&&&&&&&&&'

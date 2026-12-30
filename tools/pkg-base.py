@@ -173,23 +173,24 @@ MESSAGES = {
         'To start ntpd when the system starts, name the machines to take the time from',
         'in /etc/ntp.conf and set ntpd=YES in /etc/rc.conf.'],
     'uweb': [
-        'To start uweb when the system starts, set uweb=YES in /etc/rc.conf.  Its pages',
-        'are in /var/www/docs.'],
+        'To start uweb when the system starts, add the line uweb=YES to /etc/rc.conf.',
+        'Its pages are in /var/www/docs.'],
     'learn': [
         'The lessons on C need the C compiler: pkg install cc.  The lessons on eqn and',
         'macros need nroff: pkg install text.'],
 }
 
 # The packages a package needs, which pkg installs with it and won't delete
-# while it is installed.  A base- package needs none: the base- packages are
-# always all there.  Only the lessons of learn named in its message need
-# more, so learn has no line here.  A package that needs a file as it is from
-# some version on names it with that version, 'base-runtime>=1.2'.
+# while it is installed.  A base- package needs none.  The base- packages are
+# always all there, so one is named here only with the version that a package
+# has to have.  Only the lessons of learn named in its message need more, so
+# learn has no line here.
 NEEDS = {
     'cc': ['include', 'clibs'],         # cc reads the headers, ld the libraries
     'fortran': ['cc'],                  # f77 runs cc, c1, c2, as and ld
     'writing': ['text'],                # refer is for nroff, and reads its eign
     'games': ['dict'],                  # hangman, boggle and words read the words
+    'uweb': ['base-runtime>=1.1p3'],    # its /etc/rc runs /usr/local/etc/rc.d
     # The C library's system calls are made from the kernel's table of
     # them, sys/sys/init_sysent.c (docs/building-on-the-286.md).
     'src-clibs': ['src-kernel'],
@@ -333,7 +334,7 @@ RULES = [
                      'mwrite')),
     ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
     ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
-    ('uweb', ['usr/local/uweb', 'var/www']),
+    ('uweb', ['usr/local/uweb', 'usr/local/etc/rc.d/uweb.sh', 'var/www']),
     ('base-sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
      ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise

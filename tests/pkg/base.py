@@ -181,7 +181,7 @@ def recorded(top):
 def unreadable(proto):
     """What pkg check, run by a user here, says of the files the proto's
     modes give no one to read: root, on the system, reads them"""
-    return sorted('%s-1: can\'t read /%s\n' % (name, m.rel)
+    return sorted('%s-2: can\'t read /%s\n' % (name, m.rel)
                   for name, ms in pkg_base.cut(pkg_base.read_proto(proto)).items()
                   for m in ms if m.kind == 'f' and not m.mode & 0o400)
 
@@ -241,16 +241,21 @@ def needed(proto):
 
 
 def unknown(proto):
-    """The settings the packages' messages name that /etc/rc.conf doesn't have
-    turned off, or longer lines than a screen's, as lines"""
+    """The settings the packages' messages name that nothing knows, or longer lines
+    than a screen's, as lines.  /etc/rc.conf has a setting turned off, or the package's
+    own script in /usr/local/etc/rc.d takes it as off when /etc/rc.conf does not have it"""
     conf = next(open(m.src).read() for m in pkg_base.read_proto(proto)
                 if m.rel == 'etc/rc.conf')
+    own = {name: ''.join(open(m.src).read() for m in ms
+                         if m.rel.startswith('usr/local/etc/rc.d/') and m.kind == 'f')
+           for name, ms in pkg_base.cut(pkg_base.read_proto(proto)).items()}
     out = []
     for name, lines in pkg_base.MESSAGES.items():
         out += ['%s: too long: %s' % (name, l) for l in lines if len(l) > 79]
         out += ['%s: %s=NO is not in /etc/rc.conf' % (name, v)
                 for v in re.findall(r'(\w+)=YES', ' '.join(lines))
-                if not re.search('(?m)^%s=NO$' % v, conf)]
+                if not re.search('(?m)^%s=NO$' % v, conf) and
+                '"${%s-NO}" = YES' % v not in own[name]]
     return out
 
 
@@ -259,14 +264,14 @@ def main():
         remove(WORK)
     os.makedirs(WORK)
     v1 = os.path.join(WORK, 'v1')
-    made = tool('packages', PROTO, '1', v1).split()
+    made = tool('packages', PROTO, '2', v1).split()
     check(len(made) == len(pkg_base.PACKAGES), 'a package for each of the system\'s', made)
     found = needed(PROTO)
     check(not found, 'no program needs a package that its own does not name',
           '\n'.join(found))
     os.makedirs(ROOT)
     found = unknown(PROTO)
-    check(not found, 'what the packages\' messages say to set is in /etc/rc.conf',
+    check(not found, 'what the packages\' messages say to set is a setting',
           '\n'.join(found))
     bad = install(made)
     check(not bad, 'pkg installs them all', '\n'.join(bad))
@@ -280,7 +285,7 @@ def main():
     check(code == (1 if want else 0) and sorted(out.splitlines(True)) == want,
           'pkg check passes, but for what only root can read', out)
     code, out = pkg('info')
-    check(code == 0 and out.count('\n') == len(made) and 'base-runtime-1 ' in out,
+    check(code == 0 and out.count('\n') == len(made) and 'base-runtime-2 ' in out,
           'pkg info lists them', out)
     images = os.path.join(WORK, 'records')
     tool('records', v1, images)
@@ -317,9 +322,9 @@ def main():
     with open(proto2, 'w') as f:
         f.writelines(lines)
     v2 = os.path.join(WORK, 'v2')
-    made2 = [os.path.basename(p) for p in tool('packages', proto2, '1p1', v2, v1).split()]
-    new = sorted(p for p in made2 if p.endswith('-1p1.pkg'))
-    check(new == ['base-kernel-1p1.pkg', 'base-runtime-1p1.pkg'] and
+    made2 = [os.path.basename(p) for p in tool('packages', proto2, '2p1', v2, v1).split()]
+    new = sorted(p for p in made2 if p.endswith('-2p1.pkg'))
+    check(new == ['base-kernel-2p1.pkg', 'base-runtime-2p1.pkg'] and
           len(made2) == len(made), 'a patch makes again only what changed', made2)
     mine = 'my own rc.conf\n'
     with open(os.path.join(ROOT, 'etc', 'rc.conf'), 'w') as f:
@@ -351,17 +356,17 @@ def main():
 
     # a release that gives every package its version
     v3 = os.path.join(WORK, 'v3')
-    made3 = tool('packages', '--all', proto2, '2', v3, v2).split()
-    check(len(made3) == len(made) and all(p.endswith('-2.pkg') for p in made3),
+    made3 = tool('packages', '--all', proto2, '3', v3, v2).split()
+    check(len(made3) == len(made) and all(p.endswith('-3.pkg') for p in made3),
           'with --all every package has the new version', made3)
     check(all(pkg_base.times(p) == pkg_base.times(pkg_base.newest(
-        v2, os.path.basename(p)[:-len('-2.pkg')])) for p in made3),
+        v2, os.path.basename(p)[:-len('-3.pkg')])) for p in made3),
           'the files, which are the same, keep their times')
     os.unlink(root('etc/rc.conf.pkgnew'))
     bad = install(made3)
     check(not bad, 'pkg upgrades them all', '\n'.join(bad))
     code, out = pkg('info')
-    check(code == 0 and len(re.findall(r'(?m)^\S+-2 ', out)) == len(made3),
+    check(code == 0 and len(re.findall(r'(?m)^\S+-3 ', out)) == len(made3),
           'pkg info shows the new version of each', out)
     check(open(root('etc/rc.conf')).read() == mine and
           open(root('etc/hosts')).read() == hosts and
@@ -369,13 +374,13 @@ def main():
           not os.path.exists(root('etc/hosts.pkgnew')),
           'the config files changed here are left as they are')
     v4 = os.path.join(WORK, 'v4')
-    made4 = tool('packages', '--all', proto2, '2', v4, v3).split()
+    made4 = tool('packages', '--all', proto2, '3', v4, v3).split()
     check([contents(p) for p in made4] == [contents(p) for p in made3],
           'the same version made again is the same files')
 
     # the sources
     s1 = os.path.join(WORK, 's1')
-    made = tool('packages', '--src', SRCPROTO, '1', s1).split()
+    made = tool('packages', '--src', SRCPROTO, '2', s1).split()
     check(len(made) == len(pkg_base.SRC_PACKAGES), 'a package for each of the sources\'',
           made)
     os.makedirs(SRCROOT)
@@ -400,12 +405,12 @@ def main():
         f.writelines(lines)
     s2 = os.path.join(WORK, 's2')
     before = int(time.time())
-    made2 = [os.path.basename(p) for p in tool('packages', '--src', src2, '1p1', s2, s1).split()]
-    new = [p for p in made2 if p.endswith('-1p1.pkg')]
-    check(new == ['src-runtime-1p1.pkg'], 'a patch makes again only the package it is in',
+    made2 = [os.path.basename(p) for p in tool('packages', '--src', src2, '2p1', s2, s1).split()]
+    new = [p for p in made2 if p.endswith('-2p1.pkg')]
+    check(new == ['src-runtime-2p1.pkg'], 'a patch makes again only the package it is in',
           made2)
-    was = pkg_base.times(os.path.join(s1, 'src-runtime-1.pkg'))
-    now = pkg_base.times(os.path.join(s2, 'src-runtime-1p1.pkg'))
+    was = pkg_base.times(os.path.join(s1, 'src-runtime-2.pkg'))
+    now = pkg_base.times(os.path.join(s2, 'src-runtime-2p1.pkg'))
     check(now['usr/src/bin/cat.c'][1] >= before and
           all(now[k][1] == was[k][1] for k in now if k != 'usr/src/bin/cat.c'),
           'the file it changed has the time now, the others theirs',

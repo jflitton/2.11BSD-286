@@ -28,9 +28,9 @@ it sends the files in
 .BR /var/www/docs .
 It runs in the background until it is killed.
 .PP
-To start it each time the system starts, put
+To start it each time the system starts, add the line
 .B uweb=YES
-in
+to
 .BR /etc/rc.conf .
 Options and a directory can be given there too, in
 .BR uwebflags .
@@ -184,7 +184,7 @@ To try your pages without being the super-user:
 .fi
 .RE
 .PP
-To list directories each time the system starts, put these lines in
+To list directories each time the system starts, add these lines to
 .BR /etc/rc.conf :
 .PP
 .RS

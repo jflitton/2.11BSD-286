@@ -8,7 +8,8 @@ This is Alan Cox's uWeb 1.1, which he wrote for 2.11BSD on the PDP-11.
 He attached it to issue #103 of this port in December 2026. The files in
 his archive are dated 2013 and 2014. README, COPYING and uweb.c are his
 files here, and html/index.html is his page with a longer text. The
-Makefile and uweb.8 are this port's own.
+Makefile, uweb.8 and uweb.sh are this port's own. /etc/rc runs uweb.sh,
+which starts uWeb with the system if /etc/rc.conf has uweb=YES.
 
 One process answers every client. It waits in select for whichever client
 is ready next, and gives each one a block of its file at a time. NCSA's
