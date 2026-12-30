@@ -242,6 +242,13 @@ able to read each file, so if the browser says 403 Forbidden, use `chmod`:
 chmod 644 /var/www/docs/index.html
 ```
 
+You can also share a directory without writing a page for it. Change the
+next line of `/etc/rc.conf` to `uwebflags=-X`, and a browser that opens a
+directory with no `index.html` gets a list of the files there. Without `-X`
+it is told that the page was not found. To keep one directory's list
+private, use `chmod o-r` on the directory. Its files can still be fetched
+by anyone who knows their names.
+
 `uweb` only sends files. It has no TLS, so an address that begins with
 `https://` doesn't work, and it doesn't run programs or take forms. It
 records each request in `/usr/adm/daemonlog`. `man uweb` says how to use

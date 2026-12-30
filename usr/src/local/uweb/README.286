@@ -13,7 +13,7 @@ Makefile and uweb.8 are this port's own.
 One process answers every client. It waits in select for whichever client
 is ready next, and gives each one a block of its file at a time. NCSA's
 httpd, the usual server of the time, starts a process for each request.
-uWeb is a small-model program with 23K of code and 12K of data.
+uWeb is a small-model program with 24K of code and 13K of data.
 
 The changes in uweb.c are marked 80286. Most of them fix bugs that are
 not special to the 286, since anyone who can reach the machine can send
@@ -43,6 +43,9 @@ These are bugs in 1.1 that are fixed:
   whole machine off the network, because the data queued for them used up
   the mbufs. With 12 such clients, even ping stopped. A connection now
   queues 2K at most, not 4K, and a file is sent as fast as before.
+- A client that had read nothing for a minute was dropped, but the kernel
+  kept the data queued for it, waiting for it to read again. The next such
+  clients used up the rest of the mbufs. That data is now thrown away.
 - With every place taken, a client that was slow to read its file was
   dropped after 5 seconds. That limit is now only for a client that has
   not finished its request.
@@ -70,8 +73,18 @@ These are new here:
   as DOS writes them, counts too.
 - With no client connected, uWeb sleeps until one comes. It woke every
   five seconds.
+- A browser that has a file already sends back the date that came with it.
+  If the file still has that date, uWeb answers 304 and does not send it
+  again. NCSA's httpd works out which date is later. uWeb only looks
+  whether they are the same, so it need not read the three ways of writing
+  a date that HTTP allows. Any other date gets the whole file.
+- With -X, uWeb lists a directory that has no index.html. The option is
+  the one that NetBSD's httpd has for this. A list needs one open file, as
+  a page does, and is not kept in memory: uWeb remembers the last name that
+  it sent, and looks through the directory for the ones that follow. A list
+  of 300 files takes the 286 in 86Box about 4 seconds, and ls -l takes 3.
 
-uWeb has no TLS, no CGI and no directory listings.
+uWeb has no TLS and no CGI.
 
-tests/network runs uWeb with wget and nc as its clients, and with 16
-clients at once.
+tests/network runs uWeb with wget and nc as its clients, with 16 clients
+at once, and with directories to list.

@@ -7,7 +7,7 @@ uweb \- a small web server
 .SH SYNOPSIS
 .B /usr/local/uweb
 [
-.B \-dq
+.B \-Xdq
 ] [
 .B \-p
 .I port
@@ -43,12 +43,22 @@ in the directory, and
 .B http://machine/pics/
 shows
 .BR pics/index.html .
-A directory without an
-.B index.html
-is not listed: the browser is told that it was not found.
+If a directory has no
+.BR index.html ,
+the browser is told that it was not found.
+With
+.B \-X
+it gets a list of the files there instead.
 .PP
 The options are:
 .TP 10
+.B \-X
+List a directory that has no
+.BR index.html ,
+with the size and date of each file.
+Names that begin with a dot are left out, but anyone who knows such a name
+can still fetch the file.
+.TP
 .B \-d
 Stay in the foreground, and show each request on the terminal too.
 .TP
@@ -92,6 +102,17 @@ changes this:
 .fi
 .RE
 .PP
+With
+.BR \-X ,
+a directory that not everyone can read is not listed either.
+Its files can still be fetched by name:
+.PP
+.RS
+.nf
+# chmod o\-r /var/www/docs/pics
+.fi
+.RE
+.PP
 Any other user can run
 .I uweb
 too, with a port above 1023.
@@ -131,8 +152,11 @@ Dec 29 15:06:51  uweb[107]: 192.168.0.12 "GET /index.html" 200 254
 .RE
 .PP
 The last two numbers are the result and the size of the file.
-200 is a file that was sent, 301 a directory asked for without its last
-slash, 403 a file that
+200 is a file that was sent, or a directory's list, whose size is given
+as 0.
+304 is a file that the browser has already and that has not changed since,
+so it was not sent again.
+301 is a directory asked for without its last slash, 403 a file that
 .I uweb
 may not read, and 404 one that does not exist.
 .SH FILES
@@ -157,6 +181,16 @@ To try your pages without being the super-user:
 .RS
 .nf
 % /usr/local/uweb \-d \-p 8080 $HOME/pages
+.fi
+.RE
+.PP
+To list directories each time the system starts, put these lines in
+.BR /etc/rc.conf :
+.PP
+.RS
+.nf
+uweb=YES
+uwebflags=\-X
 .fi
 .RE
 .SH "SEE ALSO"

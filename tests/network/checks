@@ -57,6 +57,14 @@ root directory.  In uweb, wget follows the redirect from /sub to /sub/,
 and none of the ways out of docs may work: two slashes, "..", and a
 symbolic link.  The request for /split comes in two packets.  uWeb 1.1
 never answered such a request if it was for a page that does not exist.
+A client that sends back the date of the page must get 304 and no page.
+In uweb-list, uweb -X lists directories with no index.html.  The names in
+odd have characters that HTML and addresses give a meaning to, and one of
+them is as long as a name can be.  nc asks for each address in odd's list
+as it stands there, and must get that file; it asks for ../ too, which a
+browser would work out for itself, and which uweb refuses.  The list of
+none, with 150 names, is longer than uweb can send at once, and must have
+the names that ls has.
 In uweb-many, 16 clients are connected at once (many.c), but uweb has
 files for only 12, and the others must wait for theirs.  uWeb 1.1 told
 them that the page did not exist, or closed the connection.
@@ -455,6 +463,10 @@ do echo $i `(echo "HEAD $i HTTP/1.0"; echo) | nc -w 10 localhost 8000 | sed 1q |
 (echo "GET /split HTTP/1.1"; sleep 2; echo "Host: x"; echo) | nc -w 10 localhost 8000 | tr -d '\015'
 long=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; long=$long$long$long$long$long$long$long
 (echo "GET /$long HTTP/1.1"; echo) | nc -w 10 localhost 8000 | sed 1q | tr -d '\015'
+date=`(echo "HEAD / HTTP/1.0"; echo) | nc -w 10 localhost 8000 | sed -n 's/^Last-Modified: //p' | tr -d '\015'`
+for i in "$date" "Thu, 01 Jan 1970 00:00:00 GMT" "$date; length=6"
+do (echo "GET / HTTP/1.0"; echo "if-modified-since: $i"; echo) | nc -w 10 localhost 8000 |
+tr -d '\015' | sed 's/: .*[0-9] GMT/: DATE/'; done
 kill `cat /var/run/uweb.pid`; sleep 1; ps ax | grep "[u]web -p"
 grep 'uweb\[' /usr/adm/daemonlog | sed 's/.*uweb\[[0-9]*\]: //' | sed 's/aaa*/LONG/'
 --
@@ -486,6 +498,24 @@ or maybe I just hate you.
 </body>
 </html>
 HTTP/1.1 414 Request-URI Too Long
+HTTP/1.1 304 Not Modified
+Connection: close
+Date: DATE
+Last-Modified: DATE
+
+HTTP/1.1 200 OK
+Connection: close
+Date: DATE
+Content-type: text/html
+Last-Modified: DATE
+Content-Length: 6
+
+front
+HTTP/1.1 304 Not Modified
+Connection: close
+Date: DATE
+Last-Modified: DATE
+
 serving /tmp/w/docs on port 8000
 127.0.0.1 "GET /" 200 6
 127.0.0.1 "GET /sub" 301 0
@@ -501,6 +531,10 @@ serving /tmp/w/docs on port 8000
 127.0.0.1 "POST /" 501 0
 127.0.0.1 "GET /split" 404 0
 127.0.0.1 "GET /LONG" 414 0
+127.0.0.1 "HEAD /" 200 6
+127.0.0.1 "GET /" 304 0
+127.0.0.1 "GET /" 200 6
+127.0.0.1 "GET /" 304 0
 =file many.c
 /* many PORT PATH N: connect N times, ask for PATH on every connection
    but finish no request, then finish each and read its answer.  Print
@@ -561,6 +595,66 @@ char **argv;
 		printf("%ld bytes, %d times\n", sizes[j], count[j]);
 	exit(0);
 }
+== uweb-list
+mkdir docs docs/own docs/shut docs/odd docs/odd/deep docs/none; echo own > docs/own/index.html
+chmod 711 docs/shut; echo seen > docs/shut/file; cd docs/odd; amp='&&&&&&&&&&&&&&&&&&&&'
+echo one > b; echo three > 'a <i>&"%41"?#.txt'; echo deep > deep/x:y; echo no > .dot; ln -s /etc/passwd link
+echo long > "$amp$amp$amp&&&"; cd ../none; i=100; while [ $i -lt 250 ]; do >n$i; i=`expr $i + 1`; done; cd ../..
+/usr/local/uweb -X -p 8000 `pwd`/docs; sleep 2
+for i in / '/odd/?<script>'
+do /usr/local/wget -q -O - "http://localhost:8000$i" | sed 's/[0-9]*-[A-Z][a-z]*-[0-9]* ..:../DATE/' | tee list; done
+sed -n 's/^<a href="\([^"]*\)">.*/\1/p' list | while read i
+do (echo "GET /odd/$i HTTP/1.0"; echo) | nc -w 10 localhost 8000 | tr -d '\015' | sed -n '1p;$p'; done
+/usr/local/wget -q -O - http://localhost:8000/none | sed -n 's/^<a href="\(n[0-9]*\)">\1<.* 0$/\1/p' > got
+ls docs/none | cmp - got; wc -l < got
+for i in /odd /own/ /shut/ /shut/file /odd/b/ /odd/link /odd/.. /gone/
+do echo $i `(echo "HEAD $i HTTP/1.0"; echo) | nc -w 10 localhost 8000 | sed 1q | tr -d '\015'`; done
+kill `cat /var/run/uweb.pid`
+--
+<html>
+<head><title>Index of /</title></head>
+<body>
+<h1>Index of /</h1>
+<pre>
+<a href="none/">none/</a>                                   DATE          -
+<a href="odd/">odd/</a>                                    DATE          -
+<a href="own/">own/</a>                                    DATE          -
+<a href="shut/">shut/</a>                                   DATE          -
+</pre>
+</body>
+</html>
+<html>
+<head><title>Index of /odd/</title></head>
+<body>
+<h1>Index of /odd/</h1>
+<pre>
+<a href="../">../</a>
+<a href="%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26%26">&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;</a> DATE          5
+<a href="a%20%3Ci%3E%26%22%2541%22%3F%23.txt">a &lt;i&gt;&amp;"%41"?#.txt</a>                       DATE          6
+<a href="b">b</a>                                       DATE          4
+<a href="deep/">deep/</a>                                   DATE          -
+</pre>
+</body>
+</html>
+HTTP/1.1 404 Not Found
+</html>
+HTTP/1.1 200 OK
+long
+HTTP/1.1 200 OK
+three
+HTTP/1.1 200 OK
+one
+HTTP/1.1 200 OK
+</html>
+     150
+/odd HTTP/1.1 301 Moved Permanently
+/own/ HTTP/1.1 200 OK
+/shut/ HTTP/1.1 403 Forbidden
+/shut/file HTTP/1.1 200 OK
+/odd/b/ HTTP/1.1 404 Not Found
+/odd/link HTTP/1.1 404 Not Found
+/odd/.. HTTP/1.1 404 Not Found
+/gone/ HTTP/1.1 404 Not Found
 == uweb-many
 mkdir docs; dd if=/mnt/d/big.bin of=docs/part bs=1000 count=2 2>/dev/null
 cc -o many /mnt/d/many.c

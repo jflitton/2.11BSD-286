@@ -384,7 +384,9 @@ above cover the rest.
   `ftpd`, follows links, and fetches an `https` URL through a proxy on the
   host. `uweb` serves pages to `wget` and `nc`. It must refuse every request
   for a file outside its directory, and make clients wait when it has no
-  files left to open for them. `tinyirc` talks to an IRC server on the host
+  files left to open for them. It must not send a file again to a client
+  that has it, and it lists directories, one of them with names that HTML
+  and addresses give a meaning to. `tinyirc` talks to an IRC server on the host
   (`tests/network/ircd.py`), which sends it lines that are too long, cut
   short or full of control characters, refuses a nick, and drops the
   connection. Mail is sent, read, received by SMTP and fetched by POP3.
