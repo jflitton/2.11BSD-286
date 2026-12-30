@@ -19,7 +19,8 @@
 # the machine's free memory between them and check that it holds what
 # they wrote (hog.c in tests/soak/checks), so the system has to swap.
 # Each cycle ends with the work file system unmounted and checked by
-# fsck.
+# fsck.  cron runs, but without the nightly, weekly and monthly jobs of
+# /etc/crontab (soak.sh says why).
 #
 # Between cycles, with nothing running, the system prints its counters:
 # how full the kernel's tables are, the swap space used and the memory
