@@ -235,6 +235,23 @@ tcp_timers(tp, timer)
 	 */
 	case TCPT_PERSIST:
 		tcpstat.tcps_persisttimeo++;
+		/*
+		 * 80286: The data that waits here for the other end to open
+		 * its window holds mbufs.  Drop the connection if the other
+		 * end has not answered any of these probes for so long that
+		 * it must be gone, as 4.4BSD does.  If no process has the
+		 * socket open any more, drop the connection too when the
+		 * other end answers but takes nothing: after some minutes, or
+		 * after two probes when mbufs are short (mbuf.h).
+		 */
+		if (tp->t_inpcb->inp_socket->so_state & SS_NOFDREF ?
+		    tp->t_rxtshift >= (mbfree < MBSHORT ? 3 : TCP_MAXRXTSHIFT) :
+		    tp->t_rxtshift == TCP_MAXRXTSHIFT &&
+		    tp->t_idle >= tcp_maxidle) {
+			tcpstat.tcps_timeoutdrop++;
+			tp = tcp_drop(tp, ETIMEDOUT);
+			break;
+		}
 		tcp_setpersist(tp);
 		tp->t_force = 1;
 		(void) tcp_output(tp);

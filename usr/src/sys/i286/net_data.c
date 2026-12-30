@@ -37,6 +37,7 @@ int	nmbclusters;
 struct	mbuf *mfree, *mclfree;
 char	mclrefcnt[NMBCLUSTERS + 1];
 int	m_want;
+int	mbwanted;
 
 /* domain.h */
 struct	domain *domains;

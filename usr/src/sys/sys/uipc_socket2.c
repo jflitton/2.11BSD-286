@@ -124,6 +124,16 @@ sonewconn(head)
 
 	if (head->so_qlen + head->so_q0len > 3 * head->so_qlimit / 2)
 		goto bad;
+	/*
+	 * 80286: leave the last mbufs to the connections there are.  First
+	 * have the protocol free what it can do without.
+	 */
+	if (mbfree < MBNOCONN) {
+		if (head->so_proto->pr_drain)
+			(*head->so_proto->pr_drain)();
+		if (mbfree < MBNOCONN)
+			goto bad;
+	}
 	m = m_getclr(M_DONTWAIT, MT_SOCKET);
 	if (m == NULL)
 		goto bad;
@@ -236,6 +246,72 @@ sbselqueue(sb)
 		sb->sb_flags |= SB_COLL;
 	else
 		sb->sb_sel = u.u_procp;
+}
+
+/*
+ * 80286: how many more mbufs sb may hold when they are short (mbuf.h).
+ * This gets less as others take theirs, so that some are left.  An empty
+ * queue always gets one, down to MBKEEP.  sb_mbcnt does not say how many
+ * mbufs sb has, because it counts the clusters too.
+ */
+static
+sbshare(sb)
+	struct sockbuf *sb;
+{
+	register struct mbuf *m, *n;
+	register int i = ((int)mbfree - MBKEEP) / 12;
+
+	if (sb->sb_mb == 0 && i == 0 && mbfree >= MBKEEP)
+		return (1);
+	for (m = sb->sb_mb; m; m = m->m_act)
+		for (n = m; n; n = n->m_next)
+			i--;
+	return (i);
+}
+
+/*
+ * 80286: how many mbufs a process may fill now to send on so.  When there
+ * are none for an empty queue, no acknowledgement will come that wakes the
+ * process, and pfslowtimo() does it.  Datagrams do not stay in the queue,
+ * and must have mbufs for all of the resid bytes.
+ */
+sosendmbufs(so, resid)
+	register struct socket *so;
+	int resid;
+{
+	register int n = mbfree;
+
+	if (sosendallatonce(so)) {
+		n -= MBKEEP / 2;
+		if (n > resid / MLEN)
+			return (n);
+	} else if (n >= MBSHORT || (n = sbshare(&so->so_snd)) > 0)
+		return (n);
+	if (so->so_snd.sb_mb == 0)
+		mbwanted = 1;
+	return (0);
+}
+
+/*
+ * 80286: whether to drop m, which has come in for sb, when mbufs are
+ * short.  A process that is waiting for it, or has read all that came
+ * before (some did if used is set), soon frees them again.  When this is
+ * the first to come, the process may not have got around to waiting.
+ */
+sbrefuse(sb, m, used)
+	register struct sockbuf *sb;
+	register struct mbuf *m;
+	int used;
+{
+	register int n = mbfree;
+
+	if (sb->sb_mb == 0 && (n >= MBKEEP * 2 || n >= MBKEEP / 2 &&
+	    (used || sb->sb_sel || sb->sb_flags & SB_WAIT)))
+		return (0);
+	n = sbshare(sb);
+	for (; m; m = m->m_next)
+		n--;
+	return (n < 0);
 }
 
 /*
@@ -462,7 +538,7 @@ sbappendaddr(sb, asa, m0, rights0)
 		space += m->m_len;
 	if (rights0)
 		space += rights0->m_len;
-	if (space > sbspace(sb))
+	if (space > sbspace(sb) || mbfree < MBSHORT / 2 && sbrefuse(sb, m0, 0))
 		return (0);
 	MGET(m, M_DONTWAIT, MT_SONAME);
 	if (m == 0)

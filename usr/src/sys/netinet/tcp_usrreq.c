@@ -384,7 +384,12 @@ tcp_attach(so)
 	struct inpcb *inp;
 	int error;
 
-	error = soreserve(so, tcp_sendspace, tcp_recvspace);
+	/*
+	 * 80286: A connection that starts when mbufs are short (mbuf.h) is
+	 * offered one segment at a time, half of this space (tcp_output).
+	 */
+	error = soreserve(so, tcp_sendspace,
+	    mbfree < MBSHORT ? tcp_recvspace / 2 : tcp_recvspace);
 	if (error)
 		return (error);
 	error = in_pcballoc(so, &tcb);

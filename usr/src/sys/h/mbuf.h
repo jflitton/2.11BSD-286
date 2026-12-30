@@ -109,6 +109,31 @@ struct mbuf {
 #define	M_COPYALL	077776
 
 /*
+ * 80286: The network cannot free an mbuf without having one.  What a
+ * connection has sent is freed when the acknowledgement comes in, and
+ * that is a packet, which needs an mbuf itself.  So connections that make
+ * no progress, because the other end or the process has stopped reading,
+ * must not be able to hold all of the mbufs.  As fewer are free, less is
+ * given out.  These are the numbers of free mbufs:
+ *
+ * below MBSHORT  a connection may hold only its share of them (sbshare),
+ *		  of what it has to send (sosendmbufs) and of what has
+ *		  come in for a process that does not read (sbrefuse).
+ *		  The other end may send only one segment until the
+ *		  process reads it (tcp_output).  A connection that no
+ *		  process has open any more, and whose other end takes
+ *		  nothing, is dropped sooner (tcp_timers).
+ * below MBNOCONN new connections from other machines are refused
+ *		  (sonewconn).  This machine can still open its own.
+ * below MBKEEP	  a process gets none to send with, nor a new socket.
+ *		  These are for packets coming in, and the answers.
+ */
+#define	mbfree		mbstat.m_mtypes[MT_FREE]
+#define	MBSHORT		(NMBUFS / 2)
+#define	MBNOCONN	(MBKEEP * 2)
+#define	MBKEEP		(NMBUFS / 16)
+
+/*
  * m_pullup will pull up additional length if convenient;
  * should be enough to hold headers of second-level and higher protocols. 
  */
@@ -214,6 +239,7 @@ extern int	nmbclusters;
 extern struct	mbuf *mfree, *mclfree;
 extern char	mclrefcnt[NMBCLUSTERS + 1];
 extern int	m_want;
+extern int	mbwanted;		/* 80286: see sosendmbufs() */
 struct	mbuf *m_get(),*m_getclr(),*m_free(),*m_more(),*m_copy(),*m_pullup();
 
 /*

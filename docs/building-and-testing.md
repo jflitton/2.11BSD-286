@@ -198,6 +198,7 @@ the automation socket.
 | `cron` or `crontab` | `ONLY=cron-second` of `tests/programs`, and `ONLY=cron` of `tests/network` | ¼ minute each, 3 when the build rebuilds every program |
 | `ntp`, or `/etc/rc` setting the clock with it | `ONLY=ntpset` of `tests/network` | ¾ minute, 8 when the build rebuilds every program |
 | an Ethernet card's driver, `dhclient`, or `netsetup` | `tests/network` with that card's `NETCARD` (`ne2k8`, `3c503`, `3c509b` or `3c529`), or its `dhclient` check alone with `ONLY=dhclient`; `tests/netinstall` for `netsetup` and for `dhclient` on the install diskette, and again with `ADDRESS=typed` for `install` with typed addresses; `ONLY=netsetup` of `tests/programs` for the files `netsetup` writes | ¾ minute each, 8 when the build rebuilds every program; 4½ minutes |
+| the network's buffers, TCP, or the kernel's sockets | `ONLY=stall-send,stall-recv,stall-killed,stall-refused` of `tests/network`, then all of `tests/network` | ¾ minute, 8 when the build rebuilds every program; 1½ minutes |
 | SLIP, `slattach`, or the serial port driver | `tests/slip` | 3½ minutes |
 | the serial port driver, where the kernel prints on a terminal's port or a port is closed | `tests/serial` | ¼ minute |
 | which device `/dev/console` is, `/boot`'s options, or which lines `init` starts logins on | `tests/console`; `tests/netinstall` for the install diskette | ½ minute, 8 minutes when the build rebuilds every program; 6½ minutes |
