@@ -94,6 +94,39 @@ s_line(long n)
 		dirty[(int)(n - scrtop)] = 1;
 }
 
+/*
+ * Lines a to b look different though their text is the same: the visual
+ * area has moved over them.  Redraw those of them that the terminal
+ * shows.
+ */
+void
+s_lines(long a, long b)
+{
+	register int r, tr = s_textrows();
+	long n;
+
+	if (pend != 1) {
+		if (a < scrtop)
+			a = scrtop;
+		if (b > scrtop + tr - 1)
+			b = scrtop + tr - 1;
+		for (; a <= b; a++)
+			dirty[(int)(a - scrtop)] = 1;
+		return;
+	}
+	/* find the line that each row will show, as s_line does */
+	for (r = 0; r < tr; r++) {
+		n = scrtop + r;
+		if (n >= pend_at) {
+			if (pend_n < 0 && n < pend_at - pend_n)
+				continue;	/* a deleted line: the row goes */
+			n += pend_n;
+		}
+		if (n >= a && n <= b)
+			dirty[r] = 1;
+	}
+}
+
 void
 s_from(long n)
 {

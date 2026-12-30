@@ -163,6 +163,7 @@ extern int	msgattr;
 void	s_init(void);
 void	s_all(void);
 void	s_line(long);
+void	s_lines(long, long);
 void	s_from(long);
 void	s_shift(long, long);
 void	s_refresh(void);

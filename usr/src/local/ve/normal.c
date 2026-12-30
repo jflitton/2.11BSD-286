@@ -1091,22 +1091,73 @@ operator(int op, long count, int hascount, int reg)
 }
 
 /*
+ * Redraw the lines from a's to b's, whichever comes first.
+ */
+static void
+vlines(struct pos *a, struct pos *b)
+{
+	if (a->p_line < b->p_line)
+		s_lines(a->p_line, b->p_line);
+	else
+		s_lines(b->p_line, a->p_line);
+}
+
+/*
+ * Leave visual mode.  The lines of the visual area are drawn again, to
+ * show them as they are without it.  This is done before an operator
+ * changes the file, while the lines still have the numbers they had
+ * when the area was shown.
+ */
+static void
+vend(void)
+{
+	if (mode == M_NORMAL)
+		return;
+	mode = M_NORMAL;
+	vlines(&vstart, &cur);
+}
+
+/*
  * The visual modes: the user moves the cursor, and an operator then
  * works on the text between where it started and where it is now.
+ *
+ * The screen shows the visual area in standout.  After each key, only
+ * the lines that the area gained or lost are drawn again: those between
+ * where the cursor was (pc) and where it is now.  When the area's other
+ * end (pv) or the mode (pm) changed too, they are the lines of the area
+ * as it was and as it is now.
  */
 static void
 visual(int lines)
 {
 	struct mv m;
-	struct pos a, b;
+	struct pos a, b, pv, pc;
 	register int k, c;
 	long count, n;
-	int hascount, reg = 0, isl, from, to, len, r;
+	int hascount, reg = 0, isl, from, to, len, r, pm;
 
 	vstart = cur;
 	mode = lines ? M_VLINE : M_VISUAL;
+	pv = cur;
+	pc = cur;
+	pm = mode;
+	vlines(&cur, &cur);
 	for (;;) {
-		s_from(1L);
+		if (mode != pm || vstart.p_line != pv.p_line ||
+		    vstart.p_col != pv.p_col) {
+			if (mode != pm || cur.p_line != pv.p_line ||
+			    cur.p_col != pv.p_col || vstart.p_line != pc.p_line ||
+			    vstart.p_col != pc.p_col) {
+				vlines(&pv, &pc);
+				vlines(&vstart, &cur);
+			}
+			/* else o changed the ends over: the area is the same */
+		} else if (cur.p_line != pc.p_line ||
+		    cur.p_col != pc.p_col && mode == M_VISUAL)
+			vlines(&pc, &cur);
+		pv = vstart;
+		pc = cur;
+		pm = mode;
 		if (!stuffed())
 			s_refresh();
 		k = key();
@@ -1177,13 +1228,13 @@ visual(int lines)
 		case '>':
 		case '!':
 		op:
-			mode = M_NORMAL;
+			vend();
 			if (!isl && b.p_col < t_len(&buf, b.p_line))
 				b.p_col++;
 			doop(k, reg, &a, &b, isl, (int)count);
 			goto out;
 		case 'J':
-			mode = M_NORMAL;
+			vend();
 			n = b.p_line - a.p_line + 1;
 			if (join(a.p_line, n < 2 ? 2L : n) < 0 && msgbuf[0] == 0)
 				t_bell();
@@ -1195,6 +1246,7 @@ visual(int lines)
 			c = 0;
 			if (k == 'r' && ((c = key()) == ESC || c > 0377))
 				goto out;
+			vend();
 			for (n = a.p_line; n <= b.p_line; n++) {
 				len = t_get(&buf, n, lbuf);
 				from = isl || n > a.p_line ? 0 : a.p_col;
@@ -1215,7 +1267,7 @@ visual(int lines)
 			cur = a;
 			goto out;
 		case ':':
-			mode = M_NORMAL;
+			vend();
 			(void)sprintf(pline, "%ld,%ld", a.p_line, b.p_line);
 			if (s_prompt(':', pline, sizeof (pline)) > 0)
 				ex(pline);
@@ -1245,8 +1297,7 @@ visual(int lines)
 		moved(k, &m);
 	}
 out:
-	mode = M_NORMAL;
-	s_from(1L);
+	vend();
 }
 
 /*

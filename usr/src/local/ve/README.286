@@ -64,7 +64,9 @@ usr/src/local/ve, and compiles with either compiler.
   file by up to half its height, is done with the terminal's scrolling
   region or its insert line and delete line, all the lines in one
   command where the terminal can (screen.c, term.c). A longer move, such
-  as a page, is drawn again. It uses termcap, and knows the usual
+  as a page, is drawn again. In the visual modes, a key that moves the
+  cursor builds again only the rows that the visual area gained or
+  lost, not the whole window. It uses termcap, and knows the usual
   sequences of the cursor keys, Home, End, Insert, Delete, Page Up and
   Page Down, whatever the terminal's entry says. A long line is not
   folded: the window moves sideways.

@@ -1301,3 +1301,353 @@ two
 three
 "five" 5 lines, 24 characters                      1,1           Top
 cursor 1,1
+== screen-visual
+VEROWS=6 VECOLS=60 s 'jV' five
+VEROWS=6 VECOLS=60 s 'jlv' five
+VEROWS=6 VECOLS=60 s 'jVjjk' five
+VEROWS=6 VECOLS=60 s 'jjjvkkj' five
+VEROWS=6 VECOLS=60 s 'jjlvkkjjjjl' five
+VEROWS=6 VECOLS=60 s 'jvjV' five
+VEROWS=6 VECOLS=60 s 'jVjv' five
+VEROWS=6 VECOLS=60 s 'jlvjjo' five
+VEROWS=6 VECOLS=60 s 'jlvjjokh' five
+VEROWS=6 VECOLS=60 s 'Vjjy' five
+VEROWS=6 VECOLS=60 s 'jVjj:\033' five
+VEROWS=6 VECOLS=60 s 'jVj>' five
+VEROWS=6 VECOLS=60 s 'jVjd' five
+VEROWS=6 VECOLS=60 s 'jlvjd' five
+VEROWS=6 VECOLS=60 s 'jVjJ' five
+VEROWS=6 VECOLS=60 s 'jlvjU' five
+VEROWS=6 VECOLS=60 s 'jvj\033jjvk' five
+VEROWS=6 VECOLS=60 s 'jVjv\033' five
+--
+one
+{two }
+three
+four
+five
+-- VISUAL LINE --                        2,1           All
+cursor 2,1
+one
+t{w}o
+three
+four
+five
+-- VISUAL --                             2,2           All
+cursor 2,2
+one
+{two }
+{three }
+four
+five
+-- VISUAL LINE --                        3,1           All
+cursor 3,1
+one
+two
+{three}
+{f}our
+five
+-- VISUAL --                             3,1           All
+cursor 3,1
+one
+two
+t{hree}
+{four}
+{fiv}e
+-- VISUAL --                             5,3           All
+cursor 5,3
+one
+{two }
+{three }
+four
+five
+-- VISUAL LINE --                        3,1           All
+cursor 3,1
+one
+{two}
+{t}hree
+four
+five
+-- VISUAL --                             3,1           All
+cursor 3,1
+one
+t{wo}
+{three}
+{fo}ur
+five
+-- VISUAL --                             2,2           All
+cursor 2,2
+{one}
+{two}
+{three}
+{fo}ur
+five
+-- VISUAL --                             1,1           All
+cursor 1,1
+one
+two
+three
+four
+five
+3 lines yanked                           1,1           All
+cursor 1,1
+one
+two
+three
+four
+five
+                                         4,1           All
+cursor 4,1
+one
+        two
+        three
+four
+five
+                                         2,2-9         All
+cursor 2,9
+one
+four
+five
+~
+~
+                                         2,1           All
+cursor 2,1
+one
+tree
+four
+five
+~
+                                         2,2           All
+cursor 2,2
+one
+two three
+four
+five
+~
+                                         2,4           All
+cursor 2,4
+one
+tWO
+THree
+four
+five
+                                         2,2           All
+cursor 2,2
+one
+two
+three
+{four}
+{f}ive
+-- VISUAL --                             4,1           All
+cursor 4,1
+one
+two
+three
+four
+five
+                                         3,1           All
+cursor 3,1
+== screen-visual-2
+VEROWS=6 VECOLS=60 s 'jfzvi(' words
+VEROWS=6 VECOLS=60 s 'vip' words
+VEROWS=6 VECOLS=60 s 'jvipk' words
+VEROWS=6 VECOLS=60 s 'jfzvi(\033' words
+VEROWS=6 VECOLS=60 s 'jfzVji"' words
+VEROWS=6 VECOLS=60 s 'jfzvji"' words
+VEROWS=6 VECOLS=60 s ':set nu\rjVj' five
+VEROWS=6 VECOLS=60 s 'jv$' five
+VEROWS=6 VECOLS=60 s 'jV2j' five
+VEROWS=6 VECOLS=60 s 'jV2jgg' five
+VEROWS=6 VECOLS=60 s 'jV2jggG' five
+VEROWS=6 VECOLS=60 s 'jv3jcX\033' five
+--
+the quick brown fox
+  jumps over ({the lazy}) dog
+foo.bar baz_qux "str ing" end
+
+last line
+-- VISUAL --                             2,22          All
+cursor 2,22
+{the quick brown fox }
+{  jumps over (the lazy) dog }
+{foo.bar baz_qux "str ing" end }
+
+last line
+-- VISUAL LINE --                        3,1           All
+cursor 3,1
+{the quick brown fox }
+{  jumps over (the lazy) dog }
+foo.bar baz_qux "str ing" end
+
+last line
+-- VISUAL LINE --                        2,1           All
+cursor 2,1
+the quick brown fox
+  jumps over (the lazy) dog
+foo.bar baz_qux "str ing" end
+
+last line
+                                         2,22          All
+cursor 2,22
+the quick brown fox
+  jumps over (the lazy) dog
+{foo.bar baz_qux "str ing" end }
+
+last line
+-- VISUAL LINE --                        3,24          All
+cursor 3,24
+the quick brown fox
+  jumps over (the lazy) dog
+foo.bar baz_qux "{str ing}" end
+
+last line
+-- VISUAL --                             3,24          All
+cursor 3,24
+  1 one
+  2 {two }
+  3 {three }
+  4 four
+  5 five
+-- VISUAL LINE --                        3,1           All
+cursor 3,5
+one
+{two}
+three
+four
+five
+-- VISUAL --                             2,3           All
+cursor 2,3
+one
+{two }
+{three }
+{four }
+five
+-- VISUAL LINE --                        4,1           All
+cursor 4,1
+{one }
+{two }
+three
+four
+five
+-- VISUAL LINE --                        1,1           All
+cursor 1,1
+one
+{two }
+{three }
+{four }
+{five }
+-- VISUAL LINE --                        5,1           All
+cursor 5,1
+one
+Xive
+~
+~
+~
+                                         2,1           All
+cursor 2,1
+== screen-visual-3
+VEROWS=6 VECOLS=30 s 'jVjjjjjj' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjkkkkk' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjkkkkkkkk' long
+VEROWS=6 VECOLS=30 s '7jlvkkkkkkk' long
+VEROWS=6 VECOLS=30 s 'jVG' long
+VEROWS=6 VECOLS=30 s 'jVGgg' long
+VEROWS=6 VECOLS=30 s 'jvGo' long
+VEROWS=6 VECOLS=30 s 'jv$' long
+VEROWS=6 VECOLS=30 s 'jv$0' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjy' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjd' long
+VEROWS=6 VECOLS=30 TERMCAP=$TERMCAP_N s 'jVjjjjjjkkkkkkd' long
+VEROWS=6 VECOLS=30 s 'GVkkkkkkkjjd' long
+--
+{4 abcdefghijklmnopqrstuvwxyz01}
+{5 abcdefghijklmnopqrstuvwxyz01}
+{6 abcdefghijklmnopqrstuvwxyz01}
+{7 abcdefghijklmnopqrstuvwxyz01}
+{8 abcdefghijklmnopqrstuvwxyz01}
+-- VISUAL LINE --
+cursor 5,1
+{3 abcdefghijklmnopqrstuvwxyz01}
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+6 abcdefghijklmnopqrstuvwxyz01
+7 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL LINE --
+cursor 1,1
+{1 abcdefghijklmnopqrstuvwxyz01}
+{2 abcdefghijklmnopqrstuvwxyz01}
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL LINE --
+cursor 1,1
+1{ abcdefghijklmnopqrstuvwxyz01}
+{2 abcdefghijklmnopqrstuvwxyz01}
+{3 abcdefghijklmnopqrstuvwxyz01}
+{4 abcdefghijklmnopqrstuvwxyz01}
+{5 abcdefghijklmnopqrstuvwxyz01}
+-- VISUAL --
+cursor 1,2
+{26 abcdefghijklmnopqrstuvwxyz0}
+{27 abcdefghijklmnopqrstuvwxyz0}
+{28 abcdefghijklmnopqrstuvwxyz0}
+{29 abcdefghijklmnopqrstuvwxyz0}
+{30 abcdefghijklmnopqrstuvwxyz0}
+-- VISUAL LINE --
+cursor 5,1
+{1 abcdefghijklmnopqrstuvwxyz01}
+{2 abcdefghijklmnopqrstuvwxyz01}
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL LINE --
+cursor 1,1
+1 abcdefghijklmnopqrstuvwxyz01
+{2 abcdefghijklmnopqrstuvwxyz01}
+{3 abcdefghijklmnopqrstuvwxyz01}
+{4 abcdefghijklmnopqrstuvwxyz01}
+{5 abcdefghijklmnopqrstuvwxyz01}
+-- VISUAL --
+cursor 2,1
+456789ABCDEFGHIJ
+{456789ABCDEFGHIJ}
+456789ABCDEFGHIJ
+456789ABCDEFGHIJ
+456789ABCDEFGHIJ
+-- VISUAL --
+cursor 2,16
+1 abcdefghijklmnopqrstuvwxyz01
+{2} abcdefghijklmnopqrstuvwxyz01
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL --
+cursor 2,1
+2 abcdefghijklmnopqrstuvwxyz01
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+6 abcdefghijklmnopqrstuvwxyz01
+7 lines yanked
+cursor 1,1
+9 abcdefghijklmnopqrstuvwxyz01
+10 abcdefghijklmnopqrstuvwxyz0
+11 abcdefghijklmnopqrstuvwxyz0
+12 abcdefghijklmnopqrstuvwxyz0
+13 abcdefghijklmnopqrstuvwxyz0
+7 fewer lines
+cursor 1,1
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+6 abcdefghijklmnopqrstuvwxyz01
+7 abcdefghijklmnopqrstuvwxyz01
+
+cursor 1,1
+23 abcdefghijklmnopqrstuvwxyz0
+24 abcdefghijklmnopqrstuvwxyz0
+~
+~
+~
+6 fewer lines
+cursor 2,1
