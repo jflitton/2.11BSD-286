@@ -1,0 +1,31 @@
+µWeb 1.1 Beta
+
+Differences from MicroWeb 1.0
+
+- Renamed µWeb to deal with a naming collison. Not enough platforms support
+  UTF-8 to call the binary µWeb alas.
+- Also runs on Linux (Tom Zanussi)
+- Fixed resets on errors because the state machine did not empty the socket
+  first (Alan Cox)
+- Moved errors outside the main html directory (Alan Cox)
+- Documents are now expected to be in the html directory (Alan Cox)
+- Fixed type of index.html on / redirection (Alan Cox, Tom Zanussi)
+- Allow a WEBROOT define rather than the default html directory (Tom Zanussi)
+- Add a WEBPORT define likewise (Alan Cox)
+- Allow 512 bytes on the stack for strftime for buggy C libraries on some
+  embedded Linux devices (Tom Zanussi)
+
+µWeb is a small (about 20K plus stack) web server for tiny devices. It is
+designed around the following concepts
+
+- entirely driven from an event loop so it can be ported easily
+- 16/32/64bit clean for big, little and PDP endian
+- K&R C
+- No malloc() usage to avoid heap fragmentation on small devices
+
+Limitations at this point
+
+- no CGI
+- no virtual hosting
+
+

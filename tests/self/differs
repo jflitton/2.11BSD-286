@@ -12,3 +12,5 @@
 				# a.out, so the root has a.out and the files
 				# that make the game from it on first run
 /usr/ucb/pi			# its Makefile puts the time in Version.c
+/var/www/docs/index.html	# there already, so uweb's Makefile leaves it,
+				# as it would leave a page of your own

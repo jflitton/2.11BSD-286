@@ -106,7 +106,9 @@ cd "$out"
 cp "$top/obj/root/root.fs" root.fs
 rm -rf repo base key
 mkdir -p repo
-python3 -I "$top/tools/pkg-base.py" packages "$proto" 1 repo >/dev/null
+# Version 2, because a package may need a base- package of a 1.x version or
+# later (NEEDS in pkg-base.py).
+python3 -I "$top/tools/pkg-base.py" packages "$proto" 2 repo >/dev/null
 if [ -n "$DISKETTES" ]; then
     install=${DISKETTES}install-$size.img
     base=${DISKETTES}base
