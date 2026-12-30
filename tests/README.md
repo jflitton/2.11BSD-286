@@ -40,6 +40,7 @@ These suites run on the host, with no emulator:
 | `tests/layouts/run.sh` | The host tools that write the system's structures in files, such as `mkfs.py`, lay each structure out as both compilers do |
 | `tests/docs/run.sh` | Each script that the documentation names is there, and each command that starts one by its own name can: the script has its execute bit and a `#!` line. The suite doesn't run the commands |
 | `tests/lock/run.sh` | `tools/card.py` and `tools/release.py` wait for a build or a test run in the same checkout, and take no notice of one in another checkout |
+| `tests/card/run.sh` | `tools/card.py` writes a new image over the old one on the card, in the same place, and leaves no other files there. It refuses an image that is longer than the card's, and leaves the card as it was |
 | `tests/pkg/run.sh` | `pkg`, built for the host, works against repositories that the tools make and the host serves. The suite runs every command, and checks the formats, the signatures, and servers that misbehave. Then it installs the system's packages, which must give back the build's root and the sources, and upgrades them |
 | `tests/vt/run.sh` | The console's terminal emulator works |
 | `tests/ve/run.sh` | The editor `ve` makes the right changes to a file and draws the right screen |
