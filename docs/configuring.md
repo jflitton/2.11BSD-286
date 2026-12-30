@@ -181,6 +181,33 @@ doesn't start the server by itself:
 | `lpd` | the printer spooler ([printers](#printers)) | `lp` |
 | `accounting` | a record of each command as it ends, for `lastcomm` and `sa` | `acct` |
 
+### Starting your own programs
+
+To run something else each time the system starts, put the commands in
+`/etc/rc.local`. The system doesn't have that file until you make it.
+`/etc/rc` runs it last, just before the login prompts appear. For
+example, this one starts a program of your own and says so on the screen:
+
+```sh
+/usr/local/mydaemon
+echo started mydaemon > /dev/console
+```
+
+If the program doesn't go into the background by itself, put `&` after
+its command. Otherwise, the system waits for it to end before anyone can
+log in.
+
+Use `/etc/rc.local` rather than editing `/etc/rc`. If you change
+`/etc/rc`, `pkg` keeps your version when a new one comes with an upgrade,
+so your system doesn't get what is new in it. No package has an
+`/etc/rc.local`, so an upgrade leaves yours alone.
+
+A package that isn't part of 2.11BSD can bring a start-up script of its
+own, in `/usr/local/etc/rc.d`. Before `/etc/rc.local`, `/etc/rc` runs
+each file there whose name ends in `.sh`, in alphabetical order. Leave
+those scripts as they are, because an upgrade replaces them. The settings
+are in `/etc/rc.conf`, as they are for the system's own servers.
+
 ## Running commands as root
 
 `sudo` runs one command as root. It asks for your own password, not
