@@ -181,6 +181,10 @@ python3 tools/pkg-publish.py -r .env s3://bsd286pkg-zerobytesfree-org/2.11BSD:1:
 git push origin v1.0p1
 ```
 
+- Run `release.py` in the checkout where you ran the tests, with the
+  commit that you tested. The system is already built there, so nothing
+  is compiled again, and the packages take less than a minute. Builds and
+  tests in other checkouts can go on at the same time.
 - `--packages` builds the system and makes the packages again. If a
   package's files differ from the server's only in their times, the
   package stays the server's version. So only the changed packages get
