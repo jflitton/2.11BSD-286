@@ -40,10 +40,14 @@ cd /mnt || exit 1
 mkdir bin sbin etc dev mdec mnt tmp usr usr/local || exit 1
 chmod 1777 tmp
 # tar is left out.  No step of an install uses tar, and dhclient needs
-# the 29K.  ln is left out for the same reason: no step uses it, and pkg
-# needs the 8K.  The miniroot cannot grow instead: the miniroot is kept
-# in memory, and at 816K the install hung on a machine with 2 MB.
-for i in sh cat cp dd ed ls mkdir mv rm chmod chgrp stty sync df \
+# the 29K.  ln and chgrp are left out for the same reason: no step uses
+# them, and pkg needs their 8K and 17K.  Only MAKEDEV uses chgrp, and an
+# install runs MAKEDEV on the new disk, with that system's chgrp.
+# MAKEDEV run on the miniroot itself makes the devices all the same, and
+# says that there is no chgrp: root can use them whatever their group.
+# The miniroot cannot grow instead: the miniroot is kept in memory, and
+# at 816K the install hung on a machine with 2 MB.
+for i in sh cat cp dd ed ls mkdir mv rm chmod stty sync df \
 	expr echo test date sed disklabel
 do
 	cp /bin/$i bin/$i || exit 1
