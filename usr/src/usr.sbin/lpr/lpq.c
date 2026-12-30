@@ -182,7 +182,8 @@ static
 termcap()
 {
 	char *term, tbuf[BUFSIZ];
-	static char buf[BUFSIZ/2];
+	/* 80286: as large as tbuf, because TERMCAP decides what goes in it. */
+	static char buf[BUFSIZ];
 	register short columns;
 	char *bp = buf;
 	register char **p, ***q, *cp;

@@ -265,7 +265,7 @@ EXT char amb[YSIZE][XSIZE];
 #   define assert(ex) ;
 #endif
 
-#define TCSIZE 512	/* capacity for termcap strings */
+#define TCSIZE 1024	/* capacity for termcap strings (80286: was 512) */
 
 /* End of Space Conservation Section */
 

@@ -76,7 +76,7 @@ These suites use the installed system, booted to multi-user:
 | Script | What it checks |
 |---|---|
 | `tests/system/run.sh` | Everyday use, such as logging in, the shells, the editors, adding a user, `cron`, `telnet`, `sudo` and restarting |
-| `tests/programs/run.sh` | The programs that work on text and files, the file system tools, the compiler and what goes with it, and the games |
+| `tests/programs/run.sh` | The programs that work on text and files, the file system tools, the compiler and what goes with it, and the games. Programs that run with more rights than their user must also survive environment variables that are too long |
 | `tests/network/run.sh` | The network's programs, over an emulated NE2000 |
 | `tests/crash/run.sh` | Crash dumps, on an IDE disk and a SCSI disk, and that `/etc/rc` removes the lock a stopped `pkg` left |
 | `tests/quota/run.sh` | Disk quotas |

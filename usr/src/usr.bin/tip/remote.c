@@ -32,7 +32,8 @@ getremcap(host)
 {
 	int stat;
 	char tbuf[BUFSIZ];
-	static char buf[BUFSIZ/2];
+	/* 80286: as large as tbuf, because REMOTE decides what goes in it. */
+	static char buf[BUFSIZ];
 	char *bp = buf;
 	register char **p, ***q;
 
