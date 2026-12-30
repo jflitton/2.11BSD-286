@@ -1014,6 +1014,13 @@ dodata:							/* XXX */
 	 */
 	if ((ti->ti_len || (tiflags&TH_FIN)) &&
 	    TCPS_HAVERCVDFIN(tp->t_state) == 0) {
+		/*
+		 * 80286: TCP_REASS looks for the FIN in ti_flags.  If the
+		 * data before it was dropped above, it must not find one, or
+		 * the connection would end without that data.
+		 */
+		if ((tiflags & TH_FIN) == 0)
+			ti->ti_flags &= ~TH_FIN;
 		TCP_REASS(tp, ti, m, so, tiflags);
 		if (tcpnodelack == 0)
 			tp->t_flags |= TF_DELACK;
