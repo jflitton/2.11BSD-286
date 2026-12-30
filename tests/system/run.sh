@@ -78,6 +78,12 @@
 # after the restart: only the clock chip could have kept it, and date
 # set the chip (resettodr, usr/src/sys/i286/clock.c).  cron is stopped
 # because it runs its tables for every minute of the years skipped.
+# Before the restart the test makes start-up scripts in
+# /usr/local/etc/rc.d, and an /etc/rc.local.  As the system starts again,
+# /etc/rc must run the scripts in order of name, with rc.conf's
+# variables, go on past one that exits and one with a syntax error, leave
+# alone a file whose name does not end in .sh, and run rc.local last.
+# A program that rc.local starts with & must still run after root logs in.
 #
 # A second boot, in an 86Box started again, finds the clock chip at the
 # host's date, years behind the root's last write.  The kernel must say
@@ -359,9 +365,12 @@ $services$services$services${CTRLD}" \
     --type "waited" 'ls -l /tmp/gat /tmp/gcron; atq; echo cronlog-`grep -c "(guest) CMD (date" /usr/adm/cron`; echo tabs-`ls /var/cron/tabs`; echo "cr""on-done"' \
     --type "cron-done" 'logger -p authpriv.info -t test "pri""vate"; sleep 2; echo priv-`grep -c "test: private" /usr/adm/authlog`-`grep -c "test: private" /usr/adm/messages`; ls -l /etc/gedit /usr/adm/authlog; echo "ged-`cat /etc/gedit`"; echo "lo""gs"' \
     --type "logs" 'sed -n "s/.*sudo: *guest : /alog /p" /usr/adm/authlog; echo "msgs-`grep -c sudo: /usr/adm/messages`"; echo "mail-`grep -c SECURITY /usr/spool/mail/root`"; echo "su""do-done"' \
-    --type "sudo-done" 'sleep 5; who; cat /tmp/k; kill `ps ax | grep "[c]ron *$" | sed "s/^ *//;s/ .*//"`; date -u 3102030405 >/dev/null; echo "cad-n""ow" >/dev/console' \
+    --type "sudo-done" 'mkdir /usr/local/etc /usr/local/etc/rc.d; cd /usr/local/etc/rc.d; echo "echo one >/tmp/rcd; exit 1" >1.sh; echo "if then" >2.sh; echo "echo no >>/tmp/rcd" >3.sh.pkgnew; echo "ma""de-1"' \
+    --type "made-1" "echo 'echo rcd-\$screen_off >>/tmp/rcd; echo -n \" four\"' >4.sh; echo 'sleep 9999 & echo local-\$screen_off >>/tmp/rcd; exit 1' >/etc/rc.local; cd /; echo \"ma\"\"de-2\"" \
+    --type "made-2" 'sleep 5; who; cat /tmp/k; kill `ps ax | grep "[c]ron *$" | sed "s/^ *//;s/ .*//"`; date -u 3102030405 >/dev/null; echo "cad-n""ow" >/dev/console' \
     --key "*cad-now" '{Ctrl-Alt-Del}' \
     --key "login: " 'root' \
+    --key "# " 'echo rc-`cat /tmp/rcd`-`ps ax | grep -c "[s]leep 9999"` >/dev/tty00' \
     --key "# " 'n=`grep -c "init: rebooting on SIGINT" /usr/adm/messages`; set `date -u`; echo "cm""os-$2-$3-$6" >/dev/tty00; echo "sig""int-$n" >/dev/tty00; echo "@ex""it 00" >/dev/tty00; sync; reboot -h' \
     --boot system$case
 
@@ -424,7 +433,8 @@ for want in "root has no password.  Use the passwd command" \
     "inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255" \
     "3 packets transmitted, 3 packets received" "File exists" \
     "(10.0.2.2) at " "default  *10.0.2.2  *done" \
-    "root  *console" "root  *ttyv1" "root  *tty00" "cmos-Feb-3-2031" "sigint-1" "halting"; do
+    "root  *console" "root  *ttyv1" "root  *tty00" "cmos-Feb-3-2031" "sigint-1" \
+    "rc-one rcd-600 local-600-1" "halting"; do
     if ! grep -q "$want" "$serial"; then
         echo "system: no \"$want\" in what the system wrote" >&2
         exit 1

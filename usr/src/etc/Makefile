@@ -17,7 +17,8 @@
 # After the files it makes the devices with "MAKEDEV all", which makes
 # the devices the machine has, as 4.4BSD runs it.  dtab, autoconfig's
 # table, is not installed, because the 286 has no autoconfig.  Nor is
-# rc.local: the 286's rc does its work.  /usr/adm, /var/run and
+# rc.local: the 286's rc does its work, and leaves rc.local for whoever
+# runs the machine to make.  /usr/adm, /var/run and
 # /var/db get mode 755, not 655, so that the owner can search them.
 # distribution also makes cron's log, and builds the aliases database with
 # newaliases.  Without that database every sendmail waits for someone
