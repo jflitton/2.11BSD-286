@@ -38,6 +38,7 @@ key(void)
 {
 	register int k;
 
+	s_catchup();
 	while ((k = getkey()) == K_NONE)
 		if (resized)
 			s_refresh();
@@ -623,6 +624,14 @@ yank(int reg, struct pos *a, struct pos *b, int lines)
 			goto nomem;
 	} else
 		for (n = a->p_line; n <= b->p_line; n++) {
+			if (n > a->p_line && n < b->p_line) {
+				/* the whole lines between, all at once */
+				if (t_copy(&r->r_text, r->r_text.t_lines + 1,
+				    &buf, n, b->p_line - n) < 0)
+					goto nomem;
+				n = b->p_line - 1;
+				continue;
+			}
 			len = t_get(&buf, n, lbuf);
 			from = n == a->p_line && a->p_col < len ? a->p_col :
 			    n == a->p_line ? len : 0;
@@ -656,15 +665,13 @@ nomem:
 int
 dodelete(int reg, struct pos *a, struct pos *b, int lines)
 {
-	long n;
 	int len, l2, bc, kept;
 
 	/* without memory to keep it, it is deleted anyway */
 	if ((kept = yank(reg, a, b, lines) == 0) == 0)
 		msgbuf[0] = msgattr = 0;
 	if (lines) {
-		for (n = a->p_line; n <= b->p_line; n++)
-			b_del(a->p_line);
+		b_dels(a->p_line, b->p_line - a->p_line + 1);
 		cur.p_line = a->p_line > buf.t_lines ? buf.t_lines : a->p_line;
 		cur.p_col = firstnb(cur.p_line);
 		if (!kept)
@@ -683,8 +690,7 @@ dodelete(int reg, struct pos *a, struct pos *b, int lines)
 	memcpy(lbuf + a->p_col, lbuf2 + bc, l2 - bc);
 	if (b_put(a->p_line, lbuf, a->p_col + l2 - bc) < 0)
 		return (-1);
-	for (n = a->p_line; n < b->p_line; n++)
-		b_del(a->p_line + 1);
+	b_dels(a->p_line + 1, b->p_line - a->p_line);
 	cur = *a;
 	if (!kept)
 		msg("No room to save the deleted text");
@@ -700,7 +706,7 @@ void
 put(int reg, int after, long count)
 {
 	register struct reg *r = &regs[reg];
-	long n = r->r_text.t_lines, at, i, c;
+	long n = r->r_text.t_lines, at, c;
 	int len, col, l1, ln;
 
 	if (n == 0) {
@@ -710,12 +716,8 @@ put(int reg, int after, long count)
 	if (r->r_lines) {
 		at = cur.p_line + (after ? 1 : 0);
 		for (c = 0; c < count; c++)
-			for (i = 1; i <= n; i++) {
-				len = t_get(&r->r_text, i, lbuf);
-				if (b_ins(at + c * n + i - 1, lbuf, len) < 0)
-					goto out;
-			}
-	out:
+			if (b_copy(at + c * n, &r->r_text, 1L, n) < 0)
+				break;
 		cur.p_line = at;
 		clampcur(0);
 		cur.p_col = firstnb(cur.p_line);
@@ -755,11 +757,7 @@ put(int reg, int after, long count)
 	(void)t_get(&r->r_text, 1L, lbuf2);
 	memcpy(lbuf + col, lbuf2, l1);
 	(void)b_put(cur.p_line, lbuf, col + l1);
-	for (i = 2; i < n; i++) {
-		len = t_get(&r->r_text, i, lbuf);
-		if (b_ins(cur.p_line + i - 1, lbuf, len) < 0)
-			break;
-	}
+	(void)b_copy(cur.p_line + 1, &r->r_text, 2L, n - 2);
 	cur.p_col = col;
 }
 
@@ -854,8 +852,7 @@ doop(int op, int reg, struct pos *a, struct pos *b, int lines, int amount)
 			i = o_ai ? indentof(lbuf, &w) : 0;
 			if (b_put(a->p_line, lbuf, i) < 0)
 				break;
-			for (n = a->p_line; n < b->p_line; n++)
-				b_del(a->p_line + 1);
+			b_dels(a->p_line + 1, b->p_line - a->p_line);
 			cur.p_line = a->p_line;
 			cur.p_col = i;
 			ai_pending = i > 0;
@@ -1091,24 +1088,75 @@ operator(int op, long count, int hascount, int reg)
 }
 
 /*
+ * Redraw the lines from a's to b's, whichever comes first.
+ */
+static void
+vlines(struct pos *a, struct pos *b)
+{
+	if (a->p_line < b->p_line)
+		s_lines(a->p_line, b->p_line);
+	else
+		s_lines(b->p_line, a->p_line);
+}
+
+/*
+ * Leave visual mode.  The lines of the visual area are drawn again, to
+ * show them as they are without it.  This is done before an operator
+ * changes the file, while the lines still have the numbers they had
+ * when the area was shown.
+ */
+static void
+vend(void)
+{
+	if (mode == M_NORMAL)
+		return;
+	mode = M_NORMAL;
+	vlines(&vstart, &cur);
+}
+
+/*
  * The visual modes: the user moves the cursor, and an operator then
  * works on the text between where it started and where it is now.
+ *
+ * The screen shows the visual area in standout.  After each key, only
+ * the lines that the area gained or lost are drawn again: those between
+ * where the cursor was (pc) and where it is now.  When the area's other
+ * end (pv) or the mode (pm) changed too, they are the lines of the area
+ * as it was and as it is now.
  */
 static void
 visual(int lines)
 {
 	struct mv m;
-	struct pos a, b;
+	struct pos a, b, pv, pc;
 	register int k, c;
 	long count, n;
-	int hascount, reg = 0, isl, from, to, len, r;
+	int hascount, reg = 0, isl, from, to, len, r, pm;
 
 	vstart = cur;
 	mode = lines ? M_VLINE : M_VISUAL;
+	pv = cur;
+	pc = cur;
+	pm = mode;
+	vlines(&cur, &cur);
 	for (;;) {
-		s_from(1L);
-		if (!stuffed())
-			s_refresh();
+		if (mode != pm || vstart.p_line != pv.p_line ||
+		    vstart.p_col != pv.p_col) {
+			if (mode != pm || cur.p_line != pv.p_line ||
+			    cur.p_col != pv.p_col || vstart.p_line != pc.p_line ||
+			    vstart.p_col != pc.p_col) {
+				vlines(&pv, &pc);
+				vlines(&vstart, &cur);
+			}
+			/* else o changed the ends over: the area is the same */
+		} else if (cur.p_line != pc.p_line ||
+		    cur.p_col != pc.p_col && mode == M_VISUAL)
+			vlines(&pc, &cur);
+		pv = vstart;
+		pc = cur;
+		pm = mode;
+		s_update();
+		m_mark();
 		k = key();
 		msgbuf[0] = msgattr = 0;
 		count = 0;
@@ -1150,6 +1198,13 @@ visual(int lines)
 			cur = vstart;
 			vstart = b;
 			continue;
+		case 'q':
+			/* end the recording of a macro */
+			if (m_recording() && t_typed())
+				m_end();
+			else
+				t_bell();
+			continue;
 		case 'X':
 		case 'D':
 			isl = 1;
@@ -1177,13 +1232,13 @@ visual(int lines)
 		case '>':
 		case '!':
 		op:
-			mode = M_NORMAL;
+			vend();
 			if (!isl && b.p_col < t_len(&buf, b.p_line))
 				b.p_col++;
 			doop(k, reg, &a, &b, isl, (int)count);
 			goto out;
 		case 'J':
-			mode = M_NORMAL;
+			vend();
 			n = b.p_line - a.p_line + 1;
 			if (join(a.p_line, n < 2 ? 2L : n) < 0 && msgbuf[0] == 0)
 				t_bell();
@@ -1195,6 +1250,7 @@ visual(int lines)
 			c = 0;
 			if (k == 'r' && ((c = key()) == ESC || c > 0377))
 				goto out;
+			vend();
 			for (n = a.p_line; n <= b.p_line; n++) {
 				len = t_get(&buf, n, lbuf);
 				from = isl || n > a.p_line ? 0 : a.p_col;
@@ -1215,7 +1271,7 @@ visual(int lines)
 			cur = a;
 			goto out;
 		case ':':
-			mode = M_NORMAL;
+			vend();
 			(void)sprintf(pline, "%ld,%ld", a.p_line, b.p_line);
 			if (s_prompt(':', pline, sizeof (pline)) > 0)
 				ex(pline);
@@ -1245,8 +1301,7 @@ visual(int lines)
 		moved(k, &m);
 	}
 out:
-	mode = M_NORMAL;
-	s_from(1L);
+	vend();
 }
 
 /*
@@ -1377,9 +1432,10 @@ normal(int k)
 			t_bell();
 			break;
 		}
-		/* a new count replaces the one the change had */
+		/* a new count replaces the one the change had; pasted text
+		   takes no count */
 		i = len = 0;
-		if (hascount) {
+		if (hascount && redo[0] != K_PASTE) {
 			(void)sprintf(pline, "%ld", count);
 			for (; pline[len]; len++)
 				keys[len] = pline[len];
@@ -1423,6 +1479,54 @@ normal(int k)
 	case 'v':
 	case 'V':
 		visual(k == 'V');
+		break;
+	case K_PASTE:
+		/*
+		 * Text pasted outside insert mode goes in after the cursor,
+		 * or before it when the cursor is at the start of the line.
+		 */
+		if (cur.p_col > 0)
+			cur.p_col++;
+		pastein();
+		if (cur.p_col > 0)
+			cur.p_col--;
+		break;
+	case 'q':
+		/*
+		 * End the recording of a macro, or begin one.  Only a q
+		 * that is typed does: a macro cannot record.
+		 */
+		if (!t_typed())
+			t_bell();
+		else if (m_recording())
+			m_end();
+		else if ((c = key()) >= 'a' && c <= 'z')
+			m_record(c);
+		else
+			t_bell();
+		break;
+	case '@':
+		m_run(key(), n);
+		break;
+	case CTL(']'):
+		/* the name at the cursor, or the next one in the line */
+		len = t_get(&buf, cur.p_line, lbuf);
+		for (c = cur.p_col; c < len && cls(lbuf[c], 0) != 1; c++)
+			;
+		if (c >= len) {
+			t_bell();
+			break;
+		}
+		while (c > 0 && cls(lbuf[c - 1], 0) == 1)
+			c--;
+		for (i = 0; c < len && cls(lbuf[c], 0) == 1 &&
+		    i < sizeof (pline) - 1; c++)
+			pline[i++] = lbuf[c];
+		pline[i] = 0;
+		tagjump(pline, 0);
+		break;
+	case CTL('T'):
+		tagpop(0);
 		break;
 	case ':':
 		pline[0] = 0;

@@ -71,6 +71,9 @@ list(char *s)
 	if (!active || liststop)
 		return;
 	if (!listing) {
+		/* the listing goes over the screen, which is drawn again
+		   after it (s_wait) and not before */
+		s_all();
 		listing = 1;
 		listrow = 0;
 		t_attr(0);
@@ -332,7 +335,8 @@ loaduntil(long n)
 
 /*
  * Return whether the command at s can run before the rest of the file
- * is read: one that leaves the file for another, or quits.
+ * is read: one that leaves the file for another, or quits.  :tag may
+ * stay in this file, and then reads as much of it as it needs.
  */
 static int
 early(register char *s)
@@ -344,7 +348,8 @@ early(register char *s)
 	return (is(s, n, "quit", 1) || is(s, n, "qall", 2) ||
 	    is(s, n, "edit", 1) || is(s, n, "next", 1) ||
 	    is(s, n, "previous", 4) || is(s, n, "Next", 1) ||
-	    is(s, n, "rewind", 3));
+	    is(s, n, "rewind", 3) || is(s, n, "tag", 2) ||
+	    is(s, n, "pop", 2));
 }
 
 /*
@@ -1070,7 +1075,6 @@ ex(char *line)
 	long a1, a2, d, n, i;
 	int naddr = 0, r, force = 0, nlen, c, len;
 	struct pos a, b;
-	struct text t;
 
 	(void)strncpy(cbuf, line, sizeof (cbuf) - 1);
 	cbuf[sizeof (cbuf) - 1] = 0;
@@ -1237,6 +1241,10 @@ ex(char *line)
 		gofile(filen - 1, force);
 	else if (is(name, nlen, "rewind", 3))
 		gofile(0, force);
+	else if (is(name, nlen, "tag", 2))
+		tagjump(arg, force);
+	else if (is(name, nlen, "pop", 2))
+		tagpop(force);
 	else if (is(name, nlen, "args", 2)) {
 		sbuf[0] = 0;
 		for (r = 0; r < nfiles && strlen(sbuf) < COLMAX - 80; r++)
@@ -1287,28 +1295,15 @@ ex(char *line)
 				emsg("Can't move lines into themselves");
 			return;
 		}
-		t_init(&t);
-		if (t_copy(&t, 1L, &buf, a1, n) < 0) {
-			t_free(&t);
-			emsg("%s", t_err());
-			return;
-		}
-		for (i = 1; i <= n; i++) {
-			len = t_get(&t, i, lbuf);
-			if (b_ins(d + i, lbuf, len) < 0)
-				break;
-		}
-		t_free(&t);
-		if (i <= n) {
+		i = buf.t_lines;
+		if (b_copy(d + 1, &buf, a1, n) < 0) {
 			/* delete the lines that did go in */
-			while (--i >= 1)
-				b_del(d + 1);
+			b_dels(d + 1, buf.t_lines - i);
 			return;
 		}
 		cur.p_line = d + n;
 		if (c == 'm') {
-			for (i = 0; i < n; i++)
-				b_del(d < a1 ? a1 + n : a1);
+			b_dels(d < a1 ? a1 + n : a1, n);
 			if (d > a2)
 				cur.p_line = d;
 		}

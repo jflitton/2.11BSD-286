@@ -66,6 +66,22 @@ ve_ioctl(int fd, long what, char *arg)
 }
 
 /*
+ * Reading the keys.  ve reads as many as have been typed, and does not
+ * draw the screen between keys that it read together.  A check's keys
+ * are all in the pipe from the start.  They are given to ve one at a
+ * time, so that ve draws the screen after each, as it does when they
+ * are typed.  With VEAHEAD in the environment ve gets them as they
+ * are, together, as when text is pasted.
+ */
+#include <unistd.h>
+
+ssize_t
+ve_read(int fd, void *p, size_t n)
+{
+	return (read(fd, p, n > 1 && getenv("VEAHEAD") == 0 ? 1 : n));
+}
+
+/*
  * Reading and writing ve's file of blocks.  With VEFULL in the
  * environment, the file has room for that many bytes and no more.
  */

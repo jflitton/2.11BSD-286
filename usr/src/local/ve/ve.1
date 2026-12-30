@@ -1,6 +1,6 @@
 .\"	ve.1: the 286 port's own
 .\"
-.TH VE 1 "November 20, 2026"
+.TH VE 1 "December 30, 2026"
 .UC 4
 .SH NAME
 ve \- screen editor in the manner of vim
@@ -11,6 +11,13 @@ ve \- screen editor in the manner of vim
 ] [
 .BI + line
 ] [ file ... ]
+.br
+.B ve
+[
+.B \-R
+]
+.B \-t
+tag
 .SH DESCRIPTION
 .I Ve
 is a screen editor with the modes and the most used commands of
@@ -37,6 +44,11 @@ the files are not to be written.
 puts the cursor on that line of the first file, and
 .B +
 alone on its last.
+.B \-t
+.I tag
+edits the file in which
+.I tag
+is defined, with the cursor on its definition (see TAGS below).
 .PP
 A line may be 2000 characters; a longer one is cut in two when it is
 read.
@@ -103,6 +115,8 @@ zt z. zb	put the cursor's line at the top, middle, bottom
 ^G ^L ^Z	say where; draw again; stop for a while
 ZZ ZQ	write and quit; quit without
 & ^^	repeat the last :s; edit the file before this one
+^] ^T	go to where the name at the cursor is defined; go back
+q\fIx\fP q @\fIx\fP @@	record a macro, end it; run it, run the last again
 .fi
 .PP
 The last 40 changes can be undone.
@@ -127,6 +141,26 @@ shift the line,
 puts in the next key whatever it is, and the arrows, Home, End, PgUp,
 PgDn and Delete do what they say.
 Insert changes between inserting and replacing.
+.PP
+Text that is pasted into the terminal goes into the file as it is, if
+the terminal marks it.
+Nothing in it is taken for a command, its lines get no indent from
+.B autoindent,
+and a tab in it stays a tab.
+Outside insert mode it goes in after the cursor, or before the cursor
+when that is at the start of its line, and
+.B u
+takes all of it out again.
+In the middle of a command it is thrown away, and after a colon or the
+/ of a search only its first line is taken.
+^C stops a paste.
+.I Ve
+asks any terminal whose name begins with xterm to mark pasted text.
+It asks another terminal only if the termcap entry has the capabilities
+.B BE
+and
+.B BD,
+which turn the marks on and off.
 .SH "COMMAND LINE"
 After a colon come the commands of
 .IR ex ,
@@ -163,6 +197,7 @@ g/\fIpat\fP/\fIcommand\fP, v/\fIpat\fP/\fIcommand\fP	for every line with, or wit
 !\fIcommand\fP, \fIlines\fP!\fIcommand\fP, sh	the shell; filter lines
 p, nu, =	show lines, with numbers, a line's number
 k\fIx\fP, u, red	mark, undo, redo
+ta[!] [\fIname\fP], po[!]	go to where a name is defined; go back
 se \fIoption\fP	set
 so \fIfile\fP, cd \fIdir\fP, h	commands from a file, change directory, this page
 .fi
@@ -188,7 +223,71 @@ as in
 and
 .B "\e+ \e? \es \eS \ed \ew \et"
 besides.
+.SH MACROS
+.BI q x
+begins to record the keys that are typed, and the next
+.B q
+ends it.
+The keys are then the text of register
+.I x,
+a to z, and the last line of the screen says so while they are
+recorded.
+.BI @ x
+types the text of register
+.I x
+again, as many times as the count before it says, and
+.B @@
+runs again the macro that was run last.
 .PP
+A macro is a register's text like any other.
+.BI \(dq x p
+puts it into the file, where it can be changed and yanked again, and
+text that was written in the file and yanked runs as a macro too.
+Each Return in a macro ends a line of the register.
+When a register is run, a Return is typed between its lines, and after
+the last one if whole lines were yanked.
+A key that is not a character, such as an arrow key, is kept as ESC [
+and what a terminal sends for it after that.
+^J is recorded as Return.
+.PP
+A macro stops when one of its commands fails, and at ^C.
+So a macro whose last command runs the macro again goes on until a
+command fails, at the end of the file perhaps.
+A macro can run another, eight deep.
+The screen is drawn when the macro ends.
+One
+.B u
+undoes all that a macro did; a
+.B u
+in a macro undoes what the macro has changed so far.
+A macro can have 2000 keys with no Return among them, and a
+.B q
+in a macro records nothing.
+.SH TAGS
+A tags file lists the functions and types of a program, with the file
+and the line in which each is defined.
+.IR Ctags (1)
+makes one from the program's source files.
+.BI :ta " name"
+goes to where
+.I name
+is defined, in whichever file that is, and
+.B ^]
+does the same for the name at the cursor.
+.B :ta
+alone goes to the last name again.
+.B ^T
+and
+.B :po
+go back to where the cursor was before, as many as ten times.
+.I Ve
+looks for a name in the file
+.B tags
+in the current directory, and then in /usr/lib/tags.
+The lines of a tags file must be sorted by name, as
+.I ctags
+leaves them.
+.SH OPTIONS
 The options, with their short names:
 .B autoindent
 (ai),
@@ -214,17 +313,19 @@ before its name.
 .ta 1.5i
 $HOME/.verc	commands done at the start, a line each
 .br
+tags, /usr/lib/tags	where names are defined
+.br
 \fIfile\fP.save	what was being edited when the terminal hung up
 .br
 /tmp/ve*	the text that is not in memory; it has no name once it is open
 .SH "SEE ALSO"
-ex(1), vi(1), ed(1), segalloc(2)
+ex(1), vi(1), ed(1), ctags(1), segalloc(2)
 .SH BUGS
 When /tmp is full a file is read only as far as there was room, and
 is not to be written; a change is still made, but may be one that
 cannot be undone.
 There is one file at a time, one window, no folding of long lines,
-no maps or macros, and no alternation in patterns.
+no maps, and no alternation in patterns.
 A count before
 .B o
 or

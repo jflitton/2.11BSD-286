@@ -15,8 +15,8 @@ from vi in these ways:
 ve is a screen editor with the modes and the most used commands of vim
 (ve(1) has the list): counts, registers, operators with motions and text
 objects, the visual modes, ., undo and redo of the last 40 changes,
-searches with patterns, and colon commands, among them :s, :g, filters
-and reading from a command. It is this port's own program, in
+searches with patterns, tags, macros, and colon commands, among them
+:s, :g, filters and reading from a command. It is this port's own program, in
 usr/src/local/ve, and compiles with either compiler.
 
 - The file is not in its data segment, nor all in memory. The text is in
@@ -49,10 +49,18 @@ usr/src/local/ve, and compiles with either compiler.
   typed. Movement over the part already read happens at once; a search
   reads as far as it goes; anything else, such as G or a change, waits
   for the rest, and ^C ends the wait. :q, :e and :n do not wait.
+- Many lines at once move as whole blocks. To take a run of lines out
+  of a text, ve cuts the block at each end of the run in two, and then
+  moves the blocks of the run from one chain to another. It does not
+  look at what is in them, so a block that is in /tmp stays there.
+  Deleting many lines, putting a register, :m, :t and undo work this
+  way; fewer than 16 lines still go one at a time. Lines that are
+  deleted move into the record that undo keeps, and only the copy for
+  the register is made (text.c, edit.c).
 - Undo keeps lines, not commands. A command's change is recorded as one
   run of lines: where it starts, how many lines it is now, and the lines
   it was before. To undo it, the current lines and the saved lines are
-  exchanged, a line at a time so that no memory is needed, and the
+  exchanged, by moving them so that no memory is needed, and the
   record then serves to make the change again (edit.c). When there is no
   memory to keep a change, the change is made all the same, and ve says
   that it cannot be undone.
@@ -64,10 +72,49 @@ usr/src/local/ve, and compiles with either compiler.
   file by up to half its height, is done with the terminal's scrolling
   region or its insert line and delete line, all the lines in one
   command where the terminal can (screen.c, term.c). A longer move, such
-  as a page, is drawn again. It uses termcap, and knows the usual
+  as a page, is drawn again. In the visual modes, a key that moves the
+  cursor builds again only the rows that the visual area gained or
+  lost, not the whole window. It uses termcap, and knows the usual
   sequences of the cursor keys, Home, End, Insert, Delete, Page Up and
   Page Down, whatever the terminal's entry says. A long line is not
   folded: the window moves sideways.
+- The screen is not drawn after a key when the next key is already
+  there. That happens when text is pasted or a key is held down: the
+  keys come faster than ve can show what each one does, and ve reads
+  several of them at once. ve draws the screen when it has used the
+  keys it read, when it has a message to show, and before it waits for
+  the rest of a command. Until then the window still moves over the
+  file to follow the cursor, so the result is the same as when the keys
+  are typed one at a time (screen.c).
+- Pasted text is taken as text. ve asks an xterm, or a terminal whose
+  termcap entry has BE and BD, to mark the text that is pasted into it.
+  ve puts that text into the file as it is, a whole line at a time. No
+  line of it gets an automatic indent, nothing in it runs as a command,
+  and one u undoes it. Without the marks, pasted text is typed keys:
+  each character goes through insert mode by itself, autoindent adds to
+  every line's own indent, and text pasted outside insert mode runs as
+  commands. Where text has no place, in the middle of a command, ve
+  throws it away (term.c, insert.c).
+- Tags work as in vi. :tag, ^] and ve -t go to where a name is defined,
+  as a tags file made by ctags says, and ^T goes back. The lines of a
+  tags file are sorted, so ve finds a name by halving the part of the
+  file that can hold it. That reads a few pieces of the file, where a
+  search from its start would read all of it, and the tags file of a
+  large program is hundreds of kilobytes (tag.c).
+- A macro is the text of a register. q and a letter record the keys
+  that are typed, until the next q, as the text of that register, and @
+  and the letter types the text again. Text that was yanked runs the
+  same way, so a macro can be put into the file, changed there and
+  yanked again. A Return in a macro is the end of a line of the
+  register, and a key that is not a character is kept as the ESC [
+  sequence a terminal sends for it. The keys of a running macro are a
+  copy, cut into pieces of 128 bytes, so that a macro of any length
+  needs little of the program's own data and can change its own
+  register. They are read where the terminal's bytes are read, below
+  the code that turns bytes into keys, so every command takes them as
+  typed keys. A macro stops at a command that fails, which is what ends
+  a macro that runs itself. The screen is not drawn until the macro
+  ends, and one u undoes all that the macro did (macro.c).
 - It reads $HOME/.verc for :set commands, and on a hangup writes what
   was being edited to *file*.save.
 
@@ -78,7 +125,9 @@ in /tmp:
 - The window appears at once, and :q takes half a second.
 - Reading the whole file takes 13 seconds: 8 for the file and 5 to put
   most of it in /tmp. Writing it takes 13.
-- Deleting half its lines and undoing that takes 40 seconds.
+- Deleting half its lines and undoing that takes 6 seconds. Copying
+  that half to the end of the file (:t) takes 6 too, and moving it
+  there (:m) 17, nearly all of it reading and writing /tmp.
 - A search that goes through the whole file and finds nothing until the
   end takes up to 25 seconds, when every line begins as the pattern
   does.
@@ -90,6 +139,14 @@ it changed. A file that fits in the cache has none of that. The editor's
 own time for work on such a file is about a tenth more than when all the
 text was in memory; that tenth is what finding a block in the cache
 costs.
+
+With a file of 200 lines, and what ve writes to the terminal thrown
+away:
+
+- Pasted text of 10,000 characters goes in within 1.4 seconds when the
+  terminal marks it. As typed keys the same text takes 21 seconds.
+- A macro that adds a character to the end of a line and moves down a
+  line runs 198 times in 2.6 seconds.
 
 tests/ve tests ve on the machine the system is built on. There ve is
 built from the same sources, with tests/ve/host in place of the 286's

@@ -40,6 +40,8 @@ int	t_ins(struct text *, long, char *, int);
 void	t_del(struct text *, long);
 int	t_put(struct text *, long, char *, int);
 int	t_copy(struct text *, long, struct text *, long, long);
+long	t_take(struct text *, long, struct text *, long, long);
+void	t_cut(struct text *, long, long);
 long	t_blocks(long *);
 int	t_cache(int);
 char	*t_err(void);
@@ -84,6 +86,8 @@ struct reg {
 #define	K_PGDN	0x108
 #define	K_INS	0x109
 #define	K_DEL	0x10A
+#define	K_PASTE	0x10B		/* pasted text follows: read it with t_paste */
+#define	K_PEND	0x10C		/* the end of pasted text kept for . */
 #define	K_NONE	0x1FF		/* no key came: the window size changed */
 #define	ESC	033
 #define	CTL(c)	((c) & 037)
@@ -128,12 +132,16 @@ extern long	altline;
 extern int	rows, cols;
 extern int	resized;
 int	t_pending(void);
+int	t_ahead(void);
+int	t_typed(void);
 void	t_open(void);
 void	t_close(void);
 void	t_raw(int);
 void	t_ti(void);
 void	t_cooked(void);
-int	getkey(void);
+int	getk(int);
+#define	getkey()	getk(0)	/* a key; pasted text is thrown away */
+int	t_paste(void);
 void	ungetkey(int);
 void	stuff(short *, int);
 int	stuffed(void);
@@ -163,9 +171,12 @@ extern int	msgattr;
 void	s_init(void);
 void	s_all(void);
 void	s_line(long);
+void	s_lines(long, long);
 void	s_from(long);
 void	s_shift(long, long);
 void	s_refresh(void);
+void	s_update(void);
+void	s_catchup(void);
 void	s_scrollto(void);
 int	s_textrows(void);
 int	dispcol(char *, int);
@@ -176,6 +187,8 @@ void	s_wait(void);
 /* edit.c: every change to the file goes through these */
 int	b_ins(long, char *, int);
 void	b_del(long);
+void	b_dels(long, long);
+int	b_copy(long, struct text *, long, long);
 int	b_put(long, char *, int);
 void	u_begin(void);
 void	u_end(void);
@@ -201,6 +214,7 @@ void	insert(int, long);
 int	openline(int);
 int	mkindent(char *, int);
 int	indentof(char *, int *);
+void	pastein(void);
 extern int	ai_pending;
 
 /* ex.c */
@@ -212,6 +226,22 @@ extern int	loading;	/* the file is not fully read yet */
 int	loaduntil(long);
 void	exinit(void);
 int	shell(char *);
+
+/* macro.c */
+int	m_running(void);
+int	m_byte(void);
+int	m_peek(void);
+void	m_stop(void);
+void	m_run(int, long);
+int	m_recording(void);
+void	m_record(int);
+void	m_mark(void);
+void	m_rec(int);
+void	m_end(void);
+
+/* tag.c */
+void	tagjump(char *, int);
+void	tagpop(int);
 
 /* search.c */
 int	re_set(char *);

@@ -30,6 +30,12 @@ $cc $old -Dstatic= -c -o "$out/termcap.o" "$lib/termcap.c"
 $cc $old -D__far= -I"$here/host" -I"$src" -o "$out/ve" \
     "$src/main.c" "$src/term.c" "$src/screen.c" "$src/text.c" \
     "$src/edit.c" "$src/normal.c" "$src/insert.c" "$src/search.c" \
-    "$src/ex.c" "$here/host/shim.c" \
+    "$src/ex.c" "$src/tag.c" "$src/macro.c" "$here/host/shim.c" \
     "$out/termcap.o" "$lib/tgoto.c" "$lib/tputs.c"
 python3 -I "$here/check.py" "$out/ve" "$here/checks" "$@"
+
+# The checks again, with each check's keys given to ve together, as when
+# text is pasted.  ve does not draw the screen between keys that it
+# reads together, and must end with the same file and the same screen.
+echo "ve: the same checks, their keys given together"
+VEAHEAD=1 python3 -I "$here/check.py" "$out/ve" "$here/checks" "$@"

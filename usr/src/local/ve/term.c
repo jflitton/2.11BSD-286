@@ -27,6 +27,7 @@ extern char	PC;
 static char	tbuf[1024], area[512];
 static char	*CM, *CE, *CL, *SO, *SE, *AL, *DL, *CS, *SF, *SR, *TI, *TE;
 static char	*NAL, *NDL;	/* AL and DL: n lines at once */
+static char	*BE, *BD;	/* mark pasted text, and stop marking it */
 static char	obuf[1024];
 static int	olen;
 static int	crow = -1, ccol;	/* where the terminal's cursor is */
@@ -142,6 +143,18 @@ t_open(void)
 	TE = tgetstr("te", &p);
 	if (tgetstr("pc", &p))
 		PC = p[-2];
+	/*
+	 * A terminal can mark the text that is pasted into it, so that
+	 * ve takes it as text (t_paste).  Few termcap entries say how
+	 * that is turned on, but every terminal that calls itself an
+	 * xterm does it as xterm does.
+	 */
+	BE = tgetstr("BE", &p);
+	BD = tgetstr("BD", &p);
+	if (BE == 0 && strncmp(term, "xterm", 5) == 0) {
+		BE = "\033[?2004h";
+		BD = "\033[?2004l";
+	}
 	if (SF == 0)
 		SF = "\n";
 	if (tgetnum("sg") > 0)
@@ -159,7 +172,7 @@ t_open(void)
  * Set the terminal up for ve: each key is read as it is struck,
  * nothing is echoed, and no character is turned into a signal (except
  * ^C, below) or changed on the way.  With quiet, the terminal itself
- * is not told yet (t_ti).
+ * is not told to give up its screen yet (t_ti).
  */
 void
 t_raw(int quiet)
@@ -196,6 +209,7 @@ t_raw(int quiet)
 	raw = 1;
 	crow = -1;
 	cattr = 0;
+	cap(BE, 1);
 	if (!quiet)
 		t_ti();
 }
@@ -223,6 +237,7 @@ t_cooked(void)
 	t_attr(0);
 	t_move(rows - 1, 0);
 	t_clreol();
+	cap(BD, 1);
 	cap(TE, 1);
 	t_flush();
 	(void)ioctl(0, TIOCSETN, (char *)&osg);
@@ -320,9 +335,14 @@ t_clear(void)
 	crow = -1;
 }
 
+/*
+ * Ring the bell: a command could not be done.  That also stops a macro
+ * that is running.
+ */
 void
 t_bell(void)
 {
+	m_stop();
 	outc(007);
 }
 
@@ -384,9 +404,10 @@ t_scroll(int top, int bot, int n)
 }
 
 /*
- * Keys.  Stuffed keys are read before the terminal: they are the keys
- * of the change that . repeats.  While a command is being typed, its
- * keys are recorded so that it can be repeated.
+ * Keys.  Stuffed keys are read first: they are the keys of the change
+ * that . repeats.  Then come the keys of a macro that is running
+ * (macro.c), and then what is typed at the terminal.  While a command
+ * is being typed, its keys are recorded so that it can be repeated.
  */
 short	redo[REDOMAX];
 int	nredo;
@@ -395,6 +416,10 @@ static int	nrec, recording, recover;
 static short	stuffbuf[REDOMAX];
 static int	nstuff, stuffpos;
 static int	ungot = -1;
+static int	pstuffed;	/* the text being pasted is a repeated change's */
+static int	frommac;	/* the last key read was a macro's */
+static int	typed = 1;	/* the last key was typed at the terminal */
+static int	quoted;		/* the last key was ^V, to quote the next */
 static unsigned char ibuf[64];
 static int	icnt, ipos;
 
@@ -441,6 +466,27 @@ ungetkey(int k)
 }
 
 /*
+ * Return whether the next key is already here: one that was given back,
+ * one of a change being repeated or of a macro, or one that was read
+ * from the terminal along with the keys before it.  This takes no
+ * system call.
+ */
+int
+t_ahead(void)
+{
+	return (ungot >= 0 || stuffpos < nstuff || m_running() || ipos < icnt);
+}
+
+/*
+ * Return whether the last key was typed at the terminal.
+ */
+int
+t_typed(void)
+{
+	return (typed);
+}
+
+/*
  * Return whether there is typed input not yet read, or something else
  * to handle before reading more.
  */
@@ -450,7 +496,8 @@ t_pending(void)
 	fd_set r;
 	struct timeval tv;
 
-	if (ipos < icnt || ungot >= 0 || stuffpos < nstuff || gone || resized)
+	if (ipos < icnt || ungot >= 0 || stuffpos < nstuff || m_running() ||
+	    gone || resized)
 		return (1);
 	t_flush();
 	FD_ZERO(&r);
@@ -465,6 +512,9 @@ t_pending(void)
  * window size changed, and ^C if the interrupt signal came.  If wait
  * is 0, return a byte that is already there or comes within a fifth of
  * a second, or else -1.  If the terminal goes away, the editor ends.
+ *
+ * When the key being read is a macro's, return the macro's next byte
+ * instead, or -1 if the macro has ended.
  */
 static int
 rdchar(int wait)
@@ -472,6 +522,8 @@ rdchar(int wait)
 	fd_set r;
 	struct timeval tv;
 
+	if (frommac)
+		return (m_byte());
 	if (ipos < icnt)
 		return (ibuf[ipos++]);
 	t_flush();
@@ -505,7 +557,14 @@ rdchar(int wait)
  * Read a key from the terminal.  ESC by itself is a key.  It also
  * begins what the arrow keys and the like send: ESC [ or ESC O, an
  * optional number, and a letter or ~.  Whether more follows at once
- * tells which it is.
+ * tells which it is.  ESC [ 200 ~ is not a key: the terminal sends it
+ * before text that is pasted.
+ *
+ * A macro's keys are read here too.  All of a macro's bytes are there
+ * at once, so that cannot tell an ESC from the start of a key.  In a
+ * macro only ESC [ begins a key, which is how such a key is recorded
+ * (m_rec).  No command is an ESC and then a [.  The two can follow each
+ * other as text, when ^V quotes the ESC, and then they are left alone.
  */
 static int
 readkey(void)
@@ -516,11 +575,17 @@ readkey(void)
 		return (K_NONE);
 	if (c != ESC)
 		return (c);
-	if ((c = rdchar(0)) < 0)
-		return (ESC);
-	if (c != '[' && c != 'O') {
-		ipos--;			/* it is the next key */
-		return (ESC);
+	if (frommac) {
+		if (quoted || m_peek() != '[')
+			return (ESC);
+		(void)m_byte();
+	} else {
+		if ((c = rdchar(0)) < 0)
+			return (ESC);
+		if (c != '[' && c != 'O') {
+			ipos--;			/* it is the next key */
+			return (ESC);
+		}
 	}
 	n = 0;
 	while ((c = rdchar(0)) >= 0 && (c >= '0' && c <= '9' || c == ';'))
@@ -541,6 +606,8 @@ readkey(void)
 		return (K_END);
 	case '~':
 		switch (n) {
+		case 200:
+			return (K_PASTE);
 		case 1:
 		case 7:
 			return (K_HOME);
@@ -560,8 +627,120 @@ readkey(void)
 	return (K_NONE);
 }
 
+/*
+ * Record the key k as part of the command being typed.  A command with
+ * more keys than there is room for is not one that . can repeat.
+ */
+void
+rec_key(int k)
+{
+	if (!recording)
+		return;
+	if (nrec < REDOMAX)
+		rec[nrec++] = k;
+	else
+		recover = 1;
+}
+
+/*
+ * Pasted text.  A terminal that has been asked to (BE) sends ESC [ 200 ~
+ * before text that is pasted into it and ESC [ 201 ~ after, so the
+ * text can be told from what is typed.  It is put into the file as it
+ * is, or thrown away where text has no place, and is never taken for
+ * commands.  ve also reads it as fast as it comes, and draws the screen
+ * once.
+ *
+ * Return the next byte of the text, or -1 at its end.  Bytes that begin
+ * like the end are held back until it is clear whether they are the end
+ * or text.  ^C stops the paste: what is left of the text is thrown away
+ * as long as more comes at once.  That is also the way out if the end
+ * never comes.  Text that a macro pastes ends with the macro, if its
+ * end does not come before.
+ */
+static int
+pbyte(void)
+{
+	static char pend[] = "\033[201~";
+	static int held;	/* bytes of pend that have come, */
+	static int give;	/*   how many of them are text after all, */
+	static int after = -1;	/*   and the byte that followed them */
+	register int c;
+	int wait = 1;
+
+	if (pstuffed) {
+		if (stuffpos >= nstuff)
+			return (-1);
+		c = stuffbuf[stuffpos++];
+		return (c == K_PEND ? -1 : c);
+	}
+	for (;;) {
+		if (give) {
+			c = pend[held - give];
+			if (--give == 0)
+				held = 0;
+			if (wait)
+				return (c);
+			continue;
+		}
+		if ((c = after) >= 0)
+			after = -1;
+		else if ((c = rdchar(wait)) < 0) {
+			if (wait && !frommac)
+				continue;	/* the window size changed */
+			held = 0;
+			return (-1);
+		}
+		if (c == CTL('C') || intr) {
+			intr = 0;
+			wait = 0;
+			continue;
+		}
+		if (c == pend[held]) {
+			if (++held == sizeof (pend) - 1) {
+				held = 0;
+				return (-1);
+			}
+			continue;
+		}
+		if (held) {
+			give = held;
+			after = c;
+			continue;
+		}
+		if (wait)
+			return (c);
+	}
+}
+
+/*
+ * Return the next byte of the text being pasted, or -1 at its end, for
+ * a caller that got K_PASTE.  The text is recorded with the command's
+ * keys, so that . can repeat it, and with the keys of a macro that is
+ * being recorded.
+ */
 int
-getkey(void)
+t_paste(void)
+{
+	register int c = pbyte();
+
+	rec_key(c < 0 ? K_PEND : c);
+	if (typed)
+		m_rec(c < 0 ? K_PEND : c);
+	return (c);
+}
+
+/*
+ * Return the next key.  Before text that is pasted comes K_PASTE, if
+ * paste says that the caller takes such text: it then reads the text
+ * with t_paste.  For any other caller the text is thrown away and no
+ * key is returned.
+ *
+ * No key is read from the terminal while a macro runs, so the interrupt
+ * key does not come as a key then, only as its signal.  It stops the
+ * macro, and is returned as the key it is.
+ */
+int
+getk(int paste)
 {
 	register int k;
 
@@ -570,22 +749,30 @@ getkey(void)
 		ungot = -1;
 		return (k);
 	}
-	if (stuffpos < nstuff)
+	if (intr && m_running()) {
+		intr = 0;
+		m_stop();
+		nstuff = stuffpos = 0;
+		pstuffed = frommac = 0;
+		k = CTL('C');
+	} else if ((pstuffed = stuffpos < nstuff) != 0)
 		k = stuffbuf[stuffpos++];
-	else
+	else {
+		frommac = m_running();
 		k = readkey();
-	if (recording && k != K_NONE) {
-		if (nrec < REDOMAX)
-			rec[nrec++] = k;
-		else
-			recover = 1;
+	}
+	typed = !pstuffed && !frommac;
+	if (k == K_PASTE && !paste) {
+		while (pbyte() >= 0)
+			;
+		t_bell();
+		return (K_NONE);
+	}
+	if (k != K_NONE) {
+		quoted = !quoted && k == CTL('V');
+		rec_key(k);
+		if (typed)
+			m_rec(k);
 	}
 	return (k);
-}
-
-void
-rec_key(int k)
-{
-	if (recording && nrec < REDOMAX)
-		rec[nrec++] = k;
 }

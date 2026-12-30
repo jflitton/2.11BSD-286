@@ -15,6 +15,13 @@
 # unless VEROWS and VECOLS say otherwise.  TERMCAP=$TERMCAP_N gives ve
 # a terminal that inserts and deletes several lines at once (AL and DL).
 # Standout text on it is shown between { and }.
+#
+# ve gets a check's keys one at a time, as when they are typed, and
+# draws the screen after each.  With VEAHEAD=1 before k or s, ve gets
+# the keys together, as when text is pasted, and does not draw the
+# screen between them.  run.sh runs every check a second time with
+# VEAHEAD=1 set for all of it: the files and the screens must be the
+# same.
 =file five
 one
 two
@@ -67,6 +74,47 @@ main(argc, argv)
 28 abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ
 29 abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ
 30 abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ
+=file a.c
+int
+first()
+{
+	return (second(1));
+}
+/* not static int a_function_with_a_long_line_of_argumen, nor half(a, b)
+half(a, b)
+{
+	c = '\\';
+	return (a / b);
+}
+static int a_function_with_a_long_line_of_arguments(one, two, three, four)
+{
+}
+=file b.c
+second(n);	/* third; */
+int
+second(n)
+{
+	return (n + third);
+}
+int	third;
+typedef int word;
+dup()
+dup()
+dup()
+=file tags
+back	a.c	/^	c = '\\\\';$/
+dup	b.c	?^dup()$?
+first	a.c	/^first()$/
+gone	a.c	/^gone()$/
+half	a.c	/^half(a, b)$/
+long	a.c	/^static int a_function_with_a_long_line_of_argumen/
+mid	a.c	/(a \/ b)/
+nofile	nofile.c	1
+odd	a.c	;x
+second	b.c	/^second(n)$/
+tail	b.c	/third;$/
+third	b.c	/^int	third;$/
+word	b.c	8;"	t
 == motions
 k 'wwx$xbx0x^xjx:wq\r' words; sed 2q words
 --
@@ -714,8 +762,8 @@ cp orig f; k 'yGGp:1,40000d\r:w\r:q\r' f; cmp f orig && echo put
                                                          39999,1       Bot
                                                          40000,52      Bot
 "f" changed, line 35992 of 36000, 3996K of text, 3872K in /tmp
-"f" changed, line 1 of 40000, 3796K of text, 3960K in /tmp
-"f" changed, line 40001 of 80000, 5984K of text, 5860K in /tmp
+"f" changed, line 1 of 40000, 3996K of text, 3876K in /tmp
+"f" changed, line 40001 of 80000, 5988K of text, 5864K in /tmp
 same
 edited
 put
@@ -1301,3 +1349,1011 @@ two
 three
 "five" 5 lines, 24 characters                      1,1           Top
 cursor 1,1
+== screen-visual
+VEROWS=6 VECOLS=60 s 'jV' five
+VEROWS=6 VECOLS=60 s 'jlv' five
+VEROWS=6 VECOLS=60 s 'jVjjk' five
+VEROWS=6 VECOLS=60 s 'jjjvkkj' five
+VEROWS=6 VECOLS=60 s 'jjlvkkjjjjl' five
+VEROWS=6 VECOLS=60 s 'jvjV' five
+VEROWS=6 VECOLS=60 s 'jVjv' five
+VEROWS=6 VECOLS=60 s 'jlvjjo' five
+VEROWS=6 VECOLS=60 s 'jlvjjokh' five
+VEROWS=6 VECOLS=60 s 'Vjjy' five
+VEROWS=6 VECOLS=60 s 'jVjj:\033' five
+VEROWS=6 VECOLS=60 s 'jVj>' five
+VEROWS=6 VECOLS=60 s 'jVjd' five
+VEROWS=6 VECOLS=60 s 'jlvjd' five
+VEROWS=6 VECOLS=60 s 'jVjJ' five
+VEROWS=6 VECOLS=60 s 'jlvjU' five
+VEROWS=6 VECOLS=60 s 'jvj\033jjvk' five
+VEROWS=6 VECOLS=60 s 'jVjv\033' five
+--
+one
+{two }
+three
+four
+five
+-- VISUAL LINE --                        2,1           All
+cursor 2,1
+one
+t{w}o
+three
+four
+five
+-- VISUAL --                             2,2           All
+cursor 2,2
+one
+{two }
+{three }
+four
+five
+-- VISUAL LINE --                        3,1           All
+cursor 3,1
+one
+two
+{three}
+{f}our
+five
+-- VISUAL --                             3,1           All
+cursor 3,1
+one
+two
+t{hree}
+{four}
+{fiv}e
+-- VISUAL --                             5,3           All
+cursor 5,3
+one
+{two }
+{three }
+four
+five
+-- VISUAL LINE --                        3,1           All
+cursor 3,1
+one
+{two}
+{t}hree
+four
+five
+-- VISUAL --                             3,1           All
+cursor 3,1
+one
+t{wo}
+{three}
+{fo}ur
+five
+-- VISUAL --                             2,2           All
+cursor 2,2
+{one}
+{two}
+{three}
+{fo}ur
+five
+-- VISUAL --                             1,1           All
+cursor 1,1
+one
+two
+three
+four
+five
+3 lines yanked                           1,1           All
+cursor 1,1
+one
+two
+three
+four
+five
+                                         4,1           All
+cursor 4,1
+one
+        two
+        three
+four
+five
+                                         2,2-9         All
+cursor 2,9
+one
+four
+five
+~
+~
+                                         2,1           All
+cursor 2,1
+one
+tree
+four
+five
+~
+                                         2,2           All
+cursor 2,2
+one
+two three
+four
+five
+~
+                                         2,4           All
+cursor 2,4
+one
+tWO
+THree
+four
+five
+                                         2,2           All
+cursor 2,2
+one
+two
+three
+{four}
+{f}ive
+-- VISUAL --                             4,1           All
+cursor 4,1
+one
+two
+three
+four
+five
+                                         3,1           All
+cursor 3,1
+== screen-visual-2
+VEROWS=6 VECOLS=60 s 'jfzvi(' words
+VEROWS=6 VECOLS=60 s 'vip' words
+VEROWS=6 VECOLS=60 s 'jvipk' words
+VEROWS=6 VECOLS=60 s 'jfzvi(\033' words
+VEROWS=6 VECOLS=60 s 'jfzVji"' words
+VEROWS=6 VECOLS=60 s 'jfzvji"' words
+VEROWS=6 VECOLS=60 s ':set nu\rjVj' five
+VEROWS=6 VECOLS=60 s 'jv$' five
+VEROWS=6 VECOLS=60 s 'jV2j' five
+VEROWS=6 VECOLS=60 s 'jV2jgg' five
+VEROWS=6 VECOLS=60 s 'jV2jggG' five
+VEROWS=6 VECOLS=60 s 'jv3jcX\033' five
+--
+the quick brown fox
+  jumps over ({the lazy}) dog
+foo.bar baz_qux "str ing" end
+
+last line
+-- VISUAL --                             2,22          All
+cursor 2,22
+{the quick brown fox }
+{  jumps over (the lazy) dog }
+{foo.bar baz_qux "str ing" end }
+
+last line
+-- VISUAL LINE --                        3,1           All
+cursor 3,1
+{the quick brown fox }
+{  jumps over (the lazy) dog }
+foo.bar baz_qux "str ing" end
+
+last line
+-- VISUAL LINE --                        2,1           All
+cursor 2,1
+the quick brown fox
+  jumps over (the lazy) dog
+foo.bar baz_qux "str ing" end
+
+last line
+                                         2,22          All
+cursor 2,22
+the quick brown fox
+  jumps over (the lazy) dog
+{foo.bar baz_qux "str ing" end }
+
+last line
+-- VISUAL LINE --                        3,24          All
+cursor 3,24
+the quick brown fox
+  jumps over (the lazy) dog
+foo.bar baz_qux "{str ing}" end
+
+last line
+-- VISUAL --                             3,24          All
+cursor 3,24
+  1 one
+  2 {two }
+  3 {three }
+  4 four
+  5 five
+-- VISUAL LINE --                        3,1           All
+cursor 3,5
+one
+{two}
+three
+four
+five
+-- VISUAL --                             2,3           All
+cursor 2,3
+one
+{two }
+{three }
+{four }
+five
+-- VISUAL LINE --                        4,1           All
+cursor 4,1
+{one }
+{two }
+three
+four
+five
+-- VISUAL LINE --                        1,1           All
+cursor 1,1
+one
+{two }
+{three }
+{four }
+{five }
+-- VISUAL LINE --                        5,1           All
+cursor 5,1
+one
+Xive
+~
+~
+~
+                                         2,1           All
+cursor 2,1
+== screen-visual-3
+VEROWS=6 VECOLS=30 s 'jVjjjjjj' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjkkkkk' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjkkkkkkkk' long
+VEROWS=6 VECOLS=30 s '7jlvkkkkkkk' long
+VEROWS=6 VECOLS=30 s 'jVG' long
+VEROWS=6 VECOLS=30 s 'jVGgg' long
+VEROWS=6 VECOLS=30 s 'jvGo' long
+VEROWS=6 VECOLS=30 s 'jv$' long
+VEROWS=6 VECOLS=30 s 'jv$0' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjy' long
+VEROWS=6 VECOLS=30 s 'jVjjjjjjd' long
+VEROWS=6 VECOLS=30 TERMCAP=$TERMCAP_N s 'jVjjjjjjkkkkkkd' long
+VEROWS=6 VECOLS=30 s 'GVkkkkkkkjjd' long
+--
+{4 abcdefghijklmnopqrstuvwxyz01}
+{5 abcdefghijklmnopqrstuvwxyz01}
+{6 abcdefghijklmnopqrstuvwxyz01}
+{7 abcdefghijklmnopqrstuvwxyz01}
+{8 abcdefghijklmnopqrstuvwxyz01}
+-- VISUAL LINE --
+cursor 5,1
+{3 abcdefghijklmnopqrstuvwxyz01}
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+6 abcdefghijklmnopqrstuvwxyz01
+7 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL LINE --
+cursor 1,1
+{1 abcdefghijklmnopqrstuvwxyz01}
+{2 abcdefghijklmnopqrstuvwxyz01}
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL LINE --
+cursor 1,1
+1{ abcdefghijklmnopqrstuvwxyz01}
+{2 abcdefghijklmnopqrstuvwxyz01}
+{3 abcdefghijklmnopqrstuvwxyz01}
+{4 abcdefghijklmnopqrstuvwxyz01}
+{5 abcdefghijklmnopqrstuvwxyz01}
+-- VISUAL --
+cursor 1,2
+{26 abcdefghijklmnopqrstuvwxyz0}
+{27 abcdefghijklmnopqrstuvwxyz0}
+{28 abcdefghijklmnopqrstuvwxyz0}
+{29 abcdefghijklmnopqrstuvwxyz0}
+{30 abcdefghijklmnopqrstuvwxyz0}
+-- VISUAL LINE --
+cursor 5,1
+{1 abcdefghijklmnopqrstuvwxyz01}
+{2 abcdefghijklmnopqrstuvwxyz01}
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL LINE --
+cursor 1,1
+1 abcdefghijklmnopqrstuvwxyz01
+{2 abcdefghijklmnopqrstuvwxyz01}
+{3 abcdefghijklmnopqrstuvwxyz01}
+{4 abcdefghijklmnopqrstuvwxyz01}
+{5 abcdefghijklmnopqrstuvwxyz01}
+-- VISUAL --
+cursor 2,1
+456789ABCDEFGHIJ
+{456789ABCDEFGHIJ}
+456789ABCDEFGHIJ
+456789ABCDEFGHIJ
+456789ABCDEFGHIJ
+-- VISUAL --
+cursor 2,16
+1 abcdefghijklmnopqrstuvwxyz01
+{2} abcdefghijklmnopqrstuvwxyz01
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+-- VISUAL --
+cursor 2,1
+2 abcdefghijklmnopqrstuvwxyz01
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+6 abcdefghijklmnopqrstuvwxyz01
+7 lines yanked
+cursor 1,1
+9 abcdefghijklmnopqrstuvwxyz01
+10 abcdefghijklmnopqrstuvwxyz0
+11 abcdefghijklmnopqrstuvwxyz0
+12 abcdefghijklmnopqrstuvwxyz0
+13 abcdefghijklmnopqrstuvwxyz0
+7 fewer lines
+cursor 1,1
+3 abcdefghijklmnopqrstuvwxyz01
+4 abcdefghijklmnopqrstuvwxyz01
+5 abcdefghijklmnopqrstuvwxyz01
+6 abcdefghijklmnopqrstuvwxyz01
+7 abcdefghijklmnopqrstuvwxyz01
+
+cursor 1,1
+23 abcdefghijklmnopqrstuvwxyz0
+24 abcdefghijklmnopqrstuvwxyz0
+~
+~
+~
+6 fewer lines
+cursor 2,1
+== ahead
+keys='iThe quick brown fox jumps over the lazy dog.\033'
+t=$(printf "$keys" | (unset VEAHEAD; "$VE" five) | wc -c)
+a=$(printf "$keys" | VEAHEAD=1 "$VE" five | wc -c)
+[ $((2 * a)) -lt $t ] && echo less than half is written
+printf ':nosuch\rj' | VEAHEAD=1 "$VE" five | grep -c 'Not an editor command'
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'G:' long
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'Gd' long
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'G:%%p\r' long
+VEAHEAD=1 VEROWS=6 VECOLS=30 s 'GHdd' long
+--
+less than half is written
+1
+26 abcdefghijklmnopqrstuvwxyz0
+27 abcdefghijklmnopqrstuvwxyz0
+28 abcdefghijklmnopqrstuvwxyz0
+29 abcdefghijklmnopqrstuvwxyz0
+30 abcdefghijklmnopqrstuvwxyz0
+:
+cursor 6,2
+26 abcdefghijklmnopqrstuvwxyz0
+27 abcdefghijklmnopqrstuvwxyz0
+28 abcdefghijklmnopqrstuvwxyz0
+29 abcdefghijklmnopqrstuvwxyz0
+30 abcdefghijklmnopqrstuvwxyz0
+
+cursor 5,1
+1 abcdefghijklmnopqrstuvwxyz0
+2 abcdefghijklmnopqrstuvwxyz0
+3 abcdefghijklmnopqrstuvwxyz0
+4 abcdefghijklmnopqrstuvwxyz0
+5 abcdefghijklmnopqrstuvwxyz0
+{-- more --}
+cursor 6,11
+27 abcdefghijklmnopqrstuvwxyz0
+28 abcdefghijklmnopqrstuvwxyz0
+29 abcdefghijklmnopqrstuvwxyz0
+30 abcdefghijklmnopqrstuvwxyz0
+~
+
+cursor 1,1
+== tag
+# :tag and -t put the cursor where the tags file says the name is: on a
+# line given by its text (whole, by its start, by its end or by a part;
+# line 6 of a.c and line 1 of b.c have the text of four tags, but not
+# all of the line or not at that end of it,
+# with ctags' \ before a \ or a /), by its number, or looked for from
+# the end of the file.  x then shows the line and the column.
+t() { keys=$1; shift; k "$keys"'x:.w>>out\r:q!\r' "$@"; }
+t ':ta second\r' a.c
+t ':tag word\r' a.c
+t ':ta third\r' a.c
+t ':ta half\r' b.c
+t ':ta back\r' b.c
+t ':ta mid\r' b.c
+t ':ta tail\r' a.c
+t ':ta long\r' b.c
+t ':ta first\rG:ta\r' b.c
+t '' -t third
+cat -t out
+k ':ta dup\rx:wq\r' a.c; sed -n 9,11p b.c
+k 'x:w\r' -R -t third; sed -n 7p b.c
+--
+econd(n)
+ypedef int word;
+nt^Ithird;
+alf(a, b)
+c = '\\';
+^Ireturn a / b);
+int^Ihird;
+tatic int a_function_with_a_long_line_of_arguments(one, two, three, four)
+irst()
+nt^Ithird;
+dup()
+dup()
+up()
+int	third;
+== tag-key
+# ^] takes the name at the cursor, or the next one in the line.  ^T and
+# :pop go back to the line and the column the cursor was on, in the
+# same file or in the file before, which is also the alternate file.
+# Within a file, `` goes to where the cursor was before either.
+t() { keys=$1; shift; k "$keys"'x:.w>>out\r:q!\r' "$@"; }
+t '/second\r\035' a.c
+t '/second\r\035\024' a.c
+t '/second\r\035:pop\r' a.c
+t '5Gf+\035' b.c
+t '5Gf+\035\024' b.c
+t '4G$:ta first\r\024' a.c
+t ':ta second\r\036' a.c
+t '5Gf+\035``' b.c
+t '4G$:ta first\r\024``' a.c
+cat -t out
+--
+econd(n)
+^Ireturn (econd(1));
+^Ireturn (econd(1));
+nt^Ithird;
+^Ireturn (n  third);
+^Ireturn (second(1))
+nt
+^Ireturn (n  third);
+irst()
+== tag-refused
+# What ve says when it cannot go to a tag or back, and that it stays
+# where it was: line 1 of the screen and the last row.  The file with
+# no name that ve -t starts in is not a place to go back to.
+m() { s "$@" | sed -n '1p;24p'; }
+m 'x:ta second\r' a.c
+m 'x:ta! second\r' a.c
+m 'x/second\r\035' a.c
+m ':ta second\rx\024' a.c
+m ':ta second\rx:pop!\r' a.c
+m ':ta nosuch\r' a.c
+m ':ta gone\r' b.c
+m ':ta nofile\r' a.c
+m ':ta odd\r' b.c
+m ':ta\r' a.c
+m '\024' a.c
+m ':pop\r' a.c
+m '5G\035' a.c
+m '' -t nosuch
+m '\024' -t third
+rm tags; m ':ta first\r' a.c
+--
+nt
+{No write since last change (:ta! overrides)}                  1,1           All
+second(n);      /* third; */
+"b.c" 11 lines, 110 characters                               3,1           All
+nt
+{No write since last change (:ta! overrides)}                  4,10-17       All
+second(n);      /* third; */
+{No write since last change (:pop! overrides)}                 3,1           All
+int
+"a.c" 14 lines, 232 characters                               1,1           All
+int
+{nosuch: No such tag}                                          1,1           All
+int
+{gone: its line is not in a.c (the tags file is old)}          1,1           All
+int
+{nofile.c: No such file or directory}                          1,1           All
+second(n);      /* third; */
+{odd: Bad line in the tags file tags}                          1,1           All
+int
+{No tag name given}                                            1,1           All
+int
+{No tag to go back from}                                       1,1           All
+int
+{No tag to go back from}                                       1,1           All
+int
+                                                             5,1           All
+
+{nosuch: No such tag}                                          1,1           All
+second(n);      /* third; */
+{No tag to go back from}                                       7,1           All
+int
+{No tags file (ctags makes one)}                               1,1           All
+== tag-big
+# A tags file of 60K, in which ve finds a name by halving: the first
+# name, the last, names between, a name next to a line too long to
+# read whole, and names that are not there.  zzz is there, but out of
+# order at the start, where only reading the whole file would find it.
+# The file big.c is read only as far as the tag's line, also when ^T
+# comes back to it.  Then a tags file whose halving first meets a line
+# too long to read whole, and one that does not end with a newline.
+awk 'BEGIN { for (i = 0; i < 3000; i++) printf "line %d\n", i + 1 }' > big.c
+awk 'BEGIN { printf "zzz\tbig.c\t5\nfirst\ta.c\t2\np2999\tbig.c\t/^line 2999$/\nsecond\tb.c\t3\n"
+    for (i = 0; i < 3000; i++) {
+	printf "tag%04d\tbig.c\t%d\n", i, i + 1
+	if (i == 1500) { printf "tag1500x\t"
+	    for (j = 0; j < 300; j++) printf "yyyyyyyyyy"; printf "\tbig.c\t1\n" } } }' > tags
+for t in p2999 tag0000 tag0001 tag0700 tag1234 tag1500 tag1501 tag2998 tag2999
+do k ":ta $t\r:.w>>out\r:q\r" big.c; done; cat out
+for t in a tag tag00000 tag1500x tag15000 tag3000 z zzz
+do s ":ta $t\r" big.c | sed -n 24p; done
+k ':ta tag2999\r:ta first\r:ta second\r\024\024:.w back\r:q\r' big.c; cat back
+awk 'BEGIN { for (i = 0; i < 150; i++) { s = sprintf("tag%04d\tbig.c\t%d\n", i, i + 1); n += length(s); printf "%s", s }
+    printf "tag0150\tbig.c\t/^"; for (j = 0; j < 40; j++) printf "xxxxxxxxxx"; printf "/\n"
+    printf "tag0150x\t"; for (j = 0; j < n / 10; j++) printf "yyyyyyyyyy"; printf "\n"
+    printf "tag0151\tbig.c\t152\ntag0152\tbig.c\t153" }' > tags
+for t in tag0000 tag0149 tag0151 tag0152
+do k ":ta $t\r:.w>>out2\r:q\r" big.c; done; cat out2
+--
+line 2999
+line 1
+line 2
+line 701
+line 1235
+line 1501
+line 1502
+line 2999
+line 3000
+{a: No such tag}                                               1,1           Top
+{tag: No such tag}                                             1,1           Top
+{tag00000: No such tag}                                        1,1           Top
+{tag1500x: No such tag}                                        1,1           Top
+{tag15000: No such tag}                                        1,1           Top
+{tag3000: No such tag}                                         1,1           Top
+{z: No such tag}                                               1,1           Top
+{zzz: No such tag}                                             1,1           Top
+line 3000
+line 1
+line 150
+line 152
+line 153
+== tag-stack
+# ve goes back through ten places, the oldest of twelve being forgotten.
+awk 'BEGIN { for (i = 0; i < 300; i++) printf "line %d\n", i + 1 }' > big.c
+awk 'BEGIN { for (i = 0; i < 300; i++) printf "tag%04d\tbig.c\t%d\n", i, i + 1 }' > tags
+k ':ta tag0010\r:ta tag0020\r:ta tag0030\r\024:.w>>out\r\024:.w>>out\r\024:.w>>out\r:q\r' big.c; cat out
+J=':ta tag0010\r:ta tag0011\r:ta tag0012\r:ta tag0013\r:ta tag0014\r:ta tag0015\r:ta tag0016\r:ta tag0017\r:ta tag0018\r:ta tag0019\r:ta tag0020\r:ta tag0021\r'
+k "$J"'\024\024\024\024\024\024\024\024\024\024:.w o2\r:q\r' big.c; cat o2
+s "$J"'\024\024\024\024\024\024\024\024\024\024\024' big.c | sed -n 24p
+--
+line 21
+line 11
+line 1
+line 12
+{No tag to go back from}                                       12,1          Top
+== paste
+# Text between the marks a terminal puts around pasted text goes in as
+# it is: in insert mode, after the cursor or at the start of the line
+# in normal mode, with no indent added and no tab expanded, with a
+# return and a newline as one end of line, in replace mode over what
+# is there, and with an ESC [ in it that is not the end mark.
+p() { cp five t; k "$1"':wq\r' t; cat -v -t t | sed "$2"; }
+k 'ione \033[200~two\rthree\033[201~ four\033:wq\r' new; cat new
+p '\033[200~new\r\033[201~x' 3q
+p 'l\033[200~XY\033[201~x' 1q
+p '$\033[200~XY\033[201~x' 1q
+p '\033[200~:q!\rdd\033[201~' 3q
+p ':se ai\rO\tfoo\033o\033[200~bar\r  baz\033[201~\033' 4q
+p 'A\033[200~a\r\nb\nc\r\r\033[201~!\033' 6q
+p 'jjlR\033[200~XY\rZ\033[201~\033' 5q
+p '\033[200~a\033[20b\033\033[201~' 1q
+p 'i\033[200~a\tb\033[201~\033x' 1q
+p ':se et\ri\033[200~a\tb\033[201~\033' 1q
+--
+one two
+three four
+new
+ne
+two
+onXe
+oneX
+:q!
+ddone
+two
+^Ifoo
+^Ibar
+  baz
+one
+onea
+b
+c
+
+!
+two
+one
+two
+tXY
+Ze
+four
+a^[[20b^[one
+a^Ione
+a^Ibone
+== paste-not-keys
+# Pasted text is never taken for commands.  In the middle of a command
+# it is thrown away and the command goes on.  At the : and / prompts
+# its first line is taken and its newline does not end the prompt.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'd\033[200~G\033[201~d'
+p '2\033[200~dd\033[201~x'
+p 'v\033[200~d\033[201~\033'
+p 'r\033[200~Z\033[201~Q'
+p ':%%p\r\033[200~xjdd\033[201~ '
+p ':\033[200~s/one/ONE/\rdd\033[201~\r'
+p '/\033[200~thr\ndd\033[201~ee\rx'
+p 'i\026\033[200~a\033[201~b\033'
+--
+two three four five 
+e two three four five 
+one two three four five 
+Qne two three four five 
+one two three four five 
+ONE two three four five 
+one two hree four five 
+bone two three four five 
+== paste-repeat
+# Pasted text is one change: . repeats it, a count is not used, u
+# undoes it and ^R makes it again.  Pasting nothing changes nothing.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p '\033[200~ab\033[201~j.'
+p '\033[200~ab\033[201~j3.'
+p '\033[200~a\rb\r\033[201~G.'
+p '\033[200~a\rb\r\033[201~uGp'
+p '\033[200~a\rb\r\033[201~u'
+p '\033[200~a\rb\r\033[201~u\022'
+p 'ix\033[200~a\rb\033[201~y\033u'
+p 'ix\033[200~a\rb\033[201~y\033j.'
+p '3ix\033[200~a\033[201~\033'
+p '!!\033[200~tr a-z A-Z\033[201~\rj.'
+k '\033[200~\033[201~:q\r' five; test -f five.save || echo unchanged
+--
+abone twabo three four five 
+abone twabo three four five 
+a b one two three four a b five 
+one two three four five 
+one two three four five 
+a b one two three four five 
+one two three four five 
+xa byone txa bywo three four five 
+xaone two three four five 
+ONE TWO three four five 
+unchanged
+== paste-long
+# Text of 600 characters is too long for . to repeat.  A line that
+# would be longer than 2000 characters is cut in two.
+P() { awk -v n=$1 -v k="$2" 'BEGIN { printf "\033[200~"; for (i = 0; i < n; i++) printf "a"
+    printf "\033[201~%s:wq\r", k }' | "$VE" t >/dev/null; awk '{ print length($0) }' t | sed 3q | tr '\n' ' '; echo; }
+cp five t; P 600 j.
+cp five t; P 2500
+P 600
+--
+603 3 5 
+2000 503 3 
+600 2000 503 
+== paste-interrupted
+# ^C stops a paste: the rest of the text is thrown away, and when the
+# end mark never comes, what is typed a moment later is keys again.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p '\033[200~abc\003def\033[201~x'
+p '\033[200~abc\033[2\003def\033[201~x'
+cp five t; (printf '\033[200~abc\003'; sleep 1; printf 'x:wq\r') | "$VE" t >/dev/null; sed 1q t
+--
+abone two three four five 
+abone two three four five 
+abone
+== paste-terminal
+# ve asks a terminal named xterm to mark pasted text, and stops asking
+# when it gives the terminal up; another terminal is asked only if its
+# termcap entry says how (BE, BD).
+X='xterm-x|x:co#80:li#24:cm=\E[%%i%%d;%%dH:cl=\E[H\E[2J:'
+printf ':q\r' | TERM=xterm-x TERMCAP=$(printf "$X") "$VE" five | tr -d '\033' | grep -o '?2004[hl]'
+printf ':!true\r :q\r' | TERM=xterm-x TERMCAP=$(printf "$X") "$VE" five | tr -d '\033' | grep -o '?2004[hl]' | tr -d '\n'; echo
+printf ':q\r' | TERMCAP="$TERMCAP"'BE=\E[?77h:BD=\E[?77l:' "$VE" five | tr -d '\033' | grep -o '?[0-9]*[hl]'
+printf ':q\r' | "$VE" five | tr -d '\033' | grep -c '?2004'
+--
+?2004h
+?2004l
+?2004h?2004l?2004h?2004l
+?77h
+?77l
+0
+== macro
+# q and a letter record the keys typed until the next q, and @ and the
+# letter types them again: with a count that many times, and @@ runs
+# the last one again.  The q that ends the recording is not recorded,
+# nor is a count typed before it, nor register names, however many.  A
+# macro stops at a command that fails: the j on the last line, and a
+# search that finds nothing, so the x after it is not done again.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaA!\033jq@a2@a'
+p 'qaA!\033jq@aj@@'
+p 'qaA!\033jq9@a'
+p 'qaxq@A'
+p 'qax3qG"ap'
+p 'qax"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b"b3qG"ap'
+p 'qa/zzz\rxqj@a'
+p 'qaixq\033@a'
+--
+one! two! three! four! five 
+one! two! three four! five 
+one! two! three! four! five! 
+e two three four five 
+ne two three four fxive 
+ne two three four fxive 
+ne two three four five 
+xqone two three four five 
+== macro-register
+# A macro is the text of its register.  It can be put into the file,
+# with a Return in it as the end of a line.  Text that was yanked runs
+# as a macro: a Return is typed between its lines, and after each when
+# whole lines were yanked.  A macro can change the register it came
+# from, and still runs to its end.  A register that held whole lines
+# holds a recorded macro as text that is not.  A recording with no keys
+# leaves the register empty.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaA!\033jqGo\033"ap' | cat -v
+p 'qa:s/o/0/\rjq@a"ap'
+p 'qa"aylxq@a"ap'
+p '"ayyqaA!\033qj@ax'
+printf 'one\ntwo\n:s/one/1/\n:2s/two/2/\n' > m; k '3G"a2yy1G@a:wq\r' m; sed 2q m | tr '\n' ' '; echo
+p 'qaq@a'
+s 'qaxqqaq"ap' five | tail -2
+s '@a' five | tail -2
+--
+one! two three four five A!^[j 
+0ne tw0 t:s/o/0/ jhree four five 
+en two three four five 
+one! two three four five 
+1 2 
+one two three four five 
+{Nothing in register}                                          1,1           All
+cursor 1,1
+{Nothing in register}                                          1,1           All
+cursor 1,1
+== macro-keys
+# Keys that are not characters are recorded and typed again: an arrow
+# key in insert mode, and pasted text, in which a return and a newline
+# together are one line end, as a newline by itself is.  Pasted text
+# that is thrown away, here after d, is not recorded.  Nor is a null,
+# which is not a key.  ^J is recorded as a Return: put into the file,
+# it is the end of a line and not a character in one.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaix\033[Cy\033q+@a'
+p 'qa\033[200~P\r\nQ\033[201~qG@a'
+p 'qa\033[200~P\nQ\033[201~qG@a'
+p 'qaix\000y\033q+@a'
+s 'qa\nqG"ap' five | sed -n 5,6p
+p 'qad\033[200~junk\033[201~wq"ap'
+p 'qaix\033[Cy\033[200~P\033[201~\033qGo\033"ap' | cat -v
+--
+xoyne xtywo three four five 
+P Qone two three four P Qfive 
+P Qone two three four P Qfive 
+xyone xytwo three four five 
+f
+ive
+dw two three four five 
+xoyPne two three four five ix^[[Cy^[[200~P^[[201~^[ 
+== macro-yanked
+# In a macro that was written as text, an ESC and then an O are two
+# keys, an ESC that ^V quotes is text whatever follows it, and ESC [ D
+# is the left arrow key, also after a ^V that is itself quoted.  Pasted text that the macro does not end ends
+# with the macro: the keys typed after it are keys.  A q in a macro
+# does not begin a recording.
+printf 'ix\033Oz\033\ni\026\033[A\033\niab\033[Dy\033\none\n' > m
+k '"ay$j"by$j"cy$j@a@b@c:wq\r' m; sed -n '4,$p' m | cat -v
+printf 'i\026\026\033[Dy\033\none\n' > m; k '"ay$j@a:wq\r' m; sed -n 2p m | cat -v
+printf '\033[200~abc\nxyz\n' > m; k '"ay$j@aA!\033:wq\r' m; sed -n 2p m
+printf 'qbx\n' > m; s '"ay$@a' m | tail -2
+--
+^[[aybAz
+xone
+y^Vone
+abcxyz!
+                                                             1,1           All
+cursor 1,1
+== macro-nested
+# A macro can run another.  One that runs itself as its last command
+# goes on until a command fails, however many times that is.  One that
+# runs itself before its end stops with an error.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qbxqqa@bjq2@a'
+seq 1 30 > n; k 'qaqqaA!\033j@aq@a:wq\r' n; grep -c '!' n
+s 'qaqqa@axq@a' five | tail -2
+--
+e wo hree four five 
+30
+{Macros nested too deep}                                       1,1           All
+cursor 1,1
+== macro-undo
+# One u undoes all that a macro did, and ^R does it again, also when
+# the macro's last command is a . that repeats a change.  After a
+# macro, . repeats the macro's last change.  A u in a macro undoes what
+# the macro changed before it.
+p() { cp five t; k "$1"':wq\r' t; cat t | tr '\n' ' '; echo; }
+p 'qaA!\033jq3@au'
+p 'qaA!\033jq3@au\022'
+p 'qaxj.q@au'
+p 'qaxjq@aj.'
+p 'qaxxujq@a'
+--
+one! two three four five 
+one! two! three! four! five 
+ne wo three four five 
+ne wo three our five 
+ne two three four five 
+== macro-screen
+# The last row says which macro is being recorded, after the mode.  q
+# ends the recording in visual mode too.  A key that names no register
+# rings the bell and records or runs nothing.  While a macro runs, the
+# message of each command but the last is not shown: here that of the
+# second ^G of three, with the keys typed one at a time, so that each
+# message that is shown is written whole.  The screen is right when the
+# macro ends.
+s 'qa' five | tail -2
+s 'qaix' five | tail -2
+s 'qavj' five | tail -2
+s 'qavjq' five | tail -2
+cp five t; k 'qavjq\033G"ap:wq\r' t; sed -n '$p' t
+s 'q1' five | tail -2
+printf 'qaj\007q2@a:q\r' | env -u VEAHEAD "$VE" five | grep -ao 'line [0-9]' | tr '\n' ' '; echo
+s 'qaA!\033jq3@a' five | sed -n '1,5p;$p'
+--
+recording @a                                                 1,1           All
+cursor 1,1
+-- INSERT -- recording @a                                    1,2           All
+cursor 1,2
+-- VISUAL -- recording @a                                    2,1           All
+cursor 2,1
+-- VISUAL --                                                 2,1           All
+cursor 2,1
+fvjive
+                                                             1,1           All
+cursor 1,1
+line 2 line 4 
+one!
+two!
+three!
+four!
+five
+cursor 5,4
+== macro-long
+# A macro can be longer than the 128 keys that are kept together: 300
+# characters are inserted again as they were.  A macro of 2000 keys
+# with no Return among them is kept and runs, and one of 2001 is not.
+# A count before the q that ends a recording is left out even when the
+# macro before it is 127 keys.  A macro that runs another before its
+# 128th key goes on from where it was.
+K() { awk -v n=$1 -v c=$2 -v a="$3" -v b="$4" 'BEGIN { printf "%s", a; for (i = 0; i < n; i++) printf("%s", c == "d" ? i % 10 : c); printf "%s", b }'; }
+cp five t; k "$(K 300 d qai '\\033q+@a:wq\\r')" t; awk '{ print length($0) }' t | tr '\n' ' '; sed -n 2p t | cut -c1-12,290-303
+s "$(K 2000 l qa 'q@a')" five | tail -2
+s "$(K 2001 l qa 'q')" five | tail -2
+cp five t; k "$(K 127 l qa '3qGo\\033"ap:wq\\r')" t; awk 'END { print length($0) }' t
+cp five t; k "$(K 300 d 'qbxqqa@bi' '\\033q+@a:wq\\r')" t; awk '{ print length($0) }' t | tr '\n' ' '; echo
+--
+303 303 5 4 4 01234567890190123456789two
+                                                             1,3           All
+cursor 1,3
+{Macro not saved: over 2000 keys with no Return}               1,3           All
+cursor 1,3
+127
+301 302 5 4 4 
+== macro-interrupt
+# The interrupt key stops a macro that would never end: the x typed
+# after it is carried out.
+printf 'ab\n' > m
+(printf 'qamb@aq@a'; sleep 2; printf 'x:wq\r') | "$VE" m >/dev/null 2>&1 &
+sleep 1; kill -INT $!; sleep 2; kill -9 $! 2>/dev/null; cat m
+--
+b
+== blocks
+# Many lines deleted at once go as whole blocks of the text, not a line
+# at a time.  Whatever the first and last line are, the file is what
+# sed makes of it, u brings all of it back, and ^R deletes again.  15
+# lines still go one at a time, 16 and 17 as blocks.  Deleting every
+# line leaves an empty file, which is one empty line to ve.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+D() { K ":$1,$2d\r:w a\ru:w b\r\022:w c\r:q!\r" f; sed "$1,$2d" f | cmp - a && cmp f b && cmp a c && echo "$1,$2"; }
+D 2 2999; D 500 1500; D 1 100; D 2901 3000; D 37 53; D 37 52; D 37 51; D 1 2999
+K ':1,3000d\r:w a\ru:w b\r:q!\r' f; wc -c < a | tr -d ' '; cmp f b && echo back
+VEROWS=4 VECOLS=76 s ':1,3000d\r:f\r' f | grep -o 'line [0-9]* of [0-9]*'
+K '500Gd1000j:w a\ru:w b\r:q!\r' f; sed 500,1500d f | cmp - a && cmp f b && echo dj
+K '500GV1000jd:w a\r:q!\r' f; sed 500,1500d f | cmp - a && echo Vd
+K '500Gc1000jnew\033:w a\ru:w b\r:q!\r' f; (sed 499q f; echo new; sed 1,1500d f) | cmp - a && cmp f b && echo c
+K '100G5|v1000j9|d:w a\ru:w b\r:q!\r' f; (sed 99q f; echo "$(sed -n 100p f | cut -c1-4)$(sed -n 1100p f | cut -c10-)"; sed 1,1100d f) | cmp - a && cmp f b && echo vd
+--
+2,2999
+500,1500
+1,100
+2901,3000
+37,53
+37,52
+37,51
+1,2999
+0
+back
+line 1 of 1
+dj
+Vd
+c
+vd
+== blocks-put
+# A register of many lines is put as copies of whole blocks: at the
+# start of the file, in the middle, at the end, and twice with a count.
+# Text that is not whole lines is yanked and put with its lines between
+# the first and the last as blocks.  Lines copied from the middle of a
+# block, and put where they then share a block with the lines around
+# them, are those lines and no more.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+K ':500,1500y a\r:0pu a\r:w a\ru:w b\r:q!\r' f; (sed -n 500,1500p f; cat f) | cmp - a && cmp f b && echo pu0
+K ':500,1500y a\r2000G"ap:w a\ru:w b\r\022:w c\r:q!\r' f; (sed 2000q f; sed -n 500,1500p f; sed 1,2000d f) | cmp - a && cmp f b && cmp a c && echo p
+K ':500,1500y a\r2000G"aP:w a\r:q!\r' f; (sed 1999q f; sed -n 500,1500p f; sed 1,1999d f) | cmp - a && echo P
+K '"ay99jG2"ap:w a\ru:w b\r:q!\r' f; (cat f; sed 100q f; sed 100q f) | cmp - a && cmp f b && echo 2p
+K '100G5|v1000j9|yG$p:w a\ru:w b\r:q!\r' f; (sed 2999q f; echo "$(sed -n 3000p f)$(sed -n 100p f | cut -c5-)"; sed -n 101,1099p f; sed -n 1100p f | cut -c1-9) | cmp - a && cmp f b && echo vp
+seq 1 100 > g; K ':10,30y a\r50G"ap:w a\ru:w b\r:q!\r' g; (sed 50q g; sed -n 10,30p g; sed 1,50d g) | cmp - a && cmp g b && echo small
+K ':10,30t70\r:w a\r:q!\r' g; (sed 70q g; sed -n 10,30p g; sed 1,70d g) | cmp - a && echo smallt
+--
+pu0
+p
+P
+2p
+vp
+small
+smallt
+== blocks-move
+# :t copies many lines as blocks, to before, after and inside the lines
+# themselves, and :m moves them up and down the file.  u undoes each.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+T() { K ":500,1500t$1\r:w a\ru:w b\r:q!\r" f; (sed -n "1,$1p" f; sed -n 500,1500p f; sed "1,$1d" f) | cmp - a && cmp f b && echo "t$1"; }
+K ':500,1500t0\r:w a\ru:w b\r:q!\r' f; (sed -n 500,1500p f; cat f) | cmp - a && cmp f b && echo t0
+T 2000; T 1000; T 3000; T 1; T 499; T 1500
+M() { K ":500,1500m$1\r:w a\ru:w b\r:q!\r" f; cmp f b && cmp - a && echo "m$1"; }
+(sed -n 500,1500p f; sed 499q f; sed 1,1500d f) | M 0
+(sed 499q f; sed 1,1500d f; sed -n 500,1500p f) | M 3000
+(sed 499q f; sed -n 1501,2500p f; sed -n 500,1500p f; sed 1,2500d f) | M 2500
+(sed 100q f; sed -n 500,1500p f; sed -n 101,499p f; sed 1,1500d f) | M 100
+--
+t0
+t2000
+t1000
+t3000
+t1
+t499
+t1500
+m0
+m3000
+m2500
+m100
+== blocks-marks
+# A mark after many deleted lines moves up with its line, and one on a
+# deleted line is gone.  A mark after many lines put in moves down.
+# Lines that :g marked and a command then deleted are not marked when
+# u brings them back: the next :g leaves them alone.  That holds when
+# the marked lines came to share a block with lines that had no marks.
+awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "%d %s\n", i, substr("the quick brown fox jumps over the lazy dog", 1, i % 40) }' < /dev/null > f
+K() { rm -f a b c; k "$@"; }
+K "2000Gma:500,1500d\r1G'a:.w a\r:q!\r" f; sed -n 2000p f | cmp - a && echo after
+s "1000Gma:500,1500d\r1G'a" f | tail -2
+K "2000Gma:500,1500y a\r:0pu a\r'a:.w a\r:q!\r" f; sed -n 2000p f | cmp - a && echo put
+seq 1 200 > g; K ':g/5$/20,60d\r:w a\ru:g/^7$/s/$/!/\r:w b\r:q!\r' g
+(sed 19q g; sed 1,183d g) | cmp - a && sed '7s/$/!/' g | cmp - b && echo global
+K ':g/^2... /1490,2010d\r:w a\ru:g/^7 /s/$/!/\r:w b\r:q!\r' f
+(sed 1489q f; sed 1,2531d f) | cmp - a && sed '7s/$/!/' f | cmp - b && echo global2
+--
+after
+{Mark not set}                                                 1,1           Top
+cursor 1,1
+put
+global
+global2
+== blocks-full
+# With no room left in /tmp, many lines are still deleted, a line at a
+# time, and ve says that the change cannot be undone.
+awk 'BEGIN { for (i = 1; i <= 40000; i++) print i, "the quick brown fox jumps over the lazy dog" }' < /dev/null > h
+export VEFULL=400000
+k ':1000,9000d\r:w a\r:q!\r' h; sed 10389q h | sed 1000,9000d | cmp - a && echo deleted
+VEROWS=4 VECOLS=76 s ':1000,9000d\r' h | sed -n 4p
+VEROWS=4 VECOLS=76 s ':1000,9000d\ru' h | sed -n 4p
+--
+deleted
+{No room to save that change: can't undo it}               1000,1        41%
+Already at the oldest change                             1000,1        41%

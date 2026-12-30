@@ -1,5 +1,6 @@
 /*
- * ve [-R] [+line] [file ...]: a screen editor in the style of vim.
+ * ve [-R] [+line] [file ...], ve [-R] -t tag: a screen editor in the
+ * style of vim.
  *
  * Written for this port (README.286).  It works on a terminal of
  * any size and on a file of almost any length.  The text is kept
@@ -57,7 +58,8 @@ msg(char *fmt, ...)
 }
 
 /*
- * The same, for an error: something could not be done.
+ * The same, for an error: something could not be done.  That also stops
+ * a macro that is running.
  */
 void
 emsg(char *fmt, ...)
@@ -70,6 +72,7 @@ emsg(char *fmt, ...)
 	mbuf[COLMAX] = 0;
 	(void)strcpy(msgbuf, mbuf);
 	msgattr = 1;
+	m_stop();
 }
 
 /*
@@ -154,7 +157,7 @@ waitload(void)
 /*
  * Return whether k begins a command that can run before the whole file
  * is read.  Such a command only moves over what is already there and
- * changes nothing, or reads what it needs itself (search, ex).
+ * changes nothing, or reads what it needs itself (search, ex, tags).
  */
 static int
 early(register int k)
@@ -173,6 +176,7 @@ early(register int k)
 	case CTL('E'): case CTL('Y'): case CTL('L'): case CTL('Z'):
 	case '/': case '?': case 'n': case 'N': case '*': case '#':
 	case ':': case 'Z': case ESC: case CTL('C'):
+	case CTL(']'): case CTL('T'): case 'q': case '@':
 		return (1);
 	}
 	return (0);
@@ -193,7 +197,8 @@ onintr(int sig)
 static void
 usage(void)
 {
-	(void)fprintf(stderr, "usage: ve [-R] [+line] [file ...]\n");
+	(void)fprintf(stderr,
+	    "usage: ve [-R] [+line] [file ...]\n       ve [-R] -t tag\n");
 	exit(1);
 }
 
@@ -202,7 +207,8 @@ main(int argc, char **argv)
 {
 	register int k;
 	long line = 0;
-	int i;
+	int i, hold = 0;
+	char *tag = 0;
 
 	for (argv++, argc--; argc > 0; argv++, argc--) {
 		if (argv[0][0] == '+') {
@@ -217,22 +223,26 @@ main(int argc, char **argv)
 		}
 		if (strcmp(argv[0], "-R") == 0)
 			readonly = 1;
-		else
+		else if (strcmp(argv[0], "-t") == 0 && argc > 1) {
+			tag = argv[1];
+			argv++, argc--;
+		} else
 			usage();
 	}
 	files = argv;
-	nfiles = argc;
+	nfiles = tag ? 0 : argc;
 	t_open();
 	t_init(&buf);
 	for (i = 0; i < NREG; i++)
 		t_init(&regs[i].r_text);
 	(void)t_ins(&buf, 1L, "", 0);
 	exinit();
-	if (nfiles) {
-		i = readonly;
+	i = readonly;
+	if (tag)
+		tagjump(tag, 0);	/* the file that defines it */
+	else if (nfiles)
 		(void)edit(files[0]);
-		readonly |= i;
-	}
+	readonly |= i;
 	if (line) {
 		(void)loaduntil(line < 0 ? ALL : line + 2L * rows);
 		cur.p_line = line < 0 ? buf.t_lines : line;
@@ -253,11 +263,11 @@ main(int argc, char **argv)
 			quit(-1);
 		if (loading) {
 			/* what the window may show, and as much again */
-			intr = 0;
+			if (!m_running())
+				intr = 0;
 			(void)loaduntil(cur.p_line + 2L * rows);
 		}
-		if (!stuffed())
-			s_refresh();
+		s_update();
 		/* read the rest of the file while no key is waiting */
 		while (loading && !t_pending()) {
 			intr = 0;
@@ -265,22 +275,39 @@ main(int argc, char **argv)
 			if (!loading)
 				s_refresh();
 		}
-		u_begin();
+		/*
+		 * Each command is a change of its own to undo, but all the
+		 * commands of a macro are one change between them: hold
+		 * says that this command is not the macro's first.
+		 */
+		if (!hold)
+			u_begin();
 		rec_start();
+		m_mark();
 		i = stuffed();
-		k = getkey();
-		if (k != K_NONE && loading && !early(k) && waitload() < 0)
+		k = getk(1);
+		if (k != K_NONE && loading && !early(k) && waitload() < 0) {
+			/* the command is given up, and so is text pasted */
+			if (k == K_PASTE)
+				while (t_paste() >= 0)
+					;
 			k = K_NONE;
+		}
 		if (k != K_NONE) {
 			msgbuf[0] = msgattr = 0;
 			changed = 0;
-			intr = 0;
+			/* an interrupt not yet seen is to stop a macro (getk) */
+			if (t_typed())
+				intr = 0;
 			normal(k);
 			/* drop keys a repeated command left unused */
 			if (i && stuffed())
 				stuff((short *)0, 0);
 		}
 		rec_end(changed);
-		u_end();
+		/* a macro's last command may be a . whose keys are to come */
+		hold = m_running() || hold && stuffed();
+		if (!hold)
+			u_end();
 	}
 }

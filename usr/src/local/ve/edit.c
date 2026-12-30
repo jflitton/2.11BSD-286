@@ -1,18 +1,23 @@
 /*
  * ve: changing the file, and undoing changes.  Every change to the file
  * inserts a line, deletes a line or replaces a line.  Each one goes
- * through b_ins, b_del or b_put here.  These update what depends on the
- * change: the screen, the marks, and the record needed to undo it.
+ * through b_ins, b_del or b_put here, or, for many lines at once,
+ * through b_dels or b_copy.  These update what depends on the change:
+ * the screen, the marks, and the record needed to undo it.
  *
  * The undo record for a command is one run of lines: where it starts,
  * how many lines it has now, and the lines that were there before.  The
  * command's first change starts the run.  A later change outside the
  * run extends it that far, taking in the lines between, which are the
  * same before and after.  To undo, the run in the file and the old
- * lines in the record are exchanged.  This is done a line at a time, so
+ * lines in the record are exchanged.  The lines move from the one to
+ * the other, as whole blocks when there are many (t_take in text.c), so
  * it needs almost no extra memory.  The record then holds what is
  * needed to redo the change.  So the records form a stack: those that
  * can be undone sit below those that can be redone.
+ *
+ * All the commands of a macro have one record between them, so one u
+ * undoes what the macro did (main.c).
  */
 #include <string.h>
 #include "ve.h"
@@ -172,6 +177,82 @@ b_del(long n)
 }
 
 /*
+ * Delete count lines, starting at line n.  This is the same as b_del
+ * for each of them, but many lines go as whole blocks (t_take, t_cut).
+ * When they are the command's first change, the lines themselves
+ * become the record of what was there: they move out of the file and
+ * into the record, and are not copied.
+ */
+void
+b_dels(long n, long count)
+{
+	register int i;
+	long m = 0;
+
+	if (n < 1 || n > buf.t_lines || count < 1)
+		return;
+	if (count > buf.t_lines - n + 1)
+		count = buf.t_lines - n + 1;
+	if (count == buf.t_lines) {
+		/* the file keeps its last line, which is emptied */
+		b_dels(1L, count - 1);
+		b_del(1L);
+		return;
+	}
+	if (!open && !lost) {
+		open = 1;
+		t_init(&now.u_old);
+		now.u_at = n;
+		now.u_new = 0;
+		m = t_take(&now.u_old, 1L, &buf, n, count);
+	}
+	if (m < count) {
+		cover(n, 0);
+		cover(n + count - m - 1, 0);
+		t_cut(&buf, n, count - m);
+		if (open)
+			now.u_new -= count - m;
+	}
+	for (i = 0; i < NMARK; i++)
+		if (marks[i].p_line >= n + count)
+			marks[i].p_line -= count;
+		else if (marks[i].p_line >= n)
+			marks[i].p_line = 0;
+	s_shift(n, -count);
+	modified = changed = 1;
+}
+
+/*
+ * Insert copies of count lines, starting at line first of the text
+ * from, as new lines before the current line at.  from may be the file
+ * itself.  Return -1 if memory ran out: the lines copied until then
+ * stay in.
+ */
+int
+b_copy(long at, struct text *from, long first, long count)
+{
+	register int i, r;
+	long n = buf.t_lines;
+
+	if (count < 1)
+		return (0);
+	cover(at, 1);
+	r = t_copy(&buf, at, from, first, count);
+	if ((n = buf.t_lines - n) > 0) {
+		if (open)
+			now.u_new += n;
+		for (i = 0; i < NMARK; i++)
+			if (marks[i].p_line >= at)
+				marks[i].p_line += n;
+		s_shift(at, n);
+		modified = changed = 1;
+	}
+	if (r < 0)
+		emsg("%s", t_err());
+	return (r);
+}
+
+/*
  * Replace line n with the len bytes at s.
  */
 int
@@ -192,28 +273,9 @@ b_put(long n, char *s, int len)
 }
 
 /*
- * Move count lines, starting at line first of from, into to before its
- * line at.  Return how many moved: fewer than count if memory ran out.
- * Each line is deleted from from as it goes, so no more memory is
- * needed than before, give or take a block.
- */
-static long
-move(struct text *to, long at, struct text *from, long first, long count)
-{
-	long n;
-	int len;
-
-	for (n = 0; n < count; n++) {
-		len = t_get(from, first, lbuf2);
-		if (t_ins(to, at + n, lbuf2, len) < 0)
-			break;
-		t_del(from, first);
-	}
-	return (n);
-}
-
-/*
- * Exchange the lines in an undo record with the run in the file.
+ * Exchange the lines in an undo record with the run in the file.  The
+ * lines move (t_take), so no more memory is needed than before, give
+ * or take a block.
  */
 static int
 swap(register struct undo *u)
@@ -224,14 +286,14 @@ swap(register struct undo *u)
 	int bad;
 
 	t_init(&t);
-	bad = move(&t, 1L, &buf, u->u_at, u->u_new) < u->u_new;
-	if (!bad && (i = move(&buf, u->u_at, &u->u_old, 1L, oldn)) < oldn) {
+	bad = t_take(&t, 1L, &buf, u->u_at, u->u_new) < u->u_new;
+	if (!bad && (i = t_take(&buf, u->u_at, &u->u_old, 1L, oldn)) < oldn) {
 		/* put back the lines that did move */
-		(void)move(&u->u_old, 1L, &buf, u->u_at, i);
+		(void)t_take(&u->u_old, 1L, &buf, u->u_at, i);
 		bad = 1;
 	}
 	if (bad) {
-		(void)move(&buf, u->u_at, &t, 1L, t.t_lines);
+		(void)t_take(&buf, u->u_at, &t, 1L, t.t_lines);
 		t_free(&t);
 		emsg("%s", t_err());
 		return (-1);
@@ -256,9 +318,25 @@ swap(register struct undo *u)
 	return (0);
 }
 
+/*
+ * An undo or a redo is about to be done.  If the record is open and yet
+ * the current command has changed nothing, then earlier commands of a
+ * macro that is running made the changes.  They are undone as far as
+ * they have got, as one change: close their record.
+ */
+static void
+split(void)
+{
+	if (open && !changed) {
+		u_end();
+		u_begin();
+	}
+}
+
 void
 undo(void)
 {
+	split();
 	if (open)
 		emsg("Can't undo in the middle of a change");
 	else if (nu == 0)
@@ -272,6 +350,7 @@ undo(void)
 void
 redo_change(void)
 {
+	split();
 	if (open)
 		emsg("Can't undo in the middle of a change");
 	else if (nr == 0)

@@ -1,7 +1,8 @@
 /*
  * <sgtty.h> for ve built on the test host (tests/ve/run.sh).  The test
  * host gives ve no terminal.  term.c's terminal requests go to shim.c, which
- * only reports the window size.  The names are the 2.11BSD system's,
+ * only reports the window size.  term.c's reads of the keys go there
+ * too.  The names are the 2.11BSD system's,
  * and any host definitions with the same names are put out of the way.
  */
 #define	sgttyb	ve_sgttyb
@@ -49,3 +50,8 @@ struct ltchars {
 #define	LNOFLSH		0200
 #define	ioctl		ve_ioctl
 int	ve_ioctl(int, long, char *);
+/*
+ * term.c reads only the terminal.  shim.c gives it the keys one at a
+ * time, as they come when they are typed.
+ */
+#define	read		ve_read
