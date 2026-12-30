@@ -41,6 +41,7 @@ work on the system.  The files that program writes are left for the
 286 to write.
 """
 import fnmatch
+import glob
 import os
 import re
 import subprocess
@@ -145,6 +146,10 @@ def host(name, where="."):
             TOP, "tools", "build", "when.c")).split()
         srcs = [os.path.join(where, w) for w in words
                 if not w.startswith("-")]
+        # and the headers beside them, any of which they may include
+        for d in {os.path.dirname(s) or "." for s in srcs} | {
+                os.path.join(where, w[2:]) for w in words if w[:2] == "-I"}:
+            srcs += glob.glob(os.path.join(glob.escape(d), "*.h"))
         if "{when}" in how and "SOURCE_DATE_EPOCH" not in os.environ:
             git = subprocess.run(["git", "-C", TOP, "log", "-1", "--format=%ct",
                                   "--", os.path.join("usr", "src", d0)],

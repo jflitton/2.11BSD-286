@@ -201,8 +201,8 @@ $(OBJ) $(OBJ)/sys:
 
 # Every object is rebuilt when any header changes.  Crude, but never
 # wrong.
-HDRS:=	$(wildcard $(TOP)/usr/include/*.h $(TOP)/usr/src/sys/h/*.h \
-	$(TOP)/usr/src/sys/i286/*.h $(LIBC)/stdio/*.h) $(NCC)
+HDRS:=	$(wildcard $(TOP)/usr/include/*.h $(TOP)/usr/include/*/*.h \
+	$(LIBC)/stdio/*.h) $(NCC)
 
 define compile
 	@echo cc $(notdir $<)

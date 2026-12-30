@@ -48,13 +48,17 @@ usr/src (tests/self/parts.py), the model (s, m or l), and the -D, -U
 and -I flags it is compiled with.  An -I directory is given by its full
 path (tools/layouts.py).  Each word is quoted as the shell would quote
 it.
+
+OUT/headers records the files that each C file includes (tools/ncc
+-headers), one line per C file, with tabs between the names: the
+directory it is compiled in, then the files.  When a header changes,
+stage.py finds there what must be compiled again.
 """
 import hashlib
 import os
 import re
 import shlex
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -66,6 +70,7 @@ src = root + "/usr/src"
 here = os.path.relpath(os.getcwd(), src)
 sys.path.insert(0, os.path.join(top, "tools/build"))
 from native import native  # noqa: E402
+import script               # noqa: E402
 cross = mode == "xlib" or mode == "cross" and not native(here)
 if mode == "cross" and not cross:
     libroot = dest
@@ -137,8 +142,9 @@ if not here.startswith("..") and files:
             if not p.startswith(".."):
                 f.write(" ".join([here, p, model] +
                                  [shlex.quote(a) for a in given]) + "\n")
-cc = [top + "/tools/cc"] + (["-Dunix=1", "-DBSD2_11=1", "-D__BSD2_11__=1"]
-                            if cross else ["-ccom"])
+headers = ["-headers", out + "/headers"]
+cc = (["-Dunix=1", "-DBSD2_11=1", "-D__BSD2_11__=1"]
+      if cross else ["-ccom"]) + headers
 if what is None:
     # Link each object only once, as the system's cc does (nodup).  Skip
     # an object named twice, and an object that a C file on the same
@@ -155,7 +161,7 @@ if what is None:
     cmd = cc + ["-sysroot", libroot] + [found(lib(a)) for a in once] + files
     if o:
         cmd += ["-o", o]
-    sys.exit(subprocess.call(cmd))
+    sys.exit(script.call(top + "/tools/cc", cmd))
 flags = [a for a in rest if a[:2] in ("-D", "-U", "-I", "-O", "-m", "-n")
          or a == "-p" and not cross]
 if cross:
@@ -175,27 +181,27 @@ if cross:
             cmd += ["-o", o]
         if what == "-E" and o:
             with open(o, "wb") as w:
-                r = subprocess.call(cmd, stdout=w)
+                r = script.call(top + "/tools/cc", cmd, stdout=w)
         else:
-            r = subprocess.call(cmd)
+            r = script.call(top + "/tools/cc", cmd)
         if tmp:
             shutil.rmtree(tmp)
         if r:
             sys.exit(r)
     sys.exit(0)
 for f in files:
-    cmd = [top + "/tools/ncc"] + flags
+    cmd = headers + flags
     if what != "-c":
         cmd.append(what)
     if o:
         cmd += ["-o", o]
     elif what == "-E":
         cmd += ["-o", "/dev/stdout"]
-    r = subprocess.call(cmd + [f])
+    r = script.call(top + "/tools/ncc", cmd + [f])
     if r:
         sys.exit(r)
 for f in [a for a in rest if a.endswith(".s")]:
-    r = subprocess.call([top + "/tools/cc", "-ccom", "-c"] + flags + [f] +
-                        (["-o", o] if o else []))
+    r = script.call(top + "/tools/cc", ["-ccom", "-c"] + flags + [f] +
+                    (["-o", o] if o else []))
     if r:
         sys.exit(r)

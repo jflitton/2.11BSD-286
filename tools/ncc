@@ -3,7 +3,7 @@
 
 usage: ncc [-E|-S] [-O] [-p] [-k] [-local] [-ms|-mm|-ml] [-nd=NAME] [-o OUT]
            [-Dname[=val]]
-           [-Uname] [-Idir] FILE.c
+           [-Uname] [-Idir] [-headers LIST] FILE.c
 
 The tree's C compiler (usr/src/lib/ccom) has two passes: c0 reads C
 and writes trees, and c1, which for the 286 is usr/src/lib/ccom/i286,
@@ -52,6 +52,9 @@ compiler's linker does not.
                 when it is compiled in its own directory: the name
                 appears in assert()'s messages
     -D -U -I    for the preprocessor
+    -headers LIST
+                add a line to the file LIST: the current directory, and
+                each file that FILE.c includes, with tabs between them
 
 The assembly is NASM's (-S), and NASM can assemble it too.  NASM 3.0,
 like the system's assembler, turns a conditional jump to a target out
@@ -67,13 +70,30 @@ import tempfile
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(TOOLS)
 HOST = os.path.join(TOP, "obj", "host", "ccom")
+# The passes are run with close_fds=False.  Python can then start them
+# without forking itself first, which takes longer than most passes do.
 # What cc gives the preprocessor for the model.
+# The preprocessor's line markers
+LINE = re.compile(rb'^# \d+ "([^"\n]+)"', re.M)
 MODEL = {"s": [], "m": ["-D__MEDIUM__"], "l": ["-D__LARGE__", "-DNULL=0L"]}
 
 
 def fail(msg):
     sys.stderr.write("ncc: %s\n" % msg)
     sys.exit(1)
+
+
+def record(where, text, name, here):
+    """Add a line to the file WHERE for -headers.  TEXT is the
+    preprocessor's output for the file NAME in the directory HERE, or None
+    for the current one.  It names each file that it reads."""
+    here = here or os.getcwd()
+    found = dict.fromkeys(LINE.findall(text))
+    line = "\t".join([here] + [os.path.join(here, os.fsdecode(f))
+                               for f in found if os.fsdecode(f) != name])
+    # One write, because several compilers add lines to the file at once.
+    with open(where, "ab", 0) as f:
+        f.write(os.fsencode(line) + b"\n")
 
 
 def main():
@@ -89,6 +109,7 @@ def main():
     nd = None
     local = False
     kernel = False
+    headers = None
     i = 0
     while i < len(args):
         a = args[i]
@@ -113,6 +134,11 @@ def main():
             if i >= len(args):
                 fail("-o needs an argument")
             out = args[i]
+            i += 1
+        elif a == "-headers":
+            if i >= len(args):
+                fail("-headers needs an argument")
+            headers = args[i]
             i += 1
         elif a[:2] in ("-D", "-U", "-I"):
             if len(a) == 2:
@@ -149,10 +175,13 @@ def main():
             cpp = ["-I" + os.path.abspath(a[2:]) if a[:2] == "-I" else a
                    for a in cpp]
         r = subprocess.run([os.path.join(HOST, "cpp")] + MODEL[model] +
-                           cpp + [name], capture_output=True, cwd=here)
+                           cpp + [name], capture_output=True, cwd=here,
+                           close_fds=False)
         sys.stderr.write(r.stderr.decode("latin-1"))
         if r.returncode != 0:
             sys.exit(1)
+        if headers:
+            record(headers, r.stdout, name, here)
         # A file is named as it is on the system, where the tree's
         # usr/src is /usr/src.  The name appears in assert()'s messages,
         # and the system, building the same file from its own /usr/src
@@ -185,7 +214,8 @@ def main():
         if improve:
             passes.append([os.path.join(HOST, "c2"), raw, asm])
         for cmd in passes:
-            r = subprocess.run(cmd, capture_output=True, text=True)
+            r = subprocess.run(cmd, capture_output=True, text=True,
+                               close_fds=False)
             msg = r.stdout + r.stderr
             # A message begins with the line it is about, and the file
             # too if the preprocessor has said which it is.
@@ -198,7 +228,7 @@ def main():
                 sys.exit(1)
         if not asm_only:
             r = subprocess.run([os.path.join(HOST, "as"), "-m" + model,
-                                "-o", out, asm])
+                                "-o", out, asm], close_fds=False)
             if r.returncode != 0:
                 sys.exit(1)
     finally:

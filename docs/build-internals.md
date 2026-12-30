@@ -378,6 +378,21 @@ build's own, and the mode, owner and group each file would have are
 recorded beside it. `tools/mkfs.py` makes the root file system from that
 root.
 
+Most of the commands that the Makefiles run are Python scripts on the host,
+and a full build runs thousands of them. Starting Python takes
+longer than most of the scripts do, so `build.sh` starts Python once, as a
+server (`tools/build/server.py`), and each command has the server run its
+script in a new process (`tools/build/client.c`). The server ends with the
+build. A command that finds no server starts Python itself, so the
+commands in `obj/nbuild/bin` also work by hand.
+
+The compilers write down which headers each C file includes, in
+`obj/nbuild/headers`. When a header changes, the next build cleans the
+directories where something includes the header, and compiles them again
+(`tools/build/stage.py`). When a header is added or removed in
+`/usr/include`, the build compiles everything again, because the change can
+alter which file an `#include` finds.
+
 The host build assumes that the root's directories exist, as the
 system's own build does. It assumes the same of two other things that a
 system already has:

@@ -39,6 +39,7 @@ These suites run on the host, with no emulator:
 | `tests/preflight/run.sh` | `tools/preflight.py` finds each kind of problem it looks for, in two files that have one of each |
 | `tests/layouts/run.sh` | The host tools that write the system's structures in files, such as `mkfs.py`, lay each structure out as both compilers do |
 | `tests/docs/run.sh` | Each script that the documentation names is there, and each command that starts one by its own name can: the script has its execute bit and a `#!` line. The suite doesn't run the commands |
+| `tests/hostbuild/run.sh` | The commands of the host build do the same through its Python server as on their own, and a changed header has the right directories built again. With `FULL=1`, the suite also builds the whole system three times and compares the results |
 | `tests/lock/run.sh` | `tools/card.py` and `tools/release.py` wait for a build or a test run in the same checkout, and take no notice of one in another checkout |
 | `tests/card/run.sh` | `tools/card.py` writes a new image over the old one on the card, in the same place, and leaves no other files there. It refuses an image that is longer than the card's, and leaves the card as it was |
 | `tests/pkg/run.sh` | `pkg`, built for the host, works against repositories that the tools make and the host serves. The suite runs every command, and checks the formats, the signatures, and servers that misbehave. Then it installs the system's packages, which must give back the build's root and the sources, and upgrades them |
@@ -747,8 +748,8 @@ The host builds the root with the same Makefiles, without booting ([the
 host build](../docs/build-internals.md#the-host-build)).
 `sh tests/make/run.sh` builds the root and compares it with
 `tests/make/list`, which gives each file, directory, device and link,
-with its mode, owner and group. The build and comparison take seven
-minutes the first time, two or three after a change, and seconds when
+with its mode, owner and group. The build and comparison take five
+minutes the first time, one or two after a change, and seconds when
 nothing the root is built from has changed (`build.sh` keeps the root it
 built). `HOST=1 sh tests/self/run.sh` builds `/boot` and the kernel with
 their Makefiles the same way, and compares the output, object by object

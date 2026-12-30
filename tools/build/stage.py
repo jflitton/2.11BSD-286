@@ -38,15 +38,26 @@ commands that are given such a path put the file in OUT/dest
 (commands.sh).
 
 OUT/remade lists, one per line, the directories that build.sh cleans
-first.  A directory is listed if its Makefile has changed, or if it
-holds a file that has changed.  For a changed file, the nearest
+first.  A directory is listed if its Makefile has changed, if it holds a
+file that has changed, or if something was compiled in it that includes
+a file that has changed, whether one of the system's headers or one of
+another directory's (headers.py).  For a changed file, the nearest
 directory at or above it with a Makefile is listed (or that one's
 parent, when the parent's own rules run make in it).  This is needed
 because a Makefile need not say what a program is built from: bin's
 has `${STD}:' and no more, and upstream ran make clean before make
 all.  usr/src itself is never listed for a changed file.  Such a file
 is one of the kernel's sources, which the kernel's own Makefile
-builds.
+builds.  build.sh empties OUT/remade when it has cleaned them.  If it is
+stopped before that, the next build cleans them.
+
+When one of the system's headers has changed, its name is added to
+OUT/partial, which says that not everything was built since then
+(build.sh, WHOLE).
+
+OUT/sources and OUT/headers keep their record of what was compiled and
+how (cc.py), except for the directories in OUT/remade and those inside
+them, where it is about to be removed.
 
 adventure's game is made by running a.out, which reads the game's text
 and writes itself out with that text loaded.  Only the 286 can run
@@ -63,6 +74,8 @@ import sys
 top, out = [os.path.abspath(a) for a in sys.argv[1:3]]
 sys.path.insert(0, os.path.join(top, "tools"))
 import srcmk  # noqa: E402
+sys.path.insert(0, os.path.join(top, "tools", "build"))
+import headers  # noqa: E402
 root = os.path.join(out, "root")
 src = os.path.join(top, "usr", "src")
 usrsrc = os.path.join(root, "usr", "src")
@@ -133,10 +146,59 @@ def same(a, b):
         return f.read() == g.read()
 
 
+remade = []
+
+
+def remake(d):
+    """Have build.sh clean the directory D.  This is written down before
+    the file that changed is copied, so that it is not lost if the build
+    is stopped."""
+    if d and d not in remade:
+        remade.append(d)
+        with open(out + "/remade", "a") as f:
+            f.write(d + "\n")
+
+
+def changed(name):
+    """The file NAME of usr/src has changed, or is gone."""
+    if os.path.isdir(os.path.join(src, os.path.dirname(name))):
+        remake(maker(os.path.dirname(name)))
+    for d in sorted(users.get("usr/src/" + name, ())):
+        remake(maker(d))
+
+
+def forget(record):
+    """Remove from OUT/RECORD the lines for the directories in remade, and
+    for those inside them."""
+    real = os.path.realpath(usrsrc) + "/"
+    kept = []
+    with open(os.path.join(out, record), "a+", errors="surrogateescape") as f:
+        f.seek(0)
+        for line in f:
+            d = line.split("\t" if record == "headers" else " ")[0]
+            if d.startswith(real):
+                d = d[len(real):]
+            if "." not in remade and not any(
+                    (d + "/").startswith(r + "/") for r in remade):
+                kept.append(line)
+    with open(os.path.join(out, record + ".new"), "w",
+              errors="surrogateescape") as f:
+        f.writelines(kept)
+    os.rename(os.path.join(out, record + ".new"), os.path.join(out, record))
+
+
+if os.path.exists(out + "/remade"):
+    remade = open(out + "/remade").read().split()
+users = headers.users(top, out)
+# A new header is found in place of another of the same name, if it is in
+# a directory that is searched first.
+named = {}
+for name, dirs in users.items():
+    named.setdefault(os.path.basename(name), set()).update(dirs)
 before = set()
 if os.path.exists(out + "/staged"):
     before = set(open(out + "/staged").read().split("\n")) - {""}
-staged, remade = [], []
+staged = []
 for dp, dn, fn in os.walk(src):
     dn.sort()
     rel = os.path.relpath(dp, src)
@@ -173,23 +235,38 @@ for dp, dn, fn in os.walk(src):
                     open(t, errors="surrogateescape").read() != text:
                 if os.path.lexists(t):
                     if name in before:
-                        remade.append(rel or ".")
+                        remake(rel or ".")
                     os.unlink(t)
                 open(t, "w", errors="surrogateescape").write(text)
         elif not os.path.isfile(t) or os.path.islink(t) or not same(s, t):
             if os.path.lexists(t):
-                if name in before and maker(rel):
-                    remade.append(maker(rel))
+                if name in before:
+                    changed(name)
                 os.unlink(t)
+            elif before and f.endswith(".h"):
+                for d in sorted(named.get(f, ())):
+                    remake(maker(d))
             shutil.copy2(s, t)
 for name in sorted(before - set(staged)):
+    changed(name)
     t = os.path.join(usrsrc, name)
     if os.path.islink(t) or os.path.lexists(t) and not os.path.isdir(t):
         os.unlink(t)
 with open(out + "/staged", "w") as f:
     f.write("".join(n + "\n" for n in staged))
-with open(out + "/remade", "w") as f:
-    f.write("".join(d + "\n" for d in dict.fromkeys(remade)))
+
+old, new = headers.read_sums(out), headers.sums(top)
+different = [n for n in new if old and old.get(n) != new[n]]
+for n in different:
+    for d in sorted(users.get(n, set()) | users.get("*", set())):
+        remake(maker(d))
+if different:
+    with open(out + "/partial", "a") as f:
+        f.writelines(n + "\n" for n in different)
+forget("sources")
+forget("headers")
+headers.write_sums(out, new)
+open(out + "/remade", "a").close()
 
 inc = os.path.join(root, "usr", "include")
 if not os.path.lexists(inc):

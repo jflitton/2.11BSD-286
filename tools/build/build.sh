@@ -31,6 +31,13 @@
 #			default 28000, which leaves room for what a system
 #			in use writes there.
 #	STRIP		no, to keep the symbols in the root's programs
+#	WHOLE		yes, to build everything again if a header has changed
+#			since everything was last built.  A release is built
+#			this way.  Without it, a changed header has only the
+#			directories that use it built again.
+#	SERVER		no, to start Python anew for each command (step 1).
+#			The build then makes the same files, with more than
+#			twice as much processor time.
 #	JOBS		how many commands make may run at once.  By
 #			default as many as the host has processors.
 #			With 1 the build does one thing at a time.
@@ -41,22 +48,24 @@
 #     compiler, assembler and linker for the host
 #     (usr/src/lib/ccom/i286), and its yacc, lex, nroff, eqn and zic
 #     (host.mk).  In obj/nlib: the C library, built with those
-#     (usr/src/lib/libc/i286).  And OUT/bin, the commands.  With the
-#     cross compiler, first build the libraries that its programs link
-#     with, from its own objects.  The Makefiles of the C library and
-#     the other libraries build them into a separate root,
-#     OUT/xlib/dest.  Building them runs steps 2 and 4 in OUT/xlib, for
-#     lib/libc and usr.lib only.  obj/lib's C library
+#     (usr/src/lib/libc/i286).  And OUT/bin, the commands.  Then start
+#     server.py, which runs those of them that are Python scripts, until
+#     the build ends.  With the cross compiler, first build the
+#     libraries that its programs link with, from its own objects.  The
+#     Makefiles of the C library and the other libraries build them into
+#     a separate root, OUT/xlib/dest.  Building them runs steps 2 and 4
+#     in OUT/xlib, for lib/libc and usr.lib only.  obj/lib's C library
 #     (usr/src/lib/libc/i286 TOOLS=cross) is installed in OUT/xlib/dest
 #     first.  Steps 3 and 4 do not use these libraries, so the libraries
 #     are built while those steps run.
 #  2. Copy usr/src to OUT/root/usr/src, keeping what earlier builds
 #     made there (stage.py).  Clean each directory whose Makefile or
-#     sources have changed.  When something every program is built with
-#     has changed, rebuild everything.  That means the compiler, its
-#     tools, the headers (usr/include's .h files, not the kernel
-#     sources reached through its links), or nroff and its macros, which
-#     format the manual.
+#     sources have changed, and each where something was compiled that
+#     includes a header that has changed.  When something every program
+#     is built with has changed, rebuild everything.  That means the
+#     compiler, its tools, or nroff and its macros, which format the
+#     manual.  A header that is new or gone does too, because it can
+#     change which file an #include finds.
 #  3. Make the root, OUT/dest, from scratch.  etc's distribution target
 #     makes its directories, /etc and /dev (usr/src/etc/Makefile).
 #     tape.py adds the files of 2.11BSD's distribution that /usr/src
@@ -176,7 +185,29 @@ killtree() {
     done
     kill -s KILL "$1" 2>/dev/null
 }
-trap '[ -z "$xpid" ] || killtree "$xpid"; rm -f "$top/obj/build.pid"' EXIT
+# serve NAME SCRIPT...: start server.py for the commands run after this,
+# with its socket SOCKETS/NAME.  The socket has a short path of its own,
+# because a socket's name has room for about 100 characters.  A server is
+# a child of the shell whose commands it runs, so killtree finds those
+# commands.  They run without the server until it is ready.
+sockets=
+spid=
+serve() {
+    [ "$SERVER" != no ] || return 0
+    BUILD_SERVER=$sockets/$1
+    export BUILD_SERVER
+    shift
+    LC_ALL=C python3 -I "$here/server.py" "$BUILD_SERVER" "$@" &
+    spid=$!
+}
+unserve() {
+    [ -n "$spid" ] || return 0
+    killtree "$spid"
+    wait "$spid" 2>/dev/null || :	# or the shell may report it as killed
+    spid=
+}
+trap '[ -z "$xpid" ] || killtree "$xpid"; unserve; rm -f "$top/obj/build.pid"
+    [ -z "$sockets" ] || rm -rf "$sockets"' EXIT
 trap 'exit 130' INT TERM
 
 # failed LOG...: if make reported a failure in a LOG, show it and fail
@@ -212,10 +243,13 @@ if [ "$TOOLS" = cross ]; then
 else
     step commands sh "$here/commands.sh" "$top" "$out"
 fi
+sockets=$(mktemp -d "${TMPDIR:-/tmp}/build.XXXXXX")
+serve out "$top/tools/cc" "$top/tools/ncc" "$here/strip.py"
 
-# 2.  Sum what every program is built with.  If it has changed,
-# rebuild everything.  The cross compiler's own tools count only for a
-# cross build: a native build does not use them.
+# 2.  Sum what every program is built with, and the names of the system's
+# headers.  If the sum has changed, rebuild everything.  The cross
+# compiler's own tools count only for a cross build: a native build does
+# not use them.
 sum() {
     python3 -I - "$top" "$TOOLS" <<'END'
 import hashlib, os, sys
@@ -225,7 +259,7 @@ names = [os.path.join(top, "obj/host/ccom", n)
          for n in sorted(os.listdir(os.path.join(top, "obj/host/ccom")))]
 names += [os.path.join(top, n) for n in ("tools/cc", "tools/ncc",
           "tools/build/cc.py", "tools/build/ld.py", "tools/build/sh.py",
-          "tools/build/rules.mk")]
+          "tools/build/script.py", "tools/build/rules.mk")]
 # The manual is formatted with nroff and its macros, by nroff.py, which
 # dates each page.
 names += [os.path.join(top, n) for n in ("obj/host/nroff",
@@ -235,38 +269,28 @@ names += [os.path.join(top, "obj/host/tmac", n)
 if tools == "cross":
     names += [os.path.join(top, n) for n in ("tools/cc286",
               "tools/cc286.h", "tools/commonize.py", "tools/build/as.py")]
-# Only the headers.  usr/include's links into the kernel's directories
-# (i286, i286at, net, ...) also reach the kernel's sources there, and no
-# program includes those.
-for dp, dn, fn in os.walk(os.path.join(top, "usr/include"), followlinks=True):
-    dn.sort()
-    names += [os.path.join(dp, n) for n in sorted(fn) if n.endswith(".h")]
 for n in names:
     if os.path.isfile(n):
         h.update(n.encode() + b"\0" + open(n, "rb").read())
+sys.path.insert(0, os.path.join(top, "tools/build"))
+import headers
+h.update(repr(sorted(headers.system(top).items())).encode())
 print(h.hexdigest())
 END
 }
 new=$(sum)
-if [ "$new" != "$(cat "$out/made-with" 2>/dev/null)" ]; then
-    rm -rf "$out/root" "$out/staged" "$out/libraries" "$out/sources" "$xout"
+if [ "$new" != "$(cat "$out/made-with" 2>/dev/null)" ] ||
+    { [ "$WHOLE" = yes ] && [ -s "$out/partial" ]; }; then
+    rm -rf "$out/root" "$out/staged" "$out/libraries" "$out/sources" "$xout" \
+        "$out/built-with" "$out/headers" "$out/header-sums" \
+        "$out/partial" "$out/remade"
 fi
 step stage python3 -I "$here/stage.py" "$top" "$out"
 echo "$new" > "$out/made-with"
 for d in $(cat "$out/remade"); do
     mk "$d" clean || true
 done > "$log/clean" 2>&1
-# OUT/sources keeps its record of what was compiled and how, except for
-# the directories just cleaned and those inside them, whose clean
-# removed what was compiled there.
-touch "$out/sources"
-awk 'FILENAME == ARGV[1] { r[$1]; next }
-    { for (d = $1; ; sub("/[^/]*$", "", d)) {
-          if (d in r || "." in r) next
-          if (d !~ "/") break
-      }
-      print }' "$out/remade" "$out/sources" > "$out/sources.new"
-mv "$out/sources.new" "$out/sources"
+: > "$out/remade"
 awk -v d="$out/dest" '{ print $1; print d $1 }' "$top/usr/src/etc/dirs" \
     > "$out/dirs"
 
@@ -377,6 +401,9 @@ if [ "$TOOLS" = cross ] && [ -n "$remake" ]; then
     mkdir -p "$xout/log"
     step xlib sh -c "sh '$here/commands.sh' '$top' '$xout' xlib '$xout/dest' &&
         python3 -I '$here/stage.py' '$top' '$xout'"
+    spid=
+    trap unserve EXIT
+    serve xlib "$top/tools/cc" "$top/tools/ncc"
     rm -rf "$xout/dest"
     mkdir -p "$xout/dest/lib/m" "$xout/dest/lib/l" "$xout/dest/usr/lib/m" \
         "$xout/dest/usr/lib/l"
@@ -396,6 +423,7 @@ if [ "$TOOLS" = cross ] && [ -n "$remake" ]; then
     for d in $(cat "$xout/remade"); do
         mk "$d" clean || true
     done > "$xout/log/clean" 2>&1
+    : > "$xout/remade"
     # Skip the Fortran libraries.  No program is linked with them here,
     # and the cross compiler rejects their calls, which pass a char *
     # where the function declares another type.

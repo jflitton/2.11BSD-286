@@ -172,13 +172,19 @@ not the one you tested. Compare the two before you make the packages, with
 
 - If there is no difference, you have tested what you are about to publish.
   Make the packages in the checkout where you ran the tests. The system is
-  already built there, so nothing is compiled again.
+  already built there, so nothing is compiled again unless the fix changed
+  a header.
 - If there is a difference, something else was merged too, and nobody has
   tested the two together. Check out the tag, and run the tests that both
   changes need before you make the packages. In the checkout where you ran
   the first tests, the build compiles again only what the difference
-  affects. After a change to a library, a header or the compiler, that is
+  affects. After a change to a library or the compiler, that is
   everything.
+
+After a header has changed, the build you test compiles again only the
+directories that use the header. `release.py` doesn't rely on that. If any
+header has changed since everything was last compiled, `release.py`
+compiles everything again, which takes about 5 minutes.
 
 `release.py` doesn't make this comparison, and doesn't run the tests.
 

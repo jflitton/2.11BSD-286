@@ -29,8 +29,10 @@ installed by, for what reads them (tools/kprof.py).
 """
 import os
 import shutil
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script           # noqa: E402
 
 out = sys.argv[1]
 a = sys.argv[2:]
@@ -79,7 +81,9 @@ for f in files:
     if strip:
         os.makedirs(out + "/syms", exist_ok=True)
         shutil.copyfile(f, out + "/syms/" + os.path.basename(name))
-        if os.environ.get("STRIP") != "no" and subprocess.call(["strip", t]):
+        if os.environ.get("STRIP") != "no" and script.call(
+                os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "strip.py"), [t]):
             sys.exit(1)
     os.chmod(t, int(mode, 8) & 0o777 | 0o600)
     with open(out + "/meta", "a") as m:
