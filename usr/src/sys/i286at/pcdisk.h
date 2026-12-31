@@ -23,6 +23,18 @@
 #define	pcdunit(dev)	(minor(dev) >> 3 & 07)
 #define	pcdwhole(dev)	(minor(dev) & PCD_WHOLE)
 
+/*
+ * An ioctl for the device of the whole drive: has the kernel the
+ * partition table that is on the drive?  The kernel reads the table
+ * when a partition of the drive is opened and no other is open.  While
+ * one is open it goes on using the table it read.  So this fails with
+ * EBUSY if a partition is open and the table on the drive now gives the
+ * system another part of the drive: the system must be restarted to use
+ * that table.  Linux's BLKRRPART fails the same way for a disk in use,
+ * and its fdisk then says to reboot.
+ */
+#define	PCDIOCRRPART	_IO('d', 120)
+
 struct pcpart {
 	u_char	pp_active;	/* 0x80: the one to boot */
 	u_char	pp_shead;	/* where it starts, as the BIOS counts: */

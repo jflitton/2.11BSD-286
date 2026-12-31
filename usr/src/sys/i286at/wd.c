@@ -866,7 +866,8 @@ wdioctl(dev, cmd, data, flag)
 	int flag;
 {
 	return (pcdkioctl(&wd[pcdunit(dev)].wd_dk, dev, cmd, data, flag,
-	    wdstrategy, &wd[pcdunit(dev)].wd_geom, pcdunit(dev)));
+	    wdstrategy, &wd[pcdunit(dev)].wd_geom, pcdunit(dev),
+	    &wd[pcdunit(dev)].wd_start));
 }
 
 /*

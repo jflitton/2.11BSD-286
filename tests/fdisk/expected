@@ -49,6 +49,8 @@ Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for 
 Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
 == whole
 Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD] wd1: 1032192 sectors, 504 MB
+This disk has other partitions.
+2.11BSD will use the whole disk, and erase them.
 Swap is disk space that the system uses as extra memory.
 Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
   a  root        488 MB
@@ -61,6 +63,8 @@ first sector 0
 Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: labeled
 first sector 0
 wd1: 1032192 sectors, 504 MB
+This disk has other partitions.
+2.11BSD will use the whole disk, and erase them.
 Swap is disk space that the system uses as extra memory.
 Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
   a  root        488 MB
@@ -203,4 +207,88 @@ Unable to open /dev/rwd7
 crw-r----- 1 root operator 8, 72
 2+0 records in
 1+0 records in
+== geometry
+
+Command (m for help): 
+Expert command (m for help): Number of heads (1-256, default 16): 
+Expert command (m for help): Number of sectors (1-63, default 63): 
+Expert command (m for help): 
+Command (m for help): Partition number (1-4): 
+Command (m for help): Partition number (1-4): First cylinder (1-504, default 1): Using default value 1
+Last cylinder or +size or +sizeM or +sizeK (1-504, default 504): Using default value 504
+
+Command (m for help): 
+Disk wd1: 64 heads, 32 sectors, 504 cylinders
+Units = cylinders of 2048 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1             1       504    516080   b9  2.11BSD
+
+Command (m for help): 
+Expert command (m for help): Number of cylinders (1-131071, default 504): 
+Expert command (m for help): 
+Command (m for help): Partition number (1-4): 
+Command (m for help): Partition number (1-4): First cylinder (1-504, default 1): Using default value 1
+Last cylinder or +size or +sizeM or +sizeK (1-504, default 504): Using default value 504
+
+Command (m for help): 
+Disk wd1: 64 heads, 32 sectors, 2000 cylinders
+Units = cylinders of 2048 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1             1       504    516080   b9  2.11BSD
+
+Command (m for help): The partition table has been altered!
+
+Syncing disks.
+status 0
+1032160
+== warn
+wd1: 827568 sectors, 404 MB
+wd1: 1032192 sectors, 504 MB
+This disk has other partitions.
+2.11BSD will use the whole disk, and erase them.
+wd1: 1032192 sectors, 504 MB
+This disk has other partitions, but none for 2.11BSD (type 0xB9).
+2.11BSD will use the whole disk, and erase them.
+== empty
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: labeled
+first sector 0
+== bootblock
+status 0
+first sector 0
+Building a new DOS disklabel. Changes will remain in memory only,
+until you decide to write them. After that, of course, the previous
+content won't be recoverable.
+
+first sector 0
+== busy
+status 0
+Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD] 
+Command (m for help): Partition number (1-4): 
+Command (m for help): Partition number (1-4): First cylinder (204-1024, default 204): Using default value 204
+Last cylinder or +size or +sizeM or +sizeK (204-1024, default 1024): 
+Command (m for help): The partition table has been altered!
+
+Re-read table failed with error 16: Device busy.
+Reboot your system to ensure the partition table is updated.
+Syncing disks.
+Re-read table failed with error 16: Device busy.
+Reboot your system to ensure the partition table is updated.
+status 2
+Re-read table failed with error 16: Device busy.
+Reboot your system to ensure the partition table is updated.
+status 1
+Hard disks found: wd0 wd1
+Install on which disk? [wd0] 
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1   *         1       203    102280+   6  FAT16
+  2           204       407    102816   b9  2.11BSD
+Re-read table failed with error 16: Device busy.
+Reboot your system to ensure the partition table is updated.
+status 0
+205632
 == end

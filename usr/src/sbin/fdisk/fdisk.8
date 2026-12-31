@@ -115,6 +115,9 @@ sets the number of cylinders,
 the heads and
 .B s
 the sectors per track.
+.I Fdisk
+makes no partition past the end of the disk, whatever the geometry is
+set to.
 .B p
 prints each entry as it is stored, and
 .B r
@@ -129,14 +132,15 @@ If
 says that a partition has different physical and logical beginnings or
 endings, the table was made with another geometry.
 A partition that does not end on a cylinder boundary probably was too.
-Set the geometry with the
-.B x
-commands before changing such a table.
+Leave the geometry as it is all the same.
+The machine starts a partition by the BIOS's geometry, and
+.I fdisk
+writes the partitions it adds in that one.
 .PP
 When
 .I fdisk
-writes the table of a disk that had no partitions, it also writes the
-program that starts the bootable partition,
+writes a table with partitions to a disk that had none, it also writes
+the program that starts the bootable partition,
 .IR /mdec/mbr .
 A disk that has partitions keeps the program it has.
 .PP
@@ -183,6 +187,22 @@ disklabel(8),
 makedev(8),
 partition(8)
 .SH DIAGNOSTICS
+The exit status is 2 after the message about a reboot, below, and 1
+after any other error.
+.PP
+\fBRe-read table failed with error 16: Device busy.
+.br
+Reboot your system to ensure the partition table is updated\fR.
+A partition of the disk is in use, as a file system or for swapping, and
+the table gives 2.11BSD another part of the disk than the kernel is
+using.
+The table on the disk is the new one.
+The kernel uses the old one until the system is restarted, so
+.IR partition (8)
+and the program that installs the system refuse the disk until then.
+.B "fdisk \-l"
+says the same for as long as that is so.
+.PP
 \fBUnable to open /dev/r%s\fR.
 There is no such disk, or the kernel is older than
 .IR fdisk .
@@ -208,11 +228,6 @@ The table was not written.
 does not look inside an extended partition, which DOS divides into
 more drives.
 It shows one as a single partition of type 5, f or 85.
-.PP
-The kernel reads a disk's table when one of the disk's partitions is
-opened and no other is open.
-While a file system on the disk is mounted, the system goes on using the
-2.11BSD partition that was there before.
 .PP
 A 2.11BSD partition must begin within the first 1024 cylinders, as the
 BIOS counts them.

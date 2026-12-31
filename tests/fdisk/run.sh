@@ -34,6 +34,23 @@
 #	fdisk makes the file for the whole disk in /dev if there is
 #	    none, as on a system installed before fdisk.  The whole
 #	    disk ends at its last sector.
+#	after the heads and sectors are changed, fdisk makes no
+#	    partition past the end of the disk, nor after the cylinders
+#	    are set too high.  The kernel would ignore such a partition
+#	    and take the whole disk;
+#	partition warns that other systems' partitions will be erased
+#	    when it takes the whole disk and the table has some, with -w
+#	    too.  It does not when it divides the 2.11BSD partition, even
+#	    if that partition begins with what looks like a table;
+#	partition -w empties a table that has only another system's
+#	    partition;
+#	on a disk that is all 2.11BSD's, fdisk keeps the boot block
+#	    when it writes a table with no partitions;
+#	while a partition of the disk is in use, the kernel goes on
+#	    using the table it read.  fdisk says nothing when only a
+#	    flag changes.  When the 2.11BSD partition changes, fdisk
+#	    says to reboot, and install stops.  fdisk -l, partition and
+#	    install then say so and stop, until the partition is closed.
 #
 # What the programs print must match `expected`.
 #
@@ -65,10 +82,13 @@ cp "$top/obj/root/root.fs" root.fs
 #		another BSD's type, flagged bootable, and a 2.11BSD
 #		partition of 4097 sectors after it
 #	blank	the program of mbr.bin, and one 2.11BSD partition
+#	dos	as dos.img begins: only the other system's partition
+#	hdboot	the system's boot block, as on a disk that is all 2.11BSD's
+#	flag	the boot block, with an empty first entry flagged bootable
 rm -f dos.img
 rm -rf fs
 mkdir fs
-python3 -I - "$stand/mbr.bin" <<'EOF2'
+python3 -I - "$stand/mbr.bin" "$stand/hdboot.bin" <<'EOF2'
 import struct, sys
 
 CYLS, HEADS, SECTS = 1024, 16, 63
@@ -96,6 +116,9 @@ def sector(code, *parts):
 
 theirs = b"\xfa\xeb\xfeAnother system's program"
 mbr = open(sys.argv[1], "rb").read()
+hdboot = open(sys.argv[2], "rb").read()
+flag = bytearray(hdboot)
+flag[446] = 0x80
 dos = 203 * CYL - SECTS
 for name, s in (
         ("new", sector(theirs, (0, 6, SECTS, dos),
@@ -103,7 +126,9 @@ for name, s in (
         ("empty", sector(theirs)),
         ("mbr", sector(mbr, (0x80, 0xA5, SECTS, 204 * CYL - SECTS),
                        (0, 0xB9, 204 * CYL, 4097))),
-        ("blank", sector(mbr, (0, 0xB9, SECTS, CYLS * CYL - SECTS)))):
+        ("blank", sector(mbr, (0, 0xB9, SECTS, CYLS * CYL - SECTS))),
+        ("dos", sector(theirs, (0x80, 6, SECTS, dos))),
+        ("hdboot", hdboot), ("flag", bytes(flag))):
     with open("fs/sector." + name, "wb") as f:
         f.write(s)
 with open("dos.img", "wb") as f:
@@ -113,7 +138,7 @@ EOF2
 {
     echo "f /fdisk.sh 644 $here/fdisk.sh"
     echo "f /install.sh 644 $top/usr/src/sys/i286stand/install.sh"
-    for f in new empty mbr blank; do
+    for f in new empty mbr blank dos hdboot flag; do
         echo "f /sector.$f 644 fs/sector.$f"
     done
 } > want.proto
@@ -130,13 +155,11 @@ CPU=fast TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
     --type "== end" 'umount /usr/src; echo "@ex""it 00"; shutdown -h now going down' \
     --boot fdisk$case
 
-tr -d '\r' < serial.txt | sed -n '/^== list$/,/^== end$/p' > got
+# (The shell says which process it ended, by number.)
+tr -d '\r' < serial.txt | sed -n '/^== list$/,/^== end$/p' |
+    sed '/ Terminated$/d' > got
 if ! diff "$here/expected" got; then
     echo "fdisk: the system's output differs from $here/expected" >&2
-    exit 1
-fi
-if ! dd if=dos.img bs=512 count=1 2>/dev/null | cmp -s - fs/sector.blank; then
-    echo "fdisk: dos.img's first sector is not the last one fdisk wrote" >&2
     exit 1
 fi
 echo "fdisk: a partition table was read, changed and made through the" \

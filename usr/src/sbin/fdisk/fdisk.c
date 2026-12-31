@@ -14,15 +14,26 @@
  * is one entry of the table, which can be flagged or deleted.
  *
  * A first sector with no partitions gets the program of /mdec/mbr when
- * the table is written, as FreeBSD's fdisk gives such a sector the
- * program of /boot/mbr.  A sector with no 55 AA signature has no
+ * a table that has partitions is written, as FreeBSD's fdisk gives such
+ * a sector the program of /boot/mbr.  A sector with no 55 AA signature has no
  * partitions.  Nor has the first sector of a disk that is all
  * 2.11BSD's: its program is the system's boot block, which does not
  * start the partition flagged bootable.
  *
  * The kernel reads the table when a partition of the disk is next
- * opened with none of them open, so there is no ioctl to make it read
- * the table again.
+ * opened with none of them open, so no ioctl makes it read the table
+ * again.  One asks whether the kernel still uses another table, as it
+ * does while a partition is in use.  Linux's fdisk says to reboot when
+ * its BLKRRPART fails for a disk in use, and so does this one, with -l
+ * too.  It then exits with status 2, so that install and partition can
+ * stop.
+ *
+ * The cylinders are the drive's size over the heads and sectors, also
+ * after the heads or sectors are changed, as in util-linux 2.12.  No
+ * partition is made past the end of the drive, whatever the number of
+ * cylinders is set to (NetBSD's fdisk: "Partition exceeds size of
+ * disk").  The kernel ignores a 2.11BSD partition that runs past the
+ * end, and takes the whole disk.
  *
  * The disk is the device for the whole drive, /dev/rwd0 or /dev/rsd0
  * (sys/i286at/pcdisk.h).  Its label gives the drive's size and the
@@ -46,6 +57,7 @@ extern	int errno;
 #define	MBR		"/mdec/mbr"
 #define	CODESIZE	446		/* bytes before the table */
 #define	WHOLE		0100		/* minor: the whole drive */
+#define	RRPART		_IO('d', 120)	/* PCDIOCRRPART in pcdisk.h */
 #define	BSD211		0xb9		/* 2.11BSD's type */
 #define	NONE		0x7fffffffL
 
@@ -113,6 +125,7 @@ static int	changed;
 static int	ofd = 1;		/* where say and num write */
 static int	cylunits = 1;		/* count in cylinders, not sectors */
 static long	heads, sectors, cylinders;
+static long	total;			/* sectors on the drive, if known */
 static long	ups = 1;		/* sectors in a unit */
 static char	line[80], *lp;
 
@@ -592,6 +605,8 @@ new_partition(void)
 	/* The first track is left for the first sector's program. */
 	start = sectors;
 	limit = heads * sectors * cylinders - 1;
+	if (total && limit > total - 1)
+		limit = total - 1;
 	if (cylunits)
 		for (i = 0; i < 4; i++)
 			first[i] = (cround(first[i]) - 1) * ups;
@@ -732,13 +747,34 @@ content won't be recoverable.\n\n");
 	changed = 1;
 }
 
+/*
+ * Has the kernel the table that is on the disk?  Not if a partition of
+ * the disk is in use and the table now gives the system another part
+ * of the disk.  Returns the exit status, 2 if it has not.
+ */
+static int
+stale(void)
+{
+	if (ioctl(fd, RRPART, (char *)0) == 0 || errno != EBUSY)
+		return (0);
+	ofd = 2;
+	say("Re-read table failed with error 16: Device busy.\n\
+Reboot your system to ensure the partition table is updated.\n");
+	ofd = 1;
+	return (2);
+}
+
 static void
 write_table(void)
 {
+	register int i;
 	int m;
 
 	if (changed) {
-		if (newcode) {
+		/* An empty table leaves the program alone. */
+		for (i = 0; i < 4 && !PT(i)[P_TYPE]; i++)
+			;
+		if (newcode && i < 4) {
 			if ((m = open(MBR, O_RDONLY)) < 0 ||
 			    read(m, sec, CODESIZE) != CODESIZE) {
 				ofd = 2;
@@ -753,10 +789,11 @@ write_table(void)
 			fatal("Unable to write");
 	}
 	say("The partition table has been altered!\n\n");
+	m = stale();
 	close(fd);
 	say("Syncing disks.\n");
 	sync();
-	exit(0);
+	exit(m);
 }
 
 static void
@@ -772,10 +809,14 @@ xselect(void)
 		case 'h':
 			heads = read_int(1L, heads, 256L, 0L,
 			    "Number of heads");
+			if (total)
+				cylinders = total / (heads * sectors);
 			break;
 		case 's':
 			sectors = read_int(1L, sectors, 63L, 0L,
 			    "Number of sectors");
+			if (total)
+				cylinders = total / (heads * sectors);
 			break;
 		case 'p':
 			x_list_table();
@@ -859,6 +900,7 @@ main(int argc, char **argv)
 		heads = dl.d_ntracks;
 		sectors = dl.d_nsectors;
 		cylinders = dl.d_ncylinders;
+		total = dl.d_secperunit;
 	}
 	update_units();
 	valid = sec[510] == 0x55 && sec[511] == 0xaa;
@@ -872,7 +914,7 @@ main(int argc, char **argv)
 			say(disk);
 			say(" doesn't contain a valid partition table\n");
 		}
-		exit(0);
+		exit(stale());
 	}
 	warn_geometry();
 	newcode = 1;

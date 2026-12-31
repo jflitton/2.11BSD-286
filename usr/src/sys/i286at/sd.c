@@ -254,7 +254,8 @@ sdioctl(dev, cmd, data, flag)
 	}
 #endif
 	return (pcdkioctl(&sd[pcdunit(dev)].sd_dk, dev, cmd, data, flag,
-	    sdstrategy, &sd[pcdunit(dev)].sd_geom, bios));
+	    sdstrategy, &sd[pcdunit(dev)].sd_geom, bios,
+	    &sd[pcdunit(dev)].sd_start));
 }
 
 /*

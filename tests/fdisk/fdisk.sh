@@ -72,4 +72,54 @@ fdisk -l wd1 > /dev/null
 ls -lg /dev/rwd1 | sed 's/  */ /g' | sed 's/ [A-Z][a-z][a-z] .*//'
 dd if=/dev/rwd1 of=/dev/null skip=1032190 2>&1 | sed -n 1p
 dd if=/dev/wd1a of=/dev/null count=1 2>&1 | sed -n 1p
+
+# What partition says before its first question.
+said="sed -n '/^Swap is/q;p'"
+
+echo "== geometry"
+(echo x; echo h; echo 64; echo s; echo 32; echo r; echo d; echo 1
+ echo n; echo 1; echo; echo; echo p
+ echo x; echo c; echo 2000; echo r; echo d; echo 1
+ echo n; echo 1; echo; echo; echo p; echo w) | fdisk wd1
+echo "status $?"
+disklabel wd1 | eval "$size"
+
+echo "== warn"
+dd if=$d/sector.new of=/dev/rwd1 count=1 2> /dev/null
+dd if=$d/sector.new of=/dev/rwd1 seek=204624 count=1 2> /dev/null
+partition wd1 < /dev/null 2>&1 | eval "$said"
+partition -w wd1 < /dev/null 2>&1 | eval "$said"
+dd if=$d/sector.dos of=/dev/rwd1 count=1 2> /dev/null
+partition wd1 < /dev/null 2>&1 | eval "$said"
+
+echo "== empty"
+(echo; echo; echo y) | partition -w wd1 | sed -n '$p'
+eval "$same.empty"; echo "first sector $?"
+
+echo "== bootblock"
+dd if=$d/sector.hdboot of=/dev/rwd1 count=1 2> /dev/null
+(echo a; echo 1; echo w) | fdisk wd1 > /dev/null 2>&1
+echo "status $?"
+eval "$same.flag"; echo "first sector $?"
+(echo o; echo w) | fdisk wd1 > /dev/null
+eval "$same.hdboot"; echo "first sector $?"
+
+echo "== busy"
+dd if=$d/sector.new of=/dev/rwd1 count=1 2> /dev/null
+sleep 300 < /dev/rwd1a &
+(echo a; echo 2; echo a; echo 1; echo w) | fdisk wd1 > /dev/null
+echo "status $?"
+(echo; echo; echo; echo; echo wd1; echo e; echo d; echo 2; echo n; echo 2
+ echo; echo +100M; echo w) | sh $d/install.sh 2>&1 | sed -n '/^Use/,$p'
+fdisk -l wd1 > /dev/null
+echo "status $?"
+partition wd1 < /dev/null
+echo "status $?"
+(echo; echo; echo; echo; echo wd1; echo; echo; echo; echo n) |
+	sh $d/install.sh 2>&1 | sed -n '/^Hard disks/,$p'
+kill $!
+wait
+fdisk -l wd1 > /dev/null
+echo "status $?"
+disklabel wd1 | eval "$size"
 echo "== end"

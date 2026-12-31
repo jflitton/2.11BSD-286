@@ -247,15 +247,24 @@ do
 	echo "$disk: no such disk"
 done
 # Which part of the disk.  -w has partition take the whole disk, also
-# when the table has a 2.11BSD partition.
+# when the table has a 2.11BSD partition.  fdisk exits with 2, and says
+# to reboot, if the kernel still uses another table than the disk has:
+# the table was changed while the disk was in use, as it is once an
+# earlier run of install swaps on it.  The system would be installed
+# where the old table has the 2.11BSD partition.
 whole=
 while :
 do
-	table=`fdisk -l $disk 2>&1`
-	echo "$table"
+	fdisk -l $disk > /tmp/mbr 2>&1
+	status=$?
+	cat /tmp/mbr
+	if test $status = 2
+	then
+		exit 1
+	fi
 	area=whole
 	also=
-	case "$table" in
+	case "`cat /tmp/mbr`" in
 	*"  b9  "*)
 		area=BSD
 		also=", use the (B)SD area" ;;
@@ -270,6 +279,10 @@ do
 		break ;;
 	[bB]*)	test $area = BSD && break ;;
 	[eE]*)	fdisk $disk
+		if test $? = 2
+		then
+			exit 1
+		fi
 		case "`fdisk -l $disk 2> /dev/null`" in
 		*"  b9  "*)
 			break ;;
@@ -277,6 +290,7 @@ do
 		echo "No 2.11BSD partition in MBR, try again." ;;
 	esac
 done
+rm -f /tmp/mbr
 # With the sources, offer them a partition with room to build in.  On a
 # disk with no room for them, partition exits with 2: install the
 # system without them.

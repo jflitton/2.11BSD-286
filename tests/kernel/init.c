@@ -1112,6 +1112,7 @@ execload()
  */
 #define	DIOCGDINFO	0x40D86465L	/* _IOR('d', 101, struct disklabel) */
 #define	DIOCSDINFO	0x80D86466L	/* _IOW('d', 102, struct disklabel) */
+#define	PCDIOCRRPART	0x20006478L	/* _IO('d', 120), sys/i286at/pcdisk.h */
 #define	RAWSIZE		20480		/* more than the drive moves at once */
 
 struct label {				/* the end of a struct disklabel */
@@ -1241,6 +1242,9 @@ disk()
 	}
 	check(ioctl(fd, DIOCSDINFO, &label) == -1 && errno == EINVAL,
 	    "the whole drive takes no label");
+	/* The root is on the drive, so the kernel reads the table for this. */
+	check(ioctl(fd, PCDIOCRRPART, (char *)0) == 0,
+	    "the kernel uses the partition table that is on the drive");
 	close(fd);
 	if (i < 3)
 		check(open(raw1, O_RDONLY, 0) == -1 && errno == ENXIO,

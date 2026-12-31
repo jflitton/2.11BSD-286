@@ -82,7 +82,8 @@ If the disk has a PC partition table with a part of type 0xB9,
 divides only that part, and does not touch the rest of the disk.
 Otherwise it uses the whole disk.
 .I Partition
-prints a warning if the table has parts but none of type 0xB9.
+prints a warning if it uses the whole disk and the table has other
+systems' parts, which are then lost.
 .IR Fdisk (8)
 shows the table and changes it.
 .PP
@@ -145,6 +146,15 @@ disk\fR.
 disk\fR.
 The disk, or 2.11BSD's part of it, has fewer megabytes than that.
 Nothing was changed.
+.PP
+\fBRe-read table failed with error 16: Device busy.
+.br
+Reboot your system to ensure the partition table is updated\fR.
+The disk's partition table was changed while the disk was in use; see
+.IR fdisk (8).
+Nothing was changed, or with
+.B \-w
+the table was emptied and no label was written.
 .PP
 \fBdisklabel: /dev/r%s: No such file or directory\fR.
 The disk has no files in

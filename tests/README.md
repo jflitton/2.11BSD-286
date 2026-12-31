@@ -451,9 +451,15 @@ above cover the rest.
   with no partitions must get the program of `/mdec/mbr`. `install` must
   print the table and offer the 2.11BSD partition if there is one, and
   ask again if `fdisk` leaves none. `partition` must divide the 2.11BSD
-  partition, and with `-w` the whole disk, after emptying the table. The
-  first sector must be right after each step, and what the programs print
-  must match `expected` ([disks](../docs/disks.md#the-whole-drive)).
+  partition, and with `-w` the whole disk, after emptying the table, and
+  must warn when that erases another system's partition. `fdisk` must
+  make no partition past the end of the disk after its geometry is
+  changed, and must keep the boot block of a disk that is all 2.11BSD's.
+  While a partition of the disk is in use and the table gives 2.11BSD
+  another part of the disk, `fdisk` must say to reboot, and `partition`
+  and `install` must stop. The first sector must be right after each
+  step, and what the programs print must match `expected`
+  ([disks](../docs/disks.md#the-whole-drive)).
 - `tests/mx` checks that `sendmail.MX` follows a domain's MX records, the
   entries in the name service that say which hosts take its mail. It boots
   the system with `sendmail.MX` installed as `/usr/sbin/sendmail`, as its

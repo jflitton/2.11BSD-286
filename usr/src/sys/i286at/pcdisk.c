@@ -74,6 +74,30 @@ pcpart(dev, strat, sizep)
 }
 
 /*
+ * This system's part of a drive, by the partition table that is on the
+ * drive now: returns its first sector, and stores its size in *sizep.
+ * It is the whole drive if the table gives the system no part, or one
+ * that runs past the drive's end.  dev and strat are as for pcpart.
+ */
+static daddr_t
+pcarea(dev, strat, gp, sizep)
+	dev_t dev;
+	int (*strat)();
+	register struct pcgeom *gp;
+	daddr_t *sizep;
+{
+	daddr_t start, psize;
+
+	*sizep = gp->pg_size;
+	start = pcpart(dev, strat, &psize);
+	if (start == 0 || start >= gp->pg_size ||
+	    psize > gp->pg_size - start)
+		return (0);
+	*sizep = psize;
+	return (start);
+}
+
+/*
  * Make a label with one partition, of size sectors.  The speed, the
  * interleave, and the boot block and super block sizes are the ones
  * tools/mkdisk.py writes in a label.  disklabel complains if they are
@@ -243,17 +267,15 @@ pcdklabel(dk, dev, strat, name, gp, startp)
 {
 	struct disklabel locallabel;
 	register struct disklabel *lp = &locallabel;
-	daddr_t start, size, psize;
+	daddr_t start, size;
 	char *msg;
 
 	dev &= ~7;			/* partition a */
 	*startp = 0;
-	size = gp->pg_size;
-	dfltlabel(dk, lp, gp, size);	/* the whole drive */
-	start = pcpart(dev, strat, &psize);
-	if (start != 0 && start < size && psize <= size - start) {
+	dfltlabel(dk, lp, gp, gp->pg_size);	/* the whole drive */
+	start = pcarea(dev, strat, gp, &size);
+	if (start != 0) {
 		*startp = start;
-		size = psize;
 		dfltlabel(dk, lp, gp, size);
 	}
 	gp->pg_part = size;
@@ -376,9 +398,11 @@ pcdkclose(dk, dev, mode, queued)
  * system's PC partition is refused, before the label is set or written.
  * The device for the whole drive has a label only to be read, for the
  * drive's size and geometry.  bios is the drive's place among the BIOS's
- * hard disks, from 0.
+ * hard disks, from 0.  PCDIOCRRPART (pcdisk.h) on that device compares
+ * the part of the drive that the system is using, which starts at
+ * *startp, with the one the table on the drive gives it now.
  */
-pcdkioctl(dk, dev, cmd, data, flag, strat, gp, bios)
+pcdkioctl(dk, dev, cmd, data, flag, strat, gp, bios, startp)
 	struct dkdevice *dk;
 	dev_t dev;
 	int cmd;
@@ -387,8 +411,18 @@ pcdkioctl(dk, dev, cmd, data, flag, strat, gp, bios)
 	int (*strat)();
 	struct pcgeom *gp;
 	int bios;
+	daddr_t *startp;
 {
+	daddr_t start, size;
+
 	if (pcdwhole(dev)) {
+		if (cmd == PCDIOCRRPART) {
+			if (dk->dk_openmask == 0)
+				return (0);
+			start = pcarea(dev, strat, gp, &size);
+			return (start == *startp && size == gp->pg_part ?
+			    0 : EBUSY);
+		}
 		if (cmd != DIOCGDINFO)
 			return (EINVAL);
 		wholelabel((struct disklabel *)data, gp, bios);

@@ -415,7 +415,12 @@ The partition table has been altered!
 Syncing disks.
 ```
 
-`install` then goes on with its questions, and installs in the new
+If `fdisk` says `Reboot your system to ensure the partition table is
+updated`, start the machine from the install diskette again and run
+`install` again. An earlier run of `install` was using the disk, and the
+system can't use the new table until it restarts.
+
+Otherwise `install` goes on with its questions, and installs in the new
 partition. When a disk already has a 2.11BSD partition, `install` offers
 it:
 

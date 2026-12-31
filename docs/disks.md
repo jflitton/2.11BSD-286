@@ -120,8 +120,14 @@ makes up, with the drive's size and the geometry that the BIOS has for
 the drive, and the calls that set a label are refused. Opening the whole
 drive does not count as opening a partition. So after `fdisk` writes a
 table, the kernel reads it when a partition of the drive is next opened
-with no other open, and there is no call that makes the kernel read the
-table again.
+with no other open. While a partition is open, the kernel goes on using
+the table it read. `PCDIOCRRPART` on the whole drive then fails with
+`EBUSY` if the table on the drive gives the system another part of the
+drive than the kernel is using. `fdisk` makes that call after it writes
+a table, and with `-l`, and says to reboot as Linux's `fdisk` does when
+its `BLKRRPART` fails. `partition` and `install` stop there, because the
+label and the system would go where the old table has the 2.11BSD
+partition.
 
 The BIOS's geometry matters because each entry of the table also gives
 its partition's first and last sector as a cylinder, a head and a
