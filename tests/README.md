@@ -83,7 +83,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/network/run.sh` | The network's programs, over an emulated NE2000 |
 | `tests/crash/run.sh` | Crash dumps, on an IDE disk and a SCSI disk, and that `/etc/rc` removes the lock a stopped `pkg` left |
 | `tests/quota/run.sh` | Disk quotas |
-| `tests/bigdisk/run.sh` | `partition`, `newfs` and `mkfs` on a disk of more than 2 GB, and on one that has other systems' PC partitions |
+| `tests/bigdisk/run.sh` | Disks of more than 2 GB, and disks shared with another system |
 | `tests/mx/run.sh` | `sendmail.MX` in place of `sendmail` |
 | `tests/slip/run.sh` | SLIP on COM2 |
 | `tests/serial/run.sh` | The kernel's messages and a terminal's output on the same serial port, and a serial port that no program has open |
@@ -437,17 +437,10 @@ above cover the rest.
   turns the quotas off, gives the user a file, has `quotacheck` count it, and
   restarts the system. What `quota`, `repquota` and the kernel print must
   match `expected` ([configuring](../docs/configuring.md#disk-quotas)).
-- `tests/bigdisk` checks how the system sets up a disk that is bigger than
-  a file system can be. It boots the system with an empty second disk of
-  2.4 GB, whose PC partition table has another system's partition.
-  `partition` must say that the partition is there, and must not say so with
-  three other first sectors, one of them 2.11BSD's own boot block. It must
-  give the root 2047 MB and leave the rest unused. The file system that
-  `newfs` makes there must have room for thirty directories, and `fsck` must
-  find nothing wrong with it. `newfs` and `mkfs` must refuse to make one of
-  2 GB. Then the table gets a partition of type 0xB9, and `partition` must
-  offer only that one. What the programs print must match `expected`
-  ([disks](../docs/disks.md#the-largest-file-system)).
+- `tests/bigdisk` checks disks of more than 2 GB, and disks shared with
+  another system. `partition` must limit the root to 2047 MB, and must warn
+  before it takes over another system's partition. `newfs` and `mkfs` must
+  refuse to make a file system of 2 GB.
 - `tests/mx` checks that `sendmail.MX` follows a domain's MX records, the
   entries in the name service that say which hosts take its mail. It boots
   the system with `sendmail.MX` installed as `/usr/sbin/sendmail`, as its

@@ -87,9 +87,8 @@ be even.
 This parameter must be less than or equal to the partition size (as 
 determined from the disklabel or /etc/disktab).  An error is printed and
 no action is taken if the partition size is 0 or too large.
-A file system must be smaller than 2 gigabytes: the largest is 4194302
-sectors.  For a larger partition, a \fIsize\fP no larger than that must be
-given.
+The largest file system is 4194302 sectors, just under 2 gigabytes.
+On a larger partition, use \fB\-s\fP.
 .PP
 .in +0.5i
 .B NOTE:

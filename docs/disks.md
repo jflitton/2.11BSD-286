@@ -93,6 +93,9 @@ root drive, and the label must mark partition `b` as swap.
 
 There are four more things to know about the partition table:
 
+- Disk managers such as OnTrack or EZ-Drive are not compatible with
+  2.11BSD, because they move the partition table out of the disk's first
+  sector.
 - The type number 0xB9 is not registered anywhere, because there is
   nobody to register these numbers with. 0xB9 was picked because it was
   not known to be in use, but it has not been checked against the lists
@@ -103,28 +106,15 @@ There are four more things to know about the partition table:
   that area empty.
 - There is no device for the whole of a shared disk, so the partition
   table cannot be read or written from inside the system. The entry for
-  2.11BSD has to be made from outside, such as with FreeDOS's `FDISK`
-  ([Sharing a disk](install.md#sharing-a-disk)). In a disk image,
+  2.11BSD has to be made from outside, for example with [FreeDOS's
+  `FDISK`](install.md#sharing-a-disk). In a disk image,
   `tools/mkdisk.py` makes the entry.
-- Disk managers such as OnTrack Disk Manager and EZ-Drive, which let DOS
-  use a disk that the BIOS doesn't support, keep the partition table that
-  DOS sees somewhere else on the disk. The table in the first sector then
-  has an entry of type 0x54 (OnTrack) or 0x55 (EZ-Drive) for the whole
-  disk. The system reads only the first sector, so it does not find a
-  0xB9 entry made under a disk manager.
-
-If the table has entries, but none for 2.11BSD, `partition` says so
-before it asks its questions. While there is no entry for 2.11BSD,
-partition `a` starts at the disk's first sector, so `partition` can read
-the table there.
 
 ## The largest file system
 
-A file system must be smaller than 2 GB. `mkfs`, `fsck` and `lseek` keep
-a file system's size in bytes, or a place in it, in a signed 32-bit
-number. So `partition` makes no partition bigger than 2047 MB, and
-`newfs` and `mkfs` refuse to make a file system of 2 GB or more. A disk
-can be bigger than that, and have several file systems.
+A partition can be at most 2047 MB, because a file system must be smaller
+than 2 GB. To use the rest of a bigger disk, add partitions with
+`disklabel`.
 
 ## Where the root is
 

@@ -38,18 +38,13 @@ Swap is disk space that the system uses as extra memory.
 2.
 The size of a partition for the system's source code,
 .IR /usr/src ,
-in megabytes, or 0 to have none.
+in megabytes, up to 2047, or 0 to have none.
 .PP
-The rest of the disk is for the root file system, and must be at least
-18 megabytes.
+The rest of the disk, up to 2047 megabytes, is for the root file system,
+and must be at least 18 megabytes.
 If the answers do not fit on the disk,
 .I partition
 says so and asks again.
-A file system must be smaller than 2 gigabytes, so neither the root nor
-the source code can have more than 2047 megabytes.
-If that leaves some of the disk unused,
-.I partition
-says how much.
 The partitions are:
 .PP
 .nf
@@ -83,9 +78,8 @@ If the disk has a PC partition table with a part of type 0xB9,
 .I partition
 divides only that part, and does not touch the rest of the disk.
 Otherwise it uses the whole disk.
-If the table has other systems' parts but none of type 0xB9,
-.I partition
-says so before it asks its questions.
+.I Partition
+prints a warning if the table has parts but none of type 0xB9.
 .PP
 If
 .I srcsize

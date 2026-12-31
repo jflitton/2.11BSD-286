@@ -143,7 +143,9 @@ router's).
      drive type in the BIOS setup.
    - [Partitioning a disk](#partitioning-a-disk) explains the questions
      about swap and the source code partition.
-   - Nothing is erased until you answer `y` to `Write label`.
+   - Answering `y` to `Write label` erases the whole disk. To keep
+     another operating system on it, see [Sharing a disk](#sharing-a-disk)
+     first.
 4. At the end, `install` asks for a password for root. Type the password
    twice. It does not show on the screen.
 5. When `install` prints `Installation complete`, remove the diskette
@@ -243,7 +245,9 @@ minutes or so, and after that it needs nothing from you until the end.
      doesn't ask for base diskette 4.
    - The questions about the mouse, the disk and its partitions are the
      same as when you install [over the network](#over-the-network).
-   - Nothing is erased until you answer `y` to `Write label`.
+   - Answering `y` to `Write label` erases the whole disk. To keep
+     another operating system on it, see [Sharing a disk](#sharing-a-disk)
+     first.
 4. When `install` asks for base diskette 1, take the install diskette out
    of the drive, put base diskette 1 in, and press Enter. `install`
    copies the diskette to the hard disk, and then asks for the next one.
@@ -322,9 +326,8 @@ console there too, see
 
 `partition` divides a disk into partitions and records them in the disk's
 label. This erases the disk. `install` runs `partition` for you, so you
-only need to run it yourself to set up another disk. To keep DOS or
-another operating system on the same disk, make a PC partition for
-2.11BSD first ([Sharing a disk](#sharing-a-disk)).
+only need to run it yourself to set up another disk. To keep another
+operating system on the disk, see [Sharing a disk](#sharing-a-disk).
 
 1. Run `partition` with the disk's name. The first IDE, MFM or RLL disk
    is `wd0`, and the first SCSI disk is `sd0`. The second ones are `wd1`
@@ -343,11 +346,9 @@ another operating system on the same disk, make a PC partition for
      a big build can't fill the root. Type 0 to keep the source code on
      the root instead.
 
-   The root gets the rest of the disk, and needs at least 18 MB. On a
-   small disk the default swap is smaller, to leave the root that much.
-   If your sizes leave the root less, `partition` asks again. No
-   partition can be bigger than 2047 MB. If that leaves some of the disk
-   unused, `partition` says how much.
+   The root gets the rest of the disk, up to 2047 MB, and needs at least
+   18 MB. On a small disk the default swap is smaller, to leave the root
+   that much. If your sizes leave the root less, `partition` asks again.
 
    If you told `install` to install the source code, the default for
    /usr/src is 64 MB, or 40 MB on a small disk. `partition` then refuses
@@ -364,70 +365,33 @@ is the whole disk. For other layouts, use `disklabel`
 
 ## Sharing a disk
 
-2.11BSD can share a disk with DOS or another operating system. It
-installs into a PC partition of type 0xB9, which is 185 in decimal, and
-leaves the rest of the disk alone. If there is no partition of that type,
-2.11BSD uses the whole disk and erases everything on it.
+**2.11BSD erases the whole disk unless you create a partition for it
+first.** To keep DOS or another operating system, create that partition
+with `FDISK` from a [FreeDOS](https://freedos.org/download/) boot
+diskette. You need at least 20 MB of unpartitioned space.
 
-2.11BSD can't make the PC partition itself. These steps make it with the
-`FDISK` program of FreeDOS, a free version of DOS. The floppy edition on
-the [FreeDOS download page](https://freedos.org/download/) starts a 286
-from a diskette. In the commands, the first `1` is the first hard disk.
+Disk managers such as OnTrack or EZ-Drive are not compatible with
+2.11BSD.
 
-1. Copy anything that you want to keep to another disk.
-2. Start the machine from the FreeDOS diskette. If FreeDOS's installer
-   starts, quit it to get to the DOS prompt.
-3. Type `FDISK 1 /INFO` to see the disk's partitions. Each one's type
-   comes after its number. If a partition has type 84 or 85, the disk has
-   a disk manager on it, such as OnTrack Disk Manager or EZ-Drive. That is
-   a program that lets DOS use a disk that the BIOS doesn't support. It
-   hides DOS's partitions from 2.11BSD, so the two can't share the disk
-   until you remove it. To do that, type `FDISK 1 /CLEARMBR`. **This
-   erases every partition on the disk.**
-4. If the disk is empty and you want DOS on it too, make the DOS partition
-   first. This one is 500 MB:
-
-   ```
-   FDISK 1 /PRI:500
-   ```
-
-   DOS can use it once you have restarted the machine and typed
-   `FORMAT C:`. You can do that after you install 2.11BSD.
-5. Make the partition for 2.11BSD in the space that is left. This one is
-   120 MB:
+1. Back up the disk, and boot from the FreeDOS diskette.
+2. Create the partition. This one is 120 MB. The type must be 185:
 
    ```
    FDISK 1 /PRI:120 /SPEC:185
    ```
 
-   The last line that `FDISK 1 /INFO` shows is the free space there is
-   for it. If the other partitions fill the disk, you have to delete one
-   of them first, or make it smaller.
-6. Type `FDISK 1 /INFO` again to see the new partition's number. It is
-   the one with type 185. Then make it the active partition, which is the
-   one the machine starts from. If its number is 2:
+3. Run `FDISK 1 /INFO` to get the partition's number, and make it active.
+   For partition 2:
 
    ```
    FDISK 1 /ACTIVATE:2
    ```
 
-7. Start the machine from the 2.11BSD install diskette, and type
-   `install`. Before it asks about swap, it shows the size of the disk
-   that it will use. Check that this is the size of the new partition,
-   such as `wd0: 245952 sectors, 120 MB`.
+4. Boot from the 2.11BSD install diskette and run `install`. If the disk
+   size it shows is not your partition's size, answer `n` to
+   `Write label`.
 
-If `install` shows the size of the whole disk instead, or says that the
-disk has other partitions but none for 2.11BSD, answer `n` to
-`Write label`. Nothing on the disk has been changed.
-
-To start DOS again, start the machine from the FreeDOS diskette and make
-the DOS partition active, such as with `FDISK 1 /ACTIVATE:1`.
-
-The BIOS loads 2.11BSD's kernel, so the partition must be in the part of
-the disk that the BIOS can read. If the BIOS is set up for a smaller disk
-than the real one, `FDISK` sees only the smaller size, and the partition
-goes in that part. [PC partitions](disks.md#pc-partitions) explains how
-the system uses the partition table.
+To boot DOS again, make the DOS partition active.
 
 ## After installing
 
