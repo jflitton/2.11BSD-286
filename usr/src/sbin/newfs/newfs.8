@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)newfs.8	2.1 (2.11BSD) 2026/10/23
+.\"	@(#)newfs.8	2.2 (2.11BSD) 2026/12/30
 .\"
-.TH NEWFS 8 "April 12, 1996"
+.TH NEWFS 8 "December 30, 2026"
 .UC 5
 .SH NAME
 newfs \- construct a new file system
@@ -87,6 +87,8 @@ be even.
 This parameter must be less than or equal to the partition size (as 
 determined from the disklabel or /etc/disktab).  An error is printed and
 no action is taken if the partition size is 0 or too large.
+The largest file system is 4194302 sectors, just under 2 gigabytes.
+On a larger partition, use \fB\-s\fP.
 .PP
 .in +0.5i
 .B NOTE:

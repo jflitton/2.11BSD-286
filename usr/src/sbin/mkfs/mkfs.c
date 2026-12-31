@@ -36,6 +36,7 @@ char	*sccsid = "@(#)mkfs.c	2.9 (2.11BSD) 1996/5/8";
 
 #define	UMASK	0755
 #define	MAXFN	750
+#define	MAXBLKS	(0x7fffffffL / DEV_BSIZE)	/* 80286: just under 2 GB */
 
 time_t	utime;
 
@@ -242,6 +243,17 @@ nolabels:
 		{
 		printf("Can't make zero length filesystem\n");
 		return;
+		}
+/*
+ * 80286: the size in bytes must fit in a long, here and in fsck and
+ * lseek.  At 2 GB dbtob(n) was negative, and the file system got 16
+ * inodes.
+*/
+	if	(n > MAXBLKS)
+		{
+		printf("Can't make a filesystem of more than %D blocks\n",
+			MAXBLKS);
+		exit(1);
 		}
 	filsys.fs.fs_fsize = n;
 

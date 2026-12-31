@@ -1,0 +1,85 @@
+== other
+wd1: 5000688 sectors, 2441 MB
+This disk has other partitions, but none for 2.11BSD (type 0xB9).
+2.11BSD will use the whole disk, and erase them.
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        2047 MB
+  b  swap        16 MB
+  c  whole disk  2441 MB
+
+A partition can be at most 2047 MB, so 378 MB is not used.
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+status 1
+== /usr/src/empty
+  c  whole disk  2441 MB
+
+A partition can be at most 2047 MB, so 378 MB is not used.
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+== /usr/src/dos
+  c  whole disk  2441 MB
+
+A partition can be at most 2047 MB, so 378 MB is not used.
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+== /mdec/wduboot
+  c  whole disk  2441 MB
+
+A partition can be at most 2047 MB, so 378 MB is not used.
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+== root
+wd1: 5000688 sectors, 2441 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        2047 MB
+  b  swap        16 MB
+  c  whole disk  2441 MB
+
+A partition can be at most 2047 MB, so 378 MB is not used.
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: labeled
+status 0
+== newfs
+newfs: /sbin/mkfs -m 2 -n 504 -i 4096 -s 2096128 /dev/rwd1a
+isize = 65488
+m/n = 2 504
+30 directories
+** /dev/rwd1a (NO WRITE)
+File System: /mnt
+
+** Last Mounted on /mnt
+** Phase 1 - Check Blocks and Sizes
+** Phase 2 - Check Pathnames
+** Phase 3 - Check Connectivity
+** Phase 4 - Check Reference Counts
+** Phase 5 - Check Free List
+32 files, 32 used, 2092001 free
+== limit
+newfs: wd1a: maximum file system size is 4194302 sectors
+status 1
+newfs: /sbin/mkfs -m 2 -n 504 -i 4096 -s 2097151 /dev/rwd1a
+isize = 65488
+m/n = 2 504
+status 0
+File System: 
+
+2 files, 2 used, 2093054 free
+Can't make a filesystem of more than 2097151 blocks
+status 1
+Please type a number from 0 to 2047.
+  a  root        2047 MB
+A partition can be at most 2047 MB, so 338 MB is not used.
+== ours
+wd1: 245760 sectors, 120 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        104 MB
+  b  swap        16 MB
+  c  whole disk  120 MB
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+status 1
+== end

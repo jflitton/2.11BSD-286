@@ -6,13 +6,14 @@
 # a, swap in b, and, if asked for, a partition d for the sources.  It
 # asks the sizes of swap and d, asks again if they do not fit, shows the
 # partitions, and writes the label only when told to.  The root gets the
-# rest of the disk, and must have 18 MB: the system takes about 14.
-# What was on the disk is lost.  A srcsize other than 0 says that the
-# sources will be installed.  d is then offered at srcsize MB, or at 40
-# if that leaves the root less than 18 MB.  The sources must have 40
-# MB: about 35, and room to work.  So d must be 40 MB or more, or, with
-# no d, the root 80 MB or more.  A disk under 59 MB has no room for
-# them: partition says so and exits with 2.  docs/install.md has the
+# rest of the disk, and must have 18 MB: the system takes about 14.  It
+# gets at most 2047 MB, as a file system must be smaller than 2 GB
+# (newfs(8)).  What was on the disk is lost.  A srcsize other than 0
+# says that the sources will be installed.  d is then offered at srcsize
+# MB, or at 40 if that leaves the root less than 18 MB.  The sources must
+# have 40 MB: about 35, and room to work.  So d must be 40 MB or more,
+# or, with no d, the root 80 MB or more.  A disk under 59 MB has no room
+# for them: partition says so and exits with 2.  docs/install.md has the
 # steps around it.
 #
 PATH=/bin:/sbin:/usr/bin
@@ -40,6 +41,37 @@ else
 	exit 1
 fi
 echo "$disk: $size sectors, `expr $size / 2048` MB"
+
+# Say so if the disk has other systems' PC partitions but none for this
+# one, because the system then has the whole disk.  The table is the
+# last 66 bytes of the disk's first sector: four entries of 16 bytes,
+# then 55 AA.  An entry's first byte is 0 or 80, and its fifth, the
+# type, is 0 if the entry is not used.  With a partition for this
+# system, partition a's first sector is that one's, and has no table.  A
+# DOS partition's first sector ends in 55 AA too, but has text there.
+others=
+dd if=/dev/r${disk}a count=1 2> /dev/null |
+	dd bs=446 skip=1 of=$l.t 2> /dev/null
+if test "`dd if=$l.t bs=64 skip=1 2> /dev/null | cat -v`" = "UM-*"
+then
+	for i in 0 1 4 5 8 9 12 13
+	do
+		b=`dd if=$l.t bs=4 skip=$i count=1 2> /dev/null | cat -v`
+		case "$i:$b" in
+		$i:"^@"*)	;;
+		[048]:"M-^@"*|12:"M-^@"*)	;;
+		[159]:*|13:*)	others=yes ;;
+		*)	others=
+			break ;;
+		esac
+	done
+fi
+rm -f $l.t
+if test -n "$others"
+then
+	echo "This disk has other partitions, but none for 2.11BSD (type 0xB9)."
+	echo "2.11BSD will use the whole disk, and erase them."
+fi
 
 # Sizes in sectors.  expr does arithmetic on numbers of 0 or more
 # only: none of these may go below 0.  The root's least, and the least
@@ -117,6 +149,11 @@ do
 		echo "Please type a whole number." >&2
 		continue
 	fi
+	if expr $src \> 2047 > /dev/null
+	then
+		echo "Please type a number from 0 to 2047." >&2
+		continue
+	fi
 	bs=`expr $swap \* 2048`
 	ds=`expr $src \* 2048`
 	if expr $size \< `expr $bs + $ds + $minroot` > /dev/null
@@ -125,6 +162,10 @@ do
 		continue
 	fi
 	as=`expr $size - $bs - $ds`
+	if expr $as \> 4192256 > /dev/null
+	then
+		as=4192256
+	fi
 	if test "$want" != 0
 	then
 		if test $src = 0 && expr $as \< 163840 > /dev/null
@@ -149,6 +190,12 @@ then
 fi
 echo "  c  whole disk  `expr $size / 2048` MB"
 echo ""
+left=`expr \( $size - $as - $bs - $ds \) / 2048`
+if test $left != 0
+then
+	echo "A partition can be at most 2047 MB, so $left MB is not used."
+	echo ""
+fi
 echo -n "Write label to $disk?  ALL DATA ON $disk WILL BE LOST. [n] "
 read ok
 case "$ok" in

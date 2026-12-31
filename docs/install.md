@@ -143,7 +143,9 @@ router's).
      drive type in the BIOS setup.
    - [Partitioning a disk](#partitioning-a-disk) explains the questions
      about swap and the source code partition.
-   - Nothing is erased until you answer `y` to `Write label`.
+   - Answering `y` to `Write label` erases the whole disk. To keep
+     another operating system on it, see [Sharing a disk](#sharing-a-disk)
+     first.
 4. At the end, `install` asks for a password for root. Type the password
    twice. It does not show on the screen.
 5. When `install` prints `Installation complete`, remove the diskette
@@ -243,7 +245,9 @@ minutes or so, and after that it needs nothing from you until the end.
      doesn't ask for base diskette 4.
    - The questions about the mouse, the disk and its partitions are the
      same as when you install [over the network](#over-the-network).
-   - Nothing is erased until you answer `y` to `Write label`.
+   - Answering `y` to `Write label` erases the whole disk. To keep
+     another operating system on it, see [Sharing a disk](#sharing-a-disk)
+     first.
 4. When `install` asks for base diskette 1, take the install diskette out
    of the drive, put base diskette 1 in, and press Enter. `install`
    copies the diskette to the hard disk, and then asks for the next one.
@@ -322,9 +326,8 @@ console there too, see
 
 `partition` divides a disk into partitions and records them in the disk's
 label. This erases the disk. `install` runs `partition` for you, so you
-only need to run it yourself to set up another disk. To share a disk with
-another operating system through the PC partition table, see
-[PC partitions](disks.md#pc-partitions).
+only need to run it yourself to set up another disk. To keep another
+operating system on the disk, see [Sharing a disk](#sharing-a-disk).
 
 1. Run `partition` with the disk's name. The first IDE, MFM or RLL disk
    is `wd0`, and the first SCSI disk is `sd0`. The second ones are `wd1`
@@ -343,9 +346,9 @@ another operating system through the PC partition table, see
      a big build can't fill the root. Type 0 to keep the source code on
      the root instead.
 
-   The root gets the rest of the disk, and needs at least 18 MB. On a
-   small disk the default swap is smaller, to leave the root that much.
-   If your sizes leave the root less, `partition` asks again.
+   The root gets the rest of the disk, up to 2047 MB, and needs at least
+   18 MB. On a small disk the default swap is smaller, to leave the root
+   that much. If your sizes leave the root less, `partition` asks again.
 
    If you told `install` to install the source code, the default for
    /usr/src is 64 MB, or 40 MB on a small disk. `partition` then refuses
@@ -359,6 +362,36 @@ The root is partition `a`, swap is `b`, the source code is `d`, and `c`
 is the whole disk. For other layouts, use `disklabel`
 ([disklabel(8)](../usr/src/bin/disklabel/disklabel.8), or
 `man 8 disklabel` on a running system).
+
+## Sharing a disk
+
+**2.11BSD erases the whole disk unless you create a partition for it
+first.** To keep DOS or another operating system, create that partition
+with `FDISK` from a [FreeDOS](https://freedos.org/download/) boot
+diskette. You need at least 20 MB of unpartitioned space.
+
+Disk managers such as OnTrack or EZ-Drive are not compatible with
+2.11BSD.
+
+1. Back up the disk, and boot from the FreeDOS diskette.
+2. Create the partition. This one is 120 MB. The type must be 185:
+
+   ```
+   FDISK 1 /PRI:120 /SPEC:185
+   ```
+
+3. Run `FDISK 1 /INFO` to get the partition's number, and make it active.
+   For partition 2:
+
+   ```
+   FDISK 1 /ACTIVATE:2
+   ```
+
+4. Boot from the 2.11BSD install diskette and run `install`. If the disk
+   size it shows is not your partition's size, answer `n` to
+   `Write label`.
+
+To boot DOS again, make the DOS partition active.
 
 ## After installing
 

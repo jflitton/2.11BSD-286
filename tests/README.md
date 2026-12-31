@@ -83,6 +83,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/network/run.sh` | The network's programs, over an emulated NE2000 |
 | `tests/crash/run.sh` | Crash dumps, on an IDE disk and a SCSI disk, and that `/etc/rc` removes the lock a stopped `pkg` left |
 | `tests/quota/run.sh` | Disk quotas |
+| `tests/bigdisk/run.sh` | Disks of more than 2 GB, and disks shared with another system |
 | `tests/mx/run.sh` | `sendmail.MX` in place of `sendmail` |
 | `tests/slip/run.sh` | SLIP on COM2 |
 | `tests/serial/run.sh` | The kernel's messages and a terminal's output on the same serial port, and a serial port that no program has open |
@@ -101,7 +102,8 @@ These suites use the installed system, booted to multi-user:
 | `tests/soak/run.sh` | The system under load for eight hours of its own time. Every check must give the right result each time, nothing in the kernel may leak, and the clock must keep time |
 
 Some tests boot the system as a real machine would have it: `tests/system`,
-`tests/network`, `tests/programs`, `tests/crash`, `tests/quota`, `tests/mx`,
+`tests/network`, `tests/programs`, `tests/crash`, `tests/quota`,
+`tests/bigdisk`, `tests/mx`,
 `tests/slip`, `tests/serial`, `tests/console`, `tests/lp`, `tests/mouse`,
 `tests/video`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
@@ -435,6 +437,10 @@ above cover the rest.
   turns the quotas off, gives the user a file, has `quotacheck` count it, and
   restarts the system. What `quota`, `repquota` and the kernel print must
   match `expected` ([configuring](../docs/configuring.md#disk-quotas)).
+- `tests/bigdisk` checks disks of more than 2 GB, and disks shared with
+  another system. `partition` must limit the root to 2047 MB, and must warn
+  before it takes over another system's partition. `newfs` and `mkfs` must
+  refuse to make a file system of 2 GB.
 - `tests/mx` checks that `sendmail.MX` follows a domain's MX records, the
   entries in the name service that say which hosts take its mail. It boots
   the system with `sendmail.MX` installed as `/usr/sbin/sendmail`, as its

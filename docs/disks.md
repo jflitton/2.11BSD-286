@@ -91,8 +91,11 @@ A drive with no label, or with a refused label, gets a single partition
 drive but not to boot from it: the swap area is partition `b` of the
 root drive, and the label must mark partition `b` as swap.
 
-There are three more things to know about the partition table:
+There are four more things to know about the partition table:
 
+- Disk managers such as OnTrack or EZ-Drive are not compatible with
+  2.11BSD, because they move the partition table out of the disk's first
+  sector.
 - The type number 0xB9 is not registered anywhere, because there is
   nobody to register these numbers with. 0xB9 was picked because it was
   not known to be in use, but it has not been checked against the lists
@@ -103,8 +106,15 @@ There are three more things to know about the partition table:
   that area empty.
 - There is no device for the whole of a shared disk, so the partition
   table cannot be read or written from inside the system. The entry for
-  2.11BSD has to be made from outside. In a disk image,
+  2.11BSD has to be made from outside, for example with [FreeDOS's
+  `FDISK`](install.md#sharing-a-disk). In a disk image,
   `tools/mkdisk.py` makes the entry.
+
+## The largest file system
+
+A partition can be at most 2047 MB, because a file system must be smaller
+than 2 GB. To use the rest of a bigger disk, add partitions with
+`disklabel`.
 
 ## Where the root is
 

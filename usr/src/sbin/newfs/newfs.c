@@ -38,6 +38,8 @@ static chaf sccsid[] = "@(#)newfs.c	6.4 (2.11BSD) 2025/12/24";
 #include <stdlib.h>
 #include <syslog.h>
 
+#define	MAXBLKS	(0x7fffffffL / DEV_BSIZE)	/* 80286: just under 2 GB */
+
 #ifdef	COMPAT
 	char	*disktype;
 	int	unlabeled;
@@ -174,6 +176,15 @@ main(argc, argv)
 		fatal("%s: sector size not 512", argv[0]);
 	logsec = DEV_BSIZE/lp->d_secsize;
 	fssize /= logsec;
+
+	/*
+	 * 80286: a disk can be bigger than a file system can.  mkfs, fsck
+	 * and lseek(2) count a file system's bytes in a long, so it must be
+	 * smaller than 2 GB.
+	 */
+	if (fssize > MAXBLKS)
+		fatal("%s: maximum file system size is %ld sectors",
+			argv[0], MAXBLKS * logsec);
 
 	/* build command */
 	if	(f_m == 0)	/* If never specified then use default of 2 */

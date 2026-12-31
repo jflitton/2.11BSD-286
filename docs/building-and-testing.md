@@ -196,6 +196,7 @@ the automation socket.
 | swapping, the kernel's tables, or anything that could leak or go wrong only after hours | `tests/soak`, or one cycle of it with `MINUTES=1` | 50 minutes; 6 minutes |
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
+| `partition`, `newfs` or `mkfs` | `tests/bigdisk` | 1 minute, 5½ when the build rebuilds every program |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
 | `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |

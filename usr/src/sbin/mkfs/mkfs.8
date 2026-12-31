@@ -2,9 +2,9 @@
 .\" All rights reserved.  The Berkeley software License Agreement
 .\" specifies the terms and conditions for redistribution.
 .\"
-.\"	@(#)mkfs.8	2.4 (2.11BSD) 2026/12/13
+.\"	@(#)mkfs.8	2.5 (2.11BSD) 2026/12/30
 .\"
-.TH MKFS 8 "December 13, 2026"
+.TH MKFS 8 "December 30, 2026"
 .UC 2
 .SH NAME
 mkfs \- construct a file system
@@ -36,6 +36,7 @@ The size of the filesystem in logical blocks is specified by the
 .I size
 option.
 Logical blocks are 1K (2 sectors) under 2.11BSD.
+The largest file system is 2097151 blocks, just under 2 gigabytes.
 .PP
 .in +0.5i
 \fBNOTE:\fP The 

@@ -1,8 +1,8 @@
 .\" Public Domain.
 .\"
-.\"	@(#)partition.8	1.0 (2.11BSD) 2026/12/22
+.\"	@(#)partition.8	1.1 (2.11BSD) 2026/12/30
 .\"
-.TH PARTITION 8 "December 22, 2026"
+.TH PARTITION 8 "December 30, 2026"
 .UC 2
 .SH NAME
 partition \- divide a disk for the system
@@ -38,10 +38,10 @@ Swap is disk space that the system uses as extra memory.
 2.
 The size of a partition for the system's source code,
 .IR /usr/src ,
-in megabytes, or 0 to have none.
+in megabytes, up to 2047, or 0 to have none.
 .PP
-The rest of the disk is for the root file system, and must be at least
-18 megabytes.
+The rest of the disk, up to 2047 megabytes, is for the root file system,
+and must be at least 18 megabytes.
 If the answers do not fit on the disk,
 .I partition
 says so and asks again.
@@ -78,6 +78,8 @@ If the disk has a PC partition table with a part of type 0xB9,
 .I partition
 divides only that part, and does not touch the rest of the disk.
 Otherwise it uses the whole disk.
+.I Partition
+prints a warning if the table has parts but none of type 0xB9.
 .PP
 If
 .I srcsize
