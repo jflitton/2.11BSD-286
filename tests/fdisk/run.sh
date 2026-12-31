@@ -46,6 +46,8 @@
 #	    partition;
 #	on a disk that is all 2.11BSD's, fdisk keeps the boot block
 #	    when it writes a table with no partitions;
+#	the columns of fdisk's expert table stay apart for a partition
+#	    of a 20 GB disk;
 #	while a partition of the disk is in use, the kernel goes on
 #	    using the table it read.  fdisk says nothing when only a
 #	    flag changes.  When the 2.11BSD partition changes, fdisk
@@ -85,6 +87,8 @@ cp "$top/obj/root/root.fs" root.fs
 #	dos	as dos.img begins: only the other system's partition
 #	hdboot	the system's boot block, as on a disk that is all 2.11BSD's
 #	flag	the boot block, with an empty first entry flagged bootable
+#	wide	the table of a 20 GB disk: the other system has 2000 MB,
+#		and 2.11BSD the rest
 rm -f dos.img
 rm -rf fs
 mkdir fs
@@ -128,7 +132,9 @@ for name, s in (
                        (0, 0xB9, 204 * CYL, 4097))),
         ("blank", sector(mbr, (0, 0xB9, SECTS, CYLS * CYL - SECTS))),
         ("dos", sector(theirs, (0x80, 6, SECTS, dos))),
-        ("hdboot", hdboot), ("flag", bytes(flag))):
+        ("hdboot", hdboot), ("flag", bytes(flag)),
+        ("wide", sector(theirs, (0, 6, 63, 4096512),
+                        (0x80, 0xB9, 4096575, 35905275)))):
     with open("fs/sector." + name, "wb") as f:
         f.write(s)
 with open("dos.img", "wb") as f:
@@ -138,7 +144,7 @@ EOF2
 {
     echo "f /fdisk.sh 644 $here/fdisk.sh"
     echo "f /install.sh 644 $top/usr/src/sys/i286stand/install.sh"
-    for f in new empty mbr blank dos hdboot flag; do
+    for f in new empty mbr blank dos hdboot flag wide; do
         echo "f /sector.$f 644 fs/sector.$f"
     done
 } > want.proto

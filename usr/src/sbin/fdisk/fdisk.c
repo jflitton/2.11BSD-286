@@ -508,7 +508,7 @@ x_list_table(void)
 	register int i;
 
 	list_geometry();
-	say("\nNr AF  Hd Sec  Cyl  Hd Sec  Cyl   Start    Size ID\n");
+	say("\nNr AF  Hd Sec  Cyl  Hd Sec  Cyl    Start     Size ID\n");
 	for (i = 0; i < 4; i++) {
 		p = PT(i);
 		num(i + 1L, 2, 10);
@@ -520,8 +520,8 @@ x_list_table(void)
 		num((long)p[P_END], 4, 10);
 		num(p[P_END + 1] & 0x3fL, 4, 10);
 		num(p[P_END + 2] | (p[P_END + 1] & 0xc0L) << 2, 5, 10);
-		num(get4(p + P_START), 8, 10);
-		num(get4(p + P_SIZE), 8, 10);
+		num(get4(p + P_START), 9, 10);
+		num(get4(p + P_SIZE), 9, 10);
 		say(p[P_TYPE] < 16 ? " 0" : " ");
 		num((long)p[P_TYPE], 1, 16);
 		say("\n");

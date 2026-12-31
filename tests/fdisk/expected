@@ -139,13 +139,13 @@ Command (m for help):
 Expert command (m for help): 
 Disk wd1: 16 heads, 63 sectors, 1024 cylinders
 
-Nr AF  Hd Sec  Cyl  Hd Sec  Cyl   Start    Size ID
- 1 80   1   1    0  15  63  203      63  205569 a5
- 2 00   0   1  204   1   2  208  205632    4097 b9
+Nr AF  Hd Sec  Cyl  Hd Sec  Cyl    Start     Size ID
+ 1 80   1   1    0  15  63  203       63   205569 a5
+ 2 00   0   1  204   1   2  208   205632     4097 b9
 Partition 2 does not end on cylinder boundary:
      phys=(208, 1, 2) should be (208, 15, 63)
- 3 00   0   0    0   0   0    0       0       0 00
- 4 00   0   0    0   0   0    0       0       0 00
+ 3 00   0   0    0   0   0    0        0        0 00
+ 4 00   0   0    0   0   0    0        0        0 00
 
 Expert command (m for help): 
 Command (m for help): The partition table has been altered!
@@ -262,6 +262,10 @@ until you decide to write them. After that, of course, the previous
 content won't be recoverable.
 
 first sector 0
+== wide
+Nr AF  Hd Sec  Cyl  Hd Sec  Cyl    Start     Size ID
+ 1 00   1   1    0  15  63 1023       63  4096512 06
+ 2 80  15  63 1023  15  63 1023  4096575 35905275 b9
 == busy
 status 0
 Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD] 

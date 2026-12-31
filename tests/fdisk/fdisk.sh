@@ -104,6 +104,10 @@ eval "$same.flag"; echo "first sector $?"
 (echo o; echo w) | fdisk wd1 > /dev/null
 eval "$same.hdboot"; echo "first sector $?"
 
+echo "== wide"
+dd if=$d/sector.wide of=/dev/rwd1 count=1 2> /dev/null
+(echo x; echo p; echo r; echo q) | fdisk wd1 | sed -n '/^Nr AF/p;/^ [12] /p'
+
 echo "== busy"
 dd if=$d/sector.new of=/dev/rwd1 count=1 2> /dev/null
 sleep 300 < /dev/rwd1a &
