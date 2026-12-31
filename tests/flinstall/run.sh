@@ -10,12 +10,17 @@
 # and the base diskettes from them (tools/pkg-diskettes.py), signed with a
 # key made for the test.
 #
-# The second boot is from mini.img.  The machine has no network card, and
-# a blank 20 MB hard disk, new.img, about the smallest that install takes.
-# So the packages of all the base diskettes and the system installed from
-# them must fit on it together.  In the miniroot's shell, the test puts the
-# key in /etc/pkg.conf and runs install.  install must see that there is no
-# card, and ask for the hostname and for no address.  It asks whether to
+# The second boot is from mini.img.  The machine has no network card.  Its
+# hard disk, new.img, is one that another system has part of: the disk's
+# partition table gives that system the first 2.7 MB, flagged bootable,
+# and the rest, 20 MB, is free.  20 MB is about the smallest that install
+# takes.  So the packages of all the base diskettes and the system
+# installed from them must fit there together.  In the miniroot's shell,
+# the test puts the key in /etc/pkg.conf and runs install.  install must
+# see that there is no card, and ask for the hostname and for no address.
+# It must print the disk's partition table and offer the whole disk.  The
+# test answers e, and in fdisk makes a 2.11BSD partition of the free
+# space and moves the bootable flag to it.  install asks whether to
 # install the C compiler and nroff.  The test answers N to nroff, which
 # install must not take for an answer, and then n.  It answers yes
 # to the compiler, or no with SIZE=1.2.  The last base diskette holds the
@@ -36,7 +41,11 @@
 #
 #	new.img's file system checks clean, and is marked clean, so the
 #	    third boot does not check it;
-#	new.img begins with the boot block;
+#	new.img's first sector has the program it had, and a table with
+#	    the other system's partition as it was but for the flag, and
+#	    the 2.11BSD partition, flagged.  The 2.11BSD partition begins
+#	    with the boot block.  Nothing before the 2.11BSD partition
+#	    has changed;
 #	everything on new.img is in the build's root too, with the same
 #	    contents.  So the copies of the packages are gone from it;
 #	/etc/pkg.conf is the miniroot's, so pkg uses its server again, and
@@ -44,8 +53,9 @@
 #	/etc/rc.conf and /etc/hosts have the hostname, and the rest of
 #	    /etc/rc.conf is the build's.
 #
-# The third boot is from new.img alone.  The system must come up with the
-# name given.  Root must log in with the password given.  pkg check must
+# The third boot is from new.img alone, so the first sector's program
+# must start the boot block of the 2.11BSD partition.  The system must
+# come up with the name given.  Root must log in with the password given.  pkg check must
 # find every file of the base packages and mtools as installed.  pkg info
 # must list those, and with the compiler cc and the two packages that cc
 # needs, include and clibs, but not text, which has nroff.  The system must
@@ -214,12 +224,42 @@ EOF
 # The second boot: from the install diskette, installing onto new.img.  As
 # in tests/netinstall, the test types one command at the console keyboard to
 # start a second shell on the serial port, and types the rest of the
-# commands at the second shell.  new.img is a drive of 615 cylinders, 4
-# heads and 17 sectors.  The test accepts the partitions install offers.
-sectors=41820
-shape=615,4,17
+# commands at the second shell.  new.img is a drive of 697 cylinders, 4
+# heads and 17 sectors.  The other system has the first 82 cylinders, and
+# its partition is full of its data.  The program in the first sector is
+# mbr.bin, which starts the partition flagged bootable, as DOS's does.
+# shared.want is what must be before the 2.11BSD partition after the
+# install.  The test accepts the partitions install offers.
+shape=697,4,17
+ours=82
 rm -f new.img
-dd if=/dev/zero of=new.img bs=512 count=0 seek=$sectors 2>/dev/null
+python3 -I - "$stand/mbr.bin" $shape $ours <<'EOF'
+import struct, sys
+
+cyls, heads, sects = (int(n) for n in sys.argv[2].split(","))
+cyl = heads * sects
+ours = int(sys.argv[3]) * cyl
+
+def chs(n):
+    """Sector N as an entry of the table stores it."""
+    c, h, s = n // cyl, n // sects % heads, n % sects + 1
+    return bytes([h, s | c >> 2 & 0xC0, c & 0xFF])
+
+def entry(flag, kind, start, size):
+    return (bytes([flag]) + chs(start) + bytes([kind]) + chs(start + size - 1) +
+            struct.pack("<II", start, size))
+
+code = open(sys.argv[1], "rb").read()[:446]
+theirs = (b"The other system's data. " * 21)[:512] * (ours - sects)
+was = code + entry(0x80, 6, sects, ours - sects) + bytes(48) + b"\x55\xaa"
+now = (code + entry(0, 6, sects, ours - sects) +
+       entry(0x80, 0xB9, ours, cyls * cyl - ours) + bytes(32) + b"\x55\xaa")
+with open("new.img", "wb") as f:
+    f.write(was + bytes(512 * (sects - 1)) + theirs)
+    f.truncate(cyls * cyl * 512)
+with open("shared.want", "wb") as f:
+    f.write(now + bytes(512 * (sects - 1)) + theirs)
+EOF
 conf='rm -f /etc/pkg.conf'
 if [ -n "$pub" ]; then
     conf="echo key $pub > /etc/pkg.conf"
@@ -239,6 +279,16 @@ set -- "$@" \
     --type "(1 MB)? [y] " "n" \
     --type "[none] " "" \
     --type "[wd0] " "" \
+    --type "MBR? [whole] " "e" \
+    --type "(m for help): " "n" \
+    --type "(1-4): " "2" \
+    --type "default $((ours + 1))): " "" \
+    --type "default ${shape%%,*}): " "" \
+    --type "(m for help): " "a" \
+    --type "(1-4): " "1" \
+    --type "(m for help): " "a" \
+    --type "(1-4): " "2" \
+    --type "(m for help): " "w" \
     --type "[2]: " "" \
     --type "none) [0]: " "" \
     --type "LOST. [n] " "y"
@@ -348,8 +398,16 @@ if not fsck.Fs(fsck.partition(sys.argv[2], "a")).flags & 0x2000:
     sys.exit("%s: new.img's file system is not marked clean, so the "
              "third boot would check it" % sys.argv[3])
 EOF
-if ! dd if=new.img bs=512 count=1 2>/dev/null | cmp -s - "$stand/hdboot.bin"; then
-    echo "$name: new.img does not begin with the boot block" >&2
+start=$((ours * 4 * 17))
+if ! dd if=new.img bs=512 count=$start 2>/dev/null | cmp - shared.want; then
+    echo "$name: new.img's partition table is not the one fdisk was told" \
+        "to make, or the install changed the other system's part" >&2
+    exit 1
+fi
+if ! dd if=new.img bs=512 skip=$start count=1 2>/dev/null |
+    cmp -s - "$stand/hdboot.bin"; then
+    echo "$name: new.img's 2.11BSD partition does not begin with the" \
+        "boot block" >&2
     exit 1
 fi
 # Everything on new.img must be in the build's root, except pkg's records,
@@ -445,6 +503,6 @@ fi
 python3 -I "$top/tools/fsck.py" new.img
 echo "$name: with no network, the machine installed $npkg packages," \
     "$with and without nroff," \
-    "from the install diskette and $count base diskettes of $size MB onto" \
-    "the blank new.img; new.img then booted, and took the package less" \
-    "from an MS-DOS diskette"
+    "from the install diskette and $count base diskettes of $size MB into" \
+    "a partition that fdisk made beside another system's on new.img;" \
+    "new.img then booted, and took the package less from an MS-DOS diskette"

@@ -24,8 +24,9 @@ character device.
 
 A hard disk's minor number holds the drive number in bits 3 and up, and
 the partition (`a` to `h`) in the low three bits, so `wd0a` is 0 and
-`wd1c` is 10. A diskette's minor number is the drive number, so `fl1`
-is 1.
+`wd1c` is 10. Add 64 for the character device of the
+[whole drive](#the-whole-drive), so `rwd0` is 64 and `rwd1` is 72. A
+diskette's minor number is the drive number, so `fl1` is 1.
 
 The character device transfers whole sectors only. A count that is not a
 multiple of 512 is refused (`EINVAL`). Upstream's programs that read a
@@ -91,11 +92,13 @@ A drive with no label, or with a refused label, gets a single partition
 drive but not to boot from it: the swap area is partition `b` of the
 root drive, and the label must mark partition `b` as swap.
 
-There are four more things to know about the partition table:
+There are three more things to know about the partition table:
 
-- Disk managers such as OnTrack or EZ-Drive are not compatible with
-  2.11BSD, because they move the partition table out of the disk's first
-  sector.
+- A disk manager such as OnTrack or EZ-Drive keeps the table that DOS
+  sees somewhere other than the disk's first sector, and puts a
+  partition of its own type there instead (0x54 or 0x55). The kernel
+  reads only the first sector. So it does not see a 2.11BSD partition
+  that was made under a disk manager, and uses the whole disk.
 - The type number 0xB9 is not registered anywhere, because there is
   nobody to register these numbers with. 0xB9 was picked because it was
   not known to be in use, but it has not been checked against the lists
@@ -104,11 +107,43 @@ There are four more things to know about the partition table:
   partition table's area in its first sector empty. Otherwise a boot
   program there could be read as a table. The system's boot block leaves
   that area empty.
-- There is no device for the whole of a shared disk, so the partition
-  table cannot be read or written from inside the system. The entry for
-  2.11BSD has to be made from outside, for example with [FreeDOS's
-  `FDISK`](install.md#sharing-a-disk). In a disk image,
-  `tools/mkdisk.py` makes the entry.
+
+### The whole drive
+
+`fdisk` changes the partition table from inside the system
+([fdisk(8)](../usr/src/sbin/fdisk/fdisk.8)). Its commands and what it
+prints are those of Linux's `fdisk`. `install` runs `fdisk` when it is
+told to edit the table ([sharing a disk](install.md#sharing-a-disk)).
+
+`fdisk` reads and writes the first sector through the character device
+of the whole drive, `/dev/rwd0` or `/dev/rsd0`, which FreeBSD 2.2 has
+under the same names. That device begins at the drive's first sector
+whatever the table says, and ends where the drive ends
+(`PCD_WHOLE`, `pcdkfirst` and `pcdkcheck` in `sys/i286at/pcdisk.c`). The
+drive has no label for it. `DIOCGDINFO` returns a label that the driver
+makes up, with the drive's size and the geometry that the BIOS has for
+the drive, and the calls that set a label are refused. Opening the whole
+drive does not count as opening a partition. So after `fdisk` writes a
+table, the kernel reads it when a partition of the drive is next opened
+with no other open, and there is no call that makes the kernel read the
+table again.
+
+The BIOS's geometry matters because each entry of the table also gives
+its partition's first and last sector as a cylinder, a head and a
+sector, and the program in the first sector reads the bootable
+partition through the BIOS with those. An IDE drive's own geometry,
+which the `wd` driver uses, can be another. The kernel asks the BIOS for
+the geometry of its first four hard disks before it leaves real mode
+(INT 13h, function 8, in `sys/i286/mch_start.s`). The BIOS numbers the
+drives of the AT disk controller first, so a SCSI drive's number there
+is its own plus the number of `wd` drives. If the BIOS does not know a
+drive, the label has the driver's geometry.
+
+When `fdisk` writes the table of a disk that had no partitions, it also
+writes the program of `mbr.s`, which is the file `/mdec/mbr`
+([booting](boot.md#from-a-hard-disk)). A disk that has partitions keeps
+the program it has. `partition -w`, which `install` runs for the whole
+disk, has `fdisk` empty the table before it writes the label.
 
 ## The largest file system
 
@@ -833,10 +868,14 @@ These things are not done, or not tested:
 - `tests/crash` makes the kernel panic, and makes `reboot -d` take a
   dump, on an IDE disk and on a SCSI disk. Each dump is 4.4 MB. No dump
   has been taken on a real machine.
-- `disklabel -B` installs the boot block, and `/boot` is a file, but
-  only `tools/mkdisk.py` writes the first sector of a shared disk, with
-  its partition table and `mbr.s`. `tests/disk` and `tests/install`
-  boot from a disk after `disklabel -B`.
+- `disklabel -B` installs the boot block, and `/boot` is a file.
+  `tests/disk` and `tests/install` boot from a disk after
+  `disklabel -B`. `tests/flinstall` boots from a partition that `fdisk`
+  made beside another system's.
+- `tests/fdisk` runs `fdisk` on an IDE disk. `tests/kernel` reads the
+  whole drive on each kind of disk it boots from. Nothing has written a
+  SCSI disk's partition table, and no table has been changed on a real
+  machine.
 - The kernel mounts only a partition that the label marks as a 2.11BSD
   file system. `disklabel` changes the label ([its
   notes](../usr/src/bin/disklabel/README.286)). `tests/programs` has

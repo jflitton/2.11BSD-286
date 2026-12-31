@@ -252,8 +252,9 @@ RULES = [
      files('usr/libexec', 'rexecd', 'rlogind', 'rshd') +
      ['usr/sbin/rwhod', 'usr/spool/rwho']),
     ('base-ufs', ['bin/disklabel', 'bin/mt'] +
-     files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'dumpdir', 'fsck', 'icheck',
-           'mkfs', 'ncheck', 'newfs', 'partition', 'quotacheck', 'rdump', 'restor') +
+     files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'dumpdir', 'fdisk', 'fsck',
+           'icheck', 'mkfs', 'ncheck', 'newfs', 'partition', 'quotacheck', 'rdump',
+           'restor') +
      files('usr/ucb', 'quota', 'tcopy') +
      files('usr/sbin', 'edquota', 'flformat', 'quot', 'quotaoff', 'quotaon',
            'repquota', 'rmt')),
@@ -398,8 +399,8 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
      files('ucb', 'rdist', 'rlogin', 'rsh.c', 'ruptime.c', 'rwho.c') +
      files('libexec', 'rexecd', 'rlogind', 'rshd') + ['usr.sbin/rwhod']),
     ('src-ufs', files('bin', 'disklabel', 'mt.c') +
-     files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'fsck', 'icheck', 'mkfs',
-           'ncheck', 'newfs', 'partition', 'quotacheck', 'restor') +
+     files('sbin', 'badsect', 'clri', 'dcheck', 'dump', 'fdisk', 'fsck', 'icheck',
+           'mkfs', 'ncheck', 'newfs', 'partition', 'quotacheck', 'restor') +
      files('ucb', 'quota.c', 'tcopy.c') +
      files('usr.sbin', 'edquota', 'flformat', 'quot', 'quotaon', 'repquota', 'rmt')),
     ('src-acct', ['libexec/acctd', 'ucb/lastcomm.c'] +

@@ -1,6 +1,6 @@
 .\" Public Domain.  After ra.4, for the hard disks of a PC.
 .\"
-.\"	@(#)wd.4	1.1 (2.11BSD) 2026/12/30
+.\"	@(#)wd.4	1.2 (2.11BSD) 2026/12/30
 .\"
 .TH WD 4 "December 30, 2026"
 .UC 2
@@ -70,6 +70,14 @@ The names of the raw files begin with an extra `r', as in
 In raw I/O the counts and the
 .I seek
 offsets must be multiples of 512 bytes, the size of a disk sector.
+.PP
+A raw file with no letter, such as
+.IR /dev/rwd0 ,
+is the whole drive, from its first sector, whatever the PC partition
+table there gives the system.
+.IR Fdisk (8)
+reads and writes the table through it.
+Its minor device number is the drive's first, plus 64.
 .SH "DISK SUPPORT"
 An IDE drive tells the driver its size and geometry.
 An MFM or RLL drive cannot.
@@ -159,6 +167,8 @@ at the prompt of
 /dev/wd[0-3][a-h]	block files
 .br
 /dev/rwd[0-3][a-h]	raw files
+.br
+/dev/rwd[0-3]	the whole drive
 .br
 /dev/MAKEDEV	script to create special files
 .DT

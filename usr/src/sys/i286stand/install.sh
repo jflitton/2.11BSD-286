@@ -16,9 +16,13 @@
 # a system can do without (cc and text).
 #
 # It asks which serial port a mouse is on, if one is, and which disk to
-# install on and how to divide it (partition).  A PS/2 mouse needs no
-# answer: /etc/rc starts moused for it.  Then it swaps on the disk's swap
-# partition (swapon) and makes the file systems.
+# install on.  A PS/2 mouse needs no answer: /etc/rc starts moused for
+# it.  It prints the disk's PC partition table and asks whether to use
+# the whole disk, to use the 2.11BSD partition if the table has one, or
+# to edit the table (fdisk), as OpenBSD's install does (md_prep_fdisk in
+# its distrib/i386/common/install.md).  Then it asks how to divide the
+# disk or the partition (partition), swaps on the disk's swap partition
+# (swapon) and makes the file systems.
 #
 # Next, it checks that the package server answers.  Or it asks for each
 # base diskette in turn, and copies its packages to the new disk's
@@ -229,7 +233,6 @@ fi
 first=`expr "$disks" : ' \([^ ]*\)'`
 echo ""
 echo "Hard disks found:$disks"
-echo "(wd is an IDE, MFM or RLL disk; sd is a SCSI disk.)"
 while :
 do
 	echo -n "Install on which disk? [$first] "
@@ -243,15 +246,46 @@ do
 	esac
 	echo "$disk: no such disk"
 done
+# Which part of the disk.  -w has partition take the whole disk, also
+# when the table has a 2.11BSD partition.
+whole=
+while :
+do
+	table=`fdisk -l $disk 2>&1`
+	echo "$table"
+	area=whole
+	also=
+	case "$table" in
+	*"  b9  "*)
+		area=BSD
+		also=", use the (B)SD area" ;;
+	esac
+	echo -n "Use (W)hole disk$also or (E)dit the MBR? [$area] "
+	read answer || exit 1
+	case "$answer" in
+	"")	answer=$area ;;
+	esac
+	case "$answer" in
+	[wW]*)	whole=-w
+		break ;;
+	[bB]*)	test $area = BSD && break ;;
+	[eE]*)	fdisk $disk
+		case "`fdisk -l $disk 2> /dev/null`" in
+		*"  b9  "*)
+			break ;;
+		esac
+		echo "No 2.11BSD partition in MBR, try again." ;;
+	esac
+done
 # With the sources, offer them a partition with room to build in.  On a
 # disk with no room for them, partition exits with 2: install the
 # system without them.
-partition $disk $srcsize
+partition $whole $disk $srcsize
 case $? in
 0)	;;
 2)	echo "Installing without the source code."
 	srcsize=0
-	partition $disk 0 || exit 1 ;;
+	partition $whole $disk 0 || exit 1 ;;
 *)	exit 1 ;;
 esac
 if test $srcsize != 0

@@ -111,6 +111,7 @@
 /dev/rmt5 c 666 0.0 13 5
 /dev/rmt8 c 666 0.0 13 8
 /dev/rmt9 c 666 0.0 13 9
+/dev/rsd0 c 640 0.5 9 64
 /dev/rsd0a c 640 0.5 9 0
 /dev/rsd0b c 640 0.5 9 1
 /dev/rsd0c c 640 0.5 9 2
@@ -119,6 +120,7 @@
 /dev/rsd0f c 640 0.5 9 5
 /dev/rsd0g c 640 0.5 9 6
 /dev/rsd0h c 640 0.5 9 7
+/dev/rsd1 c 640 0.5 9 72
 /dev/rsd1a c 640 0.5 9 8
 /dev/rsd1b c 640 0.5 9 9
 /dev/rsd1c c 640 0.5 9 10
@@ -127,6 +129,7 @@
 /dev/rsd1f c 640 0.5 9 13
 /dev/rsd1g c 640 0.5 9 14
 /dev/rsd1h c 640 0.5 9 15
+/dev/rwd0 c 640 0.5 8 64
 /dev/rwd0a c 640 0.5 8 0
 /dev/rwd0b c 640 0.5 8 1
 /dev/rwd0c c 640 0.5 8 2
@@ -135,6 +138,7 @@
 /dev/rwd0f c 640 0.5 8 5
 /dev/rwd0g c 640 0.5 8 6
 /dev/rwd0h c 640 0.5 8 7
+/dev/rwd1 c 640 0.5 8 72
 /dev/rwd1a c 640 0.5 8 8
 /dev/rwd1b c 640 0.5 8 9
 /dev/rwd1c c 640 0.5 8 10
@@ -268,6 +272,7 @@
 /lost+found d 755 0.0
 /mdec d 755 0.0
 /mdec/fluboot f 644 0.0
+/mdec/mbr f 644 0.0
 /mdec/sduboot f 644 0.0 = /mdec/sduboot
 /mdec/wduboot f 644 0.0 = /mdec/sduboot
 /memtest f 744 0.0
@@ -286,6 +291,7 @@
 /sbin/dump f 755 0.0
 /sbin/dumpdir f 755 0.0
 /sbin/fastboot f 755 0.10 = /sbin/fastboot
+/sbin/fdisk f 755 0.10
 /sbin/fsck f 755 0.0
 /sbin/halt f 755 0.10 = /sbin/fastboot
 /sbin/icheck f 755 0.10
@@ -2111,6 +2117,7 @@
 /usr/man/cat8/dumpdir.0 f 444 0.10
 /usr/man/cat8/edquota.0 f 444 0.10
 /usr/man/cat8/fastboot.0 f 444 0.10 = /usr/man/cat8/fastboot.0
+/usr/man/cat8/fdisk.0 f 444 0.10
 /usr/man/cat8/fingerd.0 f 444 0.10
 /usr/man/cat8/flformat.0 f 444 0.10
 /usr/man/cat8/fsck.0 f 444 0.10

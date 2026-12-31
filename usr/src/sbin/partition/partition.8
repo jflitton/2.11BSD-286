@@ -1,6 +1,6 @@
 .\" Public Domain.
 .\"
-.\"	@(#)partition.8	1.1 (2.11BSD) 2026/12/30
+.\"	@(#)partition.8	1.2 (2.11BSD) 2026/12/30
 .\"
 .TH PARTITION 8 "December 30, 2026"
 .UC 2
@@ -8,6 +8,9 @@
 partition \- divide a disk for the system
 .SH SYNOPSIS
 .B /sbin/partition
+[
+.B \-w
+]
 .I disk
 [
 .I srcsize
@@ -80,6 +83,15 @@ divides only that part, and does not touch the rest of the disk.
 Otherwise it uses the whole disk.
 .I Partition
 prints a warning if the table has parts but none of type 0xB9.
+.IR Fdisk (8)
+shows the table and changes it.
+.PP
+With
+.B \-w
+.I partition
+uses the whole disk even if the table has a part of type 0xB9.
+It empties the table when it writes the label, and every system's part
+of the disk is lost.
 .PP
 If
 .I srcsize
@@ -119,6 +131,7 @@ wd(4),
 disklabel(5),
 boot(8),
 disklabel(8),
+fdisk(8),
 makedev(8),
 newfs(8)
 .SH DIAGNOSTICS

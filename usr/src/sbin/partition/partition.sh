@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# partition disk [ srcsize ]
+# partition [ -w ] disk [ srcsize ]
 #
 # Give a disk a label for the system: the root file system in partition
 # a, swap in b, and, if asked for, a partition d for the sources.  It
@@ -16,13 +16,23 @@
 # for them: partition says so and exits with 2.  docs/install.md has the
 # steps around it.
 #
+# If the disk has a PC partition for the system (fdisk), the label
+# divides that partition.  -w takes the whole disk all the same: the
+# disk's partition table is emptied before the label is written, which
+# makes the whole disk the system's.
+#
 PATH=/bin:/sbin:/usr/bin
 export PATH
+whole=
+case "$1" in
+-w)	whole=y
+	shift ;;
+esac
 case "$1" in
 wd[0-9]|sd[0-9])
 	disk=$1 ;;
 *)
-	echo "usage: partition disk [srcsize]" >&2
+	echo "usage: partition [-w] disk [srcsize]" >&2
 	echo "where disk is a name such as wd0 or sd0" >&2
 	exit 1 ;;
 esac
@@ -32,6 +42,14 @@ disklabel $disk > $l || exit 1
 
 # The disk's size, or the size of the system's PC partition on it.
 size=`sed -n 's/^sectors\/unit: *//p' $l`
+# With -w, the size of the whole disk, which the device for the whole
+# disk gives.  If the two differ, the disk has a PC partition for the
+# system.
+part=$size
+if test -n "$whole"
+then
+	size=`disklabel /dev/r$disk | sed -n 's/^sectors\/unit: *//p'`
+fi
 if expr "$size" : '[0-9][0-9]*$' > /dev/null
 then
 	:
@@ -205,6 +223,21 @@ y|yes)	;;
 	exit 1 ;;
 esac
 
+if test $size != $part
+then
+	# Empty the partition table.  The kernel reads it again when
+	# disklabel opens the disk, and then gives the size of the whole
+	# disk.
+	(echo o; echo w) | fdisk $disk > /dev/null 2>&1 &&
+	    disklabel $disk > $l
+	if test $? != 0 ||
+	    test "`sed -n 's/^sectors\/unit: *//p' $l`" != $size
+	then
+		echo "partition: $disk: can't empty the partition table" >&2
+		rm -f $l
+		exit 1
+	fi
+fi
 sed '/partitions:/,$d' $l > $l.new || { rm -f $l $l.new; exit 1; }
 # The new label: the old one's lines up to its partitions, then these.
 n=`sed -n '/partitions:/=' $l`

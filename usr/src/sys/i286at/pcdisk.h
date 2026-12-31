@@ -12,6 +12,17 @@
  */
 #define	PCP_2BSD	0xB9
 
+/*
+ * A drive's minor numbers: bits 0 to 2 are the partition, bits 3 to 5
+ * the drive.  With bit 6 set, the device is the whole drive, from its
+ * first sector, whatever its partition table says.  fdisk(8) reads and
+ * writes the table through it.  FreeBSD 2.2 has the same device, under
+ * the same names: /dev/rwd0, /dev/rsd0.  It is a character device only.
+ */
+#define	PCD_WHOLE	0100
+#define	pcdunit(dev)	(minor(dev) >> 3 & 07)
+#define	pcdwhole(dev)	(minor(dev) & PCD_WHOLE)
+
 struct pcpart {
 	u_char	pp_active;	/* 0x80: the one to boot */
 	u_char	pp_shead;	/* where it starts, as the BIOS counts: */
@@ -39,3 +50,5 @@ struct pcgeom {
 	int	pg_type;	/* DTYPE_... */
 	daddr_t	pg_part;	/* sectors in this system's PC partition */
 };
+
+daddr_t	pcdkfirst();

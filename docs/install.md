@@ -141,11 +141,13 @@ router's).
      CompactFlash card on an XT-IDE or XT-CF card. Type `sd0` to install
      on a SCSI disk. Before you install on an MFM or RLL disk, set its
      drive type in the BIOS setup.
+   - `install` prints the disk's partition table and asks which part of
+     the disk to use. Press Enter to use the whole disk, which erases it.
+     To keep another operating system on the disk, see
+     [Sharing a disk](#sharing-a-disk).
    - [Partitioning a disk](#partitioning-a-disk) explains the questions
      about swap and the source code partition.
-   - Answering `y` to `Write label` erases the whole disk. To keep
-     another operating system on it, see [Sharing a disk](#sharing-a-disk)
-     first.
+   - Nothing on the disk changes until you answer `y` to `Write label`.
 4. At the end, `install` asks for a password for root. Type the password
    twice. It does not show on the screen.
 5. When `install` prints `Installation complete`, remove the diskette
@@ -245,9 +247,6 @@ minutes or so, and after that it needs nothing from you until the end.
      doesn't ask for base diskette 4.
    - The questions about the mouse, the disk and its partitions are the
      same as when you install [over the network](#over-the-network).
-   - Answering `y` to `Write label` erases the whole disk. To keep
-     another operating system on it, see [Sharing a disk](#sharing-a-disk)
-     first.
 4. When `install` asks for base diskette 1, take the install diskette out
    of the drive, put base diskette 1 in, and press Enter. `install`
    copies the diskette to the hard disk, and then asks for the next one.
@@ -325,9 +324,10 @@ console there too, see
 ## Partitioning a disk
 
 `partition` divides a disk into partitions and records them in the disk's
-label. This erases the disk. `install` runs `partition` for you, so you
-only need to run it yourself to set up another disk. To keep another
-operating system on the disk, see [Sharing a disk](#sharing-a-disk).
+label. This erases the disk. On a disk that 2.11BSD
+[shares](#sharing-a-disk) with another operating system, it divides and
+erases only 2.11BSD's part. `install` runs `partition` for you, so you
+only need to run it yourself to set up another disk.
 
 1. Run `partition` with the disk's name. The first IDE, MFM or RLL disk
    is `wd0`, and the first SCSI disk is `sd0`. The second ones are `wd1`
@@ -365,33 +365,76 @@ is the whole disk. For other layouts, use `disklabel`
 
 ## Sharing a disk
 
-**2.11BSD erases the whole disk unless you create a partition for it
-first.** To keep DOS or another operating system, create that partition
-with `FDISK` from a [FreeDOS](https://freedos.org/download/) boot
-diskette. You need at least 20 MB of unpartitioned space.
+To keep DOS or another operating system on the disk, answer `e` when
+`install` asks which part of the disk to use, and make a partition for
+2.11BSD with `fdisk`. The disk needs at least 20 MB that no partition
+has.
 
-Disk managers such as OnTrack or EZ-Drive are not compatible with
-2.11BSD.
+`install` prints the disk's partition table before it asks. Here DOS has
+the first 100 MB of a 504 MB disk:
 
-1. Back up the disk, and boot from the FreeDOS diskette.
-2. Create the partition. This one is 120 MB. The type must be 185:
+```
+Disk wd0: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
 
-   ```
-   FDISK 1 /PRI:120 /SPEC:185
-   ```
+ Nr Boot    Start       End    Blocks   Id  System
+  1   *         1       203    102280+   6  FAT16
+Use (W)hole disk or (E)dit the MBR? [whole]
+```
 
-3. Run `FDISK 1 /INFO` to get the partition's number, and make it active.
-   For partition 2:
+1. Back up the disk.
+2. Answer `e`. `fdisk` starts. Its commands are the ones Linux's `fdisk`
+   has, and `m` lists them.
+3. Type `n` to add a partition, and a number that the table doesn't
+   have yet. Press Enter twice to give the partition all the free space.
+   For less, type a size at the second question, such as `+120M`.
+4. Give the new partition the bootable flag, so that the machine starts
+   2.11BSD. Type `a` and the number of the partition that has the `*`,
+   which takes the flag away. Then type `a` and the new partition's
+   number.
+5. Type `p` to check the table, and `w` to write it. `q` leaves the disk
+   as it was.
 
-   ```
-   FDISK 1 /ACTIVATE:2
-   ```
+```
+Command (m for help): n
+Partition number (1-4): 2
+First cylinder (204-1024, default 204):
+Using default value 204
+Last cylinder or +size or +sizeM or +sizeK (204-1024, default 1024):
+Using default value 1024
 
-4. Boot from the 2.11BSD install diskette and run `install`. If the disk
-   size it shows is not your partition's size, answer `n` to
-   `Write label`.
+Command (m for help): a
+Partition number (1-4): 1
 
-To boot DOS again, make the DOS partition active.
+Command (m for help): a
+Partition number (1-4): 2
+
+Command (m for help): w
+The partition table has been altered!
+
+Syncing disks.
+```
+
+`install` then goes on with its questions, and installs in the new
+partition. When a disk already has a 2.11BSD partition, `install` offers
+it:
+
+```
+Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD]
+```
+
+To start DOS again, run `fdisk wd0` as root on 2.11BSD and move the
+bootable flag back to the DOS partition with `a`. DOS's `FDISK` can move
+it too.
+
+The 2.11BSD partition must begin within the first 1024 cylinders that
+`fdisk` shows. The BIOS can't read past them, and the BIOS reads the
+kernel when the machine starts.
+
+A disk that has a disk manager, such as OnTrack or EZ-Drive, can't be
+shared. The disk manager keeps DOS's partition table where 2.11BSD
+doesn't look, so `fdisk` shows the disk manager's own partition and not
+DOS's. Installing on the whole disk works, and replaces the disk manager.
 
 ## After installing
 

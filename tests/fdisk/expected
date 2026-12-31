@@ -1,0 +1,206 @@
+== list
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1   *         1       203    102280+   6  FAT16
+status 0
+ Nr Boot    Start       End    Blocks   Id  System
+  1   *         1       977     41514   b9  2.11BSD
+== new
+
+Command (m for help): Partition number (1-4): First cylinder (204-1024, default 204): Using default value 204
+Last cylinder or +size or +sizeM or +sizeK (204-1024, default 1024): Using default value 1024
+
+Command (m for help): Partition number (1-4): 
+Command (m for help): Partition number (1-4): 
+Command (m for help): 
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1             1       203    102280+   6  FAT16
+  2   *       204      1024    413784   b9  2.11BSD
+
+Command (m for help): The partition table has been altered!
+
+Syncing disks.
+status 0
+first sector 0
+827568
+1032192
+== bsd
+Hard disks found: wd0 wd1
+Install on which disk? [wd0] 
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1             1       203    102280+   6  FAT16
+  2   *       204      1024    413784   b9  2.11BSD
+Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD] wd1: 827568 sectors, 404 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        388 MB
+  b  swap        16 MB
+  c  whole disk  404 MB
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+== whole
+Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD] wd1: 1032192 sectors, 504 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        488 MB
+  b  swap        16 MB
+  c  whole disk  504 MB
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+first sector 0
+== label
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: labeled
+first sector 0
+wd1: 1032192 sectors, 504 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        488 MB
+  b  swap        16 MB
+  c  whole disk  504 MB
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: labeled
+status 0
+first sector 0
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+== edit
+Use (W)hole disk or (E)dit the MBR? [whole] 
+Command (m for help): No 2.11BSD partition in MBR, try again.
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+Use (W)hole disk or (E)dit the MBR? [whole] wd1: 1032192 sectors, 504 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        488 MB
+  b  swap        16 MB
+  c  whole disk  504 MB
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+== mbr
+
+Command (m for help): Partition number (1-4): First cylinder (1-1024, default 1): Using default value 1
+Last cylinder or +size or +sizeM or +sizeK (1-1024, default 1024): 
+Command (m for help): Partition number (1-4): Hex code (type L to list codes): 
+ 0  Empty            b  Win95 FAT32     53  OnTrack DM6 Aux 83  Linux          
+ 1  FAT12            c  Win95 FAT32 (LB 54  OnTrackDM6      a5  BSD/386        
+ 2  XENIX root       e  Win95 FAT16 (LB 55  EZ-Drive        a6  OpenBSD        
+ 3  XENIX usr        f  Win95 Ext'd (LB 63  GNU HURD or Sys a9  NetBSD         
+ 4  FAT16 <32M      12  Compaq diagnost 64  Novell Netware  b7  BSDI fs        
+ 5  Extended        40  Venix 80286     75  PC/IX           b8  BSDI swap      
+ 6  FAT16           50  OnTrack DM      80  Old Minix       b9  2.11BSD        
+ 7  HPFS/NTFS       51  OnTrack DM6 Aux 81  Minix / old Lin db  CP/M / CTOS / .
+ a  OS/2 Boot Manag 52  CP/M            82  Linux swap      ff  BBT            
+Hex code (type L to list codes): Changed system type of partition 1 to a5 (BSD/386)
+
+Command (m for help): Partition number (1-4): Hex code (type L to list codes): Type 0 means free space to many systems.  You can delete
+a partition using the `d' command.
+
+Command (m for help): Partition number (1-4): Hex code (type L to list codes): You cannot change a partition into an extended one or vice versa
+Delete it first.
+
+Command (m for help): Partition number (1-4): 
+Command (m for help): Changing display/entry units to sectors
+
+Command (m for help): 
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = sectors of 1 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+  1   *        63    205631    102784+  a5  BSD/386
+
+Command (m for help): Partition number (1-4): First sector (205632-1032191, default 205632): Using default value 205632
+Last sector or +size or +sizeM or +sizeK (205632-1032191, default 1032191): 
+Command (m for help): Changing display/entry units to cylinders
+
+Command (m for help): Partition 2 does not end on cylinder boundary:
+     phys=(208, 1, 2) should be (208, 15, 63)
+822525 unallocated sectors
+
+Command (m for help): 
+Expert command (m for help): 
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+
+Nr AF  Hd Sec  Cyl  Hd Sec  Cyl   Start    Size ID
+ 1 80   1   1    0  15  63  203      63  205569 a5
+ 2 00   0   1  204   1   2  208  205632    4097 b9
+Partition 2 does not end on cylinder boundary:
+     phys=(208, 1, 2) should be (208, 15, 63)
+ 3 00   0   0    0   0   0    0       0       0 00
+ 4 00   0   0    0   0   0    0       0       0 00
+
+Expert command (m for help): 
+Command (m for help): The partition table has been altered!
+
+Syncing disks.
+status 0
+first sector 0
+== blank
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Disk wd1 doesn't contain a valid partition table
+Device contains no valid DOS partition table
+Building a new DOS disklabel. Changes will remain in memory only,
+until you decide to write them. After that, of course, the previous
+content won't be recoverable.
+
+
+Command (m for help): Partition number (1-4): First cylinder (1-1024, default 1): Using default value 1
+Last cylinder or +size or +sizeM or +sizeK (1-1024, default 1024): Using default value 1024
+
+Command (m for help): Partition number (1-4): No free sectors available
+
+Command (m for help): The partition table has been altered!
+
+Syncing disks.
+status 0
+first sector 0
+== errors
+
+Command (m for help): Partition number (1-4): Partition 1 is already defined.  Delete it before re-adding it.
+
+Command (m for help): Partition number (1-4): Warning: partition 3 has empty type
+
+Command (m for help): Partition number (1-4): Partition 3 does not exist yet!
+
+Command (m for help): Partition number (1-4): Value out of range.
+Partition number (1-4): No free sectors available
+
+Command (m for help): Command action
+   a   toggle a bootable flag
+   d   delete a partition
+   l   list known partition types
+   m   print this menu
+   n   add a new partition
+   o   create a new empty DOS partition table
+   p   print the partition table
+   q   quit without saving changes
+   t   change a partition's system id
+   u   change display/entry units
+   v   verify the partition table
+   w   write table to disk and exit
+   x   extra functionality (experts only)
+
+Command (m for help): status 0
+first sector 0
+usage: fdisk [-l] disk
+Unable to open /dev/rwd7
+== device
+crw-r----- 1 root operator 8, 72
+2+0 records in
+1+0 records in
+== end

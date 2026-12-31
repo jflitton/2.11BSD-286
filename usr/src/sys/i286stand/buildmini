@@ -6,9 +6,10 @@
 # follows 4.3BSD's /sys/dist/buildmini and get.  The diskette holds
 # /boot, the kernel, memtest and the file miniroot.  miniroot is a root
 # file system that /boot loads into memory with the kernel.  It has the
-# programs to label a disk, make a file system there and restore a
-# dump of a root to it.  Or to install the system's packages there, over
-# the network or from the base diskettes: ifconfig, route, netsetup,
+# programs to change a disk's PC partition table (fdisk), label the
+# disk, make a file system there and restore a dump of a root to it.  Or
+# to install the system's packages there, over the network or from the
+# base diskettes: ifconfig, route, netsetup,
 # dhclient, pkg and the gunzip pkg runs, swapon, to swap on the disk too,
 # and chroot, to run the installed system's MAKEDEV.  install, from
 # install.sh beside this script, does all of that (docs/install.md).
@@ -53,12 +54,19 @@ do
 	cp /bin/$i bin/$i || exit 1
 done
 for i in newfs mkfs restor fsck mount umount reboot mknod ifconfig route \
-	partition netsetup dhclient swapon
+	dhclient swapon fdisk
 do
 	cp /sbin/$i sbin/$i || exit 1
 done
-cp $here/install.sh sbin/install || exit 1
-chmod 755 sbin/install
+# The scripts go without their comments, which are a third of them: 9K
+# that the miniroot has not got to spare.  The first line says which
+# shell runs the script.
+for i in /sbin/partition /sbin/netsetup $here/install.sh
+do
+	to=sbin/`expr $i : '.*/\([a-z]*\)'`
+	sed -e 1b -e '/^[ 	]*#/d' $i > $to || exit 1
+	chmod 755 $to
+done
 ln sbin/reboot sbin/halt
 cp /usr/sbin/chroot sbin/chroot || exit 1
 cp /usr/local/pkg /usr/local/gunzip usr/local || exit 1
@@ -69,7 +77,7 @@ chmod 700 etc/init
 cp /etc/passwd /etc/group /etc/hosts etc || exit 1
 cp /dev/null etc/mtab
 echo "/dev/rd0 / ufs rw 1 1" > etc/fstab
-cp /mdec/wduboot /mdec/fluboot mdec || exit 1
+cp /mdec/wduboot /mdec/fluboot /mdec/mbr mdec || exit 1
 ln mdec/wduboot mdec/sduboot
 # The screen's Backspace sends ^H (cons(4)), and the kernel's erase
 # character is DEL.  crt has an erased character rubbed out on the

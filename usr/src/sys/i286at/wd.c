@@ -828,7 +828,7 @@ wdopen(dev, flag, mode)
 	dev_t dev;
 	int flag, mode;
 {
-	register int unit = dkunit(dev);
+	register int unit = pcdunit(dev);
 	register struct wd *wp;
 
 	wdattach();
@@ -843,7 +843,7 @@ wdclose(dev, flag, mode)
 	dev_t dev;
 	int flag, mode;
 {
-	register struct wd *wp = &wd[dkunit(dev)];
+	register struct wd *wp = &wd[pcdunit(dev)];
 
 	return (pcdkclose(&wp->wd_dk, dev, mode, &wp->wd_queued));
 }
@@ -852,9 +852,9 @@ daddr_t
 wdsize(dev)
 	dev_t dev;
 {
-	register struct wd *wp = &wd[dkunit(dev)];
+	register struct wd *wp = &wd[pcdunit(dev)];
 
-	if (dkunit(dev) >= NWD || (wp->wd_dk.dk_flags & DKF_ALIVE) == 0)
+	if (pcdunit(dev) >= NWD || (wp->wd_dk.dk_flags & DKF_ALIVE) == 0)
 		return (-1);
 	return (wp->wd_dk.dk_parts[dkpart(dev)].p_size);
 }
@@ -865,8 +865,8 @@ wdioctl(dev, cmd, data, flag)
 	caddr_t data;
 	int flag;
 {
-	return (pcdkioctl(&wd[dkunit(dev)].wd_dk, dev, cmd, data, flag,
-	    wdstrategy, &wd[dkunit(dev)].wd_geom));
+	return (pcdkioctl(&wd[pcdunit(dev)].wd_dk, dev, cmd, data, flag,
+	    wdstrategy, &wd[pcdunit(dev)].wd_geom, pcdunit(dev)));
 }
 
 /*
@@ -932,7 +932,7 @@ wdcmd(wc, bp)
 	register struct wdc *wc;
 	register struct buf *bp;
 {
-	register struct wd *wp = &wd[dkunit(bp->b_dev)];
+	register struct wd *wp = &wd[pcdunit(bp->b_dev)];
 	int s;
 	static int count, count4;
 
@@ -971,7 +971,7 @@ wddone(wc, bp)
 	register struct wdc *wc;
 	register struct buf *bp;
 {
-	register struct wd *wp = &wd[dkunit(bp->b_dev)];
+	register struct wd *wp = &wd[pcdunit(bp->b_dev)];
 
 	wc->wc_tab.b_active = 0;
 	wc->wc_tab.b_actf = bp->av_forw;
@@ -980,7 +980,7 @@ wddone(wc, bp)
 	bp->b_resid = wc->wc_x.x_left << 9;
 #ifdef UCB_METER
 	if (wd_dkn >= 0)
-		dk_busy &= ~(1 << (wd_dkn + dkunit(bp->b_dev)));
+		dk_busy &= ~(1 << (wd_dkn + pcdunit(bp->b_dev)));
 #endif
 	iodone(bp);
 }
@@ -1002,11 +1002,11 @@ wdstart(wc)
 	int status, error;
 
 	while ((bp = wc->wc_tab.b_actf) != NULL) {
-		wp = &wd[dkunit(bp->b_dev)];
+		wp = &wd[pcdunit(bp->b_dev)];
 		if (wc->wc_tab.b_active == 0) {
 			wc->wc_tab.b_active = 1;
-			xp->x_sect = bp->b_blkno + wp->wd_start +
-			    wp->wd_dk.dk_parts[dkpart(bp->b_dev)].p_offset;
+			xp->x_sect = bp->b_blkno + pcdkfirst(&wp->wd_dk,
+			    bp->b_dev, wp->wd_start);
 			xp->x_addr = bfpaddr(bp);
 			xp->x_left = bp->b_bcount >> 9;
 			xp->x_tries = 0;
@@ -1014,7 +1014,7 @@ wdstart(wc)
 			xp->x_recal = 0;
 #ifdef UCB_METER
 			if (wd_dkn >= 0) {
-				int dkn = wd_dkn + dkunit(bp->b_dev);
+				int dkn = wd_dkn + pcdunit(bp->b_dev);
 
 				dk_busy |= 1 << dkn;
 				dk_xfer[dkn]++;
@@ -1122,8 +1122,8 @@ wdstrategy(bp)
 	register struct wdc *wc;
 	register int s;
 
-	if (dkunit(bp->b_dev) >= NWD ||
-	    ((wp = &wd[dkunit(bp->b_dev)])->wd_dk.dk_flags & DKF_ALIVE) == 0) {
+	if (pcdunit(bp->b_dev) >= NWD ||
+	    ((wp = &wd[pcdunit(bp->b_dev)])->wd_dk.dk_flags & DKF_ALIVE) == 0) {
 		bp->b_error = ENXIO;
 		goto bad;
 	}
@@ -1131,7 +1131,7 @@ wdstrategy(bp)
 		bp->b_error = EINVAL;
 		goto bad;
 	}
-	s = partition_check(bp, &wp->wd_dk);
+	s = pcdkcheck(bp, &wp->wd_dk, &wp->wd_geom);
 	if (s < 0)
 		goto bad;
 	if (s == 0)			/* at the partition's end */
@@ -1140,8 +1140,8 @@ wdstrategy(bp)
 		bp->b_resid = 0;
 		goto done;
 	}
-	bp->b_cylin = (bp->b_blkno + wp->wd_start +
-	    wp->wd_dk.dk_parts[dkpart(bp->b_dev)].p_offset) / wp->wd_spc;
+	bp->b_cylin = (bp->b_blkno +
+	    pcdkfirst(&wp->wd_dk, bp->b_dev, wp->wd_start)) / wp->wd_spc;
 	wc = wp->wd_c;
 	s = splbio();
 	wp->wd_queued++;
@@ -1173,7 +1173,7 @@ wddump(dev, blkno, addr, count)
 	long addr;
 	int count;
 {
-	register int unit = dkunit(dev);
+	register int unit = pcdunit(dev);
 	register struct wd *wp = &wd[unit];
 	register struct wdc *wc = wp->wd_c;
 	int s;
@@ -1303,7 +1303,7 @@ wdintr(arg, tf)
 		return;			/* nothing was asked of it */
 	if (status & WDS_BUSY)
 		return;			/* not finished: not its interrupt */
-	wp = &wd[dkunit(bp->b_dev)];
+	wp = &wd[pcdunit(bp->b_dev)];
 	if (status & (WDS_ERR | WDS_WRFAULT)) {
 		/*
 		 * A sector marked bad, when the drive was formatted, stays
@@ -1316,7 +1316,7 @@ wdintr(arg, tf)
 			xp->x_tries = WDTRIES;
 		else if (xp->x_tries < WDTRIES) {
 			printf("wd%d: sector %D: error=%b, recalibrating\n",
-			    dkunit(bp->b_dev), xp->x_sect, n, WDE_BITS);
+			    pcdunit(bp->b_dev), xp->x_sect, n, WDE_BITS);
 			xp->x_recal = 1;
 		}
 		goto again;
@@ -1377,12 +1377,12 @@ wdwatch()
 			if ((xp->x_now || (bp->b_flags & B_READ)) && !warned) {
 				warned = 1;
 				printf("wd%d: lost interrupt\n",
-				    dkunit(bp->b_dev));
+				    pcdunit(bp->b_dev));
 			}
 			(void) wdintr(wc - wdc, (caddr_t)0);
 		} else if (xp->x_ticks >= wdtimeout) {
 			printf("wd%d: timeout after %d s, resetting\n",
-			    dkunit(bp->b_dev), xp->x_ticks);
+			    pcdunit(bp->b_dev), xp->x_ticks);
 			if (xp->x_out == 0)
 				xp->x_tries++;	/* the drive never took it */
 			xp->x_ticks = 0;

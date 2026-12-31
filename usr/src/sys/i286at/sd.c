@@ -8,12 +8,14 @@
  * disk, to this driver, is a direct-access device with 512-byte sectors
  * at unit 0 of its target.
  *
- * A minor device number has the drive in bits 3 and up and the
- * partition in the low three bits.
+ * A minor device number has the drive in bits 3 to 5 and the
+ * partition in the low three bits.  Bit 6 makes it the device for the
+ * whole drive (pcdisk.h).
  */
 #include "sd.h"
 #if NSD > 0
 #include "st.h"
+#include "wd.h"
 #include "param.h"
 #include "systm.h"
 #include "user.h"
@@ -202,7 +204,7 @@ sdopen(dev, flag, mode)
 	dev_t dev;
 	int flag, mode;
 {
-	register int unit = dkunit(dev);
+	register int unit = pcdunit(dev);
 
 	sdattach();
 	if (unit >= nsd)
@@ -215,7 +217,7 @@ sdclose(dev, flag, mode)
 	dev_t dev;
 	int flag, mode;
 {
-	register struct sd *sp = &sd[dkunit(dev)];
+	register struct sd *sp = &sd[pcdunit(dev)];
 
 	return (pcdkclose(&sp->sd_dk, dev, mode, &sp->sd_queued));
 }
@@ -224,21 +226,35 @@ daddr_t
 sdsize(dev)
 	dev_t dev;
 {
-	register struct sd *sp = &sd[dkunit(dev)];
+	register struct sd *sp = &sd[pcdunit(dev)];
 
-	if (dkunit(dev) >= nsd || (sp->sd_dk.dk_flags & DKF_ALIVE) == 0)
+	if (pcdunit(dev) >= nsd || (sp->sd_dk.dk_flags & DKF_ALIVE) == 0)
 		return (-1);
 	return (sp->sd_dk.dk_parts[dkpart(dev)].p_size);
 }
 
+/*
+ * The BIOS numbers the disks on the AT disk controller first, then
+ * those of adapters with a BIOS of their own.  So a SCSI disk's place
+ * among the BIOS's disks is its unit, after the wd drives there are.
+ */
 sdioctl(dev, cmd, data, flag)
 	dev_t dev;
 	int cmd;
 	caddr_t data;
 	int flag;
 {
-	return (pcdkioctl(&sd[dkunit(dev)].sd_dk, dev, cmd, data, flag,
-	    sdstrategy, &sd[dkunit(dev)].sd_geom));
+	int bios = pcdunit(dev);
+#if NWD > 0
+	extern int wdcount;
+
+	if (pcdwhole(dev)) {
+		wdattach();
+		bios += wdcount;
+	}
+#endif
+	return (pcdkioctl(&sd[pcdunit(dev)].sd_dk, dev, cmd, data, flag,
+	    sdstrategy, &sd[pcdunit(dev)].sd_geom, bios));
 }
 
 /*
@@ -283,18 +299,17 @@ sdstart()
 		for (n = 0, np = bp; np != NULL; np = np->av_forw)
 			n += np->b_bcount >> 9;
 	sdtab.b_active = 1;
-	sp = &sd[dkunit(bp->b_dev)];
+	sp = &sd[pcdunit(bp->b_dev)];
 #ifdef UCB_METER
 	if (sd_dkn >= 0 && sdtries == 0) {
-		int dkn = sd_dkn + dkunit(bp->b_dev);
+		int dkn = sd_dkn + pcdunit(bp->b_dev);
 
 		dk_busy |= 1 << dkn;
 		dk_xfer[dkn]++;
 		dk_wds[dkn] += n << 3;
 	}
 #endif
-	sect = bp->b_blkno + sp->sd_start +
-	    sp->sd_dk.dk_parts[dkpart(bp->b_dev)].p_offset;
+	sect = bp->b_blkno + pcdkfirst(&sp->sd_dk, bp->b_dev, sp->sd_start);
 	dir = bp->b_flags & B_READ ? CCB_DATAIN : CCB_DATAOUT;
 	if (sdn == 1)
 		ahafill(cp, sp->sd_target, dir, 10, bfpaddr(bp), bp->b_bcount);
@@ -353,7 +368,7 @@ sdintr(how)
 		 */
 		if (sdn > 1) {
 			printf("sd%d: %d-block command failed, retrying singly\n",
-			    dkunit(bp->b_dev), sdn);
+			    pcdunit(bp->b_dev), sdn);
 			for (np = bp; np->av_forw != NULL; np = np->av_forw)
 				;
 			if ((np->av_forw = sdtab.b_actf) == NULL)
@@ -382,10 +397,10 @@ sdintr(how)
 	sdtries = 0;
 #ifdef UCB_METER
 	if (sd_dkn >= 0)
-		dk_busy &= ~(1 << (sd_dkn + dkunit(bp->b_dev)));
+		dk_busy &= ~(1 << (sd_dkn + pcdunit(bp->b_dev)));
 #endif
 	sdcur = NULL;
-	sp = &sd[dkunit(bp->b_dev)];	/* a command's are all one drive's */
+	sp = &sd[pcdunit(bp->b_dev)];	/* a command's are all one drive's */
 	while (bp != NULL) {
 		np = bp->av_forw;
 		bp->b_resid = bp->b_flags & B_ERROR ? bp->b_bcount : 0;
@@ -415,14 +430,14 @@ sddump(dev, blkno, addr, count)
 	long addr;
 	int count;
 {
-	register struct sd *sp = &sd[dkunit(dev)];
+	register struct sd *sp = &sd[pcdunit(dev)];
 	register struct ccb *cp = &sdccb;
 	register int i;
 	struct partition *pp;
 	daddr_t sect;
 	static char reset;
 
-	if (dkunit(dev) >= nsd || (sp->sd_dk.dk_flags & DKF_ALIVE) == 0)
+	if (pcdunit(dev) >= nsd || (sp->sd_dk.dk_flags & DKF_ALIVE) == 0)
 		return (ENXIO);
 	pp = &sp->sd_dk.dk_parts[dkpart(dev)];
 	if (blkno < 0 || blkno + count > pp->p_size)
@@ -462,8 +477,8 @@ sdstrategy(bp)
 		splx(s);
 		return;
 	}
-	if (dkunit(bp->b_dev) >= nsd ||
-	    ((sp = &sd[dkunit(bp->b_dev)])->sd_dk.dk_flags & DKF_ALIVE) == 0) {
+	if (pcdunit(bp->b_dev) >= nsd ||
+	    ((sp = &sd[pcdunit(bp->b_dev)])->sd_dk.dk_flags & DKF_ALIVE) == 0) {
 		bp->b_error = ENXIO;
 		goto bad;
 	}
@@ -471,7 +486,7 @@ sdstrategy(bp)
 		bp->b_error = EINVAL;
 		goto bad;
 	}
-	s = partition_check(bp, &sp->sd_dk);
+	s = pcdkcheck(bp, &sp->sd_dk, &sp->sd_geom);
 	if (s < 0)
 		goto bad;
 	if (s == 0)			/* at the partition's end */
@@ -480,8 +495,8 @@ sdstrategy(bp)
 		bp->b_resid = 0;
 		goto done;
 	}
-	bp->b_cylin = (bp->b_blkno + sp->sd_start +
-	    sp->sd_dk.dk_parts[dkpart(bp->b_dev)].p_offset) / sp->sd_spc;
+	bp->b_cylin = (bp->b_blkno +
+	    pcdkfirst(&sp->sd_dk, bp->b_dev, sp->sd_start)) / sp->sd_spc;
 	s = splbio();
 	sp->sd_queued++;
 	disksort(&sdtab, bp);

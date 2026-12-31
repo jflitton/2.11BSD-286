@@ -11,6 +11,7 @@
 #		Installed as /mdec/fluboot.
 # mbr.bin	the first sector of a hard disk shared between systems.
 #		It starts the boot block of the active partition.
+#		Installed as /mdec/mbr, which fdisk puts on a disk.
 # fdboot.bin	the first sector of a diskette with no file system and
 #		a kernel on it.  It holds a table of where the kernel is.
 # memtest	a program /boot loads to test the memory.  Installed as
@@ -53,13 +54,14 @@ boot: srt0.o boot.o i4m.o i4d.o
 memtest: memtest.o
 	ld -ms -gdt 1 -stack 0 -o memtest memtest.o
 
-install: boot hdboot.bin flboot.bin memtest
+install: boot hdboot.bin flboot.bin mbr.bin memtest
 	install -c -m 744 boot ${ROOT}/boot
 	install -c -m 744 memtest ${ROOT}/memtest
 	cp hdboot.bin ${ROOT}/mdec/wduboot
 	rm -f ${ROOT}/mdec/sduboot
 	ln ${ROOT}/mdec/wduboot ${ROOT}/mdec/sduboot
 	cp flboot.bin ${ROOT}/mdec/fluboot
+	cp mbr.bin ${ROOT}/mdec/mbr
 
 clean:
 	rm -f ${ALL} boot.new *.o boot.map
