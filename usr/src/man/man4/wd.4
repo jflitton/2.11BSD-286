@@ -1,8 +1,8 @@
 .\" Public Domain.  After ra.4, for the hard disks of a PC.
 .\"
-.\"	@(#)wd.4	1.0 (2.11BSD) 2026/12/22
+.\"	@(#)wd.4	1.1 (2.11BSD) 2026/12/30
 .\"
-.TH WD 4 "December 22, 2026"
+.TH WD 4 "December 30, 2026"
 .UC 2
 .SH NAME
 wd \- IDE, MFM and RLL hard disks
@@ -83,6 +83,8 @@ way as an MFM drive.
 Sectors are addressed by number (LBA) if the drive allows it, and
 otherwise by cylinder, head and sector (CHS).
 By number, the driver can reach the first 128 gigabytes of a drive.
+A file system must be smaller than 2 gigabytes, so a larger drive needs
+more than one.
 .PP
 The first sector of a PC's disk can hold a table that divides the disk
 between operating systems.
