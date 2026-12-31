@@ -431,11 +431,6 @@ The 2.11BSD partition must begin within the first 1024 cylinders that
 `fdisk` shows. The BIOS can't read past them, and the BIOS reads the
 kernel when the machine starts.
 
-A disk that has a disk manager, such as OnTrack or EZ-Drive, can't be
-shared. The disk manager keeps DOS's partition table where 2.11BSD
-doesn't look, so `fdisk` shows the disk manager's own partition and not
-DOS's. Installing on the whole disk works, and replaces the disk manager.
-
 ## After installing
 
 1. If you installed from the image, in 86Box or on a SCSI disk, set a

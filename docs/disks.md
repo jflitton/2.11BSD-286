@@ -92,13 +92,8 @@ A drive with no label, or with a refused label, gets a single partition
 drive but not to boot from it: the swap area is partition `b` of the
 root drive, and the label must mark partition `b` as swap.
 
-There are three more things to know about the partition table:
+There are two more things to know about the partition table:
 
-- A disk manager such as OnTrack or EZ-Drive keeps the table that DOS
-  sees somewhere other than the disk's first sector, and puts a
-  partition of its own type there instead (0x54 or 0x55). The kernel
-  reads only the first sector. So it does not see a 2.11BSD partition
-  that was made under a disk manager, and uses the whole disk.
 - The type number 0xB9 is not registered anywhere, because there is
   nobody to register these numbers with. 0xB9 was picked because it was
   not known to be in use, but it has not been checked against the lists
