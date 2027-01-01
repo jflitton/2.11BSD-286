@@ -232,6 +232,7 @@ loop:
 #ifdef i286
 	/* 80286: both are far, so the times are copied straight across. */
 	*XITIMES(ip) = dp->di_ic2;
+	*XIGEN(ip) = dp->di_gen;
 #else
 	xic2 = dp->di_ic2;
 #endif
@@ -432,6 +433,7 @@ iupdat(ip, ta, tm, waitfor)
 #ifdef EXTERNALITIMES
 #ifdef i286
 	dp->di_ic2 = *xicp2;
+	dp->di_gen = *XIGEN(tip);
 #else
 	dp->di_ic2 = xic2;
 #endif

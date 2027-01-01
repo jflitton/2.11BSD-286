@@ -139,6 +139,9 @@ ialloc(pip)
 	int first;
 	struct inode *ifind();
 	char	*emsg = "no inodes free";
+#ifdef i286
+	register u_long __far *gp;
+#endif
 
 	fs = pip->i_fs;
 	while (fs->fs_ilock)
@@ -161,6 +164,19 @@ loop:
 		if (ip->i_mode == 0) {
 			bzero((caddr_t)ip->i_addr,sizeof(ip->i_addr));
 			ip->i_flags = 0;
+#ifdef i286
+			/*
+			 * 80286: a new generation number, later than the
+			 * inode's last one and no earlier than the time, as
+			 * in Net/2.  Net/2 counts from the last number it
+			 * gave any inode.  Counting from the inode's own
+			 * still moves on when the clock has been set back
+			 * and the machine started again.
+			 */
+			gp = XIGEN(ip);
+			if (++*gp < (u_long)time.tv_sec)
+				*gp = time.tv_sec;
+#endif
 			fs->fs_fmod = 1;
 			fs->fs_tinode--;
 			return(ip);

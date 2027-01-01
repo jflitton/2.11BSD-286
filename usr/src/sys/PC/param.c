@@ -152,12 +152,14 @@ struct map	swapmap[1] = {
 /*
  * These are outside the kernel's data segment: each process's list of
  * segments and its descriptor table, each mount's device and
- * directory names, and each inode's times (EXTERNALITIMES, inode.h).
+ * directory names, and each inode's times (EXTERNALITIMES, inode.h) and
+ * generation number.
  */
 struct pseg __far	pseg[NPROC * NSEG];
 struct segdesc __far	ldt[NPROC * NSEG];
 struct xmount __far	xmount[NMOUNT];
 struct icommon2 __far	xitimes[NINODE];
+u_long __far	xigen[NINODE];
 
 #ifdef QUOTA
 #include "../h/quota.h"

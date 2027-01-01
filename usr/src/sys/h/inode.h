@@ -96,7 +96,15 @@ struct inode {
 struct dinode {
 	struct	icommon1 di_icom1;
 	daddr_t	di_addr[7];		/* 7 block addresses 4 bytes each */
-	u_short	di_reserved[5];		/* pad of 10 to make total size 64 */
+	/*
+	 * 80286: di_gen is a generation number, made from upstream's pad of
+	 * 10.  ialloc gives the inode a new one each time the inode becomes
+	 * another file, so that an NFS client's file handle does not find
+	 * the new file when the old one is gone.  It is 0 for a file made
+	 * before there were generation numbers.
+	 */
+	u_short	di_reserved[3];		/* pad of 6 to make total size 64 */
+	u_long	di_gen;
 	u_short	di_flags;
 	struct	icommon2 di_icom2;
 };
@@ -166,6 +174,9 @@ extern u_short	nextinodeid;		/* unique id generator */
  */
 extern struct icommon2 __far xitimes[];
 #define	XITIMES(ip)	(&xitimes[(ip) - inode])
+/* 80286: so are the inodes' generation numbers (di_gen). */
+extern u_long __far xigen[];
+#define	XIGEN(ip)	(&xigen[(ip) - inode])
 #else
 extern memaddr	xitimes;
 extern u_int	xitdesc;
