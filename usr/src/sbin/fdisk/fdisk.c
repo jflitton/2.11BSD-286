@@ -901,6 +901,9 @@ main(int argc, char **argv)
 		sectors = dl.d_nsectors;
 		cylinders = dl.d_ncylinders;
 		total = dl.d_secperunit;
+		/* The label's count stops at 65535. */
+		if (total && heads && sectors)
+			cylinders = total / (heads * sectors);
 	}
 	update_units();
 	valid = sec[510] == 0x55 && sec[511] == 0xaa;

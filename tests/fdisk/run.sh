@@ -47,7 +47,7 @@
 #	on a disk that is all 2.11BSD's, fdisk keeps the boot block
 #	    when it writes a table with no partitions;
 #	the columns of fdisk's expert table stay apart for a partition
-#	    of a 20 GB disk;
+#	    of a 20 GB disk, and fdisk counts more than 65535 cylinders;
 #	while a partition of the disk is in use, the kernel goes on
 #	    using the table it read.  fdisk says nothing when only a
 #	    flag changes.  When the 2.11BSD partition changes, fdisk

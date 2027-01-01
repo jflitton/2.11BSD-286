@@ -107,6 +107,8 @@ eval "$same.hdboot"; echo "first sector $?"
 echo "== wide"
 dd if=$d/sector.wide of=/dev/rwd1 count=1 2> /dev/null
 (echo x; echo p; echo r; echo q) | fdisk wd1 | sed -n '/^Nr AF/p;/^ [12] /p'
+(echo x; echo h; echo 1; echo s; echo 1; echo r; echo p; echo q) | fdisk wd1 |
+	sed -n '/^Disk/p'
 
 echo "== busy"
 dd if=$d/sector.new of=/dev/rwd1 count=1 2> /dev/null
