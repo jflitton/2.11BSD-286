@@ -96,6 +96,7 @@ is the newest release that is known to have run on the machine.
 | Machine | Processor | Memory | Used with | Release |
 |---|---|---|---|---|
 | IBM PS/2 Model 30-286 | 286 with a 287 | 16 MB | AHA-1542CF and 1542CP with ZuluSCSI, XT-IDE, PicoMEM, DE-220PT, 3C509B, DAT tape drive, Gotek, 360K drive, both kinds of mouse, a serial terminal | 1.0-rc6 |
+| Compaq 286/12 | 286 with a 287 | 4 MB | 20 GB Maxtor IDE disk, VGA | 1.3 |
 | ALR PowerFlex 386SX | 386SX, 25 MHz, no 287 | 4 MB | 40 MB IDE disk, 3C509 | 1.0-rc5 |
 | 486SLC on an M396F motherboard | 486SLC | | AHA-1542CP with ZuluSCSI, VGA, EGA, CGA | a test build just before 1.0-rc3 |
 | 486DX2 with an AMI BIOS | 486DX2, 66 MHz | 64 MB | CompactFlash card on IDE, 3C509, Gotek | 0.9 ([report](../../../issues/50)) |
