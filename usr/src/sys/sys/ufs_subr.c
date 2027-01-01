@@ -113,6 +113,12 @@ syncip(ip)
 	register int s;
 	daddr_t blkno;
 
+#ifdef NFS
+	if (INNFS(ip)) {
+		u.u_error = nfsflush(ip);
+		return;
+	}
+#endif
 	lastlbn = howmany(ip->i_size, DEV_BSIZE);
 	if (lastlbn < nbuf / 2) {
 		for (lbn = 0; lbn < lastlbn; lbn++) {

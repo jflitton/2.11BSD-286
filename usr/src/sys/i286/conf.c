@@ -144,6 +144,17 @@ int	psmopen(), psmclose(), psmread(), psmselect();
 #define	psmselect	nodev
 #endif
 
+#include "nfs.h"
+#if NNFS > 0
+int	nfsopen(), nfsclose(), nfsread(), nfswrite(), nfsioctl();
+#else
+#define	nfsopen		nodev
+#define	nfsclose	nodev
+#define	nfsread		nodev
+#define	nfswrite	nodev
+#define	nfsioctl	nodev
+#endif
+
 int	mmrw();
 #define	mmselect	seltrue
 
@@ -236,6 +247,10 @@ struct cdevsw	cdevsw[] = {
 	psmopen,	psmclose,	psmread,	nodev,
 	nodev,		nulldev,	0,		psmselect,
 	nulldev,
+/* nfs = 15: for mount_nfs.  The number is also in nfsio.h */
+	nfsopen,	nfsclose,	nfsread,	nfswrite,
+	nfsioctl,	nulldev,	0,		nodev,
+	nulldev,
 };
 int	nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
 
@@ -276,7 +291,7 @@ isdisk(dev, type)
 	return (0);
 }
 
-#define MAXDEV	15
+#define MAXDEV	16
 static char chrtoblktbl[MAXDEV] =  {
       /* CHR */      /* BLK */
 	/* 0 */		NODEV,
@@ -294,6 +309,7 @@ static char chrtoblktbl[MAXDEV] =  {
 	/* 12 */	NODEV,
 	/* 13 */	NODEV,
 	/* 14 */	NODEV,
+	/* 15 */	NODEV,
 };
 
 /*

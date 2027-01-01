@@ -34,7 +34,7 @@ statfs()
 		return(u.u_error);
 	mp = (struct mount *)((int)ip->i_fs - offsetof(struct mount, m_filsys));
 	iput(ip);
-	u.u_error = statfs1(mp, uap->buf);
+	u.u_error = statfs1(mp, uap->buf, MNT_WAIT);
 	return(u.u_error);
 	}
 
@@ -52,13 +52,14 @@ fstatfs()
 	if	(!ip)
 		return(u.u_error);
 	mp = (struct mount *)((int)ip->i_fs - offsetof(struct mount, m_filsys));
-	u.u_error = statfs1(mp, uap->buf);
+	u.u_error = statfs1(mp, uap->buf, MNT_WAIT);
 	return(u.u_error);
 	}
 
-statfs1(mp, sbp)
+statfs1(mp, sbp, flags)
 	struct	mount	*mp;
 	struct	statfs	__far *sbp;
+	int	flags;
 	{
 	struct	statfs	sfs;
 	register struct	statfs	*sfsp;
@@ -74,10 +75,28 @@ statfs1(mp, sbp)
 	sfsp->f_bavail = fs->fs_tfree;
 	sfsp->f_files = (fs->fs_isize - 2) * INOPB;
 	sfsp->f_ffree = fs->fs_tinode;
+#ifdef	NFS
+/*
+ * 80286: the superblock has no numbers for a directory on a server.  The
+ * server is not asked with MNT_NOWAIT.
+*/
+	if	(major(mp->m_dev) == NFSMAJOR)
+		{
+		sfsp->f_type = MOUNT_NFS;
+		sfsp->f_iosize = NFS_BSIZE;
+		sfsp->f_blocks = sfsp->f_files = 0;
+		if	(flags != MNT_NOWAIT && nfsstatfs(mp, sfsp))
+			return(u.u_error);
+		}
+#endif
 
 	bcopy(xmp->xm_mnton, sfsp->f_mntonname, MNAMELEN);
 	bcopy(xmp->xm_mntfrom, sfsp->f_mntfromname, MNAMELEN);
 	sfsp->f_flags = mp->m_flags & MNT_VISFLAGMASK;
+#ifdef	NFS
+	if	(sfsp->f_type == MOUNT_NFS)
+		sfsp->f_flags &= ~MNT_NOATIME;		/* nfsmount's own */
+#endif
 	return(copyout(sfsp, sbp, sizeof (struct statfs)));
 	}
 
@@ -102,7 +121,17 @@ getfsstat()
 			continue;
 		if	(count < maxcount)
 			{
-			if	(error = statfs1(mp, (struct statfs __far *)sfsp))
+			error = statfs1(mp, (struct statfs __far *)sfsp, uap->flags);
+#ifdef	NFS
+/* 80286: leave out a server that does not answer, and show the others */
+			if	(error && major(mp->m_dev) == NFSMAJOR &&
+				 error != EINTR && error != EFAULT)
+				{
+				u.u_error = 0;
+				continue;
+				}
+#endif
+			if	(error)
 				return(u.u_error = error);
 			sfsp += sizeof (struct statfs);
 			}

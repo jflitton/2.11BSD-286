@@ -50,9 +50,10 @@ Create the devices the system is supplied with:
 .BR com0 ,
 .BR com1 ,
 .BR pty0 ,
-.B lp0
+.BR lp0 ,
+.B psm0
 and
-.BR psm0 .
+.BR nfs .
 .TP
 .BR wd ?,\  sd ?
 Create the partitions
@@ -85,6 +86,11 @@ Create /dev/lp?, for a parallel port, 0 to 2.
 .TP
 .B psm0
 Create /dev/psm0, for the PS/2 mouse.
+.TP
+.B nfs
+Create /dev/nfs0 to /dev/nfs3, which
+.IR mount_nfs (8)
+uses.
 .TP
 .B vt
 Create the console's other screens, /dev/ttyv1 to /dev/ttyv3.

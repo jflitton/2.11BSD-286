@@ -15,6 +15,10 @@
 #include <sys/uio.h>
 #endif
 
+#if defined(KERNEL) && defined(NFS)
+#include "nfsio.h"
+#endif
+
 /*
  * Encapsulation of namei parameters.
  * One of these is located in the u. area to
@@ -35,6 +39,9 @@ struct nameidata {
 	off_t	ni_offset;		/* offset in directory */
 	u_short	ni_count;		/* offset of open slot (off_t?) */
 	struct	direct ni_dent;		/* current directory entry */
+#if defined(KERNEL) && defined(NFS)
+	struct	nfsattr ni_nfs;		/* 80286: its file's, from a server */
+#endif
 };
 
 /*

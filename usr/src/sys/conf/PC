@@ -121,3 +121,8 @@ NSL		1		# Serial Line IP, on a serial port (slattach)
 # PTYs are for logins over the network (telnet, rlogin), script and
 # the like.
 NPTY		8		# pseudo-terminals
+
+# A directory of an NFS server that mount_nfs has mounted takes one of
+# these, and one of the kernel's 6 mounts (NMOUNT).  Until something is
+# mounted they cost 6K of code.  0 leaves NFS out.
+NNFS		4		# NFS mounts

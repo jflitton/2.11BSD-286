@@ -57,7 +57,7 @@ if [ "$PDP11" ]; then
 	echo "$0: $MACHINE is for a PDP-11; this config is for the 286."
 	exit 1
 fi
-for i in MAXUSERS LINEHZ NBUF NSLOT NWD NSD NST NFL NRD NCOM NLP NPSM NNPX NETHER NEP NEC NNE NSL NPTY
+for i in MAXUSERS LINEHZ NBUF NSLOT NWD NSD NST NFL NRD NCOM NLP NPSM NNPX NETHER NEP NEC NNE NSL NPTY NNFS
 do
 	eval v=\$$i
 	if [ ! "$v" ]; then
@@ -125,6 +125,9 @@ if [ "$FPSIM" = YES ]; then
 	OPTS="$OPTS -DFPSIM"
 fi
 OPTS="$OPTS -DINET"
+if [ "$NNFS" != 0 ]; then
+	OPTS="$OPTS -DNFS"
+fi
 echo "#define NLOOP	1"	> ../$MACHINE/loop.h
 
 echo "Creating device header files."
@@ -137,6 +140,7 @@ echo "#define LP_MAXCOL	$LP_MAXCOL"	>> ../$MACHINE/lp.h
 echo "#define NEC	$NEC"		> ../$MACHINE/ec.h
 echo "#define NEP	$NEP"		> ../$MACHINE/ep.h
 echo "#define NNE	$NNE"		> ../$MACHINE/ne.h
+echo "#define NNFS	$NNFS"		> ../$MACHINE/nfs.h
 echo "#define NNPX	$NNPX"		> ../$MACHINE/npx.h
 echo "#define NPSM	$NPSM"		> ../$MACHINE/psm.h
 echo "#define NPTY	$NPTY"		> ../$MACHINE/pty.h

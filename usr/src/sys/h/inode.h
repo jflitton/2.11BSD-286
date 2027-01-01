@@ -62,6 +62,17 @@ struct inode {
 			u_short	I_dummy;
 			dev_t	I_rdev;		/* dev type */
 		} i_d;
+		struct {
+			/*
+			 * 80286: a file on an NFS server (sys_nfs.c).  The
+			 * first two are i_d's.
+			 */
+			u_short	I_dummy;
+			dev_t	I_rdev;
+			ino_t	I_ino;		/* the inode number stat gives */
+			u_short	I_silly;	/* to be told when not used */
+			time_t	I_time;		/* when its attributes came */
+		} i_n;
 	} i_un2;
 	union {
 		daddr_t	if_lastr;	/* last read (read-ahead) */
@@ -129,6 +140,7 @@ struct dinode {
 #define	i_rdev		i_un2.i_d.I_rdev
 #define	i_addr		i_un2.I_addr
 #define	i_dummy		i_un2.i_d.I_dummy
+#define	i_nfs		i_un2.i_n
 #define	i_lastr		i_un3.if_lastr
 #define	i_socket	i_un3.is_socket
 #define	i_forw		i_chain[0]
@@ -194,6 +206,9 @@ struct	inode *iget();
 struct	inode *owner();
 struct	inode *maknode();
 struct	inode *namei();
+#ifdef NFS
+#include "nfsio.h"
+#endif
 #endif
 
 /* i_flag */

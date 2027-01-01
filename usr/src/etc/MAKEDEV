@@ -25,6 +25,8 @@
 #	lp*	parallel ports
 # Mice:
 #	psm0	the PS/2 mouse port
+# NFS:
+#	nfs	directories mounted from NFS servers, 4 of them (NNFS)
 # Special purpose devices:
 #	ram	memory disks
 
@@ -36,7 +38,7 @@ case $i in
 
 all)
 	sh MAKEDEV std wd0 wd1 sd0 sd1 fl0 fl1 st0 st1 ram vt com0 com1 \
-	    pty0 lp0 psm0
+	    pty0 lp0 psm0 nfs
 	;;
 
 std)
@@ -182,6 +184,14 @@ psm0)
 	# moused reads it, as root.
 	mknod psm0 c 14 0
 	chmod 600 psm0
+	;;
+nfs)
+	# mount_nfs opens one for each mount, as root.
+	for j in 0 1 2 3
+	do
+		mknod nfs$j c 15 $j
+		chmod 600 nfs$j
+	done
 	;;
 lp*)
 	# The port number is the minor number divided by 8 (lp(4)).

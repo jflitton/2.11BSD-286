@@ -212,6 +212,14 @@ mknod()
 	}
 	if (u.u_error)
 		return;
+#ifdef NFS
+	if (INNFS(ndp->ni_pdir)) {
+		ip = nfscreate(uap->fmode, ndp, uap->dev, (char __far *)0, 0);
+		if (ip)
+			iput(ip);
+		return;
+	}
+#endif
 	ip = maknode(uap->fmode, ndp);
 	if (ip == NULL)
 		return;
@@ -334,6 +342,14 @@ symlink()
 	}
 	if (u.u_error)
 		return;
+#ifdef NFS
+	if (INNFS(ndp->ni_pdir)) {
+		ip = nfscreate(IFLNK | 0777, ndp, 0, uap->target, nc);
+		if (ip)
+			iput(ip);
+		return;
+	}
+#endif
 	ip = maknode(IFLNK | 0777, ndp);
 	if (ip == NULL)
 		return;
@@ -458,9 +474,10 @@ stat1(follow)
 	ip = namei(ndp);
 	if (ip == NULL)
 		return;
-	(void) ino_stat(ip, &sb);
+	u.u_error = ino_stat(ip, &sb);
 	iput(ip);
-	u.u_error = copyout((caddr_t)&sb, uap->ub, sizeof (sb));
+	if (u.u_error == 0)
+		u.u_error = copyout((caddr_t)&sb, uap->ub, sizeof (sb));
 }
 
 /*
@@ -815,6 +832,12 @@ rename()
 	if (ip == NULL)
 		return;
 	dp = ndp->ni_pdir;
+#ifdef NFS
+	if (INNFS(dp)) {
+		nfsrename(ndp, uap->to);
+		return;
+	}
+#endif
 /*
  * 'from' file can not be renamed if it is immutable/appendonly or if its
  * parent directory is append only.
@@ -876,6 +899,13 @@ rename()
 		goto out;
 	}
 	dp = ndp->ni_pdir;
+#ifdef NFS
+	/* 80286: checkpath cannot follow a directory on a server */
+	if (INNFS(dp)) {
+		error = EXDEV;
+		goto bad;
+	}
+#endif
 /*
  * rename can not be done if 'to' file exists and is immutable/appendonly
  * or if the directory is append only (this is because an existing 'to'
@@ -1104,6 +1134,10 @@ register struct nameidata *ndp;
 	struct	dquot	__far * __far *xdq;
 #endif
 
+#ifdef NFS
+	if (INNFS(pdir))
+		return (nfscreate(mode, ndp, 0, (char __far *)0, 0));
+#endif
 	ip = ialloc(pdir);
 	if (ip == NULL) {
 		iput(pdir);
@@ -1185,6 +1219,14 @@ mkdir()
 	dp = ndp->ni_pdir;
 	uap->dmode &= 0777;
 	uap->dmode |= IFDIR;
+#ifdef NFS
+	if (INNFS(dp)) {
+		ip = nfscreate(uap->dmode, ndp, 0, (char __far *)0, 0);
+		if (ip)
+			iput(ip);
+		return;
+	}
+#endif
 	/*
 	 * Must simulate part of maknode here
 	 * in order to acquire the inode, but
@@ -1314,6 +1356,9 @@ rmdir()
 	 *  the current directory and thus be
 	 *  non-empty.)
 	 */
+#ifdef NFS
+	if (!INNFS(ip))				/* 80286: the server checks it */
+#endif
 	if (ip->i_nlink != 2 || !dirempty(ip, dp->i_number)) {
 		u.u_error = ENOTEMPTY;
 		goto out;

@@ -17,6 +17,8 @@
 #include "buf.h"
 #include "namei.h"
 
+static struct inode *dirget();
+
 struct	buf *blkatoff();
 int	dirchk = 0;
 
@@ -242,6 +244,9 @@ dirloop:
 		u.u_error = ENOTDIR;
 		goto bad;
 	}
+#ifdef NFS
+	if (!INNFS(dp))			/* 80286: nfslookup checks it */
+#endif
 	if (access(dp, IEXEC))
 		goto bad;
 
@@ -274,6 +279,25 @@ dirloop2:
 		}
 		goto retDP;
 	}
+
+#ifdef NFS
+	/*
+	 * 80286: the server searches its directories.  What it finds is not
+	 * put in the cache: mount_nfs remembers names, and for how long.
+	 */
+	if (INNFS(dp)) {
+		makeentry = 0;
+		numdirpasses = 1;
+		prevoff = 0;
+		if (nfslookup(dp, ndp) == 0)
+			goto nfsfound;
+		if (u.u_error != ENOENT || flag != CREATE || *cp != 0)
+			goto bad;
+		u.u_error = 0;
+		ndp->ni_pdir = dp;
+		goto retNULL;
+	}
+#endif
 
 	/*
 	 * We now have a segment name to search for, and a directory to search.
@@ -608,6 +632,9 @@ found:
 	mapout(bp);
 	brelse(bp);
 	bp = NULL;
+#ifdef NFS
+nfsfound:
+#endif
 
 	/*
 	 * If deleting, and at end of pathname, return
@@ -620,6 +647,9 @@ found:
 		/*
 		 * Write access to directory required to delete files.
 		 */
+#ifdef NFS
+		if (!INNFS(dp))		/* 80286: the server checks it */
+#endif
 		if (access(dp, IWRITE))
 			goto bad;
 		ndp->ni_pdir = dp;		/* for dirremove() */
@@ -637,11 +667,15 @@ found:
 			if (dp->i_number == ndp->ni_dent.d_ino)
 				dp->i_count++;
 			else {
-				dp = iget(dp->i_dev, fs, ndp->ni_dent.d_ino);
+				dp = dirget(dp, ndp);
 				if (dp == NULL) {
 					iput(ndp->ni_pdir);
 					goto bad;
 				}
+#ifdef NFS
+				if (INNFS(ndp->ni_pdir))
+					goto retDP;
+#endif
 				/*
 				 * If directory is "sticky", then user must own
 				 * the directory, or the file in it, else he
@@ -696,6 +730,9 @@ found:
 	 * regular file, or empty directory.  
 	 */
 	if ((flag == CREATE && lockparent) && *cp == 0) {
+#ifdef NFS
+		if (!INNFS(dp))
+#endif
 		if (access(dp, IWRITE))
 			goto bad;
 		ndp->ni_pdir = dp;		/* for dirrewrite() */
@@ -707,7 +744,7 @@ found:
 			u.u_error = EISDIR;		/* XXX */
 			goto bad;
 		}
-		dp = iget(dp->i_dev, fs, ndp->ni_dent.d_ino);
+		dp = dirget(dp, ndp);
 		if (dp == NULL) {
 			iput(ndp->ni_pdir);
 			goto bad;
@@ -738,13 +775,13 @@ found:
 	pdp = dp;
 	if (isdotdot) {
 		IUNLOCK(pdp);	/* race to get the inode */
-		dp = iget(dp->i_dev, fs, ndp->ni_dent.d_ino);
+		dp = dirget(dp, ndp);
 		if (dp == NULL)
 			goto bad2;
 	} else if (dp->i_number == ndp->ni_dent.d_ino) {
 		dp->i_count++;	/* we want ourself, ie "." */
 	} else {
-		dp = iget(dp->i_dev, fs, ndp->ni_dent.d_ino);
+		dp = dirget(dp, ndp);
 		IUNLOCK(pdp);
 		if (dp == NULL)
 			goto bad2;
@@ -797,7 +834,9 @@ haveino:
 	    ((ndp->ni_nameiop & FOLLOW) || *cp == '/')) {
 		u_int pathlen = strlen(cp) + 1;
 
-		if (dp->i_size + pathlen >= MAXPATHLEN - 1) {
+		/* 80286: i_size can be anything, so the sum could overflow */
+		if ((u_long)dp->i_size >= MAXPATHLEN ||
+		    dp->i_size + pathlen >= MAXPATHLEN - 1) {
 			u.u_error = ENAMETOOLONG;
 			goto bad2;
 		}
@@ -806,6 +845,16 @@ haveino:
 			goto bad2;
 		}
 
+#ifdef NFS
+		if (INNFS(dp)) {
+			bcopy(cp, path + (u_int)dp->i_size, pathlen);
+			u.u_error = rdwri(UIO_READ, dp, path, (u_int)dp->i_size,
+			    (off_t)0, UIO_SYSSPACE, IO_UNIT, (int *)0);
+			if (u.u_error)
+				goto bad2;
+			goto gotlink;
+		}
+#endif
 		bp = bread(dp->i_dev, bmap(dp, (daddr_t)0, B_READ, 0));
 		if (bp->b_flags & B_ERROR) {
 			brelse(bp);
@@ -821,6 +870,9 @@ haveino:
 		mapout(bp);
 		brelse(bp);
 		bp = NULL;
+#ifdef NFS
+gotlink:
+#endif
 		cp = path;
 		iput(dp);
 		if (*cp == '/') {
@@ -869,6 +921,21 @@ bad:
 retNULL:
 	ndp->ni_ip = NULL;
 	return (NULL);
+}
+
+/*
+ * 80286: get the inode of the entry that namei found in the directory dp.
+ */
+static struct inode *
+dirget(dp, ndp)
+	register struct inode *dp;
+	register struct nameidata *ndp;
+{
+#ifdef NFS
+	if (INNFS(dp))
+		return (nfsget(dp, ndp));
+#endif
+	return (iget(dp->i_dev, dp->i_fs, ndp->ni_dent.d_ino));
 }
 
 dirbad(ip, offset, how)
@@ -925,6 +992,10 @@ direnter(ip, ndp)
 	int newentrysize;
 	char __far *dirbuf;
 
+#ifdef NFS
+	if (INNFS(dp))
+		return (nfslink(ip, ndp));
+#endif
 	ndp->ni_dent.d_ino = ip->i_number;
 	newentrysize = DIRSIZ(&ndp->ni_dent);
 	if (ndp->ni_count == 0) {
@@ -1040,6 +1111,10 @@ dirremove(ndp)
 	register struct buf *bp;
 	struct direct __far *ep;
 
+#ifdef NFS
+	if (INNFS(dp))
+		return (nfsremove(ndp));
+#endif
 	if (ndp->ni_count == 0) {
 		/*
 		 * First entry in block: set d_ino to zero.
