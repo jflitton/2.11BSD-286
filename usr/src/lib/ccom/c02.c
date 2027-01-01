@@ -316,6 +316,9 @@ struct nmlist *anp;
 				if (s->t.op!=CON)
 					error("Illegal enum constant for %s", anp->name);
 				anp->hoffset = s->c.value;
+				/* 80286: the assignment is not used: 40 enum
+				 * constants with a value filled the stack */
+				cp--;
 			} else
 				rcexpr(block(INIT,np.htype,(int *)NULL,
 				  (union str *)NULL, (*--cp)->t.tr2, TNULL));

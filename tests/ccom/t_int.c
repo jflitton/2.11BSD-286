@@ -522,9 +522,40 @@ folded()
 	CK(-1 >> 4, -1);
 }
 
+/*
+ * An enum with more values given than the compiler's stack for an
+ * expression has places (CMSIZ, 40, in usr/src/lib/ccom/c0.h).
+ */
+enum many {
+	EN0 = 1000, EN1 = 1003, EN2 = 1006, EN3 = 1009, EN4 = 1012,
+	EN5 = 1015, EN6 = 1018, EN7 = 1021, EN8 = 1024, EN9 = 1027,
+	EN10 = 1030, EN11 = 1033, EN12 = 1036, EN13 = 1039, EN14 = 1042,
+	EN15 = 1045, EN16 = 1048, EN17 = 1051, EN18 = 1054, EN19 = 1057,
+	EN20 = 1060, EN21 = 1063, EN22 = 1066, EN23 = 1069, EN24 = 1072,
+	EN25 = 1075, EN26 = 1078, EN27 = 1081, EN28 = 1084, EN29 = 1087,
+	EN30 = 1090, EN31 = 1093, EN32 = 1096, EN33 = 1099, EN34 = 1102,
+	EN35 = 1105, EN36 = 1108, EN37 = 1111, EN38 = 1114, EN39 = 1117,
+	EN40 = 1120, EN41 = 1123, EN42 = 1126, EN43 = 1129, EN44 = 1132,
+	ENLAST
+};
+
+static
+enums()
+{
+	enum many e;
+
+	e = EN44;
+	CK(EN0, 1000);
+	CK(EN39, 1117);
+	CK(EN40, 1120);
+	CK(e, 1132);
+	CK(ENLAST, 1133);
+}
+
 t_int()
 {
 	folded();
+	enums();
 	addsub();
 	logic();
 	shifts();
