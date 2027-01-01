@@ -90,8 +90,12 @@ wd*|sd*)
 		mknod r${name}${unit}f c $chr `expr $unit '*' 8 + 5`
 		mknod r${name}${unit}g c $chr `expr $unit '*' 8 + 6`
 		mknod r${name}${unit}h c $chr `expr $unit '*' 8 + 7`
-		chgrp operator ${name}${unit}[a-h] r${name}${unit}[a-h]
-		chmod 640 ${name}${unit}[a-h] r${name}${unit}[a-h]
+		# The whole drive, for fdisk.
+		mknod r${name}${unit} c $chr `expr $unit '*' 8 + 64`
+		chgrp operator ${name}${unit}[a-h] r${name}${unit}[a-h] \
+			r${name}${unit}
+		chmod 640 ${name}${unit}[a-h] r${name}${unit}[a-h] \
+			r${name}${unit}
 		# The swap area is group kmem, for the programs that read it.
 		chgrp kmem ${name}${unit}b
 		;;

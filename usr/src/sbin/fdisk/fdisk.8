@@ -1,0 +1,234 @@
+.\" Public Domain.
+.\"
+.\"	@(#)fdisk.8	1.0 (2.11BSD) 2026/12/30
+.\"
+.TH FDISK 8 "December 30, 2026"
+.UC 2
+.SH NAME
+fdisk \- change a PC hard disk's partition table
+.SH SYNOPSIS
+.B /sbin/fdisk
+[
+.B \-l
+]
+.I disk
+.SH DESCRIPTION
+A PC's hard disk can be shared by up to four operating systems.
+The partition table in the disk's first sector gives each of them a
+part of the disk, and a type number says whose each part is.
+2.11BSD uses the first part of type b9, or the whole disk if the table
+has none.
+.I Fdisk
+shows the table and changes it.
+Its commands are those of Linux's
+.IR fdisk .
+.PP
+.I Disk
+is a name such as
+.B wd0
+or
+.BR sd0 ;
+see
+.IR wd (4)
+and
+.IR sd (4).
+With
+.B \-l
+.I fdisk
+prints the table and exits.
+Otherwise it reads commands, each a single letter.
+Nothing on the disk changes until the
+.B w
+command.
+.TP 4
+.B a
+Flag a partition as bootable, or take the flag away.
+The machine starts the system in the flagged partition, so only one
+partition should have the flag.
+.TP
+.B d
+Delete a partition.
+.TP
+.B l
+List the type numbers that
+.I fdisk
+knows.
+.TP
+.B m
+Print the list of commands.
+.TP
+.B n
+Add a partition, of type b9.
+.I Fdisk
+asks for its number, from 1 to 4, and for its first and last cylinder.
+It offers the first cylinder that is free, and the last before the next
+partition.
+The last cylinder can also be given as a size:
+.B +100M
+is 100 megabytes,
+.B +2048K
+is 2048 kilobytes, and
+.B +50
+is 50 cylinders more than the first.
+.TP
+.B o
+Start again with an empty table.
+.TP
+.B p
+Print the table.
+.B Start
+and
+.B End
+are in cylinders,
+.B Blocks
+is the size in kilobytes, and
+.B Id
+is the type.
+A partition flagged bootable has a
+.B *
+under
+.BR Boot .
+.TP
+.B q
+Quit, and leave the disk as it was.
+.TP
+.B t
+Change a partition's type.
+.TP
+.B u
+Count in sectors instead of cylinders, or in cylinders again.
+.TP
+.B v
+Check the table for partitions that overlap, and print how many
+sectors belong to no partition.
+.TP
+.B w
+Write the table to the disk and exit.
+.TP
+.B x
+More commands, for a disk whose geometry
+.I fdisk
+has wrong:
+.B c
+sets the number of cylinders,
+.B h
+the heads and
+.B s
+the sectors per track.
+.I Fdisk
+makes no partition past the end of the disk, whatever the geometry is
+set to.
+.B p
+prints each entry as it is stored, and
+.B r
+returns to the other commands.
+.PP
+The table counts in the geometry that the machine's BIOS has for the
+disk, which is the one
+.I fdisk
+prints above the table.
+If
+.I fdisk
+says that a partition has different physical and logical beginnings or
+endings, the table was made with another geometry.
+A partition that does not end on a cylinder boundary probably was too.
+Leave the geometry as it is all the same.
+The machine starts a partition by the BIOS's geometry, and
+.I fdisk
+writes the partitions it adds in that one.
+.PP
+When
+.I fdisk
+writes a table with partitions to a disk that had none, it also writes
+the program that starts the bootable partition,
+.IR /mdec/mbr .
+A disk that has partitions keeps the program it has.
+.PP
+To give 2.11BSD the free space on a disk that DOS has the start of,
+and make 2.11BSD the system that starts:
+.PP
+.nf
+.RS
+# fdisk wd0
+
+Command (m for help): n
+Partition number (1-4): 2
+First cylinder (204-1024, default 204):
+Using default value 204
+Last cylinder or +size or +sizeM or +sizeK (204-1024, default 1024):
+Using default value 1024
+
+Command (m for help): a
+Partition number (1-4): 1
+
+Command (m for help): a
+Partition number (1-4): 2
+
+Command (m for help): w
+The partition table has been altered!
+
+Syncing disks.
+.RE
+.fi
+.PP
+.IR Partition (8)
+then divides the new partition for the system.
+.SH FILES
+.ta \w'/dev/rwd0, /dev/rsd0  'u
+/dev/rwd0, /dev/rsd0	the whole of each disk
+.br
+/mdec/mbr	the program for a disk's first sector
+.DT
+.SH "SEE ALSO"
+sd(4),
+wd(4),
+boot(8),
+disklabel(8),
+makedev(8),
+partition(8)
+.SH DIAGNOSTICS
+The exit status is 2 after the message about a reboot, below, and 1
+after any other error.
+.PP
+\fBRe-read table failed with error 16: Device busy.
+.br
+Reboot your system to ensure the partition table is updated\fR.
+A partition of the disk is in use, as a file system or for swapping, and
+the table gives 2.11BSD another part of the disk than the kernel is
+using.
+The table on the disk is the new one.
+The kernel uses the old one until the system is restarted, so
+.IR partition (8)
+and the program that installs the system refuse the disk until then.
+.B "fdisk \-l"
+says the same for as long as that is so.
+.PP
+\fBUnable to open /dev/r%s\fR.
+There is no such disk, or the kernel is older than
+.IR fdisk .
+.PP
+\fBYou will not be able to write the partition table\fR.
+The disk could only be opened for reading.
+.PP
+\fBDevice contains no valid DOS partition table\fR.
+The disk's first sector has no table.
+.I Fdisk
+starts with an empty one.
+.PP
+\fBYou must set heads sectors and cylinders\fR.
+The kernel did not give the disk's geometry.
+Set it with the
+.B x
+commands.
+.PP
+\fBUnable to read /mdec/mbr\fR.
+The table was not written.
+.SH BUGS
+.I Fdisk
+does not look inside an extended partition, which DOS divides into
+more drives.
+It shows one as a single partition of type 5, f or 85.
+.PP
+A 2.11BSD partition must begin within the first 1024 cylinders, as the
+BIOS counts them.
+The BIOS reads the kernel when the machine starts, and reads no further.

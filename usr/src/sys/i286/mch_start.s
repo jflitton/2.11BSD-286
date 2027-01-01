@@ -26,7 +26,7 @@
         global  _bootinfo, _basemem, _extmem, _crtcport, _crtmode, _adapter
         global  _biosmouse, _mcabus
         global  _cpu386, _cputype
-        global  _hdparm
+        global  _hdparm, _biosgeom
         global  _gdt, _ktss
         global  pmode           ; where a process's kernel stack begins.
                                 ; adb's $c names it.  The cross build's
@@ -59,6 +59,9 @@ _cputype:
 _hdparm:
         resb    32              ; the BIOS's tables for the AT disk
                                 ;   controller's two drives (wd.c)
+_biosgeom:
+        resw    8               ; the BIOS's first four hard disks: each
+                                ;   one's heads and sectors per track
 _gdt:   resb    NGDT * 8
 _ktss:  resb    TS_SIZE
         alignb  2
@@ -201,6 +204,45 @@ rdheads:
         mov     cx, 16
         rep movsb
         pop     ds
+
+; The geometry the BIOS has for each of its first four hard disks, which
+; INT 13h AH=08h returns: the last head in DH, the sectors per track in
+; the low six bits of CL, and from the first disk the number of disks in
+; DL.  A partition table counts in this geometry, and for an IDE disk it
+; can differ from what the drive itself reports.  fdisk reads it from
+; the device for the whole drive (pcdisk.c).  A disk the BIOS does not
+; have keeps 0.  Some BIOSes change ES and DI in this call.
+        mov     si, _biosgeom
+        mov     bx, 0x0180      ; BL the disk, BH how many there are
+.geom:  mov     word [si], 0
+        mov     word [si+2], 0
+        mov     dl, bl
+        sub     dl, 0x80
+        cmp     dl, bh
+        jae     .nogeom
+        mov     dl, bl
+        mov     ah, 8
+        push    es
+        push    si
+        push    bx
+        int     0x13
+        pop     bx
+        pop     si
+        pop     es
+        jc      .nogeom
+        cmp     bl, 0x80
+        jne     .geom2
+        mov     bh, dl
+.geom2: and     cx, 0x3F
+        mov     [si+2], cx
+        mov     cl, dh
+        inc     cx
+        mov     [si], cx
+.nogeom:
+        add     si, 4
+        inc     bl
+        cmp     bl, 0x84
+        jb      .geom
 
 ; The display.  Every BIOS keeps the CRT controller's port in its data
 ; area, at 40:63h, and at 40:65h what it last wrote to the mode register

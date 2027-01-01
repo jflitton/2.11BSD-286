@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# partition disk [ srcsize ]
+# partition [ -w ] disk [ srcsize ]
 #
 # Give a disk a label for the system: the root file system in partition
 # a, swap in b, and, if asked for, a partition d for the sources.  It
@@ -16,22 +16,63 @@
 # for them: partition says so and exits with 2.  docs/install.md has the
 # steps around it.
 #
+# If the disk has a PC partition for the system (fdisk), the label
+# divides that partition.  -w takes the whole disk all the same: the
+# disk's partition table is emptied before the label is written, which
+# makes the whole disk the system's.
+#
 PATH=/bin:/sbin:/usr/bin
 export PATH
+whole=
+case "$1" in
+-w)	whole=y
+	shift ;;
+esac
 case "$1" in
 wd[0-9]|sd[0-9])
 	disk=$1 ;;
 *)
-	echo "usage: partition disk [srcsize]" >&2
+	echo "usage: partition [-w] disk [srcsize]" >&2
 	echo "where disk is a name such as wd0 or sd0" >&2
 	exit 1 ;;
 esac
 want=${2-0}
 l=/tmp/part$$
+get='s/^sectors\/unit: *//p'
+
+# The disk's partition table, as fdisk prints it: the lines of its
+# partitions.  fdisk says so, and exits with 2, if the kernel still uses
+# another table than the disk has, as it does until the system is
+# restarted when the table was changed while the disk was in use.  The
+# label would then go where the old table has the system's partition.
+fdisk -l $disk > $l 2> $l.e
+if test $? = 2
+then
+	cat $l.e >&2
+	rm -f $l $l.e
+	exit 1
+fi
+rows=`sed -n '/^  [1-4] /p' $l`
+rm -f $l.e
+# An entry's flag is 0 or 80, for which fdisk prints nothing or a star.
+# A first sector that ends in 55 AA with anything else there is not a
+# table: a DOS partition's first sector has text there.
+case "$rows" in
+*"   ? "*)
+	rows= ;;
+esac
 disklabel $disk > $l || exit 1
 
-# The disk's size, or the size of the system's PC partition on it.
-size=`sed -n 's/^sectors\/unit: *//p' $l`
+# The size of the system's part of the disk: its PC partition, if the
+# table gives it one, or the whole disk.  Then the size of the whole
+# disk, which the device for the whole disk gives.  -w takes the whole
+# disk.
+size=`sed -n "$get" $l`
+all=`disklabel /dev/r$disk 2> /dev/null | sed -n "$get"`
+if test -n "$whole"
+then
+	size=$all
+fi
 if expr "$size" : '[0-9][0-9]*$' > /dev/null
 then
 	:
@@ -42,35 +83,22 @@ else
 fi
 echo "$disk: $size sectors, `expr $size / 2048` MB"
 
-# Say so if the disk has other systems' PC partitions but none for this
-# one, because the system then has the whole disk.  The table is the
-# last 66 bytes of the disk's first sector: four entries of 16 bytes,
-# then 55 AA.  An entry's first byte is 0 or 80, and its fifth, the
-# type, is 0 if the entry is not used.  With a partition for this
-# system, partition a's first sector is that one's, and has no table.  A
-# DOS partition's first sector ends in 55 AA too, but has text there.
-others=
-dd if=/dev/r${disk}a count=1 2> /dev/null |
-	dd bs=446 skip=1 of=$l.t 2> /dev/null
-if test "`dd if=$l.t bs=64 skip=1 2> /dev/null | cat -v`" = "UM-*"
+# Say so if the system takes the whole disk and the table has other
+# systems' partitions.
+if test "$size" = "$all"
 then
-	for i in 0 1 4 5 8 9 12 13
-	do
-		b=`dd if=$l.t bs=4 skip=$i count=1 2> /dev/null | cat -v`
-		case "$i:$b" in
-		$i:"^@"*)	;;
-		[048]:"M-^@"*|12:"M-^@"*)	;;
-		[159]:*|13:*)	others=yes ;;
-		*)	others=
-			break ;;
-		esac
-	done
-fi
-rm -f $l.t
-if test -n "$others"
-then
-	echo "This disk has other partitions, but none for 2.11BSD (type 0xB9)."
-	echo "2.11BSD will use the whole disk, and erase them."
+	case "$rows" in
+	*"  b9  "*)
+		theirs=`echo "$rows" | sed '/  b9  /d'`
+		none= ;;
+	*)	theirs=$rows
+		none=", but none for 2.11BSD (type 0xB9)" ;;
+	esac
+	if test -n "$theirs"
+	then
+		echo "This disk has other partitions$none."
+		echo "2.11BSD will use the whole disk, and erase them."
+	fi
 fi
 
 # Sizes in sectors.  expr does arithmetic on numbers of 0 or more
@@ -205,6 +233,23 @@ y|yes)	;;
 	exit 1 ;;
 esac
 
+if test -n "$whole" && test -n "$rows"
+then
+	# Empty the partition table.  The kernel reads it again when
+	# disklabel opens the disk, and then gives the size of the whole
+	# disk.  If the disk is in use the kernel cannot, and fdisk says
+	# that the system must be restarted.
+	(echo o; echo w) | fdisk $disk > /dev/null 2> $l.e &&
+	    disklabel $disk > $l
+	if test $? != 0 || test "`sed -n "$get" $l`" != $size
+	then
+		sed -n '/^Re-read/,$p' $l.e >&2
+		echo "partition: $disk: can't empty the partition table" >&2
+		rm -f $l $l.e
+		exit 1
+	fi
+	rm -f $l.e
+fi
 sed '/partitions:/,$d' $l > $l.new || { rm -f $l $l.new; exit 1; }
 # The new label: the old one's lines up to its partitions, then these.
 n=`sed -n '/partitions:/=' $l`

@@ -55,7 +55,7 @@ directory under `/usr/src`:
 
 | in | `make` makes | `make install` installs |
 |---|---|---|
-| `sys/i286stand` | `boot`, `memtest`, `hdboot.bin`, `flboot.bin`, `mbr.bin`, `fdboot.bin` | `/boot`; `/memtest`; `/mdec/wduboot`, with `sduboot` as another name for it; `/mdec/fluboot` |
+| `sys/i286stand` | `boot`, `memtest`, `hdboot.bin`, `flboot.bin`, `mbr.bin`, `fdboot.bin` | `/boot`; `/memtest`; `/mdec/wduboot`, with `sduboot` as another name for it; `/mdec/fluboot`; `/mdec/mbr` |
 | `sys/conf`, `./config PC` | `sys/PC`: its Makefiles, the device counts and `param.c`; and `sys/h/localopts.h` | |
 | `sys/PC` | `unix`, and `unix.map` | `/unix`, owner root, group `kmem`, mode 744; the previous kernel becomes `/unix.old` |
 | `lib` | the compiler and the C library, as `lib/ccom`, `lib/c2`, `lib/cpp` and `lib/libc` build them | |

@@ -1111,6 +1111,8 @@ execload()
  * drive beside it, with nothing on the second drive, not even a label.
  */
 #define	DIOCGDINFO	0x40D86465L	/* _IOR('d', 101, struct disklabel) */
+#define	DIOCSDINFO	0x80D86466L	/* _IOW('d', 102, struct disklabel) */
+#define	PCDIOCRRPART	0x20006478L	/* _IO('d', 120), sys/i286at/pcdisk.h */
 #define	RAWSIZE		20480		/* more than the drive moves at once */
 
 struct label {				/* the end of a struct disklabel */
@@ -1129,11 +1131,11 @@ disk()
 {
 	int raw, blk, fd, i;
 	unsigned k;
-	long size;
+	long size, start, end;
 	char *m;
 
 	static char rawd[] = "/dev/rXX0d", blkd[] = "/dev/XX0d";
-	static char raw1[] = "/dev/rXX1a";
+	static char raw1[] = "/dev/rXX1a", whole[] = "/dev/rXX0";
 	static char last[] = "written by init on the second drive's last sector\n";
 	char two[3];
 
@@ -1153,8 +1155,8 @@ disk()
 	close(fd);
 	rawd[6] = two[0];
 	rawd[7] = two[1];
-	blkd[5] = raw1[6] = rawd[6];
-	blkd[6] = raw1[7] = rawd[7];
+	blkd[5] = raw1[6] = whole[6] = rawd[6];
+	blkd[6] = raw1[7] = whole[7] = rawd[7];
 	raw = open(rawd, O_RDWR, 0);
 	check(raw >= 0, "open a partition of the hard disk");
 	check(ioctl(raw, DIOCGDINFO, &label) == 0 &&
@@ -1166,6 +1168,8 @@ disk()
 	    label.d_partitions[0].p_size + label.d_partitions[1].p_size,
 	    "the label's partitions are those the disk was made with");
 	size = label.d_partitions[3].p_size << 9;
+	start = label.d_partitions[3].p_offset;
+	end = start + label.d_partitions[3].p_size;
 
 	/*
 	 * Directly between the disk and this process's memory (the raw
@@ -1202,6 +1206,46 @@ disk()
 	close(raw);
 	close(blk);
 	sbrk(-(2 * RAWSIZE + 2));
+
+	/*
+	 * The device for the whole drive, which fdisk uses.  Its first
+	 * sector is the drive's, whatever the partition table there says.
+	 * So if the table has a partition for the system (type B9), what
+	 * was written to partition d is that much further on.  A file's
+	 * offset is less than 2 GB.
+	 */
+	fd = open(whole, O_RDONLY, 0);
+	check(fd >= 0 && ioctl(fd, DIOCGDINFO, &label) == 0 &&
+	    label.d_magic == 0x82564557L, "open the whole drive");
+	check(read(fd, buf, 512) == 512, "read its first sector");
+	if (buf[510] == 0x55 && (buf[511] & 0377) == 0xaa)
+		for (k = 446; k < 510; k += 16)
+			if ((buf[k + 4] & 0377) == 0xb9) {
+				size = (buf[k + 8] & 0377L) |
+				    (buf[k + 9] & 0377L) << 8 |
+				    (buf[k + 10] & 0377L) << 16 |
+				    (buf[k + 11] & 0377L) << 24;
+				start += size;
+				end += size;
+				break;
+			}
+	check(label.d_partitions[0].p_size >= end,
+	    "the whole drive is as large as the label's partitions need");
+	if (start < 4194304L) {
+		check(lseek(fd, start << 9, 0) == start << 9 &&
+		    read(fd, buf, 512) == 512,
+		    "read partition d's first sector through the whole drive");
+		for (k = 0; k < 512; k++)
+			if (buf[k] != (char)(k * 3 + (k >> 8)))
+				break;
+		check(k == 512, "and it is what was written to partition d");
+	}
+	check(ioctl(fd, DIOCSDINFO, &label) == -1 && errno == EINVAL,
+	    "the whole drive takes no label");
+	/* The root is on the drive, so the kernel reads the table for this. */
+	check(ioctl(fd, PCDIOCRRPART, (char *)0) == 0,
+	    "the kernel uses the partition table that is on the drive");
+	close(fd);
 	if (i < 3)
 		check(open(raw1, O_RDONLY, 0) == -1 && errno == ENXIO,
 		    "there is no second drive");

@@ -204,6 +204,21 @@ def upgrade(tag, archive, url):
         tag, " (%d packages)" % sum(map(int, n)) if n else "", kept)
 
 
+def edits_table(diskette):
+    """Whether DISKETTE's install asks which part of the disk to use.  It
+    does if the diskette has fdisk, which the diskettes up to v1.2 have
+    not."""
+    fsck = [sys.executable, "-I", os.path.join(TOP, "tools", "fsck.py")]
+    miniroot = os.path.join(WORK, "miniroot.fs")
+    with open(miniroot, "wb") as f:
+        subprocess.run(fsck + ["-x", "/miniroot", diskette], stdout=f,
+                       check=True)
+    names = subprocess.run(fsck + ["-l", miniroot], stdout=subprocess.PIPE,
+                           check=True).stdout.decode()
+    os.unlink(miniroot)
+    return re.search(r"(?m)^/sbin/fdisk ", names) is not None
+
+
 def install(diskette, url):
     """Install the system on an empty disk over the network, and start it."""
     disk = os.path.join(WORK, "install.hda")
@@ -225,8 +240,9 @@ def install(diskette, url):
         "--type", "start-up (y or n) [y]: ", "n",
         "--type", "35 MB)? [n] ", "",
         "--type", "(3 MB)? [y] ", "", "--type", "(1 MB)? [y] ", "",
-        "--type", "[none] ", "",
-        "--type", "[wd0] ", "", "--type", "[16]: ", "",
+        "--type", "[none] ", "", "--type", "[wd0] ", ""] +
+        (["--type", "MBR? [whole] ", ""] if edits_table(diskette) else []) + [
+        "--type", "[16]: ", "",
         "--type", "none) [0]: ", "", "--type", "LOST. [n] ", "y",
         "--type", "New password:", PASSWORD,
         "--type", "Retype new password:", PASSWORD,

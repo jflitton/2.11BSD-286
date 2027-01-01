@@ -290,6 +290,7 @@ TIMEOUT=${TIMEOUT:-7200} python3 -I "$top/tests/harness/runtest.py" \
     --type "(1 MB)? [y] " "" \
     --type "[none] " "com2" \
     --type "[wd0] " "" \
+    --type "MBR? [whole] " "" \
     --type "[16]: " "4" \
     --type "none) [0]: " "" \
     --type "LOST. [n] " "y" \

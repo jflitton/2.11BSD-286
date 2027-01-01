@@ -386,7 +386,7 @@ if [ -d "$out/dest" ] && [ -s "$out/meta.5" ] &&
     remake=
     rm -f "$out/dest/unix" "$out/dest/boot" "$out/dest/memtest" \
         "$out/dest/mdec/wduboot" "$out/dest/mdec/sduboot" \
-        "$out/dest/mdec/fluboot"
+        "$out/dest/mdec/fluboot" "$out/dest/mdec/mbr"
     cp "$out/meta.5" "$out/meta"
     echo "build: ${out#$top/}/dest as it was: nothing it is made of has changed"
 else
@@ -541,7 +541,7 @@ fi
 
 # 6.
 for f in "$kernel" "$stand/boot" "$stand/memtest" "$stand/hdboot.bin" \
-    "$stand/flboot.bin"; do
+    "$stand/flboot.bin" "$stand/mbr.bin"; do
     if [ ! -f "$f" ]; then
         echo "build: no $f (make -C usr/src/sys/PC and sys/i286stand)" >&2
         exit 1
@@ -553,7 +553,8 @@ step kernel sh -c "PATH='$out/bin:$PATH' && cd '$out' &&
     install -c -o root -g wheel -m 744 '$stand/memtest' /memtest &&
     install -c -m 644 '$stand/hdboot.bin' /mdec/wduboot &&
     ln /mdec/wduboot /mdec/sduboot &&
-    install -c -m 644 '$stand/flboot.bin' /mdec/fluboot"
+    install -c -m 644 '$stand/flboot.bin' /mdec/fluboot &&
+    install -c -m 644 '$stand/mbr.bin' /mdec/mbr"
 if [ "$ROOTDISK" != wd0 ]; then
     sed "s,^/dev/wd0,/dev/$ROOTDISK," "$out/dest/etc/fstab" > "$out/fstab"
     cat "$out/fstab" > "$out/dest/etc/fstab"

@@ -71,7 +71,7 @@ These suites have the system build or install itself:
 | `tests/floppy/run.sh` | The system can format diskettes, and make 1.44 MB and 1.2 MB ones that start the machine. It also uses a 720K diskette for `tar` and for a file system, and a 360K one, which `mtools` then makes an MS-DOS diskette that `mount` must refuse |
 | `tests/install/run.sh` | The system can make the install diskette. A machine with an empty hard disk boots that diskette, restores a dump of the root, and starts from its hard disk |
 | `tests/netinstall/run.sh` | The same diskette can install the system's packages over the network, from a server on the host. The machine gets its address by DHCP, or has its addresses typed with `ADDRESS=typed`. The install is done from COM1, with `/boot`'s option `-h`, and the diskette must also give a `#` prompt on COM1 on a machine with no display. It takes the kernel from the server, or from the install diskette with `KERNEL_FROM=diskette`. It answers no to the C compiler and takes `nroff`, and must get the one and not the other. After the test adds the other packages, its root must match the build's, and it must start from its hard disk and get its address by DHCP again |
-| `tests/flinstall/run.sh` | A machine with no network card can be installed from the install diskette and the base diskettes. `install` must refuse a wrong, missing or damaged diskette and ask again. It takes the C compiler, which is on the last diskette, and leaves `nroff` out. The machine must start from its hard disk, and take a package from an MS-DOS diskette. `SIZE=1.2` uses 1.2 MB diskettes instead of 1.44 MB ones and leaves the compiler out, so `install` must not ask for the last diskette. `NETCARD=ne2k8` gives the machine a card that `install` must be told not to use, and `DISKETTES=PREFIX` tests diskettes that are already made |
+| `tests/flinstall/run.sh` | A machine with no network card can be installed from the install diskette and the base diskettes, on a disk that another system has part of. `install` is told to edit the partition table, and `fdisk` makes a partition for 2.11BSD in the free space and flags it bootable. `install` must refuse a wrong, missing or damaged diskette and ask again. It takes the C compiler, which is on the last diskette, and leaves `nroff` out. The other system's part of the disk must be left as it was. The machine must start from its hard disk, and take a package from an MS-DOS diskette. `SIZE=1.2` uses 1.2 MB diskettes instead of 1.44 MB ones and leaves the compiler out, so `install` must not ask for the last diskette. `NETCARD=ne2k8` gives the machine a card that `install` must be told not to use, and `DISKETTES=PREFIX` tests diskettes that are already made |
 | `tests/disk/run.sh` | The system can set up a second hard disk the way upstream's documents do, with a label, a dump of the root restored, the boot block, and the sources. The second disk must hold what the first one has. It must start the system both by itself and from the first disk's `/boot` (`wd(1)`) |
 
 These suites use the installed system, booted to multi-user:
@@ -84,6 +84,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/crash/run.sh` | Crash dumps, on an IDE disk and a SCSI disk, and that `/etc/rc` removes the lock a stopped `pkg` left |
 | `tests/quota/run.sh` | Disk quotas |
 | `tests/bigdisk/run.sh` | Disks of more than 2 GB, and disks shared with another system |
+| `tests/fdisk/run.sh` | `fdisk`, the device for a whole disk, and what `install` asks about a disk's partition table |
 | `tests/mx/run.sh` | `sendmail.MX` in place of `sendmail` |
 | `tests/slip/run.sh` | SLIP on COM2 |
 | `tests/serial/run.sh` | The kernel's messages and a terminal's output on the same serial port, and a serial port that no program has open |
@@ -103,7 +104,7 @@ These suites use the installed system, booted to multi-user:
 
 Some tests boot the system as a real machine would have it: `tests/system`,
 `tests/network`, `tests/programs`, `tests/crash`, `tests/quota`,
-`tests/bigdisk`, `tests/mx`,
+`tests/bigdisk`, `tests/fdisk`, `tests/mx`,
 `tests/slip`, `tests/serial`, `tests/console`, `tests/lp`, `tests/mouse`,
 `tests/video`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
@@ -247,7 +248,9 @@ above cover the rest.
   the swap area on a hard disk: IDE, MFM, IDE on each of four 8-bit
   cards, SCSI, and IDE and SCSI on the PS/2 Model 50 (`CPU=m50`)
   ([disks](../docs/disks.md)). On these boots the test also reads and
-  writes a partition directly and keeps files of 300K, and afterwards
+  writes a partition directly and keeps files of 300K. It reads what it
+  wrote through the device for the whole drive, where the partition's
+  place is counted from the drive's first sector. Afterwards
   `tools/fsck.py` checks what the kernel left on the disk. On one boot
   every new process is made as when no memory at all is free for it, on
   the swap device ([processes](../docs/processes.md#swapping)). On
@@ -441,6 +444,22 @@ above cover the rest.
   another system. `partition` must limit the root to 2047 MB, and must warn
   before it takes over another system's partition. `newfs` and `mkfs` must
   refuse to make a file system of 2 GB.
+- `tests/fdisk` checks `fdisk` on a second disk that another system has
+  the first 100 MB of. `fdisk` must print the table in the geometry the
+  BIOS has for the disk, add a 2.11BSD partition, move the bootable flag,
+  and keep the other system's program in the first sector. A first sector
+  with no partitions must get the program of `/mdec/mbr`. `install` must
+  print the table and offer the 2.11BSD partition if there is one, and
+  ask again if `fdisk` leaves none. `partition` must divide the 2.11BSD
+  partition, and with `-w` the whole disk, after emptying the table, and
+  must warn when that erases another system's partition. `fdisk` must
+  make no partition past the end of the disk after its geometry is
+  changed, and must keep the boot block of a disk that is all 2.11BSD's.
+  While a partition of the disk is in use and the table gives 2.11BSD
+  another part of the disk, `fdisk` must say to reboot, and `partition`
+  and `install` must stop. The first sector must be right after each
+  step, and what the programs print must match `expected`
+  ([disks](../docs/disks.md#the-whole-drive)).
 - `tests/mx` checks that `sendmail.MX` follows a domain's MX records, the
   entries in the name service that say which hosts take its mail. It boots
   the system with `sendmail.MX` installed as `/usr/sbin/sendmail`, as its
