@@ -714,6 +714,7 @@ These notes say what the port changed in each program, and why.
 | [`sbin/dmesg`](../usr/src/sbin/dmesg/README.286) | `dmesg` |
 | [`sbin/dump`](../usr/src/sbin/dump/README.286) | `dump`, `rdump` |
 | [`sbin/fsck`](../usr/src/sbin/fsck/README.286) | `fsck` |
+| [`sbin/mount_nfs`](../usr/src/sbin/mount_nfs/README.286) | `mount_nfs`, the NFS client |
 | [`sbin/restor`](../usr/src/sbin/restor/README.286) | `restor` |
 | [`share/zoneinfo`](../usr/src/share/zoneinfo/README.286) | the time zone files |
 | [`ucb`](../usr/src/ucb/README.286) | `gcore` |

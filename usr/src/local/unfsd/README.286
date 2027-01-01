@@ -2,7 +2,8 @@ unfsd
 =====
 
 unfsd is an NFS server. Other machines can mount directories of this one
-with it. 2.11BSD has no NFS, neither a client nor a server.
+with it. 2.11BSD has no NFS. The client is another program of this port,
+mount_nfs (usr/src/sbin/mount_nfs).
 
 This is UNFS3 0.11.0, by Pascal Schmidt and others, from
 https://unfs3.github.io. It serves version 3 of NFS as an ordinary
