@@ -81,6 +81,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/system/run.sh` | Everyday use, such as logging in, the shells, the editors, adding a user, `cron`, `telnet`, `sudo` and restarting |
 | `tests/programs/run.sh` | The programs that work on text and files, the file system tools, the compiler and what goes with it, and the games. Programs that run with more rights than their user must also survive environment variables that are too long |
 | `tests/network/run.sh` | The network's programs, over an emulated NE2000 |
+| `tests/nfs/run.sh` | `unfsd`, the NFS server, and `portmap` |
 | `tests/crash/run.sh` | Crash dumps, on an IDE disk and a SCSI disk, and that `/etc/rc` removes the lock a stopped `pkg` left |
 | `tests/quota/run.sh` | Disk quotas |
 | `tests/bigdisk/run.sh` | Disks of more than 2 GB, and disks shared with another system |
@@ -103,8 +104,8 @@ These suites use the installed system, booted to multi-user:
 | `tests/soak/run.sh` | The system under load for eight hours of its own time. Every check must give the right result each time, nothing in the kernel may leak, and the clock must keep time |
 
 Some tests boot the system as a real machine would have it: `tests/system`,
-`tests/network`, `tests/programs`, `tests/crash`, `tests/quota`,
-`tests/bigdisk`, `tests/fdisk`, `tests/mx`,
+`tests/network`, `tests/programs`, `tests/nfs`, `tests/crash`,
+`tests/quota`, `tests/bigdisk`, `tests/fdisk`, `tests/mx`,
 `tests/slip`, `tests/serial`, `tests/console`, `tests/lp`, `tests/mouse`,
 `tests/video`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
@@ -409,6 +410,21 @@ above cover the rest.
   3C503 whose interrupt the driver left held back in the card's gate
   array, but only in an 86Box whose 3C503 obeys the gate array ([the
   emulator](#the-emulator)).
+- `tests/nfs` tests the NFS server. The client is a program of its own on
+  the host (`client.py`), because a real one sends only requests that are
+  right. The harness forwards ports of the host to the machine
+  (`runtest.py --forward`) and runs the client between two typed lines
+  (`--host`). The client sends every request of NFS version 3, of the mount
+  protocol and of `portmap`. It reads and writes files as users who may and
+  who may not, makes, renames, links and removes them, and reads directories
+  larger than one reply. It sends handles of files that are gone, handles
+  with each byte changed, requests cut short, and noise, and it opens more
+  connections than the server keeps. Then the server is stopped and started,
+  and a handle from before must still work. Last, `/etc/exports` is changed
+  to read-only. The client also prints how fast it could read and write.
+  What the system printed and logged must match `expected`, and the file
+  system is checked on the host. With `ONLY`, only the named checks of
+  `client.py` run.
 - `tests/crash` checks that a panic leaves a crash dump that can be read. It
   boots the system from a hard disk whose swap area has room for a dump, with
   `/etc/crash` a link to `/usr/crash`. In its kernel, `tools/kpatch.py` has

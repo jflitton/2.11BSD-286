@@ -332,6 +332,7 @@ to turn the daemon on instead (`MESSAGES` in `tools/pkg-base.py`):
 | `wget` | wget, which fetches files over HTTP and FTP |
 | `tinyirc` | tinyirc, an IRC client |
 | `uweb` | uweb, a web server |
+| `unfsd` | unfsd, an NFS server |
 
 Each of these packages has another with its sources, named `src-` and
 the name without `base-`, such as `src-runtime` and `src-games`.

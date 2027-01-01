@@ -1,0 +1,96 @@
+.\"	$OpenBSD: portmap.8,v 1.11 2019/03/03 18:28:33 jmc Exp $
+.\"
+.\" Copyright (c) 1987 Sun Microsystems
+.\" Copyright (c) 1990, 1991 The Regents of the University of California.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\" 3. Neither the name of the University nor the names of its contributors
+.\"    may be used to endorse or promote products derived from this software
+.\"    without specific prior written permission.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.\"
+.\"     from: @(#)portmap.8	5.3 (Berkeley) 3/16/91
+.\"
+.\" 80286: in the macros of 2.11BSD's manual.
+.\"
+.TH PORTMAP 8 "January 1, 2027"
+.UC 4
+.SH NAME
+portmap \- Internet protocol port to RPC program number mapper
+.SH SYNOPSIS
+.B /usr/local/portmap
+[
+.B \-d
+]
+.SH DESCRIPTION
+.I Portmap
+is a server that converts RPC program numbers into Internet
+protocol port numbers.
+It must be running in order to make RPC calls.
+.PP
+When an RPC server is started, it will tell
+.I portmap
+what port number it is listening to, and what RPC
+program numbers it is prepared to serve.
+When a client wishes to make an RPC
+call to a given program number,
+it will first contact
+.I portmap
+on the server machine to determine
+the port number where RPC packets should be sent.
+.PP
+.I Portmap
+must be started before any RPC servers are invoked.
+The one server here is
+.IR unfsd (8),
+and
+.B /etc/rc
+starts both if
+.B /etc/rc.conf
+has the line
+.BR unfsd=YES .
+.PP
+Once it has port 111, over TCP and UDP,
+.I portmap
+goes into the background and becomes the user
+.BR nobody .
+It then logs errors using
+.IR syslog (3).
+Only a program on this machine can change its list of servers.
+.PP
+The option is:
+.TP 10
+.B \-d
+Stay in the foreground, and write errors and debugging information to
+the terminal too.
+.SH "SEE ALSO"
+inetd(8), unfsd(8)
+.SH HISTORY
+The
+.I portmap
+command appeared in 4.3BSD.
+.SH BUGS
+If
+.I portmap
+crashes, all servers must be restarted.
+.PP
+It does not make calls for its clients (CALLIT), as Sun's does.

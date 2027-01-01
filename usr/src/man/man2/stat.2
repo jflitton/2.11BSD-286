@@ -78,7 +78,9 @@ The contents of the structure pointed to by
 	int	st_spare3;
 	long	st_blksize;	/* optimal blocksize for file system i/o ops */
 	long	st_blocks;	/* actual number of blocks allocated */
-	long	st_spare4[2];
+	u_short	st_flags;	/* user defined flags */
+	u_short	st_spare4;
+	u_long	st_gen;	/* inode generation number */
     };
 .fi
 .DT
@@ -140,6 +142,18 @@ The status information word \fIst_mode\fP has bits:
 The mode bits 0000070 and 0000007 encode group and
 others permissions (see
 .IR chmod (2)).
+.PP
+.I St_gen
+is the inode's generation number, which changes each time the inode
+is used again for another file.
+Two files that have had the same
+.I st_dev
+and
+.I st_ino
+at different times therefore have a different
+.IR st_gen .
+It is 0 for a file made before 2.11BSD had generation numbers,
+and for a file that is not in a file system.
 .SH "RETURN VALUE
 Upon successful completion a value of 0 is returned.
 Otherwise, a value of \-1 is returned and

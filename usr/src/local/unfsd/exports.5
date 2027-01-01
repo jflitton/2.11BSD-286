@@ -1,0 +1,138 @@
+.\"	exports.5: the 286 port's own, for its unfsd, from UNFS3 0.11.0
+.\"
+.TH EXPORTS 5 "January 1, 2027"
+.UC 4
+.SH NAME
+exports \- directories that other machines may mount
+.SH SYNOPSIS
+.B /etc/exports
+.SH DESCRIPTION
+.IR Unfsd (8),
+the NFS server, reads this file to know which directories it may give to
+which machines.
+Each line has a directory, and after it the machines, each with its
+options in parentheses:
+.PP
+.RS
+.nf
+/home	192.168.0.12(rw) 192.168.0.14
+/usr/src	192.168.0.0/24(rw,all_squash,anonuid=100)
+/usr/games
+.fi
+.RE
+.PP
+There is no space between a machine and its parenthesis.
+With a space, the options are for every machine.
+.PP
+Everything below the directory is exported with it.
+If a directory below it has a line too, that line counts there.
+.PP
+A machine is given as one of these:
+.TP 20
+.B 192.168.0.12
+an address
+.TP
+.B pc.example.org
+a name
+.TP
+.B 192.168.0.0/24
+a network, with the number of bits that its machines have in common, or
+the same as a mask,
+.B 192.168.0.0/255.255.255.0
+.TP
+.B *
+every machine, and so is a line with no machines, or options on their own
+.PP
+The first one that fits counts.
+.PP
+The options are:
+.TP 20
+.B ro
+The directory can only be read.
+This is so unless there is
+.BR rw .
+.TP
+.B rw
+The directory can be changed too.
+.TP
+.B root_squash
+What root on the client does is done as
+.BR nobody .
+This is so unless there is
+.BR no_root_squash .
+.TP
+.B no_root_squash
+Root on the client is root here, and can read and change everything below
+the directory.
+.TP
+.B all_squash
+What any user does is done as
+.BR nobody .
+.TP
+.B no_all_squash
+Users keep their own numbers.
+This is so unless there is
+.BR all_squash .
+.TP
+\fBanonuid=\fInumber\fR
+Use this user in place of
+.BR nobody .
+.TP
+\fBanongid=\fInumber\fR
+Use this group in place of
+.BR nobody 's.
+.TP
+.B secure
+Take requests only from ports below 1024, which only root can use on most
+systems.
+This is so unless there is
+.BR insecure .
+.TP
+.B insecure
+Take requests from any port.
+Any user on the client can then send requests in another's name.
+.PP
+A
+.B #
+starts a comment.
+A line can be continued on the next one with a
+.B \e
+at its end, and a directory with a space in its name goes in double quotes.
+.PP
+A line that has an error exports nothing, and the other lines count.
+A machine whose name is not found is only left out.
+.IR Unfsd 's
+option
+.B \-T
+says what is wrong.
+.I Unfsd
+reads the file when it starts, and when it is told to:
+.PP
+.RS
+.nf
+# kill \-HUP `cat /var/run/unfsd.pid`
+.fi
+.RE
+.SH EXAMPLE
+One person's home directory, for the machine on which that person is user
+501 and not 100, as here:
+.PP
+.RS
+.nf
+/home/jim	192.168.0.12(rw,all_squash,anonuid=100,anongid=31)
+.fi
+.RE
+.SH "SEE ALSO"
+unfsd(8)
+.SH BUGS
+An option that
+.I unfsd
+does not know, such as Linux's
+.BR sync ,
+is left out, with a message.
+.PP
+Lines in the form of 4.4BSD's
+.IR mountd ,
+such as
+.BR "/home \-maproot=root pc" ,
+mean something else here.

@@ -459,9 +459,12 @@ ino_stat(ip, sb)
 	 */
 	sb->st_blocks = btodb(ip->i_size + MAXBSIZE - 1);
 	sb->st_flags = ip->i_flags;
-	sb->st_spare4[0] = 0;
-	sb->st_spare4[1] = 0;
-	sb->st_spare4[2] = 0;
+	sb->st_spare4 = 0;
+#ifdef i286
+	sb->st_gen = *XIGEN(ip);
+#else
+	sb->st_gen = 0;
+#endif
 #if defined(EXTERNALITIMES) && !defined(i286)
 	normalseg5();
 #endif

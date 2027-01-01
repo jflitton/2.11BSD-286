@@ -28,7 +28,8 @@ struct	stat
 	long	st_blksize;
 	long	st_blocks;
 	u_short	st_flags;
-	u_short	st_spare4[3];
+	u_short	st_spare4;
+	u_long	st_gen;		/* 80286: the inode's generation number */
 };
 
 #define	S_IFMT	0170000		/* type of file */

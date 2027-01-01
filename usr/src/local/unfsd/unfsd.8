@@ -1,0 +1,206 @@
+.\"	unfsd.8: the 286 port's own, for its unfsd, from UNFS3 0.11.0
+.\"
+.TH UNFSD 8 "January 1, 2027"
+.UC 4
+.SH NAME
+unfsd \- NFS server
+.SH SYNOPSIS
+.B /usr/local/unfsd
+[
+.B \-dprT
+] [
+.B \-e
+.I exports
+] [
+.B \-n
+.I port
+] [
+.B \-m
+.I port
+]
+.SH DESCRIPTION
+.I Unfsd
+lets other machines mount directories of this one over the network, with
+version 3 of NFS.
+.B /etc/exports
+says which directories, and which machines may mount them (see
+.IR exports (5)).
+.PP
+To start it each time the system starts, add the line
+.B unfsd=YES
+to
+.BR /etc/rc.conf .
+That starts
+.IR portmap (8)
+too, which tells the other machines what port
+.I unfsd
+uses.
+To start both now:
+.PP
+.RS
+.nf
+# /usr/local/portmap
+# /usr/local/unfsd
+.fi
+.RE
+.PP
+Options can be given in
+.BR /etc/rc.conf ,
+in
+.BR unfsdflags .
+They are:
+.TP 12
+.B \-d
+Stay in the foreground, and write messages to the terminal and not to the
+log.
+.TP
+.BI \-e " exports"
+Read this file instead of
+.BR /etc/exports .
+Its path must begin with a slash.
+.TP
+.BI \-n " port"
+Use
+.I port
+for NFS instead of 2049.
+.TP
+.BI \-m " port"
+Use
+.I port
+for the requests to mount a directory.
+Otherwise they use the same port as NFS.
+.TP
+.B \-p
+Do not use
+.IR portmap .
+Each client must then be told the port with its own mount options.
+.TP
+.B \-r
+Let a user read a program that they may only run.
+Without this, a client can't run a program that its user can't read.
+.TP
+.B \-T
+Say what is wrong with
+.B /etc/exports
+and exit, with the status 0 if nothing is.
+.SH "MOUNTING FROM ANOTHER MACHINE"
+Clients must use NFS version 3, over TCP.
+.I Unfsd
+has no file locking, which Linux and macOS expect unless they are told.
+.PP
+On Linux:
+.PP
+.RS
+.nf
+mount \-t nfs \-o vers=3,nolock pc286:/home /mnt
+.fi
+.RE
+.PP
+On macOS:
+.PP
+.RS
+.nf
+sudo mount_nfs \-o vers=3,tcp,resvport,nolocks pc286:/home /tmp/home
+.fi
+.RE
+.PP
+The directory to mount on must be there already.
+.SH "WHO CAN DO WHAT"
+A client sends the number of the user and the groups that each request is
+for, and
+.I unfsd
+does what that user may do here.
+The names do not matter: if jim is user 501 on the client and 100 here,
+jim's files here are not jim's over NFS.
+A request from root, and one from a user above 65534, is done as
+.BR nobody .
+.IR Exports (5)
+has options that change this.
+.PP
+The user must be able to go through each directory above the one that is
+exported.
+If
+.B /home/jim/src
+is exported and
+.B /home/jim
+has the mode 700, only jim can use it.
+.PP
+.I Unfsd
+believes what the client says about its users.
+Export only to machines that you trust, and not to the Internet.
+.SH SIGNALS
+.TP 12
+HUP
+Read
+.B /etc/exports
+again.
+.TP
+TERM
+Stop.
+Clients that have a directory mounted wait, and go on when
+.I unfsd
+is started again.
+.TP
+USR1
+Write in the log how often the path of a file was still known, and how
+many files are open.
+.SH FILES
+.nf
+.ta \w'/usr/adm/daemonlog    'u
+/etc/exports	what is exported, and to whom
+/var/run/unfsd.pid	the process number
+/usr/adm/daemonlog	the log
+.fi
+.SH EXAMPLES
+To have
+.I unfsd
+read a changed
+.BR /etc/exports :
+.PP
+.RS
+.nf
+# /usr/local/unfsd \-T
+# kill \-HUP `cat /var/run/unfsd.pid`
+.fi
+.RE
+.SH DIAGNOSTICS
+.I Unfsd
+records each request to mount a directory that it refuses:
+.PP
+.RS
+.nf
+unfsd[69]: 192.168.0.12: /usr refused
+unfsd[69]: 192.168.0.12: /home refused, port not below 1024
+.fi
+.RE
+.PP
+The first directory is not exported to that machine.
+The second is, but its request came from a port that any user there can
+use.
+Mount as root there, on a Mac with the option
+.BR resvport ,
+or see
+.B insecure
+in
+.IR exports (5).
+.SH "SEE ALSO"
+exports(5), portmap(8), syslogd(8)
+.SH AUTHOR
+Pascal Schmidt wrote UNFS3, which this is a port of.
+.SH BUGS
+Files over 2 gigabytes can't be made, and names can have 63 characters.
+.PP
+If a file that a client is using is moved to another directory, the client
+can lose it (``stale file handle'') and has to open it again.
+.PP
+Named pipes can't be made.
+.PP
+If another program here removes a file and makes another of the same name
+just as
+.I unfsd
+works on it, the request can be done to the new file.
+.PP
+A file system mounted below an exported directory is part of it for the
+client, which can then see two files with the same number.
+Mount such a file system by itself if a program on the client is confused
+by that.

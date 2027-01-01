@@ -9,7 +9,7 @@ LDFLAGS= -i
 # for the PDP-11's overlays.  PORT lists this port's own programs, which
 # `make port' makes alone.
 UPSTREAM= afio cxref ddd less mtools welcome qterm zmodem
-PORT=	adduser bench gzip pkg sudo tinyirc uweb ve wget
+PORT=	adduser bench gzip pkg sudo tinyirc unfsd uweb ve wget
 SUBDIR=	${UPSTREAM} ${PORT}
 
 # C programs that live in the current directory and do not need

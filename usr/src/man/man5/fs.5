@@ -138,7 +138,8 @@ struct dinode {
 	gid_t	di_gid;		/* owner's group id */
 	off_t	di_size;	/* number of bytes in file */
 	daddr_t	di_addr[7];	/* 7 block addresses 4 bytes each */
-	u_short	di_reserved[5];	/* pad of 10 to make total size 64 */
+	u_short	di_reserved[3];	/* pad of 6 to make total size 64 */
+	u_long	di_gen;		/* generation number */
 	u_short	di_flags;
 	time_t	di_atime;	/* time last accessed */
 	time_t	di_mtime;	/* time last modified */

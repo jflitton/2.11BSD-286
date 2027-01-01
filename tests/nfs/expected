@@ -1,0 +1,64 @@
+# mount /dev/wd0d /mnt; sh /mnt/start.sh
+exports:
+unfsd: /etc/exports: line 11: unknown host: no.such.host
+unfsd: /etc/exports: line 12: not a directory: /nfs/rw/rootfile
+unfsd: /etc/exports: line 13: not an absolute path: nfs/relative
+unfsd: /etc/exports: line 14: no ) after options
+status 1
+ portmapunfsd: /etc/exports: line 11: unknown host: no.such.host
+unfsd: /etc/exports: line 12: not a directory: /nfs/rw/rootfile
+unfsd: /etc/exports: line 13: not an absolute path: nfs/relative
+unfsd: /etc/exports: line 14: no ) after options
+ unfsd
+/usr/local/portmap
+/usr/local/unfsd
+nfs-ready
+# sh /mnt/restart.sh
+nothing open there
+outside
+-rw-r--r-- root
+unfsd: /etc/exports: line 11: unknown host: no.such.host
+unfsd: /etc/exports: line 12: not a directory: /nfs/rw/rootfile
+unfsd: /etc/exports: line 13: not an absolute path: nfs/relative
+unfsd: /etc/exports: line 14: no ) after options
+status 0
+unfsd: /etc/exports: line 11: unknown host: no.such.host
+unfsd: /etc/exports: line 12: not a directory: /nfs/rw/rootfile
+unfsd: /etc/exports: line 13: not an absolute path: nfs/relative
+unfsd: /etc/exports: line 14: no ) after options
+unfsd: port 2049: Address already in use
+status 1
+nfs-again
+# sh /mnt/change.sh
+nfs-changed
+# sh /mnt/end.sh
+-rw-r--r-- 100 50000 file
+lrwxrwxrwx 100 4 file
+/nfs/rw:
+deep       groupfile  mnt        pub
+execonly   kept       outlink    rootfile
+
+/nfs/rw/pub:
+log:
+   2 portmap: non-local set attempt (might be from 10.0.2.2)
+   2 portmap: non-local unset attempt (might be from 10.0.2.2)
+   1 unfsd: 10.0.2.2:  refused
+   1 unfsd: 10.0.2.2: / refused
+   1 unfsd: 10.0.2.2: /etc refused
+   1 unfsd: 10.0.2.2: /nfs refused
+   1 unfsd: 10.0.2.2: /nfs/none refused
+   1 unfsd: 10.0.2.2: /nfs/other refused
+   1 unfsd: 10.0.2.2: /nfs/ro refused
+   1 unfsd: 10.0.2.2: /nfs/rw/../rw2 refused
+   1 unfsd: 10.0.2.2: /nfs/rw/groupfile refused
+   1 unfsd: 10.0.2.2: /nfs/rw/none refused
+   1 unfsd: 10.0.2.2: /nfs/rw/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx refused
+   1 unfsd: 10.0.2.2: /nfs/rw2 refused
+   1 unfsd: 10.0.2.2: /nfs/rw2/none refused
+   1 unfsd: 10.0.2.2: /nfs/sec refused, port not below 1024
+   1 unfsd: 10.0.2.2: nfs/rw refused
+   1 unfsd: 10.0.2.2: wants mount version 1, not 3
+   1 unfsd: fh entries N access N hit N miss N
+   1 unfsd: open file descriptors: read 0, write 0
+log-end
+nfs-done

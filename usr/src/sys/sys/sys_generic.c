@@ -418,8 +418,17 @@ retry:
 		u.u_procp->p_sigmask = sigmsk;
 		}
 	error = tsleep(&selwait, PSOCK | PCATCH, timo);
-	if	(uap->maskp)
+/*
+ * 80286: after a signal the temporary mask stays until the handler is
+ * called, and postsig has the old one put back after that, as for
+ * sigsuspend.  Put back here, it blocked the signal again, whose handler
+ * then never ran.
+*/
+	if	(uap->maskp && (error == 0 || error == EWOULDBLOCK))
+		{
 		u.u_procp->p_sigmask = u.u_oldmask;
+		u.u_psflags &= ~SAS_OLDMASK;
+		}
 	splx(s);
 	if	(error == 0)
 		goto retry;
