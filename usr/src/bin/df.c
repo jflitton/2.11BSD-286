@@ -61,7 +61,7 @@ void	 prtstat();
 void	 ufs_df();
 void	 usage();
 
-int	iflag, hflag;
+int	iflag, hflag, nflag;
 
 int
 main(argc, argv)
@@ -74,13 +74,16 @@ main(argc, argv)
 	int ch, err, i, maxwidth, width;
 	char *mntpt;
 
-	while ((ch = getopt(argc, argv, "hi")) != EOF)
+	while ((ch = getopt(argc, argv, "hin")) != EOF)
 		switch (ch) {
 		case 'h':
 			hflag = 1;
 			break;
 		case 'i':
 			iflag = 1;
+			break;
+		case 'n':	/* 80286: as in 4.4BSD, now that there is NFS */
+			nflag = 1;
 			break;
 		case '?':
 		default:
@@ -89,7 +92,7 @@ main(argc, argv)
 	argc -= optind;
 	argv += optind;
 
-	mntsize = getmntinfo(&mntbuf, MNT_NOWAIT);
+	mntsize = getmntinfo(&mntbuf, nflag || *argv ? MNT_NOWAIT : MNT_WAIT);
 	maxwidth = 0;
 	for (i = 0; i < mntsize; i++) {
 		width = strlen(mntbuf[i].f_mntfromname);
@@ -302,6 +305,6 @@ bread(off, buf, cnt)
 void
 usage()
 {
-	(void)fprintf(stderr, "usage: df [-h] [-i] [file | file_system ...]\n");
+	(void)fprintf(stderr, "usage: df [-hin] [file | file_system ...]\n");
 	exit(1);
 }

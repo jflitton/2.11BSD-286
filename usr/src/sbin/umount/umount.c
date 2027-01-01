@@ -163,7 +163,15 @@ umountfs(name)
 	int type;
 	register char *mntpt;
 
-	if (stat(name, &sb) < 0) {
+	/*
+	 * 80286: the kernel finds a directory of an NFS server by where it is
+	 * mounted.  Nothing looks at that first, as the server may be down.
+	 */
+	if (((mntpt = getmntname(name, MNTON, &type)) != NULL ||
+	    getmntname(mntpt = name, MNTFROM, &type) != NULL) &&
+	    type == MOUNT_NFS)
+		name = mntpt;
+	else if (stat(name, &sb) < 0) {
 		if (((mntpt = getmntname(name, MNTFROM, &type)) == NULL) &&
 		    ((mntpt = getmntname(name, MNTON, &type)) == NULL)) {
 			warnx("%s: not currently mounted", name);

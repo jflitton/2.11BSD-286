@@ -89,13 +89,10 @@ For example, the
 .B umount
 command:
 .sp
-umount -a -t nfs,mfs
+umount -a -t nfs
 .sp
 umounts all filesystems of the type
-NFS and MFS.
-.sp
-\fBNOTE\fP: Only UFS is supported by 2.11BSD.  The example is for illustrative
-purposes only.
+NFS.
 .TP 10
 .B \-v
 Verbose, additional information is printed out as each file system
@@ -107,7 +104,8 @@ file system table
 .SH SEE ALSO
 umount(2),
 fstab(5),
-mount(8)
+mount(8),
+mount_nfs(8)
 .SH HISTORY
 A
 .B umount

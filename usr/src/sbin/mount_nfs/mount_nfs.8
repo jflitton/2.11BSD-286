@@ -1,0 +1,190 @@
+.\"	mount_nfs.8: the 286 port's own
+.\"
+.TH MOUNT_NFS 8 "January 1, 2027"
+.UC 4
+.SH NAME
+mount_nfs \- mount a directory of an NFS server
+.SH SYNOPSIS
+.B mount_nfs
+[
+.B \-bs
+] [
+.B \-o
+.I options
+]
+.I host:/directory node
+.SH DESCRIPTION
+.I Mount_nfs
+mounts a directory of another machine, the server, at
+.IR node .
+Its files can then be used as if they were on a disk of this machine.
+The server must have version 3 of NFS over TCP, as Linux, macOS, the BSDs
+and this system's
+.IR unfsd (8)
+do, and must let this machine mount the directory.
+.PP
+Most often
+.IR mount (8)
+runs it, for a name with a colon or for an entry of type nfs in
+.IR fstab (5):
+.PP
+.RS
+.nf
+# mount myserver:/export/home /mnt
+# umount /mnt
+.fi
+.RE
+.PP
+.I Mount_nfs
+stays as a process for as long as the directory is mounted, because it does
+the work: the kernel hands it each request for a file there (see
+.IR nfs (4)).
+It ends when the directory is unmounted.
+.PP
+The options are:
+.TP 15
+.B \-b
+If the server does not answer, keep trying in the background, once a
+minute, and let the system go on meanwhile.
+.TP
+.B \-s
+Give up when the server stops answering: programs then get the error
+``Operation timed out''.
+Without it they wait until the server is back.
+A program that waits can be killed or interrupted.
+.TP
+.BI \-o " options"
+Any of these, with commas between them:
+.RS
+.TP 15
+.B bg
+The same as
+.BR \-b .
+.TP
+.B soft
+The same as
+.BR \-s .
+.TP
+.BI timeo= n
+How long to wait for a reply before the request is sent again over a new
+connection, in tenths of a second.
+It is rounded up to the next 5 seconds.
+The default is 600, a minute.
+.TP
+.BI retrans= n
+How many times to try before a mount with
+.B soft
+gives up.
+The default is 3.
+.TP
+.BI port= n
+The port of the server's NFS.
+Without it the server's
+.IR portmap (8)
+is asked.
+.TP
+.BI mountport= n
+The port of the server's mountd, in the same way.
+.TP
+.BR ro , " nosuid" , " nodev" , " noexec" , " sync"
+and the others that
+.IR mount (8)
+has for every file system.
+.TP
+.BR hard , " intr" , " tcp" , " nfsv3"
+are accepted, as every mount is like this.
+.RE
+.SH "WHEN THE SYSTEM STARTS"
+.B /etc/rc
+mounts the directories that
+.B /etc/fstab
+lists, when the network is up.
+An entry is like this one:
+.PP
+.RS
+.nf
+myserver:/export/home	/home	nfs	rw,bg	0	0
+.fi
+.RE
+.PP
+With
+.B bg
+the system does not wait at start-up for a server that is down.
+If
+.B myserver
+is not in
+.BR /etc/hosts ,
+its name server must be one on another machine.
+.SH CACHING
+What the server says about a file is believed for 5 to 60 seconds,
+longer the longer the file has not changed.
+So a change that another machine makes may be seen here that much later.
+A file that is opened is always checked with the server first.
+.PP
+What a program writes is on the server when the program closes the file or
+calls
+.IR fsync (2),
+and after 30 seconds at the latest.
+.I Close
+returns an error if the server could not store the data.
+.PP
+A file that is removed while a program here has it open gets a name that
+begins with
+.BR .nfs ,
+and is removed when the last program closes it.
+.SH FILES
+.TP 20
+/dev/nfs0 to /dev/nfs3
+one for each mount
+.TP
+/usr/adm/daemonlog
+what
+.I mount_nfs
+has to say once it is in the background
+.SH "SEE ALSO"
+nfs(4),
+fstab(5),
+mount(8),
+umount(8)
+.SH DIAGNOSTICS
+.TP
+mountd: Permission denied
+The server does not let this machine mount the directory, or has no such
+directory.
+.TP
+portmap: Connection refused
+The server has no portmap running, and so most likely no NFS.
+.TP
+\&...: not responding
+The server has stopped answering.
+``Is alive again'' follows when it answers.
+.SH BUGS
+The system can have 4 directories mounted at a time.
+.PP
+.IR Getwd (3),
+and so
+.IR pwd (1),
+can look at every directory next to the ones it passes on its way up, and
+wait for a server that is down because its directory is among them.
+A mount point in a directory of its own, such as
+.BR /net/home ,
+avoids that.
+.PP
+Names of more than 63 characters are left out of a directory's list, and
+those with characters that are not ASCII are listed but cannot be opened.
+.PP
+The system sees at most the first 2 gigabytes of a file.
+.PP
+Locks made with
+.IR flock (2)
+hold only among the programs of this machine.
+.PP
+Without
+.BR no_root_squash ,
+as Linux calls it, a server treats root as a user with no rights, and root
+may find less allowed than other users.
+.PP
+If
+.I mount_nfs
+is killed, every use of the files fails with ``Input/output error''.
+Unmount the directory and mount it again.

@@ -218,11 +218,10 @@ main(argc, argv)
 		/*
 		 * If -t flag has not been specified, and spec contains either
 		 * a ':' or a '@' then assume that an NFS filesystem is being
-		 * specified ala Sun.  Since 2BSD does not support nfs an 
-		 * error is declared here rather than from mountfs().
+		 * specified ala Sun.
 		 */
 		if (vfslist == NULL && strpbrk(argv[0], ":@") != NULL)
-			err(1, "nfs not supported");
+			vfstype = "nfs";		/* 80286: mount_nfs(8) */
 		rval = mountfs(vfstype,
 		    argv[0], argv[1], init_flags, options, (char *)NULL);
 		break;
@@ -304,6 +303,8 @@ mountfs(vfstype, spec, name, flags, options, mntopts)
 		edir = edirs;
 		do {
 			(void)sprintf(execname, "%s/mount_%s", *edir, vfstype);
+			/* 80286: as in FreeBSD, for ps and the messages */
+			argv[0] = rindex(execname, '/') + 1;
 			execv(execname, (char **)argv);
 			if (errno != ENOENT)
 				warn("exec %s for %s", execname, name);
