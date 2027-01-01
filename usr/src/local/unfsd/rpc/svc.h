@@ -41,8 +41,7 @@
 
 #ifndef _RPC_SVC_H
 #define _RPC_SVC_H
-#include <sys/cdefs.h>
-#include <poll.h>
+#include <sys/select.h>
 
 /*
  * This interface must manage two items concerning remote procedure calling:
@@ -95,7 +94,7 @@ typedef struct __rpc_svcxprt {
 		/* destroy this struct */
 		void	(*xp_destroy)(struct __rpc_svcxprt *);
 	} *xp_ops;
-	socklen_t	xp_addrlen;	 /* length of remote address */
+	int	xp_addrlen;	 /* length of remote address */
 	struct sockaddr_in xp_raddr;	 /* remote address */
 	struct opaque_auth xp_verf;	 /* raw response verifier */
 	caddr_t		xp_p1;		 /* private */
@@ -150,9 +149,9 @@ typedef struct __rpc_svcxprt {
  * Service request
  */
 struct svc_req {
-	u_int32_t	rq_prog;	/* service program number */
-	u_int32_t	rq_vers;	/* service protocol version */
-	u_int32_t	rq_proc;	/* the desired procedure */
+	u_long	rq_prog;	/* service program number */
+	u_long	rq_vers;	/* service protocol version */
+	u_long	rq_proc;	/* the desired procedure */
 	struct opaque_auth rq_cred;	/* raw creds from the wire */
 	caddr_t		rq_clntcred;	/* read only cooked cred */
 	SVCXPRT	*rq_xprt;		/* associated transport */
@@ -169,10 +168,8 @@ struct svc_req {
  *	void (*dispatch)();
  *	int protocol;    like TCP or UDP, zero means do not register 
  */
-__BEGIN_DECLS
 extern bool_t	svc_register(SVCXPRT *, unsigned long, unsigned long,
 		    void (*)(struct svc_req *, SVCXPRT *), int);
-__END_DECLS
 
 /*
  * Service un-registration
@@ -181,9 +178,7 @@ __END_DECLS
  *	unsigned long prog;
  *	unsigned long vers;
  */
-__BEGIN_DECLS
 extern void	svc_unregister(unsigned long, unsigned long);
-__END_DECLS
 
 /*
  * Transport registration.
@@ -191,9 +186,7 @@ __END_DECLS
  * xprt_register(xprt)
  *	SVCXPRT *xprt;
  */
-__BEGIN_DECLS
 extern void	xprt_register(SVCXPRT *);
-__END_DECLS
 
 /*
  * Transport un-register
@@ -201,9 +194,7 @@ __END_DECLS
  * xprt_unregister(xprt)
  *	SVCXPRT *xprt;
  */
-__BEGIN_DECLS
 extern void	xprt_unregister(SVCXPRT *);
-__END_DECLS
 
 
 
@@ -234,7 +225,6 @@ __END_DECLS
  * deadlock the caller and server processes!
  */
 
-__BEGIN_DECLS
 extern bool_t	svc_sendreply(SVCXPRT *, xdrproc_t, char *);
 extern void	svcerr_decode(SVCXPRT *);
 extern void	svcerr_weakauth(SVCXPRT *);
@@ -243,44 +233,21 @@ extern void	svcerr_progvers(SVCXPRT *, unsigned long, unsigned long);
 extern void	svcerr_auth(SVCXPRT *, enum auth_stat);
 extern void	svcerr_noprog(SVCXPRT *);
 extern void	svcerr_systemerr(SVCXPRT *);
-__END_DECLS
     
 /*
  * Lowest level dispatching -OR- who owns this process anyway.
  * Somebody has to wait for incoming requests and then call the correct
  * service routine.  The routine svc_run does infinite waiting; i.e.,
- * svc_run never returns.
- * Since another (co-existent) package may wish to selectively wait for
- * incoming calls or other events outside of the rpc architecture, the
- * routine svc_getreq is provided.  It must be passed readfds, the
- * "in-place" results of a select system call (see select, section 2).
+ * svc_run never returns.  A program that has other work to do calls
+ * select with svc_fdset and then svc_getreqset.
+ *
+ * 80286: a process has at most FD_SETSIZE files, so svc_fdset holds them
+ * all, and OpenBSD's table for poll is not needed.
  */
-
-/*
- * Global keeper of rpc service descriptors in use
- * dynamic; must be inspected before each call to select 
- */
-#include <sys/select.h>			/* for fd_set */
 extern fd_set svc_fdset;
-#define svc_fds svc_fdset.fds_bits[0]	/* compatibility */
-extern struct pollfd *svc_pollfd;
-extern int svc_max_pollfd;
-extern int svc_maxfd;			/* non-standard */
 
-/*
- * a small program implemented by the svc_rpc implementation itself;
- * also see clnt.h for protocol numbers.
- */
-extern void rpctest_service();				/* XXX relic? */
-
-__BEGIN_DECLS
-extern void	svc_getreq(int);
-extern void	svc_getreq_common(int);
-extern void	svc_getreq_poll(struct pollfd *, const int);
 extern void	svc_getreqset(fd_set *);
-extern void	svc_getreqset2(fd_set *, int);
 extern void	svc_run(void);
-__END_DECLS
 
 /*
  * Socket to use on svcxxx_create call to get default socket
@@ -292,35 +259,24 @@ __END_DECLS
  */
 
 /*
- * Memory based rpc for testing and timing.
- */
-__BEGIN_DECLS
-extern SVCXPRT *svcraw_create(void);
-__END_DECLS
-
-
-/*
  * Udp based rpc.
  */
-__BEGIN_DECLS
 extern SVCXPRT *svcudp_create(int);
 extern SVCXPRT *svcudp_bufcreate(int, unsigned int, unsigned int);
-extern int svcudp_enablecache(SVCXPRT *, u_long);
-__END_DECLS
 
 
 /*
  * Tcp based rpc.
  */
-__BEGIN_DECLS
 extern SVCXPRT *svctcp_create(int, unsigned int, unsigned int);
-__END_DECLS
 
 /*
- * Fd based rpc.
+ * 80286: the buffers that all the TCP connections share.  The first
+ * SVCTCP_ARGSIZE bytes of svctcp_inbuf hold the request.  If the request
+ * is no longer than that, the rest of the buffer is free until the reply
+ * has been sent.
  */
-__BEGIN_DECLS
-extern SVCXPRT *svcfd_create(int, unsigned int, unsigned int);
-__END_DECLS
+#define SVCTCP_ARGSIZE	1024
+extern char *svctcp_inbuf;
 
 #endif /* !_RPC_SVC_H */

@@ -46,12 +46,11 @@
 #include <rpc/rpc.h>
 #include <rpc/pmap_clnt.h>
 
-static SVCXPRT **xports;
-static int xportssize;
+int __xprt_register(SVCXPRT *);
+
+static SVCXPRT *xports[FD_SETSIZE];
 
 #define	RQCRED_SIZE	400		/* this size is excessive */
-
-#define max(a, b) (a > b ? a : b)
 
 /*
  * The services list
@@ -67,15 +66,6 @@ static struct svc_callout {
 } *svc_head;
 
 static struct svc_callout *svc_find(u_long, u_long, struct svc_callout **);
-static int svc_fd_insert(int);
-static int svc_fd_remove(int);
-
-int __svc_fdsetsize = FD_SETSIZE;
-fd_set *__svc_fdset = &svc_fdset;
-static int svc_pollfd_size;		/* number of slots in svc_pollfd */
-static int svc_used_pollfd;		/* number of used slots in svc_pollfd */
-static int *svc_pollfd_freelist;	/* svc_pollfd free list */
-static int svc_max_free;		/* number of used slots in free list */
 
 /* ***************  SVCXPRT related stuff **************** */
 
@@ -91,178 +81,19 @@ xprt_register(SVCXPRT *xprt)
 
 /*
  * Activate a transport handle.
+ * 80286: a process has at most FD_SETSIZE files, so there is a slot for
+ * each.
  */
 int
 __xprt_register(SVCXPRT *xprt)
 {
 	int sock = xprt->xp_sock;
 
-	if (xports == NULL || sock + 1 > xportssize) {
-		SVCXPRT **xp;
-		int size = FD_SETSIZE;
-
-		while (sock + 1 > size)
-			size += FD_SETSIZE;
-		xp = calloc(size, sizeof(SVCXPRT *));
-		if (xp == NULL)
-			return (0);
-		if (xports) {
-			memcpy(xp, xports, xportssize * sizeof(SVCXPRT *));
-			free(xports);
-		}
-		xportssize = size;
-		xports = xp;
-	}
-
-	if (!svc_fd_insert(sock))
+	if (sock < 0 || sock >= FD_SETSIZE)
 		return (0);
 	xports[sock] = xprt;
-
+	FD_SET(sock, &svc_fdset);
 	return (1);
-}
-
-/*
- * Insert a socket into svc_pollfd, svc_fdset and __svc_fdset.
- * If we are out of space, we allocate ~128 more slots than we
- * need now for future expansion.
- * We try to keep svc_pollfd well packed (no holes) as possible
- * so that poll(2) is efficient.
- */
-static int
-svc_fd_insert(int sock)
-{
-	int slot;
-
-	/*
-	 * Find a slot for sock in svc_pollfd; four possible cases:
-	 *  1) need to allocate more space for svc_pollfd
-	 *  2) there is an entry on the free list
-	 *  3) the free list is empty (svc_used_pollfd is the next slot)
-	 */
-	if (svc_pollfd == NULL || svc_used_pollfd == svc_pollfd_size) {
-		struct pollfd *pfd;
-		int new_size, *new_freelist;
-
-		new_size = svc_pollfd ? svc_pollfd_size + 128 : FD_SETSIZE;
-		pfd = reallocarray(svc_pollfd, new_size, sizeof(*svc_pollfd));
-		if (pfd == NULL)
-			return (0);			/* no changes */
-		new_freelist = realloc(svc_pollfd_freelist, new_size / 2);
-		if (new_freelist == NULL) {
-			free(pfd);
-			return (0);			/* no changes */
-		}
-		svc_pollfd = pfd;
-		svc_pollfd_size = new_size;
-		svc_pollfd_freelist = new_freelist;
-		for (slot = svc_used_pollfd; slot < svc_pollfd_size; slot++) {
-			svc_pollfd[slot].fd = -1;
-			svc_pollfd[slot].events = svc_pollfd[slot].revents = 0;
-		}
-		slot = svc_used_pollfd;
-	} else if (svc_max_free != 0) {
-		/* there is an entry on the free list, use it */
-		slot = svc_pollfd_freelist[--svc_max_free];
-	} else {
-		/* nothing on the free list but we have room to grow */
-		slot = svc_used_pollfd;
-	}
-	if (sock + 1 > __svc_fdsetsize) {
-		fd_set *fds;
-		size_t bytes;
-
-		bytes = howmany(sock + 128, NFDBITS) * sizeof(fd_mask);
-		/* realloc() would be nicer but it gets tricky... */
-		if ((fds = (fd_set *)mem_alloc(bytes)) != NULL) {
-			memset(fds, 0, bytes);
-			memcpy(fds, __svc_fdset,
-			    howmany(__svc_fdsetsize, NFDBITS) * sizeof(fd_mask));
-			if (__svc_fdset != &svc_fdset)
-				free(__svc_fdset);
-			__svc_fdset = fds;
-			__svc_fdsetsize = bytes / sizeof(fd_mask) * NFDBITS;
-		}
-	}
-
-	svc_pollfd[slot].fd = sock;
-	svc_pollfd[slot].events = POLLIN;
-	svc_used_pollfd++;
-	if (svc_max_pollfd < slot + 1)
-		svc_max_pollfd = slot + 1;
-	if (sock < FD_SETSIZE)
-		FD_SET(sock, &svc_fdset);
-	if (sock < __svc_fdsetsize && __svc_fdset != &svc_fdset)
-		FD_SET(sock, __svc_fdset);
-	svc_maxfd = max(svc_maxfd, sock);
-
-	return (1);
-}
-
-/*
- * Remove a socket from svc_pollfd, svc_fdset and __svc_fdset.
- * Freed slots are placed on the free list.  If the free list fills
- * up, we compact svc_pollfd (free list size == svc_pollfd_size /2).
- */
-static int
-svc_fd_remove(int sock)
-{
-	int slot;
-
-	if (svc_pollfd == NULL)
-		return (0);
-
-	for (slot = 0; slot < svc_max_pollfd; slot++) {
-		if (svc_pollfd[slot].fd == sock) {
-			svc_pollfd[slot].fd = -1;
-			svc_pollfd[slot].events = svc_pollfd[slot].revents = 0;
-			svc_used_pollfd--;
-			if (sock < FD_SETSIZE)
-				FD_CLR(sock, &svc_fdset);
-			if (sock < __svc_fdsetsize && __svc_fdset != &svc_fdset)
-				FD_CLR(sock, __svc_fdset);
-			if (sock == svc_maxfd) {
-				for (svc_maxfd--; svc_maxfd >= 0; svc_maxfd--)
-					if (xports[svc_maxfd])
-						break;
-			}
-			if (svc_max_free == svc_pollfd_size / 2) {
-				int i, j;
-
-				/*
-				 * Out of space in the free list; this means
-				 * that svc_pollfd is half full.  Pack things
-				 * such that svc_max_pollfd == svc_used_pollfd
-				 * and svc_pollfd_freelist is empty.
-				 */
-				for (i = svc_used_pollfd, j = 0;
-				    i < svc_max_pollfd && j < svc_max_free; i++) {
-					if (svc_pollfd[i].fd == -1)
-						continue;
-					/* be sure to use a low-numbered slot */
-					while (svc_pollfd_freelist[j] >=
-					    svc_used_pollfd)
-						j++;
-					svc_pollfd[svc_pollfd_freelist[j++]] =
-					    svc_pollfd[i];
-					svc_pollfd[i].fd = -1;
-					svc_pollfd[i].events =
-					    svc_pollfd[i].revents = 0;
-				}
-				svc_max_pollfd = svc_used_pollfd;
-				svc_max_free = 0;
-				/* could realloc if svc_pollfd_size is big */
-			} else {
-				/* trim svc_max_pollfd from the end */
-				while (svc_max_pollfd > 0 &&
-				    svc_pollfd[svc_max_pollfd - 1].fd == -1)
-					svc_max_pollfd--;
-			}
-			svc_pollfd_freelist[svc_max_free++] = slot;
-
-			return (1);
-		}
-	}
-	return (0);		/* not found, shouldn't happen */
 }
 
 /*
@@ -273,12 +104,11 @@ xprt_unregister(SVCXPRT *xprt)
 { 
 	int sock = xprt->xp_sock;
 
-	if (xports[sock] == xprt) {
+	if (sock >= 0 && sock < FD_SETSIZE && xports[sock] == xprt) {
 		xports[sock] = NULL;
-		svc_fd_remove(sock);
+		FD_CLR(sock, &svc_fdset);
 	}
 }
-DEF_WEAK(xprt_unregister);
 
 
 /* ********************** CALLOUT list related stuff ************* */
@@ -316,7 +146,6 @@ pmap_it:
 	}
 	return (TRUE);
 }
-DEF_WEAK(svc_register);
 
 /*
  * Remove a service program from the callout list.
@@ -378,7 +207,6 @@ svc_sendreply(SVCXPRT *xprt, xdrproc_t xdr_results, caddr_t xdr_location)
 	rply.acpted_rply.ar_results.proc = xdr_results;
 	return (SVC_REPLY(xprt, &rply)); 
 }
-DEF_WEAK(svc_sendreply);
 
 /*
  * No procedure error reply
@@ -409,7 +237,6 @@ svcerr_decode(SVCXPRT *xprt)
 	rply.acpted_rply.ar_stat = GARBAGE_ARGS;
 	SVC_REPLY(xprt, &rply); 
 }
-DEF_WEAK(svcerr_decode);
 
 /*
  * Some system error
@@ -440,7 +267,6 @@ svcerr_auth(SVCXPRT *xprt, enum auth_stat why)
 	rply.rjcted_rply.rj_why = why;
 	SVC_REPLY(xprt, &rply);
 }
-DEF_WEAK(svcerr_auth);
 
 /*
  * Auth too weak error reply
@@ -466,7 +292,6 @@ svcerr_noprog(SVCXPRT *xprt)
 	rply.acpted_rply.ar_stat = PROG_UNAVAIL;
 	SVC_REPLY(xprt, &rply);
 }
-DEF_WEAK(svcerr_noprog);
 
 /*
  * Program version mismatch error reply
@@ -484,7 +309,6 @@ svcerr_progvers(SVCXPRT *xprt, u_long low_vers, u_long high_vers)
 	rply.acpted_rply.ar_vers.high = high_vers;
 	SVC_REPLY(xprt, &rply);
 }
-DEF_WEAK(svcerr_progvers);
 
 /* ******************* SERVER INPUT STUFF ******************* */
 
@@ -504,55 +328,31 @@ DEF_WEAK(svcerr_progvers);
  * is mallocated in kernel land.
  */
 
-void
-svc_getreq(int rdfds)
-{
-	int bit;
-
-	for (; (bit = ffs(rdfds)); rdfds ^= (1 << (bit - 1)))
-		svc_getreq_common(bit - 1);
-}
-DEF_WEAK(svc_getreq);
+static void svc_getreq_common(int);
 
 void
 svc_getreqset(fd_set *readfds)
 {
-	svc_getreqset2(readfds, FD_SETSIZE);
+	int sock;
+
+	for (sock = 0; sock < FD_SETSIZE; sock++)
+		if (FD_ISSET(sock, readfds))
+			svc_getreq_common(sock);
 }
 
 void
-svc_getreqset2(fd_set *readfds, int width)
+svc_run(void)
 {
-	fd_mask mask, *maskp;
-	int bit, sock;
+	fd_set readfds;
 
-	maskp = readfds->fds_bits;
-	for (sock = 0; sock < width; sock += NFDBITS) {
-		for (mask = *maskp++; (bit = ffs(mask));
-		    mask ^= (1 << (bit - 1)))
-			svc_getreq_common(sock + bit - 1);
+	for (;;) {
+		readfds = svc_fdset;
+		if (select(FD_SETSIZE, &readfds, NULL, NULL, NULL) > 0)
+			svc_getreqset(&readfds);
 	}
 }
-DEF_WEAK(svc_getreqset2);
 
-void
-svc_getreq_poll(struct pollfd *pfd, const int nready)
-{
-	int i, n;
-
-	for (n = nready, i = 0; n > 0; i++) {
-		if (pfd[i].fd == -1)
-			continue;
-		if (pfd[i].revents != 0)
-			n--;
-		if ((pfd[i].revents & (POLLIN | POLLHUP)) == 0)
-			continue;
-		svc_getreq_common(pfd[i].fd);
-	}
-}
-DEF_WEAK(svc_getreq_poll);
-
-void
+static void
 svc_getreq_common(int fd)
 {
 	enum xprt_stat stat;
@@ -562,7 +362,7 @@ svc_getreq_common(int fd)
 	u_long high_vers;
 	struct svc_req r;
 	SVCXPRT *xprt;
-	char cred_area[2*MAX_AUTH_BYTES + RQCRED_SIZE];
+	static char cred_area[2*MAX_AUTH_BYTES + RQCRED_SIZE];
 
 	msg.rm_call.cb_cred.oa_base = cred_area;
 	msg.rm_call.cb_verf.oa_base = &(cred_area[MAX_AUTH_BYTES]);
@@ -624,4 +424,3 @@ svc_getreq_common(int fd)
 		}
 	} while (stat == XPRT_MOREREQS);
 }
-DEF_WEAK(svc_getreq_common);

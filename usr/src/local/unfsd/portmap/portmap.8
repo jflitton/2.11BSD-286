@@ -30,61 +30,67 @@
 .\"
 .\"     from: @(#)portmap.8	5.3 (Berkeley) 3/16/91
 .\"
-.Dd $Mdocdate: March 3 2019 $
-.Dt PORTMAP 8
-.Os
-.Sh NAME
-.Nm portmap
-.Nd Internet protocol port to RPC program number mapper
-.Sh SYNOPSIS
-.Nm portmap
-.Op Fl d
-.Sh DESCRIPTION
-.Nm portmap
+.\" 80286: in the macros of 2.11BSD's manual.
+.\"
+.TH PORTMAP 8 "January 1, 2027"
+.UC 4
+.SH NAME
+portmap \- Internet protocol port to RPC program number mapper
+.SH SYNOPSIS
+.B /usr/local/portmap
+[
+.B \-d
+]
+.SH DESCRIPTION
+.I Portmap
 is a server that converts RPC program numbers into Internet
 protocol port numbers.
 It must be running in order to make RPC calls.
-.Pp
+.PP
 When an RPC server is started, it will tell
-.Nm portmap
+.I portmap
 what port number it is listening to, and what RPC
 program numbers it is prepared to serve.
 When a client wishes to make an RPC
 call to a given program number,
 it will first contact
-.Nm portmap
+.I portmap
 on the server machine to determine
 the port number where RPC packets should be sent.
-.Pp
-.Nm portmap
+.PP
+.I Portmap
 must be started before any RPC servers are invoked.
-.Pp
-Normally
-.Nm portmap
-forks and dissociates itself from the terminal
-like any other daemon.
-.Nm portmap
-then logs errors using
-.Xr syslog 3 .
-.Pp
-The options are as follows:
-.Bl -tag -width Ds
-.It Fl d
-(debug) prevents
-.Nm portmap
-from running as a daemon,
-and causes errors and debugging information
-to be printed to the standard error output.
-.El
-.Sh SEE ALSO
-.Xr inetd 8 ,
-.Xr rpcinfo 8
-.Sh HISTORY
+The one server here is
+.IR unfsd (8),
+and
+.B /etc/rc
+starts both if
+.B /etc/rc.conf
+has the line
+.BR unfsd=YES .
+.PP
+Once it has port 111, over TCP and UDP,
+.I portmap
+goes into the background and becomes the user
+.BR nobody .
+It then logs errors using
+.IR syslog (3).
+Only a program on this machine can change its list of servers.
+.PP
+The option is:
+.TP 10
+.B \-d
+Stay in the foreground, and write errors and debugging information to
+the terminal too.
+.SH "SEE ALSO"
+inetd(8), unfsd(8)
+.SH HISTORY
 The
-.Nm
-command appeared in
-.Bx 4.3 .
-.Sh BUGS
+.I portmap
+command appeared in 4.3BSD.
+.SH BUGS
 If
-.Nm portmap
+.I portmap
 crashes, all servers must be restarted.
+.PP
+It does not make calls for its clients (CALLIT), as Sun's does.

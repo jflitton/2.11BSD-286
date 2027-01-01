@@ -1,40 +1,15 @@
-
 /*
  * UNFS3 NFS protocol procedures
  * (C) 2004, Pascal Schmidt
- * Copyright 2014 Karl Mikaelsson <derfian@cendio.se> for Cendio AB
  * see file LICENSE for license details
  */
 
 #include "config.h"
 
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/param.h>		       /* needed for statfs() on NetBSD */
-#ifdef HAVE_SYS_MOUNT_H
-#include <sys/mount.h>		       /* dito */
-#endif
-#ifdef HAVE_SYS_VMOUNT_H
-#include <sys/vmount.h>		       /* AIX */
-#endif
-#include <rpc/rpc.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <utime.h>
-#ifndef WIN32
+#include <sys/mount.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/un.h>
-#endif				       /* WIN32 */
-
-#if HAVE_STATVFS == 1
-# include <sys/statvfs.h>
-#else
-# define statvfs statfs
-#endif
 
 #include "nfs.h"
 #include "mount.h"
@@ -46,57 +21,84 @@
 #include "error.h"
 #include "fd_cache.h"
 #include "daemon.h"
-#include "backend.h"
-#include "Config/exports.h"
-#include "Extras/cluster.h"
+#include "exports.h"
+
+/* 80286: where the data of a reply is made, see rpc/svc.h */
+#define DATA_BUF (svctcp_inbuf + SVCTCP_ARGSIZE)
+
+/*
+ * decompose filehandle and switch user if permitted access
+ * otherwise return NULL and the error status
+ */
+static char *prepare(nfs_fh3 *nfh, struct svc_req *rqstp, nfsstat3 *status)
+{
+    char *path;
+
+    fh_cache_start();
+    switch_to_root();
+    path = fh_decomp(*nfh);
+    if (path == NULL)
+        *status = fh_decode(*nfh) ? NFS3ERR_STALE : NFS3ERR_BADHANDLE;
+    else if (exports_options(path, rqstp) == -1) {
+        *status = NFS3ERR_ACCES;
+        path = NULL;
+    } else
+        switch_user(rqstp);
+    return path;
+}
 
 /*
  * decompose filehandle and switch user if permitted access
  * otherwise zero result structure and return with error status
  */
 #define PREP(p,f) do {						\
-                      unfs3_fh_t fh = fh_decode(&f); \
-                      switch_to_root();				\
-                      p = fh_decomp(f);				\
-                      if (exports_options(p, rqstp, NULL, NULL) == -1) { \
+                      nfsstat3 prep_status;			\
+                      p = prepare(&f, rqstp, &prep_status);	\
+                      if (p == NULL) {				\
                           memset(&result, 0, sizeof(result));	\
-                          if (p)				\
-                              result.status = NFS3ERR_ACCES;	\
-                          else					\
-                              result.status = NFS3ERR_STALE;	\
+                          result.status = prep_status;		\
                           return &result;			\
                       }						\
-                      if (fh.pwhash != export_password_hash) { \
-                          memset(&result, 0, sizeof(result));	\
-                          result.status = NFS3ERR_STALE;        \
-                          return &result;                       \
-                      }                                         \
-                      switch_user(rqstp);			\
                   } while (0)
+
+/*
+ * 80286: the same for the second filehandle of RENAME and LINK.  It must be
+ * exported with the same options as the first.
+ */
+static char *prepare_second(nfs_fh3 *nfh, struct svc_req *rqstp,
+                            nfsstat3 *status)
+{
+    char *path;
+
+    switch_to_root();
+    path = fh_decomp(*nfh);
+    if (path == NULL)
+        *status = fh_decode(*nfh) ? NFS3ERR_STALE : NFS3ERR_BADHANDLE;
+    else if ((*status = exports_compat(path, rqstp)) != NFS3_OK)
+        path = NULL;
+    else
+        switch_user(rqstp);
+    return path;
+}
 
 /*
  * cat an object name onto a path, checking for illegal input
  */
-nfsstat3 cat_name(const char *path, const char *name, char *result)
+static nfsstat3 cat_name(const char *path, const char *name, char *result)
 {
     char *last;
-
-    if (!path)
-        return NFS3ERR_STALE;
-
-    if (!name)
-        return NFS3ERR_ACCES;
+    u_int len;
 
     if (name[0] == 0 || strchr(name, '/') != NULL)
         return NFS3ERR_ACCES;
 
-    if (strlen(path) + strlen(name) + 2 > NFS_MAXPATHLEN)
+    len = strlen(name);
+    if (len > NFS_MAXNAMLEN || strlen(path) + len + 2 > NFS_MAXPATHLEN)
         return NFS3ERR_NAMETOOLONG;
 
-    if (strcmp(name, ".") == 0) {
-        strcpy(result, path);
+    strcpy(result, path);
+    if (strcmp(name, ".") == 0)
         return NFS3_OK;
-    }
 
     /*
      * Irix clients do lookups for .. and then use the
@@ -104,21 +106,39 @@ nfsstat3 cat_name(const char *path, const char *name, char *result)
      * to get filehandles that fh_decomp_raw will refuse to
      * resolve. Export list handling will also get very
      * confused if we allow such filehandles.
+     *
+     * 80286: there is nothing above the exported directory.
      */
     if (strcmp(name, "..") == 0) {
-        last = strrchr(path, '/');
-        if (!last || last == path)
-            strcpy(result, "/");
-        else {
+        if (strcmp(path, export_path) != 0) {
+            last = strrchr(result, '/');
+            if (last == result)
+                last++;
             *last = 0;
-            strcpy(result, path);
-            *last = '/';
         }
         return NFS3_OK;
     }
 
-    sprintf(result, "%s/%s", path, name);
+    if (strcmp(path, "/") != 0)
+        strcat(result, "/");
+    strcat(result, name);
     return NFS3_OK;
+}
+
+/*
+ * 80286: the same for a name to be created, removed or changed in the
+ * directory whose handle was decoded last.  It needs an export with rw and
+ * cannot be . or ..
+ */
+static nfsstat3 cat_entry(const char *path, const char *name, char *result)
+{
+    if (exports_rw() != NFS3_OK)
+        return exports_rw();
+    if (!S_ISDIR(st_cache.st_mode))
+        return NFS3ERR_NOTDIR;
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+        return NFS3ERR_INVAL;
+    return cat_name(path, name, result);
 }
 
 void *nfsproc3_null_3_svc(U(void *argp), U(struct svc_req *rqstp))
@@ -136,7 +156,7 @@ GETATTR3res *nfsproc3_getattr_3_svc(GETATTR3args * argp,
     post_op_attr post;
 
     PREP(path, argp->object);
-    post = get_post_cached(rqstp);
+    post = get_post_cached();
 
     result.status = NFS3_OK;
     result.GETATTR3res_u.resok.obj_attributes =
@@ -148,16 +168,12 @@ GETATTR3res *nfsproc3_getattr_3_svc(GETATTR3args * argp,
 /*
  * check ctime guard for SETATTR procedure
  */
-static nfsstat3 in_sync(sattrguard3 guard, pre_op_attr pre)
+static nfsstat3 in_sync(const sattrguard3 *guard)
 {
-    if (!pre.attributes_follow)
-        return NFS3ERR_STALE;
-
-    if (!guard.check)
+    if (!guard->check)
         return NFS3_OK;
 
-    if (guard.sattrguard3_u.obj_ctime.seconds !=
-        pre.pre_op_attr_u.attributes.ctime.seconds)
+    if (guard->sattrguard3_u.obj_ctime.seconds != (uint32) st_cache.st_ctime)
         return NFS3ERR_NOT_SYNC;
 
     return NFS3_OK;
@@ -167,19 +183,18 @@ SETATTR3res *nfsproc3_setattr_3_svc(SETATTR3args * argp,
                                     struct svc_req * rqstp)
 {
     static SETATTR3res result;
-    pre_op_attr pre;
     char *path;
 
     PREP(path, argp->object);
-    pre = get_pre_cached();
-    result.status = join(in_sync(argp->guard, pre), exports_rw());
+    result.SETATTR3res_u.resok.obj_wcc.before = get_pre_cached();
+    result.status = join(in_sync(&argp->guard), exports_rw());
 
     if (result.status == NFS3_OK)
-        result.status = set_attr(path, argp->object, argp->new_attributes);
+        result.status = set_attr(path, &st_cache, &argp->new_attributes,
+                                 rqstp);
 
     /* overlaps with resfail */
-    result.SETATTR3res_u.resok.obj_wcc.before = pre;
-    result.SETATTR3res_u.resok.obj_wcc.after = get_post_stat(path, rqstp);
+    result.SETATTR3res_u.resok.obj_wcc.after = get_post_stat(path);
 
     return &result;
 }
@@ -188,37 +203,36 @@ LOOKUP3res *nfsproc3_lookup_3_svc(LOOKUP3args * argp, struct svc_req * rqstp)
 {
     static LOOKUP3res result;
     unfs3_fh_t *fh;
-    static char fhbuf[FH_MAXBUF];
     char *path;
     char obj[NFS_MAXPATHLEN];
-    backend_statstruct buf;
-    int res;
-    uint32 gen;
+    struct stat buf;
 
     PREP(path, argp->what.dir);
-    result.status = cat_name(path, argp->what.name, obj);
-
-    cluster_lookup(obj, rqstp, &result.status);
+    if (S_ISDIR(st_cache.st_mode))
+        result.status = cat_name(path, argp->what.name, obj);
+    else
+        result.status = NFS3ERR_NOTDIR;
 
     if (result.status == NFS3_OK) {
-        res = backend_lstat(obj, &buf);
-        if (res == -1)
-            result.status = lookup_err();
-        else {
+        if (lstat(obj, &buf) == -1) {
+            /* 80286: EINVAL is for a name with a byte above 0177, which no
+               file can have */
+            if (errno == EINVAL)
+                errno = ENOENT;
+            result.status = name_err();
+        } else {
             if (strcmp(argp->what.name, ".") == 0 ||
                 strcmp(argp->what.name, "..") == 0) {
-                fh = fh_comp_ptr(obj, rqstp, 0);
+                switch_to_root();
+                fh = fh_comp(obj, FH_ANY);
             } else {
-                gen = backend_get_gen(buf, FD_NONE, obj);
-                fh = fh_extend(argp->what.dir, buf.st_dev, buf.st_ino, gen);
+                fh = fh_extend(argp->what.dir, &buf);
                 fh_cache_add(buf.st_dev, buf.st_ino, obj);
             }
 
             if (fh) {
-                result.LOOKUP3res_u.resok.object = fh_encode(fh, fhbuf);
-                fix_dir_times(obj, &buf);
-                result.LOOKUP3res_u.resok.obj_attributes =
-                    get_post_buf(buf, rqstp);
+                result.LOOKUP3res_u.resok.object = fh_encode(fh);
+                result.LOOKUP3res_u.resok.obj_attributes = get_post_buf(&buf);
             } else {
                 /* path was too long */
                 result.status = NFS3ERR_NAMETOOLONG;
@@ -227,7 +241,7 @@ LOOKUP3res *nfsproc3_lookup_3_svc(LOOKUP3args * argp, struct svc_req * rqstp)
     }
 
     /* overlaps with resfail */
-    result.LOOKUP3res_u.resok.dir_attributes = get_post_stat(path, rqstp);
+    result.LOOKUP3res_u.resok.dir_attributes = get_post_cached();
 
     return &result;
 }
@@ -236,42 +250,33 @@ ACCESS3res *nfsproc3_access_3_svc(ACCESS3args * argp, struct svc_req * rqstp)
 {
     static ACCESS3res result;
     char *path;
-    post_op_attr post;
-    mode_t mode;
+    int may;
     int newaccess = 0;
 
     PREP(path, argp->object);
-    post = get_post_cached(rqstp);
-    mode = post.post_op_attr_u.attributes.mode;
+    may = file_access(&st_cache, rqstp);
 
-    if (access(path, R_OK) != -1)
+    if (may & MAY_READ)
         newaccess |= ACCESS3_READ;
 
-    if (access(path, W_OK) != -1)
+    if ((may & MAY_WRITE) && exports_rw() == NFS3_OK)
         newaccess |= ACCESS3_MODIFY | ACCESS3_EXTEND;
 
-    if (access(path, X_OK) != -1) {
+    /* adjust if directory */
+    if (S_ISDIR(st_cache.st_mode)) {
+        if (may & MAY_EXEC)
+            newaccess |= ACCESS3_LOOKUP;
+        if (newaccess & ACCESS3_MODIFY)
+            newaccess |= ACCESS3_DELETE;
+    } else if (may & MAY_EXEC) {
         newaccess |= ACCESS3_EXECUTE;
         if (opt_readable_executables)
             newaccess |= ACCESS3_READ;
     }
 
-    /* root is allowed everything */
-    if (get_uid(rqstp) == 0)
-        newaccess |= ACCESS3_READ | ACCESS3_MODIFY | ACCESS3_EXTEND;
-
-    /* adjust if directory */
-    if (post.post_op_attr_u.attributes.type == NF3DIR) {
-        if (newaccess & (ACCESS3_READ | ACCESS3_EXECUTE))
-            newaccess |= ACCESS3_LOOKUP;
-        if (newaccess & ACCESS3_MODIFY)
-            newaccess |= ACCESS3_DELETE;
-        newaccess &= ~ACCESS3_EXECUTE;
-    }
-
     result.status = NFS3_OK;
     result.ACCESS3res_u.resok.access = newaccess & argp->access;
-    result.ACCESS3res_u.resok.obj_attributes = post;
+    result.ACCESS3res_u.resok.obj_attributes = get_post_cached();
 
     return &result;
 }
@@ -281,25 +286,23 @@ READLINK3res *nfsproc3_readlink_3_svc(READLINK3args * argp,
 {
     static READLINK3res result;
     char *path;
-    static char buf[NFS_MAXPATHLEN];
     int res;
 
     PREP(path, argp->symlink);
 
-    res = backend_readlink(path, buf, NFS_MAXPATHLEN - 1);
+    res = readlink(path, DATA_BUF, NFS_MAXPATHLEN - 1);
     if (res == -1)
-        result.status = readlink_err();
+        result.status = object_err();
     else {
         /* readlink does not NULL-terminate */
-        buf[res] = 0;
+        DATA_BUF[res] = 0;
 
         result.status = NFS3_OK;
-        result.READLINK3res_u.resok.data = buf;
+        result.READLINK3res_u.resok.data = DATA_BUF;
     }
 
     /* overlaps with resfail */
-    result.READLINK3res_u.resok.symlink_attributes =
-        get_post_stat(path, rqstp);
+    result.READLINK3res_u.resok.symlink_attributes = get_post_cached();
 
     return &result;
 }
@@ -308,65 +311,69 @@ READ3res *nfsproc3_read_3_svc(READ3args * argp, struct svc_req * rqstp)
 {
     static READ3res result;
     char *path;
-    int fd, res;
-    static char buf[NFS_MAXDATA_TCP + 1];
-    unsigned int maxdata;
-
-    if (get_socket_type(rqstp) == SOCK_STREAM)
-        maxdata = NFS_MAXDATA_TCP;
-    else
-        maxdata = NFS_MAXDATA_UDP;
+    int fd, res, may;
+    u_int count;
+    uint32 size;
 
     PREP(path, argp->file);
     result.status = is_reg();
 
-    /* handle reading of executables */
-    read_executable(rqstp, st_cache);
-
-    /* handle read of owned files */
-    read_by_owner(rqstp, st_cache);
-
-    /* if bigger than rtmax, truncate length */
-    if (argp->count > maxdata)
-        argp->count = maxdata;
-
-    if (result.status == NFS3_OK) {
-        fd = fd_open(path, argp->file, UNFS3_FD_READ, TRUE);
-        if (fd != -1) {
-            /* read one more to check for eof */
-            res = backend_pread(fd, buf, argp->count + 1, (off64_t)argp->offset);
-
-            /* eof if we could not read one more */
-            result.READ3res_u.resok.eof = (res <= (int64) argp->count);
-
-            /* close for real when hitting eof */
-            if (result.READ3res_u.resok.eof)
-                fd_close(fd, UNFS3_FD_READ, FD_CLOSE_REAL);
-            else {
-                fd_close(fd, UNFS3_FD_READ, FD_CLOSE_VIRT);
-                res--;
-            }
-
-            if (res >= 0) {
-                result.READ3res_u.resok.count = res;
-                result.READ3res_u.resok.data.data_len = res;
-                result.READ3res_u.resok.data.data_val = buf;
-            } else {
-                /* error during read() */
-
-                /* EINVAL means unreadable object */
-                if (errno == EINVAL)
-                    result.status = NFS3ERR_INVAL;
-                else
-                    result.status = NFS3ERR_IO;
-            }
-        } else
-            /* opening for read failed */
-            result.status = read_err();
+    /*
+     * handle reading of executables, and read of owned files: the client has
+     * checked the mode when the file was opened
+     */
+    may = file_access(&st_cache, rqstp);
+    if (result.status == NFS3_OK && !(may & MAY_READ)) {
+        if ((may & MAY_EXEC) || is_owner(st_cache.st_uid, rqstp))
+            switch_to_root();
+        else
+            result.status = NFS3ERR_ACCES;
     }
 
-    /* overlaps with resfail */
-    result.READ3res_u.resok.file_attributes = get_post_stat(path, rqstp);
+    /* if bigger than rtmax, truncate length */
+    count = argp->count > NFS_MAXDATA ? NFS_MAXDATA : (u_int) argp->count;
+
+    /* 80286: nor read past the end, which also is how eof is known */
+    size = st_cache.st_size;
+    if (argp->offset >= size)
+        count = 0;
+    else if (count > size - argp->offset)
+        count = size - argp->offset;
+
+    result.READ3res_u.resok.file_attributes = get_post_cached();
+    if (result.status == NFS3_OK) {
+        res = 0;
+        if (count != 0) {
+            fd = fd_open(path, &st_cache, UNFS3_FD_READ, TRUE);
+            if (fd == -1)
+                /* opening for read failed */
+                res = -1;
+            else {
+                lseek(fd, (off_t) argp->offset, L_SET);
+                res = read(fd, DATA_BUF, count);
+                if (res == -1) {
+                    result.status = object_err();
+                    fd_close(fd, UNFS3_FD_READ, FD_CLOSE_REAL);
+                    return &result;
+                }
+            }
+        } else
+            fd = -1;
+
+        if (res == -1)
+            result.status = object_err();
+        else {
+            result.READ3res_u.resok.count = res;
+            result.READ3res_u.resok.eof = argp->offset + res >= size;
+            result.READ3res_u.resok.data.data_len = res;
+            result.READ3res_u.resok.data.data_val = DATA_BUF;
+
+            /* close for real when hitting eof */
+            if (fd != -1)
+                fd_close(fd, UNFS3_FD_READ, result.READ3res_u.resok.eof ?
+                         FD_CLOSE_REAL : FD_CLOSE_VIRT);
+        }
+    }
 
     return &result;
 }
@@ -376,12 +383,29 @@ WRITE3res *nfsproc3_write_3_svc(WRITE3args * argp, struct svc_req * rqstp)
     static WRITE3res result;
     char *path;
     int fd, res, res_close;
+    u_int len = argp->data.data_len;
 
     PREP(path, argp->file);
+    result.WRITE3res_u.resok.file_wcc.before = get_pre_cached();
     result.status = join(is_reg(), exports_rw());
 
     /* handle write of owned files */
-    write_by_owner(rqstp, st_cache);
+    if (result.status == NFS3_OK &&
+        !(file_access(&st_cache, rqstp) & MAY_WRITE)) {
+        if (is_owner(st_cache.st_uid, rqstp))
+            switch_to_root();
+        else
+            result.status = NFS3ERR_ACCES;
+    }
+
+    /* 80286: the data must be what count says, and end within a file */
+    if (result.status == NFS3_OK) {
+        if (argp->count != len)
+            result.status = NFS3ERR_INVAL;
+        else if (argp->offset > MAXFILESIZE ||
+                 argp->offset + len > MAXFILESIZE)
+            result.status = NFS3ERR_FBIG;
+    }
 
     if (result.status == NFS3_OK) {
         /* We allow caching of the fd only for unstable writes. This is to
@@ -390,12 +414,17 @@ WRITE3res *nfsproc3_write_3_svc(WRITE3args * argp, struct svc_req * rqstp)
            fd will be removed from the cache by fd_close() below, so adding
            it to and removing it from the cache is just a waste of CPU cycles
          */
-        fd = fd_open(path, argp->file, UNFS3_FD_WRITE,
+        fd = fd_open(path, &st_cache, UNFS3_FD_WRITE,
                      (argp->stable == UNSTABLE));
         if (fd != -1) {
-            res =
-                backend_pwrite(fd, argp->data.data_val, argp->data.data_len,
-                               (off64_t)argp->offset);
+            res = 0;
+            if (len != 0) {
+                lseek(fd, (off_t) argp->offset, L_SET);
+                res = write(fd, argp->data.data_val, len);
+            }
+            if (res == -1)
+                result.status = object_err();
+            result.WRITE3res_u.resok.file_wcc.after = get_post_fd(fd);
 
             /* close for real if not UNSTABLE write */
             if (argp->stable == UNSTABLE)
@@ -412,229 +441,147 @@ WRITE3res *nfsproc3_write_3_svc(WRITE3args * argp, struct svc_req * rqstp)
                 result.WRITE3res_u.resok.committed = argp->stable;
                 memcpy(result.WRITE3res_u.resok.verf, wverf,
                        NFS3_WRITEVERFSIZE);
-            } else {
-                /* error during write or close */
-                result.status = write_write_err();
-            }
+            } else if (result.status == NFS3_OK)
+                /* error during close */
+                result.status = object_err();
+            return &result;
         } else
             /* could not open for writing */
-            result.status = write_open_err();
+            result.status = object_err();
     }
 
     /* overlaps with resfail */
-    result.WRITE3res_u.resok.file_wcc.before = get_pre_cached();
-    result.WRITE3res_u.resok.file_wcc.after = get_post_stat(path, rqstp);
+    result.WRITE3res_u.resok.file_wcc.after = get_post_stat(path);
 
     return &result;
 }
 
-/* seconds between 1970-01-01 and 1980-01-01 */
-static const unsigned FT80SEC = 315532800;
-
 /*
  * store verifier in atime and mtime
+ *
+ * 80286: a file here keeps all bits of both.  The sign bits are left out, as
+ * a time before 1970 confuses programs that see the file before the client
+ * has set its real times.
  */
-static int store_create_verifier(char *obj, createverf3 verf)
+static void create_verifier(createverf3 verf, struct timeval *stamps)
 {
-    char hashbuf[9];
-    uint32 hash;
-    struct timeval stamps[2];
-
-    /* FAT has a very limited number of bits for file times, so we hash
-       the verifier down to 32 bits to be able to fit it in. This
-       increases the risk of collisions a bit, but we should hopefully
-       not have the kind of load where this is a problem. */
-    memcpy(hashbuf, verf, 8);
-    hashbuf[8] = '\0';
-    hash = fnv1a_32(hashbuf);
-
-    /* FAT can only store dates in the interval 1980-01-01 to 2107-12-31.
-       However, since the utime interface uses Epoch time, we are further
-       limited to 1980-01-01 to 2038-01-19, assuming 32 bit signed time_t.
-       math.log(2**31-1 - FT80SEC, 2) = 30.7, which means that we only have
-       30 bits. WriteTime then only has a resolution of 2 seconds, meaning
-       we lose yet another bit there. And finally AccessTime has the really
-       poor resolution of 1 day. So we need to spread things out. */
-
-    /* 29 bits in WriteTime */
-    stamps[1].tv_sec = ((hash & 0x1fffffff) * 2) + FT80SEC;
-    stamps[1].tv_usec = 0;
-
-    /* And the remaining 3 bits in AccessTime. Things get hairy here as
-       Windows stores time stamps in local time on FAT. But since we only
-       have a resolution of a whole day, the conversion between UTC and
-       local time might shift us over to the wrong day. To handle this
-       we sacrifice a few bits and shift the value up enough that we can
-       mask off any conversion noise when we compare later. */
-    stamps[0].tv_sec = (((((hash >> 29) * 24) << 6) | 0x20) * 3600) + FT80SEC;
+    memcpy(&stamps[0].tv_sec, verf, 4);
+    memcpy(&stamps[1].tv_sec, verf + 4, 4);
+    stamps[0].tv_sec &= 0x7fffffffL;
+    stamps[1].tv_sec &= 0x7fffffffL;
     stamps[0].tv_usec = 0;
-
-    return backend_utimes(obj, stamps);
+    stamps[1].tv_usec = 0;
 }
 
 /*
- * check if a create verifier matches
+ * 80286: the replies of CREATE, MKDIR, SYMLINK and MKNOD are the same, and
+ * so is what has to be done when the object is there: set the attributes
+ * that it could not be created with, and make its handle.
  */
-static int check_create_verifier(backend_statstruct * buf, createverf3 verf)
+static CREATE3res result_create;
+
+static void created(nfs_fh3 dir, const char *obj, sattr3 *attr,
+                    struct svc_req *rqstp)
 {
-    char hashbuf[9];
-    uint32 hash, expected;
+    CREATE3resok *ok = &result_create.CREATE3res_u.resok;
+    struct stat buf;
 
-    /* Compute the expected value, same as above */
-    memcpy(hashbuf, verf, 8);
-    hashbuf[8] = '\0';
-    expected = fnv1a_32(hashbuf);
-
-    /* Extract the hash from the file, strategically dropping bits where
-       the file system might have messed things up for us (see above). */
-    hash = (buf->st_mtime - FT80SEC) / 2;
-    hash |= ((((buf->st_atime - FT80SEC) / 3600) >> 6) / 24) << 29;
-
-    return hash == expected;
+    if (lstat(obj, &buf) == -1) {
+        result_create.status = object_err();
+        return;
+    }
+    if (attr != NULL) {
+        result_create.status = set_new_attr(obj, &buf, attr, rqstp);
+        if (result_create.status != NFS3_OK)
+            return;
+    }
+    fh_cache_add(buf.st_dev, buf.st_ino, obj);
+    ok->obj = fh_extend_post(dir, &buf);
+    ok->obj_attributes = get_post_buf(&buf);
 }
+
+#define result result_create
 
 CREATE3res *nfsproc3_create_3_svc(CREATE3args * argp, struct svc_req * rqstp)
 {
-    static CREATE3res result;
     char *path;
     char obj[NFS_MAXPATHLEN];
-    sattr3 new_attr;
-    int fd = -1, res = -1;
-    backend_statstruct buf;
-    uint32 gen;
-    int flags = O_RDWR | O_CREAT | O_TRUNC | O_NONBLOCK;
+    sattr3 *attr = &argp->how.createhow3_u.obj_attributes;
+    sattr3 size_only;
+    struct timeval stamps[2];
+    struct stat buf;
+    int fd;
+    mode_t mode = 0600;
 
     PREP(path, argp->where.dir);
-    result.status = join(cat_name(path, argp->where.name, obj), exports_rw());
+    result.CREATE3res_u.resok.dir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->where.name, obj);
 
-    cluster_create(obj, rqstp, &result.status);
+    if (argp->how.mode == EXCLUSIVE)
+        attr = NULL;
+    else
+        mode = create_mode(attr);
 
-    /* GUARDED and EXCLUSIVE maps to Unix exclusive create */
-    if (argp->how.mode != UNCHECKED)
-        flags = flags | O_EXCL;
-
-    if (argp->how.mode != EXCLUSIVE) {
-        new_attr = argp->how.createhow3_u.obj_attributes;
-        result.status = join(result.status, atomic_attr(new_attr));
-    } else {
-        new_attr.mode.set_it = FALSE;
-    }
-
-    /* Try to open the file */
-    if (result.status == NFS3_OK)
-        fd = backend_open_create(obj, flags, create_mode(new_attr));
-
-    if (fd != -1) {
-        /* Successful open */
-        res = backend_fstat(fd, &buf);
-        if (res != -1) {
-            /* Successful stat */
+    if (result.status == NFS3_OK) {
+        /*
+         * 80286: always an exclusive create.  Without O_EXCL, an open of a
+         * name that is a symbolic link would create or truncate what it
+         * points to, which may not be exported at all.
+         */
+        fd = open(obj, O_WRONLY | O_CREAT | O_EXCL, mode);
+        if (fd != -1) {
+            close(fd);
             if (argp->how.mode == EXCLUSIVE) {
                 /* Save verifier in atime and mtime */
-                res = store_create_verifier(obj, argp->how.createhow3_u.verf);
-                /* Check that it was properly stored */
-                if (res != -1) {
-                    res = backend_stat(obj, &buf);
-                }
-                if (res != -1) {
-                    if (!check_create_verifier(&buf, argp->how.createhow3_u.verf)) {
-                        res = -1;
-                    }
-                }
+                create_verifier(argp->how.createhow3_u.verf, stamps);
+                if (utimes(obj, stamps) == -1)
+                    result.status = object_err();
             }
-        }
-
-        if (res != -1) {
-            /* So far, so good */
-            gen = backend_get_gen(buf, fd, obj);
-            fh_cache_add(buf.st_dev, buf.st_ino, obj);
-
-            result.CREATE3res_u.resok.obj =
-                fh_extend_post(argp->where.dir, buf.st_dev, buf.st_ino, gen);
-            result.CREATE3res_u.resok.obj_attributes =
-                get_post_buf(buf, rqstp);
-        }
-
-        if (res == -1) {
-            /* backend_fstat() or store_create_verifier() failed */
-            result.status = NFS3ERR_IO;
-        }
-
-        backend_close(fd);
-
-    } else if (result.status == NFS3_OK) {
-        /* open() failed */
-        if (argp->how.mode == EXCLUSIVE && errno == EEXIST) {
+        } else if (errno != EEXIST || lstat(obj, &buf) == -1)
+            result.status = object_err();
+        else if (argp->how.mode == GUARDED || !S_ISREG(buf.st_mode))
+            result.status = NFS3ERR_EXIST;
+        else if (argp->how.mode == EXCLUSIVE) {
             /* Check if verifier matches */
-            fd = backend_open(obj, O_NONBLOCK);
-            if (fd != -1) {
-                res = backend_fstat(fd, &buf);
-
-                if (res != -1) {
-                    if (check_create_verifier(&buf, argp->how.createhow3_u.verf)) {
-                        /* The verifier matched. Return success */
-                        gen = backend_get_gen(buf, fd, obj);
-                        fh_cache_add(buf.st_dev, buf.st_ino, obj);
-
-                        result.CREATE3res_u.resok.obj =
-                            fh_extend_post(argp->where.dir, buf.st_dev,
-                                           buf.st_ino, gen);
-                        result.CREATE3res_u.resok.obj_attributes =
-                            get_post_buf(buf, rqstp);
-                    } else {
-                        /* The verifier doesn't match */
-                        result.status = NFS3ERR_EXIST;
-                    }
-                }
-
-                backend_close(fd);
-            }
-        }
-        if (res == -1) {
-            result.status = create_err();
+            create_verifier(argp->how.createhow3_u.verf, stamps);
+            if (buf.st_atime != stamps[0].tv_sec ||
+                buf.st_mtime != stamps[1].tv_sec)
+                result.status = NFS3ERR_EXIST;
+        } else {
+            /* of a file that exists, only the size may be set */
+            memset(&size_only, 0, sizeof(size_only));
+            size_only.size = attr->size;
+            attr = NULL;
+            result.status = set_attr(obj, &buf, &size_only, rqstp);
         }
     }
+    if (result.status == NFS3_OK)
+        created(argp->where.dir, obj, attr, rqstp);
 
     /* overlaps with resfail */
-    result.CREATE3res_u.resok.dir_wcc.before = get_pre_cached();
-    result.CREATE3res_u.resok.dir_wcc.after = get_post_stat(path, rqstp);
+    result.CREATE3res_u.resok.dir_wcc.after = get_post_stat(path);
 
     return &result;
 }
 
 MKDIR3res *nfsproc3_mkdir_3_svc(MKDIR3args * argp, struct svc_req * rqstp)
 {
-    static MKDIR3res result;
     char *path;
-    pre_op_attr pre;
-    post_op_attr post;
     char obj[NFS_MAXPATHLEN];
-    int res;
 
     PREP(path, argp->where.dir);
-    pre = get_pre_cached();
-    result.status =
-        join3(cat_name(path, argp->where.name, obj),
-              atomic_attr(argp->attributes), exports_rw());
-
-    cluster_create(obj, rqstp, &result.status);
+    result.CREATE3res_u.resok.dir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->where.name, obj);
 
     if (result.status == NFS3_OK) {
-        res = backend_mkdir(obj, create_mode(argp->attributes));
-        if (res == -1)
-            result.status = mkdir_err();
-        else {
-            result.MKDIR3res_u.resok.obj =
-                fh_extend_type(argp->where.dir, obj, S_IFDIR);
-            result.MKDIR3res_u.resok.obj_attributes = get_post_cached(rqstp);
-        }
+        if (mkdir(obj, create_mode(&argp->attributes)) == -1)
+            result.status = object_err();
+        else
+            created(argp->where.dir, obj, &argp->attributes, rqstp);
     }
 
-    post = get_post_attr(path, argp->where.dir, rqstp);
-
     /* overlaps with resfail */
-    result.MKDIR3res_u.resok.dir_wcc.before = pre;
-    result.MKDIR3res_u.resok.dir_wcc.after = post;
+    result.CREATE3res_u.resok.dir_wcc.after = get_post_stat(path);
 
     return &result;
 }
@@ -642,196 +589,138 @@ MKDIR3res *nfsproc3_mkdir_3_svc(MKDIR3args * argp, struct svc_req * rqstp)
 SYMLINK3res *nfsproc3_symlink_3_svc(SYMLINK3args * argp,
                                     struct svc_req * rqstp)
 {
-    static SYMLINK3res result;
     char *path;
-    pre_op_attr pre;
-    post_op_attr post;
     char obj[NFS_MAXPATHLEN];
-    int res;
-    mode_t new_mode;
 
     PREP(path, argp->where.dir);
-    pre = get_pre_cached();
-    result.status =
-        join3(cat_name(path, argp->where.name, obj),
-              atomic_attr(argp->symlink.symlink_attributes), exports_rw());
-
-    cluster_create(obj, rqstp, &result.status);
-
-    if (argp->symlink.symlink_attributes.mode.set_it == TRUE)
-        new_mode = create_mode(argp->symlink.symlink_attributes);
-    else {
-        /* default rwxrwxrwx */
-        new_mode =
-            S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IWGRP | S_IXGRP |
-            S_IROTH | S_IWOTH | S_IXOTH;
-    }
+    result.CREATE3res_u.resok.dir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->where.name, obj);
 
     if (result.status == NFS3_OK) {
-        umask(~new_mode);
-        res = backend_symlink(argp->symlink.symlink_data, obj);
-        umask(0);
-        if (res == -1)
-            result.status = symlink_err();
-        else {
-            result.SYMLINK3res_u.resok.obj =
-                fh_extend_type(argp->where.dir, obj, S_IFLNK);
-            result.SYMLINK3res_u.resok.obj_attributes =
-                get_post_cached(rqstp);
-        }
+        if (argp->symlink.symlink_data[0] == 0)
+            result.status = NFS3ERR_INVAL;
+        else if (strlen(argp->symlink.symlink_data) >= NFS_MAXPATHLEN)
+            result.status = NFS3ERR_NAMETOOLONG;
+        else if (symlink(argp->symlink.symlink_data, obj) == -1)
+            result.status = object_err();
+        else
+            /* 80286: a symbolic link has no attributes that can be set */
+            created(argp->where.dir, obj, NULL, rqstp);
     }
 
-    post = get_post_attr(path, argp->where.dir, rqstp);
-
     /* overlaps with resfail */
-    result.SYMLINK3res_u.resok.dir_wcc.before = pre;
-    result.SYMLINK3res_u.resok.dir_wcc.after = post;
+    result.CREATE3res_u.resok.dir_wcc.after = get_post_stat(path);
 
     return &result;
 }
 
-#ifndef WIN32
-
 /*
  * create Unix socket
  */
-static int mksocket(const char *path, mode_t mode)
+static int mksocket(const char *path)
 {
     int res, sock;
     struct sockaddr_un addr;
 
     sock = socket(PF_UNIX, SOCK_STREAM, 0);
+    if (sock == -1)
+        return -1;
     addr.sun_family = AF_UNIX;
     strcpy(addr.sun_path, path);
-    res = sock;
-    if (res != -1) {
-        umask(~mode);
-        res =
-            bind(sock, (struct sockaddr *) &addr,
-                 sizeof(addr.sun_family) + strlen(addr.sun_path));
-        umask(0);
-        close(sock);
-    }
+    res = bind(sock, (struct sockaddr *) &addr,
+               sizeof(addr.sun_family) + strlen(addr.sun_path));
+    close(sock);
     return res;
-}
-
-#endif				       /* WIN32 */
-
-/*
- * check and process arguments to MKNOD procedure
- */
-static nfsstat3 mknod_args(mknoddata3 what, const char *obj, mode_t * mode,
-                           dev_t * dev)
-{
-    sattr3 attr;
-
-    /* determine attributes */
-    switch (what.type) {
-        case NF3REG:
-        case NF3DIR:
-        case NF3LNK:
-            return NFS3ERR_INVAL;
-        case NF3SOCK:
-            if (strlen(obj) + 1 > UNIX_PATH_MAX)
-                return NFS3ERR_NAMETOOLONG;
-        /* fall thru */
-        case NF3FIFO:
-            attr = what.mknoddata3_u.pipe_attributes;
-            break;
-        case NF3BLK:
-        case NF3CHR:
-            attr = what.mknoddata3_u.device.dev_attributes;
-            *dev = (what.mknoddata3_u.device.spec.specdata1 << 8)
-                   + what.mknoddata3_u.device.spec.specdata2;
-            break;
-    }
-
-    *mode = create_mode(attr);
-
-    /* adjust mode for creation of device special files */
-    switch (what.type) {
-        case NF3CHR:
-            *mode |= S_IFCHR;
-            break;
-        case NF3BLK:
-            *mode |= S_IFBLK;
-            break;
-        default:
-            break;
-    }
-
-    return atomic_attr(attr);
 }
 
 MKNOD3res *nfsproc3_mknod_3_svc(MKNOD3args * argp, struct svc_req * rqstp)
 {
-    static MKNOD3res result;
     char *path;
-    pre_op_attr pre;
-    post_op_attr post;
     char obj[NFS_MAXPATHLEN];
-    int res;
-    mode_t new_mode = 0;
-    dev_t dev = 0;
+    devicedata3 *device = &argp->what.mknoddata3_u.device;
+    sattr3 *attr = &argp->what.mknoddata3_u.pipe_attributes;
+    int res = -1;
 
     PREP(path, argp->where.dir);
-    pre = get_pre_cached();
-    result.status =
-        join3(cat_name(path, argp->where.name, obj),
-              mknod_args(argp->what, obj, &new_mode, &dev), exports_rw());
-
-    cluster_create(obj, rqstp, &result.status);
+    result.CREATE3res_u.resok.dir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->where.name, obj);
 
     if (result.status == NFS3_OK) {
-        if (argp->what.type == NF3CHR || argp->what.type == NF3BLK)
-            res = backend_mknod(obj, new_mode, dev);	/* device */
-        else if (argp->what.type == NF3FIFO)
-            res = backend_mkfifo(obj, new_mode);	/* FIFO */
-        else
-            res = backend_mksocket(obj, new_mode);	/* socket */
-
-        if (res == -1) {
-            result.status = mknod_err();
-        } else {
-            result.MKNOD3res_u.resok.obj =
-                fh_extend_type(argp->where.dir, obj,
-                               type_to_mode(argp->what.type));
-            result.MKNOD3res_u.resok.obj_attributes = get_post_cached(rqstp);
+        switch (argp->what.type) {
+            case NF3CHR:
+            case NF3BLK:
+                attr = &device->dev_attributes;
+                if (device->spec.specdata1 > 255 ||
+                    device->spec.specdata2 > 255) {
+                    result.status = NFS3ERR_INVAL;
+                    break;
+                }
+                res = mknod(obj, create_mode(attr) |
+                            (argp->what.type == NF3CHR ? S_IFCHR : S_IFBLK),
+                            makedev((int) device->spec.specdata1,
+                                    (int) device->spec.specdata2));
+                if (res == -1)
+                    result.status = object_err();
+                break;
+            case NF3SOCK:
+                if (strlen(obj) >= sizeof(((struct sockaddr_un *) 0)->sun_path)) {
+                    result.status = NFS3ERR_NAMETOOLONG;
+                    break;
+                }
+                res = mksocket(obj);
+                if (res == -1)
+                    result.status = errno == EADDRINUSE ? NFS3ERR_EXIST :
+                                    object_err();
+                break;
+            case NF3REG:
+            case NF3DIR:
+            case NF3LNK:
+                result.status = NFS3ERR_INVAL;
+                break;
+            /* 80286: there are no FIFOs */
+            default:
+                result.status = NFS3ERR_BADTYPE;
+                break;
         }
+        if (res != -1)
+            created(argp->where.dir, obj, attr, rqstp);
     }
 
-    post = get_post_attr(path, argp->where.dir, rqstp);
-
     /* overlaps with resfail */
-    result.MKNOD3res_u.resok.dir_wcc.before = pre;
-    result.MKNOD3res_u.resok.dir_wcc.after = post;
+    result.CREATE3res_u.resok.dir_wcc.after = get_post_stat(path);
 
     return &result;
 }
+
+#undef result
 
 REMOVE3res *nfsproc3_remove_3_svc(REMOVE3args * argp, struct svc_req * rqstp)
 {
     static REMOVE3res result;
     char *path;
     char obj[NFS_MAXPATHLEN];
-    int res;
+    struct stat buf;
 
     PREP(path, argp->object.dir);
-    result.status =
-        join(cat_name(path, argp->object.name, obj), exports_rw());
-
-    cluster_lookup(obj, rqstp, &result.status);
+    result.REMOVE3res_u.resok.dir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->object.name, obj);
 
     if (result.status == NFS3_OK) {
-        change_readdir_cookie();
-        res = backend_remove(obj);
-        if (res == -1)
-            result.status = remove_err();
+        if (lstat(obj, &buf) == -1)
+            result.status = name_err();
+        /* 80286: unlink by root would remove a directory and all that is in
+           it would be lost until the next fsck */
+        else if (S_ISDIR(buf.st_mode))
+            result.status = NFS3ERR_ISDIR;
+        else {
+            fd_cache_forget(&buf);
+            if (unlink(obj) == -1)
+                result.status = name_err();
+        }
     }
 
     /* overlaps with resfail */
-    result.REMOVE3res_u.resok.dir_wcc.before = get_pre_cached();
-    result.REMOVE3res_u.resok.dir_wcc.after = get_post_stat(path, rqstp);
+    result.REMOVE3res_u.resok.dir_wcc.after = get_post_stat(path);
 
     return &result;
 }
@@ -841,24 +730,16 @@ RMDIR3res *nfsproc3_rmdir_3_svc(RMDIR3args * argp, struct svc_req * rqstp)
     static RMDIR3res result;
     char *path;
     char obj[NFS_MAXPATHLEN];
-    int res;
 
     PREP(path, argp->object.dir);
-    result.status =
-        join(cat_name(path, argp->object.name, obj), exports_rw());
+    result.RMDIR3res_u.resok.dir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->object.name, obj);
 
-    cluster_lookup(obj, rqstp, &result.status);
-
-    if (result.status == NFS3_OK) {
-        change_readdir_cookie();
-        res = backend_rmdir(obj);
-        if (res == -1)
-            result.status = rmdir_err();
-    }
+    if (result.status == NFS3_OK && rmdir(obj) == -1)
+        result.status = name_err();
 
     /* overlaps with resfail */
-    result.RMDIR3res_u.resok.dir_wcc.before = get_pre_cached();
-    result.RMDIR3res_u.resok.dir_wcc.after = get_post_stat(path, rqstp);
+    result.RMDIR3res_u.resok.dir_wcc.after = get_post_stat(path);
 
     return &result;
 }
@@ -870,43 +751,39 @@ RENAME3res *nfsproc3_rename_3_svc(RENAME3args * argp, struct svc_req * rqstp)
     char *to;
     char from_obj[NFS_MAXPATHLEN];
     char to_obj[NFS_MAXPATHLEN];
-    pre_op_attr pre;
-    post_op_attr post;
-    int res;
 
+    memset(&result, 0, sizeof(result));
     PREP(from, argp->from.dir);
-    pre = get_pre_cached();
-    result.status =
-        join(cat_name(from, argp->from.name, from_obj), exports_rw());
-
-    cluster_lookup(from_obj, rqstp, &result.status);
-
-    to = fh_decomp(argp->to.dir);
+    result.RENAME3res_u.resok.fromdir_wcc.before = get_pre_cached();
+    result.status = cat_entry(from, argp->from.name, from_obj);
 
     if (result.status == NFS3_OK) {
-        result.status =
-            join(cat_name(to, argp->to.name, to_obj),
-                 exports_compat(to, rqstp));
+        to = prepare_second(&argp->to.dir, rqstp, &result.status);
 
-        cluster_create(to_obj, rqstp, &result.status);
+        if (to != NULL) {
+            result.RENAME3res_u.resok.todir_wcc.before = get_pre_cached();
+            result.status = cat_entry(to, argp->to.name, to_obj);
 
-        if (result.status == NFS3_OK) {
-            change_readdir_cookie();
-            res = backend_rename(from_obj, to_obj);
-            if (res == -1)
-                result.status = rename_err();
-            /* Update the fh_cache with moved inode value */
-            fh_cache_update(argp->to.dir, to_obj);
+            if (result.status == NFS3_OK) {
+                u_int len = strlen(from_obj);
+
+                /* 80286: for a directory into itself, rename says EEXIST */
+                if (strncmp(from_obj, to_obj, len) == 0 && to_obj[len] == '/')
+                    result.status = NFS3ERR_INVAL;
+                else if (rename(from_obj, to_obj) == -1)
+                    result.status = name_err();
+                else
+                    /* Update the fh_cache with the new paths */
+                    fh_cache_rename(from_obj, to_obj);
+            }
+            result.RENAME3res_u.resok.todir_wcc.after =
+                get_post_attr(to, argp->to.dir);
         }
     }
 
-    post = get_post_attr(from, argp->from.dir, rqstp);
-
     /* overlaps with resfail */
-    result.RENAME3res_u.resok.fromdir_wcc.before = pre;
-    result.RENAME3res_u.resok.fromdir_wcc.after = post;
-    result.RENAME3res_u.resok.todir_wcc.before = get_pre_cached();
-    result.RENAME3res_u.resok.todir_wcc.after = get_post_stat(to, rqstp);
+    result.RENAME3res_u.resok.fromdir_wcc.after =
+        get_post_attr(from, argp->from.dir);
 
     return &result;
 }
@@ -915,36 +792,33 @@ LINK3res *nfsproc3_link_3_svc(LINK3args * argp, struct svc_req * rqstp)
 {
     static LINK3res result;
     char *path, *old;
-    pre_op_attr pre;
-    post_op_attr post;
     char obj[NFS_MAXPATHLEN];
-    int res;
 
+    memset(&result, 0, sizeof(result));
     PREP(path, argp->link.dir);
-    pre = get_pre_cached();
-    result.status = join(cat_name(path, argp->link.name, obj), exports_rw());
+    result.LINK3res_u.resok.linkdir_wcc.before = get_pre_cached();
+    result.status = cat_entry(path, argp->link.name, obj);
 
-    cluster_create(obj, rqstp, &result.status);
+    if (result.status == NFS3_OK) {
+        old = prepare_second(&argp->file, rqstp, &result.status);
 
-    old = fh_decomp(argp->file);
-
-    if (old && result.status == NFS3_OK) {
-        result.status = exports_compat(old, rqstp);
-
-        if (result.status == NFS3_OK) {
-            res = backend_link(old, obj);
-            if (res == -1)
-                result.status = link_err();
+        if (old != NULL) {
+            /* 80286: link by root would link a directory, and of a symbolic
+               link it would take what the link points to */
+            if (S_ISDIR(st_cache.st_mode))
+                result.status = NFS3ERR_ISDIR;
+            else if (S_ISLNK(st_cache.st_mode))
+                result.status = NFS3ERR_INVAL;
+            else if (link(old, obj) == -1)
+                result.status = name_err();
+            result.LINK3res_u.resok.file_attributes =
+                get_post_attr(old, argp->file);
         }
-    } else if (!old)
-        result.status = NFS3ERR_STALE;
-
-    post = get_post_attr(path, argp->link.dir, rqstp);
+    }
 
     /* overlaps with resfail */
-    result.LINK3res_u.resok.file_attributes = get_post_stat(old, rqstp);
-    result.LINK3res_u.resok.linkdir_wcc.before = pre;
-    result.LINK3res_u.resok.linkdir_wcc.after = post;
+    result.LINK3res_u.resok.linkdir_wcc.after =
+        get_post_attr(path, argp->link.dir);
 
     return &result;
 }
@@ -957,13 +831,24 @@ READDIR3res *nfsproc3_readdir_3_svc(READDIR3args * argp,
 
     PREP(path, argp->dir);
 
-    result = read_dir(path, argp->cookie, argp->cookieverf, argp->count);
-    result.READDIR3res_u.resok.dir_attributes = get_post_stat(path, rqstp);
+    /* We are always returning zero as a cookie verifier. Btw, here's what
+       Peter Staubach has to say about cookie verifiers:
+
+       "From my viewpoint, the cookieverifier was a failed experiment in NFS
+       Version 3.  The semantics were never well understood nor supported by
+       many local file systems.  The Solaris NFS server always returns zeros
+       in the cookieverifier field." */
+    if (S_ISDIR(st_cache.st_mode))
+        result.status = read_dir(path, argp->cookie, argp->count,
+                                 &result.READDIR3res_u.resok.reply);
+    else
+        result.status = NFS3ERR_NOTDIR;
+    result.READDIR3res_u.resok.dir_attributes = get_post_cached();
 
     return &result;
 }
 
-READDIRPLUS3res *nfsproc3_readdirplus_3_svc(U(READDIRPLUS3args * argp),
+READDIRPLUS3res *nfsproc3_readdirplus_3_svc(U(void * argp),
         U(struct svc_req * rqstp))
 {
     static READDIRPLUS3res result;
@@ -979,43 +864,37 @@ READDIRPLUS3res *nfsproc3_readdirplus_3_svc(U(READDIRPLUS3args * argp),
     return &result;
 }
 
+/*
+ * 80286: the bytes in this many blocks of MAXBSIZE, which is 1024, as 64
+ * bits
+ */
+static fssize3 block_bytes(daddr_t blocks)
+{
+    fssize3 size;
+
+    size.high = (u_long) blocks >> 22;
+    size.low = (u_long) blocks << 10;
+    return size;
+}
+
 FSSTAT3res *nfsproc3_fsstat_3_svc(FSSTAT3args * argp, struct svc_req * rqstp)
 {
     static FSSTAT3res result;
     char *path;
-    backend_statvfsstruct buf;
-    int res;
+    struct statfs buf;
 
     PREP(path, argp->fsroot);
 
     /* overlaps with resfail */
-    result.FSSTAT3res_u.resok.obj_attributes = get_post_cached(rqstp);
+    result.FSSTAT3res_u.resok.obj_attributes = get_post_cached();
 
-    res = backend_statvfs(path, &buf);
-    if (res == -1) {
-        /* statvfs fell on its nose */
-        if ((exports_opts & OPT_REMOVABLE) && export_point(path)) {
-            /* Removable media export point; probably no media inserted.
-               Return dummy values. */
-            result.status = NFS3_OK;
-            result.FSSTAT3res_u.resok.tbytes = 0;
-            result.FSSTAT3res_u.resok.fbytes = 0;
-            result.FSSTAT3res_u.resok.abytes = 0;
-            result.FSSTAT3res_u.resok.tfiles = 0;
-            result.FSSTAT3res_u.resok.ffiles = 0;
-            result.FSSTAT3res_u.resok.afiles = 0;
-            result.FSSTAT3res_u.resok.invarsec = 0;
-        } else {
-            result.status = NFS3ERR_IO;
-        }
-    } else {
+    if (statfs(path, &buf) == -1)
+        result.status = object_err();
+    else {
         result.status = NFS3_OK;
-        result.FSSTAT3res_u.resok.tbytes =
-            (uint64) buf.f_blocks * buf.f_frsize;
-        result.FSSTAT3res_u.resok.fbytes =
-            (uint64) buf.f_bfree * buf.f_frsize;
-        result.FSSTAT3res_u.resok.abytes =
-            (uint64) buf.f_bavail * buf.f_frsize;
+        result.FSSTAT3res_u.resok.tbytes = block_bytes(buf.f_blocks);
+        result.FSSTAT3res_u.resok.fbytes = block_bytes(buf.f_bfree);
+        result.FSSTAT3res_u.resok.abytes = block_bytes(buf.f_bavail);
         result.FSSTAT3res_u.resok.tfiles = buf.f_files;
         result.FSSTAT3res_u.resok.ffiles = buf.f_ffree;
         result.FSSTAT3res_u.resok.afiles = buf.f_ffree;
@@ -1029,29 +908,24 @@ FSINFO3res *nfsproc3_fsinfo_3_svc(FSINFO3args * argp, struct svc_req * rqstp)
 {
     static FSINFO3res result;
     char *path;
-    unsigned int maxdata;
-
-    if (get_socket_type(rqstp) == SOCK_STREAM)
-        maxdata = NFS_MAXDATA_TCP;
-    else
-        maxdata = NFS_MAXDATA_UDP;
 
     PREP(path, argp->fsroot);
 
-    result.FSINFO3res_u.resok.obj_attributes = get_post_cached(rqstp);
+    result.FSINFO3res_u.resok.obj_attributes = get_post_cached();
 
     result.status = NFS3_OK;
-    result.FSINFO3res_u.resok.rtmax = maxdata;
-    result.FSINFO3res_u.resok.rtpref = maxdata;
-    result.FSINFO3res_u.resok.rtmult = 4096;
-    result.FSINFO3res_u.resok.wtmax = maxdata;
-    result.FSINFO3res_u.resok.wtpref = maxdata;
-    result.FSINFO3res_u.resok.wtmult = 4096;
+    result.FSINFO3res_u.resok.rtmax = NFS_MAXDATA;
+    result.FSINFO3res_u.resok.rtpref = NFS_MAXDATA;
+    result.FSINFO3res_u.resok.rtmult = MAXBSIZE;
+    result.FSINFO3res_u.resok.wtmax = NFS_MAXDATA;
+    result.FSINFO3res_u.resok.wtpref = NFS_MAXDATA;
+    result.FSINFO3res_u.resok.wtmult = MAXBSIZE;
     result.FSINFO3res_u.resok.dtpref = 4096;
-    result.FSINFO3res_u.resok.maxfilesize = ~0ULL;
-    result.FSINFO3res_u.resok.time_delta.seconds = backend_time_delta_seconds;
+    result.FSINFO3res_u.resok.maxfilesize = MAXFILESIZE;
+    result.FSINFO3res_u.resok.time_delta.seconds = 1;
     result.FSINFO3res_u.resok.time_delta.nseconds = 0;
-    result.FSINFO3res_u.resok.properties = backend_fsinfo_properties;
+    result.FSINFO3res_u.resok.properties =
+        FSF3_LINK | FSF3_SYMLINK | FSF3_HOMOGENEOUS | FSF3_CANSETTIME;
 
     return &result;
 }
@@ -1064,15 +938,14 @@ PATHCONF3res *nfsproc3_pathconf_3_svc(PATHCONF3args * argp,
 
     PREP(path, argp->object);
 
-    result.PATHCONF3res_u.resok.obj_attributes = get_post_cached(rqstp);
+    result.PATHCONF3res_u.resok.obj_attributes = get_post_cached();
 
     result.status = NFS3_OK;
-    result.PATHCONF3res_u.resok.linkmax = 0xFFFFFFFF;
-    result.PATHCONF3res_u.resok.name_max = NFS_MAXPATHLEN;
+    result.PATHCONF3res_u.resok.linkmax = 32767;
+    result.PATHCONF3res_u.resok.name_max = NFS_MAXNAMLEN;
     result.PATHCONF3res_u.resok.no_trunc = TRUE;
-    result.PATHCONF3res_u.resok.chown_restricted = FALSE;
-    result.PATHCONF3res_u.resok.case_insensitive =
-        backend_pathconf_case_insensitive;
+    result.PATHCONF3res_u.resok.chown_restricted = TRUE;
+    result.PATHCONF3res_u.resok.case_insensitive = FALSE;
     result.PATHCONF3res_u.resok.case_preserving = TRUE;
 
     return &result;
@@ -1085,10 +958,11 @@ COMMIT3res *nfsproc3_commit_3_svc(COMMIT3args * argp, struct svc_req * rqstp)
     int res;
 
     PREP(path, argp->file);
+    result.COMMIT3res_u.resfail.file_wcc.before = get_pre_cached();
     result.status = join(is_reg(), exports_rw());
 
     if (result.status == NFS3_OK) {
-        res = fd_sync(argp->file);
+        res = fd_sync(&st_cache);
         if (res != -1)
             memcpy(result.COMMIT3res_u.resok.verf, wverf, NFS3_WRITEVERFSIZE);
         else
@@ -1097,8 +971,7 @@ COMMIT3res *nfsproc3_commit_3_svc(COMMIT3args * argp, struct svc_req * rqstp)
     }
 
     /* overlaps with resfail */
-    result.COMMIT3res_u.resfail.file_wcc.before = get_pre_cached();
-    result.COMMIT3res_u.resfail.file_wcc.after = get_post_stat(path, rqstp);
+    result.COMMIT3res_u.resfail.file_wcc.after = get_post_stat(path);
 
     return &result;
 }

@@ -1,4 +1,3 @@
-
 /*
  * UNFS3 low-level filehandle routines
  * (C) 2004, Pascal Schmidt
@@ -7,117 +6,25 @@
 
 #include "config.h"
 
-#include <sys/types.h>
-#include <sys/stat.h>
-#ifndef WIN32
-#include <sys/ioctl.h>
-#include <syslog.h>
-#endif				       /* WIN32 */
-#include <rpc/rpc.h>
-#include <dirent.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <assert.h>
-
-#if HAVE_LINUX_EXT2_FS_H == 1
-
-/*
- * presence of linux/ext2_fs.h is a hint that we are on Linux, really
- * including that file doesn't work on Debian, so define the ioctl
- * number here
- */
-#define EXT2_IOC_GETVERSION	0x80047601
-#endif
+#include <sys/mount.h>
+#include <sys/dir.h>
 
 #include "nfs.h"
-#include "mount.h"
-#include "daemon.h"
 #include "fh.h"
-#include "attr.h"
-#include "backend.h"
-#include "Config/exports.h"
 
 /*
  * hash function for inode numbers
  */
-#define FH_HASH(n) ((n ^ (n >> 8) ^ (n >> 16) ^ (n >> 24) ^ (n >> 32) ^ (n >> 40) ^ (n >> 48) ^ (n >> 56)) & 0xFF)
+#define FH_HASH(n) ((unsigned char) ((n) ^ ((n) >> 8)))
 
 /*
  * stat cache
  */
 int st_cache_valid = FALSE;
-backend_statstruct st_cache;
+struct stat st_cache;
 
-/*
- * --------------------------------
- * INODE GENERATION NUMBER HANDLING
- * --------------------------------
- */
-
-/*
- * obtain inode generation number if possible
- *
- * obuf: filled out stat buffer (must be given!)
- * fd:   open fd to file or FD_NONE (-1) if no fd open
- * path: path to object in case we need to open it here
- *
- * returns 0 on failure
- */
-uint32 get_gen(backend_statstruct obuf, U(int fd), U(const char *path))
-{
-#ifdef HAVE_STRUCT_STAT_ST_GEN
-    return obuf.st_gen;
-#endif
-
-#if !defined(HAVE_STRUCT_STAT_ST_GEN) && defined(HAVE_LINUX_EXT2_FS_H)
-    int newfd, res;
-    uint32 gen;
-    uid_t euid;
-    gid_t egid;
-
-    if (!S_ISREG(obuf.st_mode) && !S_ISDIR(obuf.st_mode))
-        return 0;
-
-    euid = backend_geteuid();
-    egid = backend_getegid();
-    backend_setegid(0);
-    backend_seteuid(0);
-
-    if (fd != FD_NONE) {
-        res = ioctl(fd, EXT2_IOC_GETVERSION, &gen);
-        if (res == -1)
-            gen = 0;
-    } else {
-        newfd = backend_open(path, O_RDONLY);
-        if (newfd == -1)
-            gen = 0;
-        else {
-            res = ioctl(newfd, EXT2_IOC_GETVERSION, &gen);
-            close(newfd);
-
-            if (res == -1)
-                gen = 0;
-        }
-    }
-
-    backend_setegid(egid);
-    backend_seteuid(euid);
-
-    if (backend_geteuid() != euid || backend_getegid() != egid) {
-        logmsg(LOG_EMERG, "euid/egid switching failed, aborting");
-        daemon_exit(CRISIS);
-    }
-
-    return gen;
-#endif
-
-#if !defined(HAVE_STRUCT_STAT_ST_GEN) && !defined(HAVE_LINUX_EXT2_FS_H)
-    return obuf.st_ino;
-#endif
-}
+/* 80286: the last filehandle that was made */
+static unfs3_fh_t new_fh;
 
 /*
  * --------------------------------
@@ -126,105 +33,60 @@ uint32 get_gen(backend_statstruct obuf, U(int fd), U(const char *path))
  */
 
 /*
- * check whether an NFS filehandle is valid
+ * Convert a nfs_fh3 to a unfs3_fh_t
+ *
+ * 80286: NULL if its length is wrong.  Otherwise it is used where it is.
  */
-int nfh_valid(nfs_fh3 fh)
+unfs3_fh_t *fh_decode(nfs_fh3 nfh)
 {
-    unfs3_fh_t obj = fh_decode(&fh);
+    unfs3_fh_t *fh = (unfs3_fh_t *) nfh.data.data_val;
 
-    /* too small? */
-    if (fh.data.data_len < FH_MINLEN)
-        return FALSE;
-
-    /* encoded length different from real length? */
-    if (fh.data.data_len != fh_length(&obj))
-        return FALSE;
-
-    return TRUE;
+    if (nfh.data.data_len < FH_MINLEN ||
+        nfh.data.data_len != FH_MINLEN + fh->len)
+        return NULL;
+    return fh;
 }
 
 /*
- * check whether a filehandle is valid
+ * Convert a unfs3_fh_t to a nfs_fh3
  */
-int fh_valid(unfs3_fh_t fh)
+nfs_fh3 fh_encode(unfs3_fh_t *fh)
 {
-    /* invalid filehandles have zero device and inode */
-    return (int) (fh.dev != 0 || fh.ino != 0);
-}
+    nfs_fh3 handle;
 
-/*
- * invalid fh for error returns
- */
-#ifdef __GNUC__
-static const unfs3_fh_t invalid_fh = {.dev = 0,.ino = 0,.gen = 0,.len =
-        0,.inos = {0}
-                                     };
-#else
-static const unfs3_fh_t invalid_fh = { 0, 0, 0, 0, 0, {0} };
-#endif
+    handle.data.data_len = FH_MINLEN + fh->len;
+    handle.data.data_val = (char *) fh;
+
+    return handle;
+}
 
 /*
  * compose a filehandle for a given path
  * path:     path to compose fh for
- * rqstp:    If not NULL, generate special FHs for removables
  * need_dir: if not 0, path must point to a directory
  */
-unfs3_fh_t fh_comp_raw(const char *path, struct svc_req *rqstp, int need_dir)
+unfs3_fh_t *fh_comp_raw(const char *path, int need_dir)
 {
     char work[NFS_MAXPATHLEN];
-    unfs3_fh_t fh;
-    backend_statstruct buf;
-    int res;
+    struct stat buf;
     char *last;
     int pos = 0;
 
-    fh.len = 0;
-
-    /* special case for removable device export point: return preset fsid and
-       inod 1. */
-    if (rqstp && export_point(path)) {
-        uint32 fsid;
-
-        if (exports_options(path, rqstp, NULL, &fsid) == -1) {
-            /* Shouldn't happen, unless the exports file changed after the
-               call to export_point() */
-            return invalid_fh;
-        }
-        if (exports_opts & OPT_REMOVABLE) {
-            fh.dev = fsid;
-            /* There's a small risk that the file system contains other file
-               objects with st_ino = 1. This should be fairly uncommon,
-               though. The FreeBSD fs(5) man page says:
-
-               "The root inode is the root of the file system.  Inode 0
-               cannot be used for normal purposes and historically bad blocks
-               were linked to inode 1, thus the root inode is 2 (inode 1 is
-               no longer used for this purpose, however numerous dump tapes
-               make this assumption, so we are stuck with it)."
-
-               In Windows, there's also a small risk that the hash ends up
-               being exactly 1. */
-            fh.ino = 0x1;
-            fh.gen = 0;
-            return fh;
-        }
-    }
-
-    res = backend_lstat(path, &buf);
-    if (res == -1)
-        return invalid_fh;
+    if (lstat(path, &buf) == -1)
+        return NULL;
 
     /* check for dir if need_dir is set */
     if (need_dir != 0 && !S_ISDIR(buf.st_mode))
-        return invalid_fh;
+        return NULL;
 
-    fh.dev = buf.st_dev;
-    fh.ino = buf.st_ino;
-    fh.gen = backend_get_gen(buf, FD_NONE, path);
+    new_fh.dev = buf.st_dev;
+    new_fh.ino = buf.st_ino;
+    new_fh.gen = buf.st_gen;
+    new_fh.len = 0;
 
     /* special case for root directory */
     if (strcmp(path, "/") == 0)
-        return fh;
+        return &new_fh;
 
     strcpy(work, path);
     last = work;
@@ -235,113 +97,60 @@ unfs3_fh_t fh_comp_raw(const char *path, struct svc_req *rqstp, int need_dir)
         if (last != NULL)
             *last = 0;
 
-        res = backend_lstat(work, &buf);
-        if (res == -1) {
-            return invalid_fh;
-        }
+        if (lstat(work, &buf) == -1)
+            return NULL;
 
         /* store 8 bit hash of the component's inode */
-        fh.inos[pos] = FH_HASH(buf.st_ino);
+        new_fh.inos[pos] = FH_HASH(buf.st_ino);
         pos++;
 
     } while (last && pos < FH_MAXLEN);
 
     if (last)			       /* path too deep for filehandle */
-        return invalid_fh;
+        return NULL;
 
-    fh.len = pos;
+    new_fh.len = pos;
 
-    return fh;
-}
-
-/*
- * get real length of a filehandle
- */
-u_int fh_length(const unfs3_fh_t * fh)
-{
-    return fh->len + sizeof(fh->len) + sizeof(fh->dev) + sizeof(fh->ino) +
-           sizeof(fh->gen) + sizeof(fh->pwhash);
+    return &new_fh;
 }
 
 /*
  * extend a filehandle with a given device, inode, and generation number
  */
-unfs3_fh_t *fh_extend(nfs_fh3 nfh, uint32 dev, uint64 ino, uint32 gen)
+unfs3_fh_t *fh_extend(nfs_fh3 nfh, const struct stat *buf)
 {
-    static unfs3_fh_t new;
+    unfs3_fh_t *fh = fh_decode(nfh);
 
-    new = fh_decode(&nfh);
-
-    if (new.len == 0) {
-        char *path;
-
-        path = export_point_from_fsid(new.dev);
-        if (path != NULL) {
-            /* Our FH to extend refers to a removable device export point,
-               which lacks .inos. We need to construct a real FH to extend,
-               which can be done by passing rqstp=NULL to fh_comp_raw. */
-            new = fh_comp_raw(path, NULL, FH_ANY);
-            if (!fh_valid(new))
-                return NULL;
-        }
-    }
-
-    if (new.len == FH_MAXLEN)
+    if (fh == NULL || fh->len == FH_MAXLEN)
         return NULL;
 
-    new.dev = dev;
-    new.ino = ino;
-    new.gen = gen;
-    new.pwhash = export_password_hash;
-    new.inos[new.len] = FH_HASH(ino);
-    new.len++;
+    memcpy(&new_fh, fh, nfh.data.data_len);
+    new_fh.dev = buf->st_dev;
+    new_fh.ino = buf->st_ino;
+    new_fh.gen = buf->st_gen;
+    new_fh.inos[new_fh.len] = FH_HASH(buf->st_ino);
+    new_fh.len++;
 
-    return &new;
+    return &new_fh;
 }
 
 /*
  * get post_op_fh3 extended by device, inode, and generation number
  */
-post_op_fh3 fh_extend_post(nfs_fh3 fh, uint32 dev, uint64 ino, uint32 gen)
+post_op_fh3 fh_extend_post(nfs_fh3 fh, const struct stat *buf)
 {
     post_op_fh3 post;
     unfs3_fh_t *new;
-    static char buffer[FH_MAXBUF];
 
-    new = fh_extend(fh, dev, ino, gen);
+    new = fh_extend(fh, buf);
 
     if (new) {
         post.handle_follows = TRUE;
-        post.post_op_fh3_u.handle = fh_encode(new, buffer);
+        post.post_op_fh3_u.handle = fh_encode(new);
     } else
         post.handle_follows = FALSE;
 
     return post;
-}
-
-/*
- * extend a filehandle given a path and needed type
- */
-post_op_fh3 fh_extend_type(nfs_fh3 fh, const char *path, unsigned int type)
-{
-    post_op_fh3 result;
-    backend_statstruct buf;
-    int res;
-
-    res = backend_lstat(path, &buf);
-    if (res == -1 || (buf.st_mode & type) != type) {
-        st_cache_valid = FALSE;
-        result.handle_follows = FALSE;
-        return result;
-    }
-
-    fix_dir_times(path, &buf);
-
-    st_cache_valid = TRUE;
-    st_cache = buf;
-
-    return fh_extend_post(fh, buf.st_dev, buf.st_ino,
-                          backend_get_gen(buf, FD_NONE, path));
 }
 
 /*
@@ -363,181 +172,122 @@ post_op_fh3 fh_extend_type(nfs_fh3 fh, const char *path, unsigned int type)
  *   for directories matching the inode information stored
  * - if such a directory is found, we descend into it trying to locate the
  *   object
+ *
+ * 80286: the search starts at the root of the file system that dev is, not
+ * at /.  In one file system a directory has the inode numbers, except for
+ * what is mounted there, so that only the names whose number fits have to be
+ * looked at with lstat.
  */
+
+/* 80286: the directory being searched, "" for the root */
+static char fh_path[NFS_MAXPATHLEN];
+
+/*
+ * 80286: check whether the object at fh_path is the one of a filehandle, and
+ * if so, update the stat cache
+ */
+static int fh_match(const unfs3_fh_t *fh)
+{
+    if (st_cache.st_dev != fh->dev || st_cache.st_ino != fh->ino ||
+        st_cache.st_gen != fh->gen)
+        return FALSE;
+    st_cache_valid = TRUE;
+    return TRUE;
+}
 
 /*
  * recursive directory search
  * fh:     filehandle being resolved
  * pos:    position in filehandles path inode array
- * lead:   current directory for search
- * result: where to store path if seach is complete
+ *
+ * 80286: the directory is fh_path, which becomes the object's path if it is
+ * found.  The level above is closed meanwhile: a process can have 30 files.
  */
-static int fh_rec(const unfs3_fh_t * fh, int pos, const char *lead,
-                  char *result)
+static int fh_rec(const unfs3_fh_t *fh, int pos)
 {
-    backend_dirstream *search;
-    struct dirent *entry;
-    backend_statstruct buf;
-    int res, rec;
-    char obj[NFS_MAXPATHLEN];
-
-    /* There's a slight risk of multiple files with the same st_ino on
-       Windows. Take extra care and make sure that there are no collisions */
-    unsigned short matches = 0;
+    DIR *search;
+    struct direct *entry;
+    int len = strlen(fh_path);
+    int is_object;
+    long place;
 
     /* went in too deep? */
-    if (pos == fh->len)
+    if (pos >= (int) fh->len)
         return FALSE;
 
-    search = backend_opendir(lead);
+    search = opendir(len ? fh_path : "/");
     if (!search)
         return FALSE;
 
-    entry = backend_readdir(search);
+    while ((entry = readdir(search)) != NULL) {
+        is_object = entry->d_ino == fh->ino;
+        if ((!is_object && FH_HASH(entry->d_ino) != fh->inos[pos]) ||
+            strcmp(entry->d_name, "..") == 0 ||
+            strcmp(entry->d_name, ".") == 0 ||
+            len + entry->d_namlen + 2 > NFS_MAXPATHLEN)
+            continue;
 
-    while (entry) {
-        if (strlen(lead) + strlen(entry->d_name) + 1 < NFS_MAXPATHLEN) {
-
-            sprintf(obj, "%s/%s", lead, entry->d_name);
-
-            res = backend_lstat(obj, &buf);
-            if (res == -1) {
-                buf.st_dev = 0;
-                buf.st_ino = 0;
-            }
-
-            if (buf.st_dev == fh->dev && buf.st_ino == fh->ino) {
+        fh_path[len] = '/';
+        strcpy(fh_path + len + 1, entry->d_name);
+        if (lstat(fh_path, &st_cache) == 0 && st_cache.st_dev == fh->dev) {
+            if (is_object && fh_match(fh)) {
                 /* found the object */
-                sprintf(result, "%s/%s", lead + 1, entry->d_name);
-                /* update stat cache */
-                fix_dir_times(result, &buf);
-                st_cache_valid = TRUE;
-                st_cache = buf;
-                matches++;
-#ifndef WIN32
-                break;
-#endif
+                closedir(search);
+                return TRUE;
             }
-
-            if (strcmp(entry->d_name, "..") != 0 &&
-                strcmp(entry->d_name, ".") != 0 &&
-                FH_HASH(buf.st_ino) == fh->inos[pos]) {
+            if (S_ISDIR(st_cache.st_mode) &&
+                FH_HASH(st_cache.st_ino) == fh->inos[pos]) {
                 /*
                  * might be directory we're looking for,
                  * try descending into it
                  */
-                rec = fh_rec(fh, pos + 1, obj, result);
-                if (rec) {
-                    /* object was found in dir */
-                    backend_closedir(search);
+                place = telldir(search);
+                closedir(search);
+                if (fh_rec(fh, pos + 1))
                     return TRUE;
-                }
+                fh_path[len] = 0;
+                search = opendir(len ? fh_path : "/");
+                if (!search)
+                    return FALSE;
+                seekdir(search, place);
             }
         }
-        entry = backend_readdir(search);
+        fh_path[len] = 0;
     }
 
-    backend_closedir(search);
-    switch (matches) {
-        case 0:
-            return FALSE;
-        case 1:
-            return TRUE;
-        default:
-#ifdef WIN32
-            logmsg(LOG_CRIT, "Hash collision detected for file %s!", result);
-#endif
-            return FALSE;
-    }
+    closedir(search);
+    return FALSE;
 }
 
 /*
  * resolve a filehandle into a path
  */
-char *fh_decomp_raw(const unfs3_fh_t * fh)
+char *fh_decomp_raw(const unfs3_fh_t *fh)
 {
-    int rec = 0;
-    static char result[NFS_MAXPATHLEN];
+    struct statfs *mounts;
+    char *name;
+    int i, n, pos;
 
-    /* valid fh? */
-    if (!fh)
-        return NULL;
-
-    /* special case for root directory */
-    if (fh->len == 0)
-        return "/";
-
-    rec = fh_rec(fh, 0, "/", result);
-
-    if (rec)
-        return result;
+    st_cache_valid = FALSE;
+    n = getmntinfo(&mounts, MNT_NOWAIT);
+    for (i = 0; i < n; i++) {
+        name = mounts[i].f_mntonname;
+        if (lstat(name, &st_cache) == -1 || st_cache.st_dev != fh->dev)
+            continue;
+        strcpy(fh_path, name);
+        if (fh_match(fh))
+            return fh_path;
+        /* the components of the path up to here */
+        pos = 0;
+        if (strcmp(name, "/") == 0)
+            fh_path[0] = 0;
+        else
+            while (*name)
+                if (*name++ == '/')
+                    pos++;
+        return fh_rec(fh, pos) ? fh_path : NULL;
+    }
 
     /* could not find object */
     return NULL;
-}
-
-/*
- * Convert a nfs_fh3 to a unfs3_fh_t
- */
-unfs3_fh_t fh_decode(const nfs_fh3 *fh)
-{
-    unfs3_fh_t obj;
-    const char *buf;
-
-    assert(fh);
-    assert(fh->data.data_len >= FH_MINLEN);
-    assert(fh->data.data_len <= (FH_MINLEN + FH_MAXLEN));
-    assert(fh->data.data_val);
-
-    buf = fh->data.data_val;
-
-    memcpy(&obj.dev, buf, sizeof(obj.dev));
-    buf += sizeof(obj.dev);
-    memcpy(&obj.ino, buf, sizeof(obj.ino));
-    buf += sizeof(obj.ino);
-    memcpy(&obj.gen, buf, sizeof(obj.gen));
-    buf += sizeof(obj.gen);
-    memcpy(&obj.pwhash, buf, sizeof(obj.pwhash));
-    buf += sizeof(obj.pwhash);
-    memcpy(&obj.len, buf, sizeof(obj.len));
-    buf += sizeof(obj.len);
-
-    assert(fh->data.data_len == (FH_MINLEN + obj.len));
-
-    if (obj.len)
-        memcpy(obj.inos, buf, obj.len);
-
-    return obj;
-}
-
-/*
- * Convert a unfs3_fh_t to a nfs_fh3
- */
-nfs_fh3 fh_encode(const unfs3_fh_t *fh, char *buffer)
-{
-    nfs_fh3 handle;
-    char *buf;
-
-    assert(fh);
-    assert(buffer);
-
-    handle.data.data_len = fh_length(fh);
-    handle.data.data_val = buffer;
-
-    buf = buffer;
-
-    memcpy(buf, &fh->dev, sizeof(fh->dev));
-    buf += sizeof(fh->dev);
-    memcpy(buf, &fh->ino, sizeof(fh->ino));
-    buf += sizeof(fh->ino);
-    memcpy(buf, &fh->gen, sizeof(fh->gen));
-    buf += sizeof(fh->gen);
-    memcpy(buf, &fh->pwhash, sizeof(fh->pwhash));
-    buf += sizeof(fh->pwhash);
-    memcpy(buf, &fh->len, sizeof(fh->len));
-    buf += sizeof(fh->len);
-    if (fh->len)
-        memcpy(buf, fh->inos, fh->len);
-
-    return handle;
 }

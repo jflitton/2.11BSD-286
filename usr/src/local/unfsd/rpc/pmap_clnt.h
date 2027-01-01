@@ -64,22 +64,9 @@
 
 #ifndef _RPC_PMAPCLNT_H
 #define _RPC_PMAPCLNT_H
-#include <sys/cdefs.h>
 
-__BEGIN_DECLS
 extern bool_t		pmap_set(unsigned long, unsigned long, unsigned int, 
 			    int);
 extern bool_t		pmap_unset(unsigned long, unsigned long);
-extern struct pmaplist	*pmap_getmaps(struct sockaddr_in *);
-extern enum clnt_stat	pmap_rmtcall(struct sockaddr_in *, unsigned long, 
-			    unsigned long, unsigned long, xdrproc_t, caddr_t, 
-			    xdrproc_t, caddr_t, struct timeval, 
-			    unsigned long *);
-extern enum clnt_stat	clnt_broadcast(unsigned long, unsigned long, 
-			    unsigned long, xdrproc_t, char *, xdrproc_t, char *,
-			    bool_t (*)(caddr_t, struct sockaddr_in *));
-extern unsigned short	pmap_getport(struct sockaddr_in *, unsigned long, 
-			    unsigned long, unsigned int);
-__END_DECLS
 
 #endif /* !_RPC_PMAPCLNT_H */

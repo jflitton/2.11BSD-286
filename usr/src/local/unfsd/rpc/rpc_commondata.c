@@ -38,7 +38,3 @@
  */
 struct opaque_auth _null_auth;
 fd_set svc_fdset;
-int svc_maxfd = -1;
-int svc_max_pollfd;
-struct pollfd *svc_pollfd;
-struct rpc_createerr rpc_createerr;

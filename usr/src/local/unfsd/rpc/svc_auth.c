@@ -39,35 +39,6 @@
 #include <rpc/rpc.h>
 
 /*
- * svcauthsw is the bdevsw of server side authentication. 
- * 
- * Server side authenticators are called from authenticate by
- * using the client auth struct flavor field to index into svcauthsw.
- * The server auth flavors must implement a routine that looks  
- * like: 
- * 
- *	enum auth_stat
- *	flavorx_auth(rqst, msg)
- *		struct svc_req *rqst; 
- *		struct rpc_msg *msg;
- *
- */
-
-/* no authentication */
-enum auth_stat _svcauth_null(void);
-PROTO_NORMAL(_svcauth_null);
-
-static struct {
-	enum auth_stat (*authenticator)();
-} svcauthsw[] = {
-	{ _svcauth_null },		/* AUTH_NULL */
-	{ _svcauth_unix },		/* AUTH_UNIX */
-	{ _svcauth_short }		/* AUTH_SHORT */
-};
-#define	AUTH_MAX	2		/* HIGHEST AUTH NUMBER */
-
-
-/*
  * The call rpc message, msg has been obtained from the wire.  The msg contains
  * the raw form of credentials and verifiers.  authenticate returns AUTH_OK
  * if the msg is successfully authenticated.  If AUTH_OK then the routine also
@@ -94,19 +65,12 @@ _authenticate(struct svc_req *rqst, struct rpc_msg *msg)
 	rqst->rq_xprt->xp_verf.oa_flavor = _null_auth.oa_flavor;
 	rqst->rq_xprt->xp_verf.oa_length = 0;
 	cred_flavor = rqst->rq_cred.oa_flavor;
-	if ((cred_flavor <= AUTH_MAX) && (cred_flavor >= AUTH_NULL)) {
-		return ((*(svcauthsw[cred_flavor].authenticator))(rqst, msg));
+	switch (cred_flavor) {
+	case AUTH_NULL:
+		return (AUTH_OK);
+	case AUTH_UNIX:
+		return (_svcauth_unix(rqst, msg));
 	}
 
 	return (AUTH_REJECTEDCRED);
 }
-
-enum auth_stat
-_svcauth_null(void)
-	/*struct svc_req *rqst;
-	struct rpc_msg *msg;*/
-{
-
-	return (AUTH_OK);
-}
-DEF_STRONG(_svcauth_null);

@@ -47,39 +47,27 @@
 #include <rpc/types.h>
 #include <rpc/xdr.h>
 
-static bool_t	xdrmem_getlong_aligned(XDR *, long *);
-static bool_t	xdrmem_putlong_aligned(XDR *, long *);
-static bool_t	xdrmem_getlong_unaligned(XDR *, long *);
-static bool_t	xdrmem_putlong_unaligned(XDR *, long *);
+/*
+ * 80286: a long can be at any address, so OpenBSD's second set of
+ * operations, for the addresses that are not aligned, is not needed.
+ */
+static bool_t	xdrmem_getlong(XDR *, long *);
+static bool_t	xdrmem_putlong(XDR *, long *);
 static bool_t	xdrmem_getbytes(XDR *, caddr_t, u_int);
 static bool_t	xdrmem_putbytes(XDR *, caddr_t, u_int);
-static u_int	xdrmem_getpos(XDR *); /* XXX w/64-bit pointers, u_int not enough! */
+static u_int	xdrmem_getpos(XDR *);
 static bool_t	xdrmem_setpos(XDR *, u_int);
-static int32_t *xdrmem_inline_aligned(XDR *, u_int);
-static int32_t *xdrmem_inline_unaligned(XDR *, u_int);
-static void	xdrmem_destroy(XDR *);
+static long	*xdrmem_inline(XDR *, u_int);
 
-static const struct xdr_ops xdrmem_ops_aligned = {
-	xdrmem_getlong_aligned,
-	xdrmem_putlong_aligned,
+static const struct xdr_ops xdrmem_ops = {
+	xdrmem_getlong,
+	xdrmem_putlong,
 	xdrmem_getbytes,
 	xdrmem_putbytes,
 	xdrmem_getpos,
 	xdrmem_setpos,
-	xdrmem_inline_aligned,
-	xdrmem_destroy,
-	NULL,	/* xdrmem_control */
-};
-
-static const struct xdr_ops xdrmem_ops_unaligned = {
-	xdrmem_getlong_unaligned,
-	xdrmem_putlong_unaligned,
-	xdrmem_getbytes,
-	xdrmem_putbytes,
-	xdrmem_getpos,
-	xdrmem_setpos,
-	xdrmem_inline_unaligned,
-	xdrmem_destroy,
+	xdrmem_inline,
+	NULL,	/* xdrmem_destroy */
 	NULL,	/* xdrmem_control */
 };
 
@@ -92,67 +80,32 @@ xdrmem_create(XDR *xdrs, caddr_t addr, u_int size, enum xdr_op op)
 {
 
 	xdrs->x_op = op;
-	xdrs->x_ops = ((size_t)addr & (sizeof(int32_t) - 1))
-	    ? &xdrmem_ops_unaligned : &xdrmem_ops_aligned;
+	xdrs->x_ops = &xdrmem_ops;
 	xdrs->x_private = xdrs->x_base = addr;
 	xdrs->x_handy = size;
 }
-DEF_WEAK(xdrmem_create);
-
-static void
-xdrmem_destroy(XDR *xdrs)
-{
-}
 
 static bool_t
-xdrmem_getlong_aligned(XDR *xdrs, long int *lp)
+xdrmem_getlong(XDR *xdrs, long int *lp)
 {
 
-	if (xdrs->x_handy < sizeof(int32_t))
+	if (xdrs->x_handy < sizeof(long))
 		return (FALSE);
-	xdrs->x_handy -= sizeof(int32_t);
-	*lp = ntohl(*(int32_t *)xdrs->x_private);
-	xdrs->x_private += sizeof(int32_t);
+	xdrs->x_handy -= sizeof(long);
+	*lp = ntohl(*(long *)xdrs->x_private);
+	xdrs->x_private += sizeof(long);
 	return (TRUE);
 }
 
 static bool_t
-xdrmem_putlong_aligned(XDR *xdrs, long int *lp)
+xdrmem_putlong(XDR *xdrs, long int *lp)
 {
 
-	if (xdrs->x_handy < sizeof(int32_t))
+	if (xdrs->x_handy < sizeof(long))
 		return (FALSE);
-	xdrs->x_handy -= sizeof(int32_t);
-	*(int32_t *)xdrs->x_private = htonl((u_int32_t)*lp);
-	xdrs->x_private += sizeof(int32_t);
-	return (TRUE);
-}
-
-static bool_t
-xdrmem_getlong_unaligned(XDR *xdrs, long int *lp)
-{
-	int32_t l;
-
-	if (xdrs->x_handy < sizeof(int32_t))
-		return (FALSE);
-	xdrs->x_handy -= sizeof(int32_t);
-	memcpy(&l, xdrs->x_private, sizeof(int32_t));
-	*lp = ntohl(l);
-	xdrs->x_private += sizeof(int32_t);
-	return (TRUE);
-}
-
-static bool_t
-xdrmem_putlong_unaligned(XDR *xdrs, long int *lp)
-{
-	int32_t l;
-
-	if (xdrs->x_handy < sizeof(int32_t))
-		return (FALSE);
-	xdrs->x_handy -= sizeof(int32_t);
-	l = htonl((u_int32_t)*lp);
-	memcpy(xdrs->x_private, &l, sizeof(int32_t));
-	xdrs->x_private += sizeof(int32_t);
+	xdrs->x_handy -= sizeof(long);
+	*(long *)xdrs->x_private = htonl((u_long)*lp);
+	xdrs->x_private += sizeof(long);
 	return (TRUE);
 }
 
@@ -184,8 +137,7 @@ static u_int
 xdrmem_getpos(XDR *xdrs)
 {
 
-	/* XXX w/64-bit pointers, u_int not enough! */
-	return ((u_long)xdrs->x_private - (u_long)xdrs->x_base);
+	return (xdrs->x_private - xdrs->x_base);
 }
 
 static bool_t
@@ -197,26 +149,19 @@ xdrmem_setpos(XDR *xdrs, u_int pos)
 	if (newaddr > lastaddr)
 		return (FALSE);
 	xdrs->x_private = newaddr;
-	xdrs->x_handy = (u_int)(lastaddr - newaddr);	/* XXX w/64-bit pointers, u_int not enough! */
+	xdrs->x_handy = (u_int)(lastaddr - newaddr);
 	return (TRUE);
 }
 
-static int32_t *
-xdrmem_inline_aligned(XDR *xdrs, u_int len)
+static long *
+xdrmem_inline(XDR *xdrs, u_int len)
 {
-	int32_t *buf = 0;
+	long *buf = 0;
 
 	if (xdrs->x_handy >= len) {
 		xdrs->x_handy -= len;
-		buf = (int32_t *)xdrs->x_private;
+		buf = (long *)xdrs->x_private;
 		xdrs->x_private += len;
 	}
 	return (buf);
-}
-
-static int32_t *
-xdrmem_inline_unaligned(XDR *xdrs, u_int len)
-{
-
-	return (0);
 }

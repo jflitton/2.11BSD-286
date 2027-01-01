@@ -114,7 +114,6 @@ xdr_array(XDR *xdrs,
 	}
 	return (stat);
 }
-DEF_WEAK(xdr_array);
 
 /*
  * xdr_vector():

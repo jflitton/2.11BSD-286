@@ -1,110 +1,58 @@
-
 /*
  * UNFS3 filehandle cache
- * (C) 2004
+ * (C) 2004, Pascal Schmidt
  * see file LICENSE for license details
  */
 
 #include "config.h"
 
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <rpc/rpc.h>
-#include <limits.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-
 #include "nfs.h"
-#include "fh.h"
-#include "locate.h"
-#include "fh_cache.h"
 #include "mount.h"
-#include "daemon.h"
-#include "attr.h"
-#include "Config/exports.h"
-#include "backend.h"
+#include "fh.h"
+#include "fh_cache.h"
 
 /* number of entries in fh cache */
-#define CACHE_ENTRIES	4096
+#define CACHE_ENTRIES	128
 
+/* 80286: the path has memory of its own.  NULL means an empty entry. */
 typedef struct {
-    uint32 dev;			/* device */
-    uint64 ino;			/* inode */
-    char path[NFS_MAXPATHLEN];	/* pathname */
-    unsigned int use;		/* last use */
+    dev_t dev;			/* device */
+    ino_t ino;			/* inode */
+    char *path;			/* pathname */
+    uint32 use;			/* last use */
 } unfs3_cache_t;
 
 static unfs3_cache_t fh_cache[CACHE_ENTRIES];
 
 /* statistics */
 int fh_cache_max = 0;
-int fh_cache_use = 0;
-int fh_cache_hit = 0;
+uint32 fh_cache_use = 0;
+uint32 fh_cache_hit = 0;
 
 /* counter for LRU */
-static unsigned int fh_cache_time = 0;
+static uint32 fh_cache_time = 0;
 
 /*
- * last returned entry
- *
- * this entry must not be overwritten before the next lookup, because
- * operations such as CREATE may still be needing the path inside the
- * entry for getting directory attributes
- *
- * this is needed since fh_cache_time can roll around to 0, thus
- * making the entry evictable
+ * 80286: fh_cache_time when the current request began.  Operations use the
+ * path inside an entry until they are done, and RENAME and LINK use two of
+ * them, so what this request has used must stay.
  */
-static int fh_last_entry = -1;
+static uint32 fh_cache_begin = 0;
+
+/*
+ * 80286: to be called at the start of each request
+ */
+void fh_cache_start(void)
+{
+    fh_cache_begin = fh_cache_time;
+}
 
 /*
  * return next pseudo-time value for LRU counter
  */
-static unsigned int fh_cache_next(void)
+static uint32 fh_cache_next(void)
 {
     return ++fh_cache_time;
-}
-
-/*
- * initialize cache
- */
-void fh_cache_init(void)
-{
-    memset(fh_cache, 0, sizeof(unfs3_cache_t) * CACHE_ENTRIES);
-}
-
-/*
- * find cache index to use for new entry
- * returns either an empty slot or the least recently used slot if no
- * empty slot is present
- */
-static int fh_cache_lru(void)
-{
-    unsigned int best = UINT_MAX;
-    int best_idx = 0;
-    int i;
-
-    /* if cache is not full, we simply hand out the next slot */
-    if (fh_cache_max < CACHE_ENTRIES - 1)
-        return fh_cache_max++;
-
-    for (i = 0; i < CACHE_ENTRIES; i++) {
-        if (i == fh_last_entry)
-            continue;
-        if (fh_cache[i].use == 0)
-            return i;
-        if (fh_cache[i].use < best) {
-            best = fh_cache[i].use;
-            best_idx = i;
-        }
-    }
-
-    /* avoid stomping over last returned entry */
-    if (best_idx == 0 && fh_last_entry == 0)
-        best_idx = 1;
-
-    return best_idx;
 }
 
 /*
@@ -112,32 +60,79 @@ static int fh_cache_lru(void)
  */
 static void fh_cache_inval(int idx)
 {
-    fh_cache[idx].dev = 0;
-    fh_cache[idx].ino = 0;
-    fh_cache[idx].use = 0;
-    fh_cache[idx].path[0] = 0;
+    if (fh_cache[idx].path) {
+        free(fh_cache[idx].path);
+        fh_cache[idx].path = NULL;
+        fh_cache_max--;
+    }
+}
+
+/*
+ * find cache index to use for new entry
+ * returns either an empty slot or the least recently used slot if no
+ * empty slot is present
+ *
+ * 80286: with must_free, the least recently used slot in any case.  Returns
+ * -1 if the current request is using them all.
+ */
+static int fh_cache_lru(int must_free)
+{
+    uint32 best = fh_cache_begin;
+    int best_idx = -1;
+    int i;
+
+    for (i = 0; i < CACHE_ENTRIES; i++) {
+        if (fh_cache[i].path == NULL) {
+            if (!must_free)
+                return i;
+        } else if (fh_cache[i].use <= best) {
+            best = fh_cache[i].use;
+            best_idx = i;
+        }
+    }
+
+    return best_idx;
 }
 
 /*
  * find index given device and inode number
  */
-static int fh_cache_index(uint32 dev, uint64 ino)
+static int fh_cache_index(dev_t dev, ino_t ino)
 {
-    int i, res = -1;
+    int i;
 
-    for (i = 0; i < fh_cache_max + 1; i++)
-        if (fh_cache[i].dev == dev && fh_cache[i].ino == ino) {
-            res = i;
-            break;
-        }
+    for (i = 0; i < CACHE_ENTRIES; i++)
+        if (fh_cache[i].ino == ino && fh_cache[i].dev == dev &&
+            fh_cache[i].path != NULL)
+            return i;
 
-    return res;
+    return -1;
+}
+
+/*
+ * 80286: give an entry its path, at the expense of old entries if memory is
+ * short
+ */
+static char *fh_cache_path(int idx, const char *path)
+{
+    char *new;
+    int old;
+
+    while ((new = strdup(path)) == NULL) {
+        if ((old = fh_cache_lru(TRUE)) == -1)
+            return NULL;
+        fh_cache_inval(old);
+    }
+    fh_cache_inval(idx);
+    fh_cache[idx].path = new;
+    fh_cache_max++;
+    return new;
 }
 
 /*
  * add an entry to the filehandle cache
  */
-char *fh_cache_add(uint32 dev, uint64 ino, const char *path)
+char *fh_cache_add(dev_t dev, ino_t ino, const char *path)
 {
     int idx;
 
@@ -145,14 +140,16 @@ char *fh_cache_add(uint32 dev, uint64 ino, const char *path)
     idx = fh_cache_index(dev, ino);
 
     /* otherwise overwrite least recently used entry */
-    if (idx == -1)
-        idx = fh_cache_lru();
+    if (idx == -1 && (idx = fh_cache_lru(FALSE)) == -1)
+        return NULL;
+
+    if ((fh_cache[idx].path == NULL || strcmp(path, fh_cache[idx].path) != 0)
+        && fh_cache_path(idx, path) == NULL)
+        return NULL;
 
     fh_cache[idx].dev = dev;
     fh_cache[idx].ino = ino;
     fh_cache[idx].use = fh_cache_next();
-
-    strcpy(fh_cache[idx].path, path);
 
     return fh_cache[idx].path;
 }
@@ -160,129 +157,93 @@ char *fh_cache_add(uint32 dev, uint64 ino, const char *path)
 /*
  * lookup an entry in the cache given a device, inode, and generation number
  */
-static char *fh_cache_lookup(uint32 dev, uint64 ino)
+static char *fh_cache_lookup(const unfs3_fh_t *fh)
 {
-    int i, res;
-    backend_statstruct buf;
+    int i;
 
-    i = fh_cache_index(dev, ino);
+    i = fh_cache_index(fh->dev, fh->ino);
 
     if (i != -1) {
         /* check whether path to <dev,ino> relation still holds */
-        res = backend_lstat(fh_cache[i].path, &buf);
-        if (res == -1) {
-            /* object does not exist any more */
-            fh_cache_inval(i);
-            return NULL;
-        }
-        if (buf.st_dev == dev && buf.st_ino == ino) {
+        if (lstat(fh_cache[i].path, &st_cache) == 0 &&
+            st_cache.st_dev == fh->dev && st_cache.st_ino == fh->ino) {
+            /* 80286: the path is right, but for a later file */
+            if (st_cache.st_gen != fh->gen)
+                return NULL;
+
             /* cache hit, update time on cache entry */
             fh_cache[i].use = fh_cache_next();
 
             /* update stat cache */
-            fix_dir_times(fh_cache[i].path, &buf);
             st_cache_valid = TRUE;
-            st_cache = buf;
-
-            /* prevent next fh_cache_add from overwriting entry */
-            fh_last_entry = i;
 
             return fh_cache[i].path;
-        } else {
+        } else
             /* path to <dev,ino> relation has changed */
             fh_cache_inval(i);
-            return NULL;
-        }
     }
 
     return NULL;
 }
 
 /*
- * update a fh inode cache for an operation like rename
+ * 80286: correct the paths after an object got a new name.  If it is a
+ * directory, the handles of all that is below it stay valid too.
  */
-void fh_cache_update(nfs_fh3 fh, char *path)
+void fh_cache_rename(const char *from, const char *to)
 {
-    unfs3_fh_t *obj = (void *) fh.data.data_val;
-    backend_statstruct buf;
+    char new[NFS_MAXPATHLEN];
+    char *path;
+    int from_len = strlen(from);
+    int to_len = strlen(to);
+    int i;
 
-    if (backend_lstat(path, &buf) != -1) {
-        fh_cache_add(obj->dev, buf.st_ino, path);
+    for (i = 0; i < CACHE_ENTRIES; i++) {
+        path = fh_cache[i].path;
+        if (path == NULL)
+            continue;
+        if (strncmp(path, from, from_len) == 0 &&
+            (path[from_len] == 0 || path[from_len] == '/')) {
+            if (to_len + strlen(path + from_len) >= NFS_MAXPATHLEN) {
+                fh_cache_inval(i);
+                continue;
+            }
+            strcpy(new, to);
+            strcat(new, path + from_len);
+            if (fh_cache_path(i, new) == NULL)
+                fh_cache_inval(i);
+        } else if (strcmp(path, to) == 0)
+            /* this one was there before and is gone */
+            fh_cache_inval(i);
     }
 }
+
 /*
  * resolve a filename into a path
  * cache-using wrapper for fh_decomp_raw
  */
-char *fh_decomp(nfs_fh3 fh)
+char *fh_decomp(nfs_fh3 nfh)
 {
     char *result;
-    unfs3_fh_t obj = fh_decode(&fh);
+    unfs3_fh_t *fh = fh_decode(nfh);
 
-    if (!nfh_valid(fh)) {
-        st_cache_valid = FALSE;
+    st_cache_valid = FALSE;
+    if (fh == NULL)
         return NULL;
-    }
-
-    /* Does the fsid match some static fsid? */
-    if ((result = export_point_from_fsid(obj.dev)) != NULL) {
-        if (obj.ino == 0x1) {
-            /* This FH refers to the export point itself */
-            /* Need to fill stat cache */
-            st_cache_valid = TRUE;
-
-            if (backend_lstat(result, &st_cache) == -1) {
-                /* export point does not exist. This probably means that we
-                   are using autofs and no media is inserted. Fill stat cache
-                   with dummy information */
-                st_cache.st_mode = S_IFDIR | S_IRWXU | S_IRWXG | S_IRWXO;
-                st_cache.st_nlink = 2;
-                st_cache.st_uid = 0;
-                st_cache.st_gid = 0;
-                st_cache.st_rdev = 0;
-                st_cache.st_size = 4096;
-                st_cache.st_blksize = 512;
-                st_cache.st_blocks = 8;
-                st_cache.st_atime = 0;
-                st_cache.st_mtime = 0;
-                st_cache.st_ctime = 0;
-            } else {
-                /* Stat was OK, but make sure the values are sane. Supermount
-                   returns insane values when no media is inserted, for
-                   example. */
-                if (st_cache.st_nlink == 0)
-                    st_cache.st_nlink = 1;
-                if (st_cache.st_size == 0)
-                    st_cache.st_size = 4096;
-                if (st_cache.st_blksize == 0)
-                    st_cache.st_blksize = 512;
-                if (st_cache.st_blocks == 0)
-                    st_cache.st_blocks = 8;
-                fix_dir_times(result, &st_cache);
-            }
-
-            st_cache.st_dev = obj.dev;
-            st_cache.st_ino = 0x1;
-            return result;
-        }
-    }
 
     /* try lookup in cache, increase cache usage counter */
-    result = fh_cache_lookup(obj.dev, obj.ino);
+    result = fh_cache_lookup(fh);
     fh_cache_use++;
 
     if (!result) {
         /* not found, resolve the hard way */
-        result = fh_decomp_raw(&obj);
-
-        /* if still not found, do full recursive search) */
-        if (!result)
-            result = backend_locate_file(obj.dev, obj.ino);
+        result = fh_decomp_raw(fh);
 
         if (result)
             /* add to cache for later use if resolution ok */
-            result = fh_cache_add(obj.dev, obj.ino, result);
-        else
+            result = fh_cache_add(fh->dev, fh->ino, result);
+
+        if (!result)
             /* could not resolve in any way */
             st_cache_valid = FALSE;
     } else
@@ -297,31 +258,14 @@ char *fh_decomp(nfs_fh3 fh)
  * cache-using wrapper for fh_comp_raw
  * exports_options must be called before
  */
-unfs3_fh_t fh_comp(const char *path, struct svc_req * rqstp, int need_dir)
+unfs3_fh_t *fh_comp(const char *path, int need_dir)
 {
-    unfs3_fh_t res;
+    unfs3_fh_t *res;
 
-    res = fh_comp_raw(path, rqstp, need_dir);
-    if (fh_valid(res))
+    res = fh_comp_raw(path, need_dir);
+    if (res)
         /* add to cache for later use */
-        fh_cache_add(res.dev, res.ino, path);
+        fh_cache_add(res->dev, res->ino, path);
 
-    res.pwhash = export_password_hash;
     return res;
-}
-
-/*
- * return pointer to composed filehandle
- * wrapper for fh_comp
- */
-unfs3_fh_t *fh_comp_ptr(const char *path, struct svc_req * rqstp,
-                        int need_dir)
-{
-    static unfs3_fh_t res;
-
-    res = fh_comp(path, rqstp, need_dir);
-    if (fh_valid(res))
-        return &res;
-    else
-        return NULL;
 }

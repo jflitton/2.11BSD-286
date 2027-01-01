@@ -1,4 +1,3 @@
-
 /*
  * UNFS3 readdir routine
  * (C) 2004, Pascal Schmidt
@@ -7,31 +6,11 @@
 
 #include "config.h"
 
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <rpc/rpc.h>
-#include <dirent.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-#include <unistd.h>
+#include <sys/dir.h>
 
 #include "nfs.h"
-#include "mount.h"
-#include "fh.h"
 #include "readdir.h"
-#include "backend.h"
-#include "Config/exports.h"
-#include "daemon.h"
 #include "error.h"
-
-/*
- * maximum number of entries in readdir results
- *
- * this is 4096 / 28 (the minimum size of an entry3)
- */
-#define MAX_ENTRIES 143
 
 /*
  * static READDIR3resok size with XDR overhead
@@ -48,160 +27,94 @@
  */
 #define ENTRY_SIZE 24
 
-/*
- * size of a name with XDR overhead
- *
- * XDR pads to multiple of 4 bytes
- */
-#define NAME_SIZE(x) (((strlen((x))+3)/4)*4)
-
+/* 80286: how much of the directory is read at once */
+#define READ_SIZE (2 * DIRBLKSIZ)
 
 /*
  * perform a READDIR operation
  *
- * fh_decomp must be called directly before to fill the stat cache
+ * 80286: unfs3 counts entries, and so reads the directory from its start
+ * for each request.  As in the kernels of Net/2 and 4.4BSD, a cookie is the
+ * place in the directory where the next entry begins.  An entry never moves
+ * to another block of DIRBLKSIZ bytes, but when its neighbour is removed the
+ * place can come to lie inside an entry.  So the block is read from its start
+ * and what begins before the cookie is skipped.
+ *
+ * The entries are made in the part of the request's buffer that a READDIR
+ * request does not reach.
  */
-READDIR3res read_dir(const char *path, cookie3 cookie, cookieverf3 verf,
-                     count3 count)
+nfsstat3 read_dir(const char *path, cookie3 cookie, count3 count,
+                  dirlist3 *reply)
 {
-    READDIR3res result;
-    READDIR3resok resok;
-    cookie3 upper;
-    static entry3 entry[MAX_ENTRIES];
-    backend_statstruct buf;
-    int res;
-    backend_dirstream *search;
-    struct dirent *this;
-    count3 i, real_count;
-    static char obj[NFS_MAXPATHLEN * MAX_ENTRIES];
-    char scratch[NFS_MAXPATHLEN];
+    static long buf[READ_SIZE / sizeof(long)];
+    char *out = svctcp_inbuf + SVCTCP_ARGSIZE;
+    long *lp = (long *) out;
+    struct direct *entry;
+    u_int room, used = 0, name_size;
+    int fd, size, loc;
+    long start;
 
-    /* check upper part of cookie */
-    if(opt_32_bit_truncate) {
-        upper = cookie & 0xFFF00000ULL;
-    } else {
-        upper = cookie & 0xFFFFFFFF00000000ULL;
-    }
-    if (cookie != 0 && upper != rcookie) {
-        /* ignore cookie if unexpected so we restart from the beginning */
-        cookie = 0;
-    }
-    if(opt_32_bit_truncate) {
-        cookie &= 0xFFFFFULL;
-    } else {
-        cookie &= 0xFFFFFFFFULL;
-    }
+    if (count > NFS_MAXDATA)
+        count = NFS_MAXDATA;
+    if (count < RESOK_SIZE)
+        return NFS3ERR_TOOSMALL;
+    room = (u_int) count - RESOK_SIZE;
 
-    /* we refuse to return more than 4k from READDIR */
-    if (count > 4096)
-        count = 4096;
+    reply->eof = TRUE;
+    reply->entries_val = out;
 
-    /* account for size of information heading resok structure */
-    real_count = RESOK_SIZE;
+    if ((fd = open((char *) path, O_RDONLY, 0)) == -1)
+        return object_err();
 
-    /* We are always returning zero as a cookie verifier. One reason for this
-       is that stat() on Windows seems to return cached st_mtime values,
-       which gives spurious NFS3ERR_BAD_COOKIEs. Btw, here's what Peter
-       Staubach has to say about cookie verifiers:
+    /* past the end of any directory */
+    if (cookie > MAXFILESIZE)
+        cookie = MAXFILESIZE;
+    start = cookie & ~(long) (DIRBLKSIZ - 1);
+    if (start != 0)
+        lseek(fd, start, L_SET);
 
-       "From my viewpoint, the cookieverifier was a failed experiment in NFS
-       Version 3.  The semantics were never well understood nor supported by
-       many local file systems.  The Solaris NFS server always returns zeros
-       in the cookieverifier field." */
-    memset(verf, 0, NFS3_COOKIEVERFSIZE);
+    while ((size = read(fd, (char *) buf, READ_SIZE)) > 0) {
+        for (loc = 0; loc < size; loc += entry->d_reclen) {
+            entry = (struct direct *) ((char *) buf + loc);
+            if (entry->d_reclen == 0) {
+                /* the directory is damaged */
+                close(fd);
+                return NFS3ERR_IO;
+            }
+            if (entry->d_ino == 0 || start + loc < (long) cookie)
+                continue;
 
-    search = backend_opendir(path);
-    if (!search) {
-        if ((exports_opts & OPT_REMOVABLE) && (export_point(path))) {
-            /* Removable media export point; probably no media inserted.
-               Return empty directory. */
-            memset(resok.cookieverf, 0, NFS3_COOKIEVERFSIZE);
-            resok.reply.entries = NULL;
-            resok.reply.eof = TRUE;
-            result.status = NFS3_OK;
-            result.READDIR3res_u.resok = resok;
-            return result;
-        } else {
-            result.status = readdir_err();
-            return result;
+            name_size = RNDUP(entry->d_namlen);
+            if (used + ENTRY_SIZE + name_size > room) {
+                close(fd);
+                if (used == 0)
+                    return NFS3ERR_TOOSMALL;
+                *lp = 0;
+                reply->eof = FALSE;
+                reply->entries_len = used + BYTES_PER_XDR_UNIT;
+                return NFS3_OK;
+            }
+            used += ENTRY_SIZE + name_size;
+
+            IXDR_PUT_BOOL(lp, TRUE);
+            *lp++ = 0;
+            IXDR_PUT_U_LONG(lp, (u_long) entry->d_ino);
+            IXDR_PUT_U_LONG(lp, (u_long) entry->d_namlen);
+            lp[name_size / BYTES_PER_XDR_UNIT - 1] = 0;
+            memcpy((char *) lp, entry->d_name, entry->d_namlen);
+            lp += name_size / BYTES_PER_XDR_UNIT;
+            *lp++ = 0;
+            IXDR_PUT_U_LONG(lp, start + loc + entry->d_reclen);
         }
+        start += size;
     }
 
-    this = backend_readdir(search);
-    /* We cannot use telldir()/seekdir(), since the value from telldir() is
-       not valid after closedir(). */
-    for (i = 0; i < cookie; i++)
-        if (this)
-            this = backend_readdir(search);
-
-    i = 0;
-    entry[0].name = NULL;
-    while (this && real_count < count && i < MAX_ENTRIES) {
-        if (i > 0)
-            entry[i - 1].nextentry = &entry[i];
-
-        if (strlen(path) + strlen(this->d_name) + 1 < NFS_MAXPATHLEN) {
-
-            if (strcmp(path, "/") == 0)
-                sprintf(scratch, "/%s", this->d_name);
-            else
-                sprintf(scratch, "%s/%s", path, this->d_name);
-
-            res = backend_lstat(scratch, &buf);
-            if (res == -1) {
-                result.status = readdir_err();
-                backend_closedir(search);
-                return result;
-            }
-
-            strcpy(&obj[i * NFS_MAXPATHLEN], this->d_name);
-
-            if(opt_32_bit_truncate) {
-                /* See comment in attr.c:get_post_buf */
-                entry[i].fileid =
-                    (buf.st_ino >> 32) ^ (buf.st_ino & 0xffffffff);
-            } else {
-                entry[i].fileid = buf.st_ino;
-            }
-
-            entry[i].name = &obj[i * NFS_MAXPATHLEN];
-            entry[i].cookie = (cookie + 1 + i) | rcookie;
-            entry[i].nextentry = NULL;
-
-            /* account for entry size */
-            real_count += ENTRY_SIZE + NAME_SIZE(this->d_name);
-
-            /* whoops, overflowed the maximum size */
-            if (real_count > count && i > 0)
-                entry[i - 1].nextentry = NULL;
-            else {
-                /* advance to next entry */
-                this = backend_readdir(search);
-            }
-
-            i++;
-        } else {
-            result.status = NFS3ERR_IO;
-            backend_closedir(search);
-            return result;
-        }
+    if (size == -1) {
+        close(fd);
+        return object_err();
     }
-    backend_closedir(search);
-
-    if (entry[0].name)
-        resok.reply.entries = &entry[0];
-    else
-        resok.reply.entries = NULL;
-
-    if (this)
-        resok.reply.eof = FALSE;
-    else
-        resok.reply.eof = TRUE;
-
-    memcpy(resok.cookieverf, verf, NFS3_COOKIEVERFSIZE);
-
-    result.status = NFS3_OK;
-    result.READDIR3res_u.resok = resok;
-
-    return result;
+    close(fd);
+    *lp = 0;
+    reply->entries_len = used + BYTES_PER_XDR_UNIT;
+    return NFS3_OK;
 }

@@ -51,4 +51,3 @@ xdr_pmap(XDR *xdrs, struct pmap *regs)
 		return (xdr_u_long(xdrs, &regs->pm_port));
 	return (FALSE);
 }
-DEF_WEAK(xdr_pmap);

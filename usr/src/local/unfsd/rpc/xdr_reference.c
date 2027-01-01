@@ -84,7 +84,6 @@ xdr_reference(XDR *xdrs,
 	}
 	return (stat);
 }
-DEF_WEAK(xdr_reference);
 
 
 /*
@@ -122,4 +121,3 @@ xdr_pointer(XDR *xdrs, char **objpp, u_int obj_size, xdrproc_t xdr_obj)
 	}
 	return (xdr_reference(xdrs,objpp,obj_size,xdr_obj));
 }
-DEF_WEAK(xdr_pointer);

@@ -6,7 +6,7 @@
 #ifndef _MOUNT_H_RPCGEN
 #define _MOUNT_H_RPCGEN
 
-#define MNTPATHLEN 1024
+#define MNTPATHLEN 1023
 #define MNTNAMLEN 255
 #define FHSIZE3 64
 
@@ -27,7 +27,7 @@ enum mountstat3 {
         MNT3ERR_NOTSUPP = 10004,
         MNT3ERR_SERVERFAULT = 10006
 };
-typedef enum mountstat3 mountstat3;
+typedef enum_t mountstat3;	/* 80286: as in nfs.h */
 
 struct mountres3_ok {
         fhandle3 fhandle;
@@ -92,6 +92,5 @@ extern  void * mountproc_umnt_3_svc(dirpath *, struct svc_req *);
 extern  void * mountproc_umntall_3_svc(void *, struct svc_req *);
 #define MOUNTPROC_EXPORT 5
 extern  exports * mountproc_export_3_svc(void *, struct svc_req *);
-extern int mountprog_3_freeresult (SVCXPRT *, xdrproc_t, caddr_t);
 
 #endif /* !_MOUNT_H_RPCGEN */

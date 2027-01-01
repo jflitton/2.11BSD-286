@@ -37,6 +37,13 @@
  * Actually implements two flavors of transporter -
  * a tcp rendezvouser (a listener and connection establisher)
  * and a record/tcp stream.
+ *
+ * 80286: OpenBSD gives each connection two buffers, and reads and writes
+ * records through xdr_rec.c a piece at a time.  A server here does one
+ * request at a time, so all the connections share one buffer for the
+ * request and one for the reply.  A record is read whole, and a reply goes
+ * out with one write.  The sockets do not block, and a client that stops
+ * in the middle of a record loses its connection after WAIT_IDLE seconds.
  */
 
 #include <stdio.h>
@@ -45,11 +52,16 @@
 #include <unistd.h>
 #include <rpc/rpc.h>
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <errno.h>
 
-#include <netinet/in.h>
-#include <netinet/ip.h>
-#include <netinet/ip_var.h>
+#include <netinet/tcp.h>
+
+int	__xprt_register(SVCXPRT *);
+
+#define	WAIT_IDLE	10	/* seconds without a byte */
+#define	WAIT_TOTAL	60	/* seconds for a record or a reply */
+#define	MAXCONN		8	/* connections; a process has NOFILE files */
 
 /*
  * Ops vector for TCP/IP based rpc service handle
@@ -73,7 +85,8 @@ static const struct xp_ops svctcp_op = {
 };
 
 /*
- * Ops vector for TCP/IP rendezvous handler
+ * Ops vector for TCP/IP rendezvous handler.  svc_getreqset calls only
+ * these three for it.
  */
 static bool_t		rendezvous_request(SVCXPRT *xprt, struct rpc_msg *);
 static enum xprt_stat	rendezvous_stat(SVCXPRT *xprt);
@@ -81,28 +94,33 @@ static enum xprt_stat	rendezvous_stat(SVCXPRT *xprt);
 static const struct xp_ops svctcp_rendezvous_op = {
 	rendezvous_request,
 	rendezvous_stat,
-	/* XXX abort illegal in library */
-	(bool_t (*)(struct __rpc_svcxprt *, xdrproc_t, caddr_t))abort,
-	(bool_t (*)(struct __rpc_svcxprt *, struct rpc_msg *))abort,
-	(bool_t (*)(struct __rpc_svcxprt *, xdrproc_t, caddr_t))abort,
+	NULL,
+	NULL,
+	NULL,
 	svctcp_destroy
 };
 
-static int readtcp(SVCXPRT *xprt, caddr_t buf, int len),
-    writetcp(SVCXPRT *xprt, caddr_t buf, int len);
-static SVCXPRT *makefd_xprt(int fd, u_int sendsize, u_int recvsize);
-
-struct tcp_rendezvous { /* kept in xprt->xp_p1 */
-	u_int sendsize;
-	u_int recvsize;
-};
+static int readtcp(SVCXPRT *xprt, caddr_t buf, u_int len);
+static int writetcp(SVCXPRT *xprt, caddr_t buf, u_int len);
+static SVCXPRT *makefd_xprt(int fd);
 
 struct tcp_conn {  /* kept in xprt->xp_p1 */
 	enum xprt_stat strm_stat;
 	u_long x_id;
-	XDR xdrs;
-	char verf_body[MAX_AUTH_BYTES];
+	u_long used;		/* when the last request came, for dropping */
+	SVCXPRT *next;
 };
+#define	conn(xprt)	((struct tcp_conn *)(xprt)->xp_p1)
+
+static SVCXPRT *conns;		/* the connections */
+static int nconns;
+static u_long requests;		/* counts up, as the time for `used' */
+
+char *svctcp_inbuf;
+static char *outbuf;
+static u_int insize, outsize;
+static XDR xdrs;		/* the request or the reply in progress */
+static time_t deadline;		/* when to give up on it */
 
 /*
  * Usage:
@@ -120,112 +138,91 @@ struct tcp_conn {  /* kept in xprt->xp_p1 */
  * xprt->xp_sock is the registered socket number and xprt->xp_port is the
  * associated port number.
  *
- * Since tcp streams do buffered io similar to stdio, the caller can specify
- * how big the send and receive buffers are via the second and third parms;
- * 0 => use the system default.
+ * 80286: send_buf_size and recv_buf_size are the longest reply and the
+ * longest request.  The first call sets them for the whole process.
  */
 SVCXPRT *
 svctcp_create(int sock, u_int sendsize, u_int recvsize)
 {
 	bool_t madesock = FALSE;
 	SVCXPRT *xprt;
-	struct tcp_rendezvous *r;
 	struct sockaddr_in addr;
-	socklen_t len = sizeof(struct sockaddr_in);
+	int len = sizeof(struct sockaddr_in);
+	int on = 1;
 
+	if (svctcp_inbuf == NULL) {
+		if ((svctcp_inbuf = mem_alloc(recvsize)) == NULL)
+			return (NULL);
+		if ((outbuf = mem_alloc(sendsize)) == NULL) {
+			mem_free(svctcp_inbuf, recvsize);
+			svctcp_inbuf = NULL;
+			return (NULL);
+		}
+		insize = recvsize;
+		outsize = sendsize;
+	}
 	if (sock == RPC_ANYSOCK) {
 		if ((sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)) == -1)
 			return (NULL);
 		madesock = TRUE;
-	}
-	memset(&addr, 0, sizeof (addr));
-	addr.sin_len = sizeof(struct sockaddr_in);
-	addr.sin_family = AF_INET;
-	if (bindresvport(sock, &addr) == -1) {
-		addr.sin_port = 0;
+		memset(&addr, 0, sizeof (addr));
+		addr.sin_family = AF_INET;
 		(void)bind(sock, (struct sockaddr *)&addr, len);
 	}
-	if ((getsockname(sock, (struct sockaddr *)&addr, &len) == -1)  ||
-	    (listen(sock, 2) != 0)) {
-		if (madesock)
-			(void)close(sock);
-		return (NULL);
-	}
-	r = (struct tcp_rendezvous *)mem_alloc(sizeof(*r));
-	if (r == NULL) {
-		if (madesock)
-			(void)close(sock);
-		return (NULL);
-	}
-	r->sendsize = sendsize;
-	r->recvsize = recvsize;
+	if (getsockname(sock, (struct sockaddr *)&addr, &len) == -1 ||
+	    listen(sock, 5) != 0 || ioctl(sock, FIONBIO, (char *)&on) == -1)
+		goto bad;
 	xprt = (SVCXPRT *)mem_alloc(sizeof(SVCXPRT));
-	if (xprt == NULL) {
-		if (madesock)
-			(void)close(sock);
-		free(r);
-		return (NULL);
-	}
+	if (xprt == NULL)
+		goto bad;
 	xprt->xp_p2 = NULL;
-	xprt->xp_p1 = (caddr_t)r;
+	xprt->xp_p1 = NULL;
 	xprt->xp_verf = _null_auth;
 	xprt->xp_ops = &svctcp_rendezvous_op;
 	xprt->xp_port = ntohs(addr.sin_port);
 	xprt->xp_sock = sock;
 	if (__xprt_register(xprt) == 0) {
-		if (madesock)
-			(void)close(sock);
-		free(r);
-		free(xprt);
-		return (NULL);
+		mem_free((caddr_t)xprt, sizeof(SVCXPRT));
+		goto bad;
 	}
 	return (xprt);
-}
-DEF_WEAK(svctcp_create);
-
-/*
- * Like svtcp_create(), except the routine takes any *open* UNIX file
- * descriptor as its first input.
- */
-SVCXPRT *
-svcfd_create(int fd, u_int sendsize, u_int recvsize)
-{
-
-	return (makefd_xprt(fd, sendsize, recvsize));
+bad:
+	if (madesock)
+		(void)close(sock);
+	return (NULL);
 }
 
 static SVCXPRT *
-makefd_xprt(int fd, u_int sendsize, u_int recvsize)
+makefd_xprt(int fd)
 {
 	SVCXPRT *xprt;
 	struct tcp_conn *cd;
  
 	xprt = (SVCXPRT *)mem_alloc(sizeof(SVCXPRT));
 	if (xprt == NULL)
-		goto done;
+		return (NULL);
 	cd = (struct tcp_conn *)mem_alloc(sizeof(struct tcp_conn));
 	if (cd == NULL) {
 		mem_free((char *) xprt, sizeof(SVCXPRT));
-		xprt = NULL;
-		goto done;
+		return (NULL);
 	}
 	cd->strm_stat = XPRT_IDLE;
-	xdrrec_create(&(cd->xdrs), sendsize, recvsize,
-	    (caddr_t)xprt, (int(*)(caddr_t, caddr_t, int))readtcp,
-	    (int(*)(caddr_t, caddr_t, int))writetcp);
+	cd->used = requests;
 	xprt->xp_p2 = NULL;
 	xprt->xp_p1 = (caddr_t)cd;
-	xprt->xp_verf.oa_base = cd->verf_body;
+	xprt->xp_verf = _null_auth;
 	xprt->xp_addrlen = 0;
 	xprt->xp_ops = &svctcp_op;  /* truly deals with calls */
 	xprt->xp_port = 0;  /* this is a connection, not a rendezvouser */
 	xprt->xp_sock = fd;
 	if (__xprt_register(xprt) == 0) {
-		free(xprt);
-		free(cd);
+		mem_free((caddr_t)xprt, sizeof(SVCXPRT));
+		mem_free((caddr_t)cd, sizeof(struct tcp_conn));
 		return (NULL);
 	}
-    done:
+	cd->next = conns;
+	conns = xprt;
+	nconns++;
 	return (xprt);
 }
 
@@ -233,61 +230,62 @@ static bool_t
 rendezvous_request(SVCXPRT *xprt, struct rpc_msg *ignored)
 {
 	int sock;
-	struct tcp_rendezvous *r;
 	struct sockaddr_in addr;
-	socklen_t len;
+	int len;
+	char opts[44];
+	int on = 1;
+	SVCXPRT *p, *oldest;
 
-	r = (struct tcp_rendezvous *)xprt->xp_p1;
-    again:
-	len = sizeof(struct sockaddr_in);
-	if ((sock = accept(xprt->xp_sock, (struct sockaddr *)&addr,
-	    &len)) == -1) {
-		if (errno == EINTR || errno == EWOULDBLOCK ||
-		    errno == ECONNABORTED)
-			goto again;
-	       return (FALSE);
-	}
-
-#ifdef IP_OPTIONS
-	{
-		struct ipoption opts;
-		socklen_t optsize = sizeof(opts);
-		int i;
-
-		if (getsockopt(sock, IPPROTO_IP, IP_OPTIONS,
-		    (char *)&opts, &optsize) == 0 &&
-		    optsize != 0) {
-			for (i = 0; (char *)&opts.ipopt_list[i] - (char *)&opts <
-			    optsize; ) {	
-				u_char c = (u_char)opts.ipopt_list[i];
-				if (c == IPOPT_LSRR || c == IPOPT_SSRR) {
-					close(sock);
-					return (FALSE);
-				}
-				if (c == IPOPT_EOL)
-					break;
-				i += (c == IPOPT_NOP) ? 1 :
-				    (u_char)opts.ipopt_list[i+1];
-			}
+	do {
+		len = sizeof(struct sockaddr_in);
+		sock = accept(xprt->xp_sock, (struct sockaddr *)&addr, &len);
+	} while (sock == -1 && errno == EINTR);
+	if (sock == -1) {
+		/*
+		 * 80286: with no file left for it, the connection would stay
+		 * in the queue and select would return at once, for ever.
+		 * Close the one that has been idle the longest.
+		 */
+		if (errno != EMFILE && errno != ENFILE)
+			return (FALSE);
+	} else {
+		/*
+		 * XXX careful for ftp bounce attacks. If discovered, close
+		 * the socket and look for another connection.  A connection
+		 * with IP options can say that it is from any address.
+		 */
+		len = sizeof(opts);
+		if (addr.sin_port == htons(20) ||
+		    (getsockopt(sock, IPPROTO_IP, IP_OPTIONS, opts,
+		    &len) == 0 && len != 0) ||
+		    ioctl(sock, FIONBIO, (char *)&on) == -1) {
+			close(sock);
+			return (FALSE);
 		}
+		(void)setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char *)&on,
+		    sizeof on);
+		(void)setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, (char *)&on,
+		    sizeof on);
+		/*
+		 * make a new transporter (re-uses xprt)
+		 */
+		if ((xprt = makefd_xprt(sock)) == NULL) {
+			close(sock);
+			return (FALSE);
+		}
+		xprt->xp_raddr = addr;
+		xprt->xp_addrlen = sizeof(struct sockaddr_in);
+		if (nconns <= MAXCONN)
+			return (FALSE);
 	}
-#endif
 
-	/*
-	 * XXX careful for ftp bounce attacks. If discovered, close the
-	 * socket and look for another connection.
-	 */
-	if (addr.sin_port == htons(20)) {
-		close(sock);
-		return (FALSE);
-	}
-
-	/*
-	 * make a new transporter (re-uses xprt)
-	 */
-	xprt = makefd_xprt(sock, r->sendsize, r->recvsize);
-	xprt->xp_raddr = addr;
-	xprt->xp_addrlen = len;
+	oldest = NULL;
+	for (p = conns; p != NULL; p = conn(p)->next)
+		if (p != xprt &&
+		    (oldest == NULL || conn(p)->used <= conn(oldest)->used))
+			oldest = p;
+	if (oldest != NULL)
+		SVC_DESTROY(oldest);
 	return (FALSE); /* there is never an rpc msg to be processed */
 }
 
@@ -301,28 +299,63 @@ rendezvous_stat(SVCXPRT *xprt)
 static void
 svctcp_destroy(SVCXPRT *xprt)
 {
-	struct tcp_conn *cd = (struct tcp_conn *)xprt->xp_p1;
+	struct tcp_conn *cd = conn(xprt);
+	SVCXPRT **pp;
+	struct linger l;
 
 	xprt_unregister(xprt);
+	if (cd != NULL) {
+		/* an actual connection socket */
+		for (pp = &conns; *pp != NULL; pp = &conn(*pp)->next)
+			if (*pp == xprt) {
+				*pp = cd->next;
+				nconns--;
+				break;
+			}
+		if (cd->strm_stat == XPRT_DIED) {
+			/* do not keep what the client does not take */
+			l.l_onoff = 1;
+			l.l_linger = 0;
+			(void)setsockopt(xprt->xp_sock, SOL_SOCKET, SO_LINGER,
+			    (char *)&l, sizeof l);
+		}
+		mem_free((caddr_t)cd, sizeof(struct tcp_conn));
+	}
 	if (xprt->xp_sock != -1)
 		(void)close(xprt->xp_sock);
-	xprt->xp_sock = -1;
-	if (xprt->xp_port != 0) {
-		/* a rendezvouser socket */
-		xprt->xp_port = 0;
-	} else {
-		/* an actual connection socket */
-		XDR_DESTROY(&(cd->xdrs));
-	}
-	mem_free((caddr_t)cd, sizeof(struct tcp_conn));
 	mem_free((caddr_t)xprt, sizeof(SVCXPRT));
 }
 
 /*
- * All read operations timeout after 35 seconds.
- * A timeout is fatal for the connection.
+ * Wait until the socket can be read or written.  Return 0 if it takes too
+ * long.
  */
-static struct timespec wait_per_try = { 35, 0 };
+static int
+waittcp(int sock, int writing)
+{
+	struct timeval tv;
+	fd_set fds;
+	time_t now;
+	int n;
+
+	now = time((time_t *)NULL);
+	if (deadline == 0)
+		deadline = now + WAIT_TOTAL;
+	do {
+		if (now > deadline)
+			return (0);
+		FD_ZERO(&fds);
+		FD_SET(sock, &fds);
+		tv.tv_sec = WAIT_IDLE;
+		tv.tv_usec = 0;
+		if (writing)
+			n = select(sock + 1, NULL, &fds, NULL, &tv);
+		else
+			n = select(sock + 1, &fds, NULL, NULL, &tv);
+		now = time((time_t *)NULL);
+	} while (n == -1 && errno == EINTR);
+	return (n > 0);
+}
 
 /*
  * reads data from the tcp connection.
@@ -330,42 +363,22 @@ static struct timespec wait_per_try = { 35, 0 };
  * (And a read of zero bytes is a half closed stream => error.)
  */
 static int
-readtcp(SVCXPRT *xprt, caddr_t buf, int len)
+readtcp(SVCXPRT *xprt, caddr_t buf, u_int len)
 {
-	int sock = xprt->xp_sock;
-	int nready;
-	struct timespec start, after, duration, delta;
-	struct pollfd pfd[1];
+	int i;
 
-	/*
-	 * All read operations timeout after 35 seconds.
-	 * A timeout is fatal for the connection.
-	 */
-	delta = wait_per_try;
-	WRAP(clock_gettime)(CLOCK_MONOTONIC, &start);
-	pfd[0].fd = sock;
-	pfd[0].events = POLLIN;
-	do {
-		nready = ppoll(pfd, 1, &delta, NULL);
-		switch (nready) {
-		case -1:
-			if (errno != EINTR)
-				goto fatal_err;
-			WRAP(clock_gettime)(CLOCK_MONOTONIC, &after);
-			timespecsub(&after, &start, &duration);
-			timespecsub(&wait_per_try, &duration, &delta);
-			if (delta.tv_sec < 0 || !timespecisset(&delta))
-				goto fatal_err;
-			continue;
-		case 0:
-			goto fatal_err;
+	while (len > 0) {
+		i = read(xprt->xp_sock, buf, len);
+		if (i > 0) {
+			buf += i;
+			len -= i;
+		} else if (i == 0 || (errno != EINTR &&
+		    (errno != EWOULDBLOCK || !waittcp(xprt->xp_sock, 0)))) {
+			conn(xprt)->strm_stat = XPRT_DIED;
+			return (0);
 		}
-	} while (pfd[0].revents == 0);
-	if ((len = read(sock, buf, len)) > 0)
-		return (len);
-fatal_err:
-	((struct tcp_conn *)(xprt->xp_p1))->strm_stat = XPRT_DIED;
-	return (-1);
+	}
+	return (1);
 }
 
 /*
@@ -373,43 +386,60 @@ fatal_err:
  * Any error is fatal and the connection is closed.
  */
 static int
-writetcp(SVCXPRT *xprt, caddr_t buf, int len)
+writetcp(SVCXPRT *xprt, caddr_t buf, u_int len)
 {
-	int i, cnt;
+	int i;
 
-	for (cnt = len; cnt > 0; cnt -= i, buf += i) {
-		if ((i = write(xprt->xp_sock, buf, cnt)) == -1) {
-			((struct tcp_conn *)(xprt->xp_p1))->strm_stat =
-			    XPRT_DIED;
-			return (-1);
+	while (len > 0) {
+		i = write(xprt->xp_sock, buf, len);
+		if (i > 0) {
+			buf += i;
+			len -= i;
+		} else if (i == 0 || (errno != EINTR &&
+		    (errno != EWOULDBLOCK || !waittcp(xprt->xp_sock, 1)))) {
+			conn(xprt)->strm_stat = XPRT_DIED;
+			return (0);
 		}
 	}
-	return (len);
+	return (1);
 }
 
 static enum xprt_stat
 svctcp_stat(SVCXPRT *xprt)
 {
-	struct tcp_conn *cd =
-	    (struct tcp_conn *)(xprt->xp_p1);
 
-	if (cd->strm_stat == XPRT_DIED)
-		return (XPRT_DIED);
-	if (! xdrrec_eof(&(cd->xdrs)))
-		return (XPRT_MOREREQS);
-	return (XPRT_IDLE);
+	return (conn(xprt)->strm_stat);
 }
 
+/*
+ * Read one record, which may come in several fragments.  Each has its
+ * length before it, with the top bit set in the last one's.
+ */
 static bool_t
 svctcp_recv(SVCXPRT *xprt, struct rpc_msg *msg)
 {
-	struct tcp_conn *cd =
-	    (struct tcp_conn *)(xprt->xp_p1);
-	XDR *xdrs = &(cd->xdrs);
+	struct tcp_conn *cd = conn(xprt);
+	u_int have = 0;
+	u_long mark, len;
 
-	xdrs->x_op = XDR_DECODE;
-	(void)xdrrec_skiprecord(xdrs);
-	if (xdr_callmsg(xdrs, msg)) {
+	cd->used = ++requests;
+	deadline = 0;
+	do {
+		if (!readtcp(xprt, (caddr_t)&mark, sizeof mark))
+			return (FALSE);
+		mark = ntohl(mark);
+		len = mark & 0x7fffffffL;
+		if (len == 0 || len > insize - have) {
+			cd->strm_stat = XPRT_DIED;
+			return (FALSE);
+		}
+		if (!readtcp(xprt, svctcp_inbuf + have, (u_int)len))
+			return (FALSE);
+		have += (u_int)len;
+	} while ((mark & 0x80000000L) == 0);
+
+	xdrmem_create(&xdrs, svctcp_inbuf, have, XDR_DECODE);
+	if (xdr_callmsg(&xdrs, msg)) {
 		cd->x_id = msg->rm_xid;
 		return (TRUE);
 	}
@@ -421,30 +451,33 @@ static bool_t
 svctcp_getargs(SVCXPRT *xprt, xdrproc_t xdr_args, caddr_t args_ptr)
 {
 
-	return ((*xdr_args)(&(((struct tcp_conn *)(xprt->xp_p1))->xdrs), args_ptr));
+	return ((*xdr_args)(&xdrs, args_ptr));
 }
 
 static bool_t
 svctcp_freeargs(SVCXPRT *xprt, xdrproc_t xdr_args, caddr_t args_ptr)
 {
-	XDR *xdrs =
-	    &(((struct tcp_conn *)(xprt->xp_p1))->xdrs);
 
-	xdrs->x_op = XDR_FREE;
-	return ((*xdr_args)(xdrs, args_ptr));
+	xdrs.x_op = XDR_FREE;
+	return ((*xdr_args)(&xdrs, args_ptr));
 }
 
+/*
+ * Returns FALSE, with nothing sent, if the reply does not fit.
+ */
 static bool_t
 svctcp_reply(SVCXPRT *xprt, struct rpc_msg *msg)
 {
-	struct tcp_conn *cd =
-	    (struct tcp_conn *)(xprt->xp_p1);
-	XDR *xdrs = &(cd->xdrs);
-	bool_t stat;
+	u_int len;
 
-	xdrs->x_op = XDR_ENCODE;
-	msg->rm_xid = cd->x_id;
-	stat = xdr_replymsg(xdrs, msg);
-	(void)xdrrec_endofrecord(xdrs, TRUE);
-	return (stat);
+	xdrmem_create(&xdrs, outbuf + sizeof (long), outsize - sizeof (long),
+	    XDR_ENCODE);
+	msg->rm_xid = conn(xprt)->x_id;
+	if (!xdr_replymsg(&xdrs, msg))
+		return (FALSE);
+	len = XDR_GETPOS(&xdrs);
+	*(long *)outbuf = htonl(0x80000000L | len);
+	deadline = 0;
+	(void)writetcp(xprt, outbuf, len + sizeof (long));
+	return (TRUE);
 }

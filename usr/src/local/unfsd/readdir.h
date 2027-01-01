@@ -7,7 +7,7 @@
 #ifndef UNFS3_READDIR_H
 #define UNFS3_READDIR_H
 
-READDIR3res
-read_dir(const char *path, cookie3 cookie, cookieverf3 verf, count3 count);
+nfsstat3 read_dir(const char *path, cookie3 cookie, count3 count,
+                  dirlist3 *reply);
 
 #endif

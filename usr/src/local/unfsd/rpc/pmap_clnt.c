@@ -34,16 +34,98 @@
 /*
  * pmap_clnt.c
  * Client interface to pmap rpc service.
+ *
+ * 80286: OpenBSD's calls the port mapper through its library for clients.
+ * These two calls are all that a server needs of that, so they send the
+ * message and read the answer themselves.
  */
 
+#include <string.h>
 #include <unistd.h>
 #include <errno.h>
+#include <sys/socket.h>
 #include <rpc/rpc.h>
 #include <rpc/pmap_prot.h>
 #include <rpc/pmap_clnt.h>
 
-static struct timeval timeout = { 5, 0 };
-static struct timeval tottimeout = { 60, 0 };
+#define	PMAPMSGSIZE	100	/* more than either message has */
+#define	TRIES		3
+#define	WAIT		2	/* seconds */
+
+/*
+ * Call the port mapper on this machine, and return its answer, or FALSE if
+ * there is none.
+ */
+static bool_t
+pmap_call(u_long proc, struct pmap *parms)
+{
+	struct sockaddr_in addr;
+	char buf[PMAPMSGSIZE], ans[PMAPMSGSIZE];
+	struct rpc_msg msg;
+	struct timeval tv;
+	fd_set fds;
+	XDR xdrs;
+	bool_t rslt = FALSE;
+	int sock, len, n, tries, port;
+
+	if ((sock = socket(AF_INET, SOCK_DGRAM, 0)) == -1)
+		return (FALSE);
+	memset(&addr, 0, sizeof addr);
+	addr.sin_family = AF_INET;
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	/* the port mapper lets only root's ports have one below 1024 */
+	for (port = IPPORT_RESERVED - 1; port > IPPORT_RESERVED / 2; port--) {
+		addr.sin_port = htons(port);
+		if (bind(sock, (struct sockaddr *)&addr, sizeof addr) == 0 ||
+		    errno != EADDRINUSE)
+			break;
+	}
+	addr.sin_port = htons(PMAPPORT);
+	if (connect(sock, (struct sockaddr *)&addr, sizeof addr) == -1)
+		goto done;
+
+	memset(&msg, 0, sizeof msg);
+	msg.rm_xid = time((time_t *)NULL) ^ ((u_long)getpid() << 16) ^ proc;
+	msg.rm_direction = CALL;
+	msg.rm_call.cb_rpcvers = RPC_MSG_VERSION;
+	msg.rm_call.cb_prog = PMAPPROG;
+	msg.rm_call.cb_vers = PMAPVERS;
+	msg.rm_call.cb_proc = proc;
+	xdrmem_create(&xdrs, buf, sizeof buf, XDR_ENCODE);
+	if (!xdr_callmsg(&xdrs, &msg) || !xdr_pmap(&xdrs, parms))
+		goto done;
+	len = XDR_GETPOS(&xdrs);
+
+	for (tries = 0; tries < TRIES; tries++) {
+		if (send(sock, buf, len, 0) != len)
+			goto done;	/* nothing has the port */
+		FD_ZERO(&fds);
+		FD_SET(sock, &fds);
+		tv.tv_sec = WAIT;
+		tv.tv_usec = 0;
+		if (select(sock + 1, &fds, NULL, NULL, &tv) <= 0)
+			continue;
+		if ((n = recv(sock, ans, sizeof ans, 0)) <= 0)
+			goto done;
+		/* an answer: xid, REPLY, accepted, a verifier, SUCCESS */
+		if (n < 7 * BYTES_PER_XDR_UNIT ||
+		    memcmp(ans, buf, BYTES_PER_XDR_UNIT) != 0)
+			continue;
+		xdrmem_create(&xdrs, ans, n, XDR_DECODE);
+		memset(&msg, 0, sizeof msg);
+		msg.acpted_rply.ar_verf.oa_base = buf;
+		msg.acpted_rply.ar_results.where = (caddr_t)&rslt;
+		msg.acpted_rply.ar_results.proc = (xdrproc_t)xdr_bool;
+		if (!xdr_replymsg(&xdrs, &msg) ||
+		    msg.rm_reply.rp_stat != MSG_ACCEPTED ||
+		    msg.acpted_rply.ar_stat != SUCCESS)
+			rslt = FALSE;
+		break;
+	}
+done:
+	(void)close(sock);
+	return (rslt);
+}
 
 /*
  * Set a mapping between program,version and port.
@@ -52,36 +134,14 @@ static struct timeval tottimeout = { 60, 0 };
 bool_t
 pmap_set(u_long program, u_long version, u_int protocol, int iport)
 {
-	struct sockaddr_in myaddress;
-	int sock = -1;
-	CLIENT *client;
 	struct pmap parms;
-	bool_t rslt;
-	int save_errno;
-	u_short port = iport;
 
-	if (get_myaddress(&myaddress) != 0)
-		return (FALSE);
-	myaddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	client = clntudp_bufcreate(&myaddress, PMAPPROG, PMAPVERS,
-	    timeout, &sock, RPCSMALLMSGSIZE, RPCSMALLMSGSIZE);
-	if (client == NULL)
-		return (FALSE);
 	parms.pm_prog = program;
 	parms.pm_vers = version;
 	parms.pm_prot = protocol;
-	parms.pm_port = port;
-	if (CLNT_CALL(client, PMAPPROC_SET, xdr_pmap, &parms, xdr_bool, &rslt,
-	    tottimeout) != RPC_SUCCESS) {
-		save_errno = errno;
-		rslt = FALSE;
-	} else
-		save_errno = errno;
-	CLNT_DESTROY(client);
-	errno = save_errno;
-	return (rslt);
+	parms.pm_port = (u_short)iport;
+	return (pmap_call(PMAPPROC_SET, &parms));
 }
-DEF_WEAK(pmap_set);
 
 /*
  * Remove the mapping between program,version and port.
@@ -90,25 +150,10 @@ DEF_WEAK(pmap_set);
 bool_t
 pmap_unset(u_long program, u_long version)
 {
-	struct sockaddr_in myaddress;
-	int sock = -1;
-	CLIENT *client;
 	struct pmap parms;
-	bool_t rslt;
 
-	if (get_myaddress(&myaddress) != 0)
-		return (FALSE);
-	myaddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	client = clntudp_bufcreate(&myaddress, PMAPPROG, PMAPVERS,
-	    timeout, &sock, RPCSMALLMSGSIZE, RPCSMALLMSGSIZE);
-	if (client == NULL)
-		return (FALSE);
 	parms.pm_prog = program;
 	parms.pm_vers = version;
 	parms.pm_port = parms.pm_prot = 0;
-	CLNT_CALL(client, PMAPPROC_UNSET, xdr_pmap, &parms, xdr_bool, &rslt,
-	    tottimeout);
-	CLNT_DESTROY(client);
-	return (rslt);
+	return (pmap_call(PMAPPROC_UNSET, &parms));
 }
-DEF_WEAK(pmap_unset);

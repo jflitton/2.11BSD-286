@@ -65,12 +65,9 @@
  * rpc.
  */
 
-#include <sys/types.h>
+#include <sys/param.h>
 #include <sys/socket.h>
-#include <sys/wait.h>
-#include <sys/resource.h>
 
-#include <rpcsvc/nfs_prot.h>
 #include <arpa/inet.h>
 #include <rpc/rpc.h>
 #include <rpc/pmap_prot.h>
@@ -81,15 +78,12 @@
 #include <string.h>
 #include <syslog.h>
 #include <unistd.h>
-#include <netdb.h>
 #include <pwd.h>
 #include <errno.h>
-#include <err.h>
+
+#define	NFS_PORT	2049
 
 void reg_service(struct svc_req *, SVCXPRT *);
-void reap(int);
-void callit(struct svc_req *, SVCXPRT *);
-int check_callit(struct sockaddr_in *, u_long, u_long);
 struct pmaplist *find_service(u_long, u_long, u_long);
 
 struct pmaplist *pmaplist;
@@ -101,10 +95,11 @@ int
 main(int argc, char *argv[])
 {
 	int sock, lsock, c, on = 1;
-	socklen_t len = sizeof(struct sockaddr_in);
+	int len = sizeof(struct sockaddr_in);
 	struct sockaddr_in addr, laddr;
 	struct pmaplist *pml;
 	struct passwd *pw;
+	gid_t gid;
 	SVCXPRT *xprt;
 
 	while ((c = getopt(argc, argv, "d")) != -1) {
@@ -118,13 +113,12 @@ main(int argc, char *argv[])
 		}
 	}
 
-	if (!debugging && daemon(0, 0)) {
-		(void)fprintf(stderr, "portmap: fork: %s", strerror(errno));
-		exit(1);
-	}
-
-	openlog("portmap", LOG_NDELAY | (debugging ? LOG_PID | LOG_PERROR :
-	    LOG_PID), LOG_DAEMON);
+	/*
+	 * 80286: errors go to the terminal too until the sockets are there.
+	 * Only then does it go to the background, so that a server that the
+	 * same script starts next can register.
+	 */
+	openlog("portmap", LOG_NDELAY | LOG_PERROR | LOG_PID, LOG_DAEMON);
 
 	bzero(&addr, sizeof addr);
 	addr.sin_addr.s_addr = 0;
@@ -142,7 +136,7 @@ main(int argc, char *argv[])
 		syslog(LOG_ERR, "cannot create udp socket: %m");
 		exit(1);
 	}
-	setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+	setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof on);
 	if (bind(sock, (struct sockaddr *)&addr, len) == -1) {
 		syslog(LOG_ERR, "cannot bind udp: %m");
 		exit(1);
@@ -157,7 +151,7 @@ main(int argc, char *argv[])
 		syslog(LOG_ERR, "cannot create udp socket: %m");
 		exit(1);
 	}
-	setsockopt(lsock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+	setsockopt(lsock, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof on);
 	if (bind(lsock, (struct sockaddr *)&laddr, len) == -1) {
 		syslog(LOG_ERR, "cannot bind local udp: %m");
 		exit(1);
@@ -169,7 +163,7 @@ main(int argc, char *argv[])
 	}
 
 	/* make an entry for ourself */
-	pml = malloc(sizeof(struct pmaplist));
+	pml = (struct pmaplist *)malloc(sizeof(struct pmaplist));
 	if (pml == NULL) {
 		syslog(LOG_ERR, "out of memory");
 		exit(1);
@@ -185,7 +179,7 @@ main(int argc, char *argv[])
 		syslog(LOG_ERR, "cannot create tcp socket: %m");
 		exit(1);
 	}
-	setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+	setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof on);
 	if (bind(sock, (struct sockaddr *)&addr, len) == -1) {
 		syslog(LOG_ERR, "cannot bind tcp: %m");
 		exit(1);
@@ -200,7 +194,7 @@ main(int argc, char *argv[])
 		syslog(LOG_ERR, "cannot create tcp socket: %m");
 		exit(1);
 	}
-	setsockopt(lsock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+	setsockopt(lsock, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof on);
 	if (bind(lsock, (struct sockaddr *)&laddr, len) == -1) {
 		syslog(LOG_ERR, "cannot bind tcp: %m");
 		exit(1);
@@ -212,7 +206,7 @@ main(int argc, char *argv[])
 	}
 
 	/* make an entry for ourself */
-	pml = malloc(sizeof(struct pmaplist));
+	pml = (struct pmaplist *)malloc(sizeof(struct pmaplist));
 	if (pml == NULL) {
 		syslog(LOG_ERR, "out of memory");
 		exit(1);
@@ -224,38 +218,32 @@ main(int argc, char *argv[])
 	pml->pml_next = pmaplist;
 	pmaplist = pml;
 
-	if ((pw = getpwnam("_portmap")) == NULL) {
-		syslog(LOG_ERR, "no such user _portmap");
+	/* 80286: nobody has nothing else to do here, and no chroot is needed */
+	if ((pw = getpwnam("nobody")) == NULL) {
+		syslog(LOG_ERR, "no such user nobody");
 		exit(1);
 	}
-	if (chroot("/var/empty") == -1) {
-		syslog(LOG_ERR, "cannot chroot to /var/empty.");
+	gid = pw->pw_gid;
+	if (setgroups(1, &gid) == -1 || setgid(gid) == -1 ||
+	    setuid(pw->pw_uid) == -1) {
+		syslog(LOG_ERR, "revoke privs: %m");
 		exit(1);
-	}
-	if (chdir("/") == -1) {
-		syslog(LOG_ERR, "cannot chdir to new /.");
-		exit(1);
-	}
-
-	if (pw) {
-		if (setgroups(1, &pw->pw_gid) == -1 ||
-		    setresgid(pw->pw_gid, pw->pw_gid, pw->pw_gid) == -1 ||
-		    setresuid(pw->pw_uid, pw->pw_uid, pw->pw_uid) == -1) {
-			syslog(LOG_ERR, "revoke privs: %s", strerror(errno));
-			exit(1);
-		}
 	}
 	endpwent();
-
-	if (pledge("stdio inet proc", NULL) == -1)
-		err(1, "pledge");
 
 	if (svc_register(xprt, PMAPPROG, PMAPVERS, reg_service, FALSE) == 0) {
 		syslog(LOG_ERR, "svc_register failed.");
 		exit(1);
 	}
 
-	(void)signal(SIGCHLD, reap);
+	if (!debugging) {
+		if (daemon(0, 0)) {
+			syslog(LOG_ERR, "fork: %m");
+			exit(1);
+		}
+		openlog("portmap", LOG_NDELAY | LOG_PID, LOG_DAEMON);
+	}
+	(void)signal(SIGPIPE, SIG_IGN);
 	svc_run();
 	syslog(LOG_ERR, "svc_run returned unexpectedly");
 	abort();
@@ -294,7 +282,8 @@ reg_service(struct svc_req *rqstp, SVCXPRT *xprt)
 
 	if (debugging)
 		(void)fprintf(stderr, "server: about to do a switch\n");
-	switch (rqstp->rq_proc) {
+	/* 80286: a switch cannot be on a long */
+	switch (rqstp->rq_proc > PMAPPROC_DUMP ? -1 : (int)rqstp->rq_proc) {
 	case PMAPPROC_NULL:
 		/*
 		 * Null proc call
@@ -335,7 +324,7 @@ reg_service(struct svc_req *rqstp, SVCXPRT *xprt)
 			printf("set: prog %lu vers %lu port %lu\n",
 			    reg.pm_prog, reg.pm_vers, reg.pm_port);
 
-		if (reg.pm_port & ~0xffff)
+		if (reg.pm_port & ~0xffffL)
 			goto done;
 
 		/*
@@ -353,7 +342,7 @@ reg_service(struct svc_req *rqstp, SVCXPRT *xprt)
 		/*
 		 * add to END of list
 		 */
-		pml = malloc(sizeof(struct pmaplist));
+		pml = (struct pmaplist *)malloc(sizeof(struct pmaplist));
 		if (pml == NULL) {
 			syslog(LOG_ERR, "out of memory");
 			svcerr_systemerr(xprt);
@@ -458,215 +447,13 @@ done:
 			abort();
 		}
 		break;
-	case PMAPPROC_CALLIT:
-		/*
-		 * Calls a procedure on the local machine.  If the requested
-		 * procedure is not registered this procedure does not return
-		 * error information!!
-		 * This procedure is only supported on rpc/udp and calls via
-		 * rpc/udp.  It passes null authentication parameters.
-		 */
-		callit(rqstp, xprt);
-		break;
+	/*
+	 * 80286: no PMAPPROC_CALLIT, which calls a procedure on behalf of
+	 * the client, and so hides from a server where a call comes from.
+	 * NFS does not need it.
+	 */
 	default:
 		svcerr_noproc(xprt);
 		break;
 	}
-}
-
-
-/*
- * Stuff for the rmtcall service
- */
-#define ARGSIZE 9000
-
-struct encap_parms {
-	u_int arglen;
-	char *args;
-};
-
-static bool_t
-xdr_encap_parms(XDR *xdrs, struct encap_parms *epp)
-{
-
-	return (xdr_bytes(xdrs, &(epp->args), &(epp->arglen), ARGSIZE));
-}
-
-struct rmtcallargs {
-	u_long	rmt_prog;
-	u_long	rmt_vers;
-	u_long	rmt_port;
-	u_long	rmt_proc;
-	struct encap_parms rmt_args;
-};
-
-/*
- * Version of xdr_rmtcall_args() that supports both directions
- */
-static bool_t
-portmap_xdr_rmtcall_args(XDR *xdrs, struct rmtcallargs *cap)
-{
-
-	/* does not get a port number */
-	if (xdr_u_long(xdrs, &(cap->rmt_prog)) &&
-	    xdr_u_long(xdrs, &(cap->rmt_vers)) &&
-	    xdr_u_long(xdrs, &(cap->rmt_proc))) {
-		return (xdr_encap_parms(xdrs, &(cap->rmt_args)));
-	}
-	return (FALSE);
-}
-
-/*
- * Version of xdr_rmtcallres() that supports both directions
- */
-static bool_t
-portmap_xdr_rmtcallres(XDR *xdrs, struct rmtcallargs *cap)
-{
-	if (xdr_u_long(xdrs, &(cap->rmt_port)))
-		return (xdr_encap_parms(xdrs, &(cap->rmt_args)));
-	return (FALSE);
-}
-
-/*
- * only worries about the struct encap_parms part of struct rmtcallargs.
- * The arglen must already be set!!
- */
-static bool_t
-xdr_opaque_parms(XDR *xdrs, struct rmtcallargs *cap)
-{
-
-	return (xdr_opaque(xdrs, cap->rmt_args.args, cap->rmt_args.arglen));
-}
-
-/*
- * This routine finds and sets the length of incoming opaque paraters
- * and then calls xdr_opaque_parms.
- */
-static bool_t
-xdr_len_opaque_parms(XDR *xdrs, struct rmtcallargs *cap)
-{
-	u_int beginpos, lowpos, highpos, currpos, pos;
-
-	beginpos = lowpos = pos = xdr_getpos(xdrs);
-	highpos = lowpos + ARGSIZE;
-	while (highpos >= lowpos) {
-		currpos = (lowpos + highpos) / 2;
-		if (xdr_setpos(xdrs, currpos)) {
-			pos = currpos;
-			lowpos = currpos + 1;
-		} else {
-			highpos = currpos - 1;
-		}
-	}
-	xdr_setpos(xdrs, beginpos);
-	cap->rmt_args.arglen = pos - beginpos;
-	return (xdr_opaque_parms(xdrs, cap));
-}
-
-/*
- * Call a remote procedure service
- * This procedure is very quiet when things go wrong.
- * The proc is written to support broadcast rpc.  In the broadcast case,
- * a machine should shut-up instead of complain, less the requestor be
- * overrun with complaints at the expense of not hearing a valid reply ...
- *
- * This now forks so that the program & process that it calls can call
- * back to the portmapper.
- */
-void
-callit(struct svc_req *rqstp, SVCXPRT *xprt)
-{
-	struct rmtcallargs a;
-	struct pmaplist *pml;
-	u_short port;
-	struct sockaddr_in me;
-	pid_t pid;
-	int so = -1;
-	CLIENT *client;
-	struct authunix_parms *au = (struct authunix_parms *)rqstp->rq_clntcred;
-	struct timeval timeout;
-	char buf[ARGSIZE];
-
-	timeout.tv_sec = 5;
-	timeout.tv_usec = 0;
-	a.rmt_args.args = buf;
-	if (!svc_getargs(xprt, portmap_xdr_rmtcall_args, (caddr_t)&a))
-		return;
-	if (!check_callit(svc_getcaller(xprt), a.rmt_prog, a.rmt_proc))
-		return;
-	if ((pml = find_service(a.rmt_prog, a.rmt_vers,
-	    (u_long)IPPROTO_UDP)) == NULL)
-		return;
-
-	/*
-	 * fork a child to do the work.  Parent immediately returns.
-	 * Child exits upon completion.
-	 */
-	if ((pid = fork()) != 0) {
-		if (pid == -1)
-			syslog(LOG_ERR, "CALLIT (prog %lu): fork: %m",
-			    a.rmt_prog);
-		return;
-	}
-
-	if (pledge("stdio inet", NULL) == -1)
-		err(1, "pledge");
-
-	port = pml->pml_map.pm_port;
-	get_myaddress(&me);
-	me.sin_port = htons(port);
-
-	/* Avoid implicit binding to reserved port by clntudp_create() */
-	so = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_UDP);
-	if (so == -1)
-		exit(1);
-
-	client = clntudp_create(&me, a.rmt_prog, a.rmt_vers, timeout, &so);
-	if (client != NULL) {
-		if (rqstp->rq_cred.oa_flavor == AUTH_UNIX)
-			client->cl_auth = authunix_create(au->aup_machname,
-			    au->aup_uid, au->aup_gid, au->aup_len, au->aup_gids);
-		a.rmt_port = (u_long)port;
-		if (clnt_call(client, a.rmt_proc, xdr_opaque_parms, &a,
-		    xdr_len_opaque_parms, &a, timeout) == RPC_SUCCESS)
-			svc_sendreply(xprt, portmap_xdr_rmtcallres, (caddr_t)&a);
-		AUTH_DESTROY(client->cl_auth);
-		clnt_destroy(client);
-	}
-	(void)close(so);
-	exit(0);
-}
-
-void
-reap(int signo)
-{
-	int save_errno = errno;
-
-	while (wait3(NULL, WNOHANG, NULL) > 0)
-		;
-	errno = save_errno;
-}
-
-#define	NFSPROG			((u_long) 100003)
-#define	MOUNTPROG		((u_long) 100005)
-#define	YPXPROG			((u_long) 100069)
-#define	YPPROG			((u_long) 100004)
-#define	YPPROC_DOMAIN_NONACK	((u_long) 2)
-#define	MOUNTPROC_MNT		((u_long) 1)
-#define XXXPROC_NOP		((u_long) 0)
-
-int
-check_callit(struct sockaddr_in *addr, u_long prog, u_long aproc)
-{
-	if ((prog == PMAPPROG && aproc != XXXPROC_NOP) ||
-	    (prog == NFSPROG && aproc != XXXPROC_NOP) ||
-	    (prog == YPXPROG && aproc != XXXPROC_NOP) ||
-	    (prog == MOUNTPROG && aproc == MOUNTPROC_MNT) ||
-	    (prog == YPPROG && aproc != YPPROC_DOMAIN_NONACK)) {
-		syslog(LOG_WARNING,
-		    "callit prog %ld aproc %ld (might be from %s)",
-		    prog, aproc, inet_ntoa(addr->sin_addr));
-		return (FALSE);
-	}
-	return (TRUE);
 }

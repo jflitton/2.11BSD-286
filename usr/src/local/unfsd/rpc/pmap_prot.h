@@ -72,7 +72,6 @@
 
 #ifndef _RPC_PMAPPROT_H
 #define _RPC_PMAPPROT_H
-#include <sys/cdefs.h>
 
 #define PMAPPORT		((unsigned short)111)
 #define PMAPPROG		((unsigned long)100000)
@@ -98,9 +97,7 @@ struct pmaplist {
 	struct pmaplist *pml_next;
 };
 
-__BEGIN_DECLS
 extern bool_t xdr_pmap(XDR *, struct pmap *);
 extern bool_t xdr_pmaplist(XDR *, struct pmaplist **);
-__END_DECLS
 
 #endif /* !_RPC_PMAPPROT_H */

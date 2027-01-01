@@ -1,4 +1,3 @@
-
 /*
  * UNFS3 user and group id handling
  * (C) 2003, Pascal Schmidt
@@ -7,74 +6,75 @@
 
 #include "config.h"
 
-#ifndef WIN32
 #include <pwd.h>
-#include <grp.h>
-#include <syslog.h>
-#include <unistd.h>
-#endif				       /* WIN32 */
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <rpc/rpc.h>
-#include <stdlib.h>
 
 #include "nfs.h"
 #include "mount.h"
 #include "daemon.h"
 #include "user.h"
-#include "backend.h"
-#include "Config/exports.h"
+#include "exports.h"
+
+/*
+ * 80286: an id is 32 bits in a request and 16 bits here.  One that does not
+ * fit must not turn into another user's, or into root, so it is squashed.
+ * 65535 is one of them: to chown and setgroups it means no id.
+ */
+#define ID_MAX 65534L
 
 /* user and group id we squash to */
 static uid_t squash_uid = 65534;
 static gid_t squash_gid = 65534;
 
-/* whether we can use seteuid/setegid */
-static int can_switch = TRUE;
+/*
+ * 80286: the ids the process has now, to spare the system calls when the
+ * next request comes from the same user
+ */
+static uid_t cur_uid = 0;
+static gid_t cur_gids[NGROUPS];
+static int cur_ngids = -1;
 
 /*
  * initialize group and user id used for squashing
  */
 void get_squash_ids(void)
 {
-    backend_passwdstruct *passwd;
+    struct passwd *passwd;
 
-    if (can_switch) {
-        passwd = backend_getpwnam("nobody");
-        if (passwd) {
-            squash_uid = passwd->pw_uid;
-            squash_gid = passwd->pw_gid;
-        } else {
-            squash_uid = 65534;
-            squash_gid = 65534;
-        }
+    passwd = getpwnam("nobody");
+    if (passwd) {
+        squash_uid = passwd->pw_uid;
+        squash_gid = passwd->pw_gid;
+    } else {
+        squash_uid = 65534;
+        squash_gid = 65534;
     }
+    endpwent();
 }
 
 /*
  * mangle an id
  */
-static int mangle(int id, int squash)
+static u_short mangle(uint32 id, u_short squash)
 {
-    if (!can_switch || (exports_opts & OPT_ALL_SQUASH))
+    if (id > ID_MAX || (exports_opts & OPT_ALL_SQUASH))
         return squash;
     else if (exports_opts & OPT_NO_ROOT_SQUASH)
-        return id;
+        return (u_short) id;
     else if (id == 0)
         return squash;
     else
-        return id;
+        return (u_short) id;
 }
 
 /*
  * Mangle a given user id according to current settings
  */
-int mangle_uid(int id)
+uid_t mangle_uid(uint32 id)
 {
-    int squash = squash_uid;
+    uid_t squash = squash_uid;
 
     if (exports_anonuid() != ANON_NOTSPECIAL)
-        squash = exports_anonuid();
+        squash = (uid_t) exports_anonuid();
 
     return mangle(id, squash);
 }
@@ -82,12 +82,12 @@ int mangle_uid(int id)
 /*
  * Mangle a given group id according to current settings
  */
-int mangle_gid(int id)
+gid_t mangle_gid(uint32 id)
 {
-    int squash = squash_gid;
+    gid_t squash = squash_gid;
 
     if (exports_anongid() != ANON_NOTSPECIAL)
-        squash = exports_anongid();
+        squash = (gid_t) exports_anongid();
 
     return mangle(id, squash);
 }
@@ -95,64 +95,72 @@ int mangle_gid(int id)
 /*
  * return user id of a request
  */
-int get_uid(struct svc_req *req)
+uid_t get_uid(struct svc_req *req)
 {
     struct authunix_parms *auth = (struct authunix_parms *) req->rq_clntcred;
-    int squash = squash_uid;
-
-    if (exports_anonuid() != ANON_NOTSPECIAL)
-        squash = exports_anonuid();
 
     if (req->rq_cred.oa_flavor == AUTH_UNIX)
-        return mangle(auth->aup_uid, squash);
+        return mangle_uid(auth->aup_uid);
     else
-        return squash;		       /* fallback if no uid given */
+        return mangle_uid(0xffffffffL);	/* fallback if no uid given */
 }
 
 /*
  * return group id of a request
  */
-static int get_gid(struct svc_req *req)
+static gid_t get_gid(struct svc_req *req)
 {
     struct authunix_parms *auth = (struct authunix_parms *) req->rq_clntcred;
-    int squash = squash_gid;
-
-    if (exports_anongid() != ANON_NOTSPECIAL)
-        squash = exports_anongid();
 
     if (req->rq_cred.oa_flavor == AUTH_UNIX)
-        return mangle(auth->aup_gid, squash);
+        return mangle_gid(auth->aup_gid);
     else
-        return squash;		       /* fallback if no gid given */
+        return mangle_gid(0xffffffffL);	/* fallback if no gid given */
 }
 
 /*
  * check whether a request comes from a given user id
  */
-int is_owner(int owner, struct svc_req *req)
+int is_owner(uid_t owner, struct svc_req *req)
 {
-    return (int) (owner == get_uid(req));
+    return owner == get_uid(req);
 }
 
 /*
  * check if a request comes from somebody who has a given group id
+ *
+ * 80286: switch_user must be called before
  */
-int has_group(int group, struct svc_req *req)
+int has_group(gid_t group, struct svc_req *req)
 {
-    struct authunix_parms *auth = (struct authunix_parms *) req->rq_clntcred;
-    unsigned int i;
+    int i;
 
-    if (req->rq_cred.oa_flavor == AUTH_UNIX) {
-        if (mangle(auth->aup_gid, squash_gid) == group)
+    for (i = 0; i < cur_ngids; i++)
+        if (cur_gids[i] == group)
             return TRUE;
 
-        /* search groups */
-        for (i = 0; i < auth->aup_len; i++)
-            if (mangle(auth->aup_gids[i], squash_gid) == group)
-                return TRUE;
-    }
-
     return FALSE;
+}
+
+/*
+ * 80286: what the user of a request may do with an object, by its mode, as
+ * the kernel's access() does it.  The access system call goes by the real
+ * user id, which is root's in this process, and so allows everything.
+ */
+int file_access(struct stat *buf, struct svc_req *req)
+{
+    int mode = buf->st_mode;
+
+    if (get_uid(req) == 0) {
+        if (S_ISDIR(mode) || (mode & 0111))
+            return MAY_READ | MAY_WRITE | MAY_EXEC;
+        return MAY_READ | MAY_WRITE;
+    }
+    if (is_owner(buf->st_uid, req))
+        mode >>= 6;
+    else if (has_group(buf->st_gid, req))
+        mode >>= 3;
+    return mode & 7;
 }
 
 /*
@@ -160,134 +168,57 @@ int has_group(int group, struct svc_req *req)
  */
 void switch_to_root(void)
 {
-    if (!can_switch)
+    if (cur_uid == 0)
         return;
-
-    backend_setegid(0);
-    backend_seteuid(0);
-}
-
-/*
- * switch auxiliary group ids
- */
-static int switch_groups(struct svc_req *req)
-{
-    struct authunix_parms *auth = (struct authunix_parms *) req->rq_clntcred;
-    unsigned int i, max;
-
-    max = (auth->aup_len <= 32) ? auth->aup_len : 32;
-
-    for (i = 0; i < max; ++i) {
-        auth->aup_gids[i] = mangle(auth->aup_gids[i], squash_gid);
+    if (seteuid(0) == -1) {
+        logmsg(LOG_EMERG, "cannot become root: %m");
+        daemon_exit(CRISIS);
     }
-
-    return backend_setgroups(max, auth->aup_gids);
+    cur_uid = 0;
 }
 
 /*
  * switch user and group id to values listed in request
+ *
+ * 80286: the first of the groups is the effective group id.  As root, the
+ * process has all rights whatever its groups are, so switch_to_root leaves
+ * them alone.
  */
 void switch_user(struct svc_req *req)
 {
-    int uid, gid, aid;
+    struct authunix_parms *auth = (struct authunix_parms *) req->rq_clntcred;
+    gid_t gids[NGROUPS], gid;
+    uid_t uid;
+    u_int i;
+    int j, n;
 
-    if (!can_switch)
-        return;
+    gids[0] = get_gid(req);
+    n = 1;
+    if (req->rq_cred.oa_flavor == AUTH_UNIX)
+        for (i = 0; i < auth->aup_len && n < NGROUPS; i++) {
+            gid = mangle_gid(auth->aup_gids[i]);
+            for (j = 0; j < n && gids[j] != gid; j++)
+                ;
+            if (j == n)
+                gids[n++] = gid;
+        }
+    uid = get_uid(req);
 
-    if (opt_singleuser || (backend_getuid() != 0)) {
-        /*
-         * have uid/gid functions behave correctly by squashing
-         * all user and group ids to the current values
-         *
-         * otherwise ACCESS would malfunction
-         */
-        squash_uid = backend_getuid();
-        squash_gid = backend_getgid();
-
-        can_switch = FALSE;
-        return;
+    if (n != cur_ngids || memcmp(gids, cur_gids, n * sizeof(gid_t)) != 0) {
+        switch_to_root();
+        if (setgroups(n, gids) == -1) {
+            logmsg(LOG_EMERG, "cannot set groups: %m");
+            daemon_exit(CRISIS);
+        }
+        memcpy(cur_gids, gids, n * sizeof(gid_t));
+        cur_ngids = n;
     }
-
-    backend_setegid(0);
-    backend_seteuid(0);
-    gid = backend_setegid(get_gid(req));
-    aid = switch_groups(req);
-    uid = backend_seteuid(get_uid(req));
-
-    if (uid == -1 || gid == -1 || aid == -1) {
-        logmsg(LOG_EMERG, "euid/egid switching failed, aborting");
-        daemon_exit(CRISIS);
-    }
-}
-
-/*
- * re-switch to root for reading executable files
- */
-void read_executable(struct svc_req *req, backend_statstruct buf)
-{
-    int have_exec = 0;
-
-    if (is_owner(buf.st_uid, req)) {
-        if (!(buf.st_mode & S_IRUSR) && (buf.st_mode & S_IXUSR))
-            have_exec = 1;
-    } else if (has_group(buf.st_gid, req)) {
-        if (!(buf.st_mode & S_IRGRP) && (buf.st_mode & S_IXGRP))
-            have_exec = 1;
-    } else {
-        if (!(buf.st_mode & S_IROTH) && (buf.st_mode & S_IXOTH))
-            have_exec = 1;
-    }
-
-    if (have_exec) {
-        backend_setegid(0);
-        backend_seteuid(0);
-    }
-}
-
-/*
- * re-switch to root for reading owned file
- */
-void read_by_owner(struct svc_req *req, backend_statstruct buf)
-{
-    int have_owner = 0;
-    int have_read = 0;
-
-    have_owner = is_owner(buf.st_uid, req);
-
-    if (have_owner && (buf.st_mode & S_IRUSR)) {
-        have_read = 1;
-    } else if (has_group(buf.st_gid, req) && (buf.st_mode & S_IRGRP)) {
-        have_read = 1;
-    } else if (buf.st_mode & S_IROTH) {
-        have_read = 1;
-    }
-
-    if (have_owner && !have_read) {
-        backend_setegid(0);
-        backend_seteuid(0);
-    }
-}
-
-/*
- * re-switch to root for writing owned file
- */
-void write_by_owner(struct svc_req *req, backend_statstruct buf)
-{
-    int have_owner = 0;
-    int have_write = 0;
-
-    have_owner = is_owner(buf.st_uid, req);
-
-    if (have_owner && (buf.st_mode & S_IWUSR)) {
-        have_write = 1;
-    } else if (has_group(buf.st_gid, req) && (buf.st_mode & S_IWGRP)) {
-        have_write = 1;
-    } else if (buf.st_mode & S_IWOTH) {
-        have_write = 1;
-    }
-
-    if (have_owner && !have_write) {
-        backend_setegid(0);
-        backend_seteuid(0);
+    if (uid != cur_uid) {
+        switch_to_root();
+        if (seteuid(uid) == -1) {
+            logmsg(LOG_EMERG, "cannot become user %u: %m", uid);
+            daemon_exit(CRISIS);
+        }
+        cur_uid = uid;
     }
 }

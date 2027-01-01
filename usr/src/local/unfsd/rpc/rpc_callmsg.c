@@ -37,12 +37,23 @@
 #include <rpc/rpc.h>
 
 /*
+ * 80286: an enum is an int, so a value that does not fit becomes one that
+ * nothing uses.
+ */
+static enum_t
+get_enum(long l)
+{
+
+	return (l < 0 || l > 32767 ? -1 : (enum_t)l);
+}
+
+/*
  * XDR a call message
  */
 bool_t
 xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 {
-	int32_t *buf;
+	long *buf;
 	struct opaque_auth *oa;
 
 	if (xdrs->x_op == XDR_ENCODE) {
@@ -74,7 +85,7 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 			IXDR_PUT_LONG(buf, oa->oa_length);
 			if (oa->oa_length) {
 				memcpy((caddr_t)buf, oa->oa_base, oa->oa_length);
-				buf += RNDUP(oa->oa_length) / sizeof (int32_t);
+				buf += RNDUP(oa->oa_length) / sizeof (long);
 			}
 			oa = &cmsg->rm_call.cb_verf;
 			IXDR_PUT_ENUM(buf, oa->oa_flavor);
@@ -82,7 +93,7 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 			if (oa->oa_length) {
 				memcpy((caddr_t)buf, oa->oa_base, oa->oa_length);
 				/* no real need....
-				buf += RNDUP(oa->oa_length) / sizeof (int32_t);
+				buf += RNDUP(oa->oa_length) / sizeof (long);
 				*/
 			}
 			return (TRUE);
@@ -92,7 +103,7 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 		buf = XDR_INLINE(xdrs, 8 * BYTES_PER_XDR_UNIT);
 		if (buf != NULL) {
 			cmsg->rm_xid = IXDR_GET_LONG(buf);
-			cmsg->rm_direction = IXDR_GET_ENUM(buf, enum msg_type);
+			cmsg->rm_direction = get_enum(IXDR_GET_LONG(buf));
 			if (cmsg->rm_direction != CALL) {
 				return (FALSE);
 			}
@@ -104,12 +115,13 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 			cmsg->rm_call.cb_vers = IXDR_GET_LONG(buf);
 			cmsg->rm_call.cb_proc = IXDR_GET_LONG(buf);
 			oa = &cmsg->rm_call.cb_cred;
-			oa->oa_flavor = IXDR_GET_ENUM(buf, enum_t);
-			oa->oa_length = IXDR_GET_LONG(buf);
+			oa->oa_flavor = get_enum(IXDR_GET_LONG(buf));
+			/* 80286: a length over 65535 does not fit */
+			if (IXDR_GET_U_LONG(buf) > MAX_AUTH_BYTES) {
+				return (FALSE);
+			}
+			oa->oa_length = ntohl(buf[-1]);
 			if (oa->oa_length) {
-				if (oa->oa_length > MAX_AUTH_BYTES) {
-					return (FALSE);
-				}
 				if (oa->oa_base == NULL) {
 					oa->oa_base = (caddr_t)
 						mem_alloc(oa->oa_length);
@@ -127,7 +139,7 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 					    oa->oa_length);
 					/* no real need....
 					buf += RNDUP(oa->oa_length) /
-						sizeof (int32_t);
+						sizeof (long);
 					*/
 				}
 			}
@@ -139,8 +151,11 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 					return (FALSE);
 				}
 			} else {
-				oa->oa_flavor = IXDR_GET_ENUM(buf, enum_t);
-				oa->oa_length = IXDR_GET_LONG(buf);
+				oa->oa_flavor = get_enum(IXDR_GET_LONG(buf));
+				if (IXDR_GET_U_LONG(buf) > MAX_AUTH_BYTES) {
+					return (FALSE);
+				}
+				oa->oa_length = ntohl(buf[-1]);
 			}
 			if (oa->oa_length) {
 				if (oa->oa_length > MAX_AUTH_BYTES) {
@@ -163,7 +178,7 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 					    oa->oa_length);
 					/* no real need...
 					buf += RNDUP(oa->oa_length) /
-						sizeof (int32_t);
+						sizeof (long);
 					*/
 				}
 			}
@@ -171,16 +186,15 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
 		}
 	}
 	if (
-	    xdr_u_int32_t(xdrs, &(cmsg->rm_xid)) &&
-	    xdr_enum(xdrs, (enum_t *)&(cmsg->rm_direction)) &&
+	    xdr_u_long(xdrs, &(cmsg->rm_xid)) &&
+	    xdr_enum(xdrs, &(cmsg->rm_direction)) &&
 	    (cmsg->rm_direction == CALL) &&
-	    xdr_u_int32_t(xdrs, &(cmsg->rm_call.cb_rpcvers)) &&
+	    xdr_u_long(xdrs, &(cmsg->rm_call.cb_rpcvers)) &&
 	    (cmsg->rm_call.cb_rpcvers == RPC_MSG_VERSION) &&
-	    xdr_u_int32_t(xdrs, &(cmsg->rm_call.cb_prog)) &&
-	    xdr_u_int32_t(xdrs, &(cmsg->rm_call.cb_vers)) &&
-	    xdr_u_int32_t(xdrs, &(cmsg->rm_call.cb_proc)) &&
+	    xdr_u_long(xdrs, &(cmsg->rm_call.cb_prog)) &&
+	    xdr_u_long(xdrs, &(cmsg->rm_call.cb_vers)) &&
+	    xdr_u_long(xdrs, &(cmsg->rm_call.cb_proc)) &&
 	    xdr_opaque_auth(xdrs, &(cmsg->rm_call.cb_cred)) )
 	    return (xdr_opaque_auth(xdrs, &(cmsg->rm_call.cb_verf)));
 	return (FALSE);
 }
-DEF_WEAK(xdr_callmsg);

@@ -41,7 +41,6 @@
 
 #ifndef _RPC_XDR_H
 #define _RPC_XDR_H
-#include <sys/cdefs.h>
 
 /*
  * XDR provides a conventional way for converting between C data
@@ -115,7 +114,7 @@ typedef struct __rpc_xdr {
 		/* lets you reposition the stream */
 		bool_t  (*x_setpostn)(struct __rpc_xdr *, unsigned int);
 		/* buf quick ptr to buffered data */
-		int32_t	*(*x_inline)(struct __rpc_xdr *, unsigned int);
+		long	*(*x_inline)(struct __rpc_xdr *, unsigned int);
 		/* free privates of this xdr_stream */
 		void	(*x_destroy)(struct __rpc_xdr *);
 		bool_t	(*x_control)(struct __rpc_xdr *, int, void *);
@@ -238,20 +237,12 @@ struct xdr_discrim {
 /*
  * These are the "generic" xdr routines.
  */
-__BEGIN_DECLS
 extern bool_t	xdr_void(void);
 extern bool_t	xdr_int(XDR *, int *);
 extern bool_t	xdr_u_int(XDR *, unsigned int *);
 extern bool_t	xdr_long(XDR *, long *);
 extern bool_t	xdr_u_long(XDR *, unsigned long *);
-extern bool_t	xdr_short(XDR *, short *);
 extern bool_t	xdr_u_short(XDR *, unsigned short *);
-extern bool_t	xdr_int16_t(XDR *, int16_t *);
-extern bool_t	xdr_u_int16_t(XDR *, u_int16_t *);
-extern bool_t	xdr_int32_t(XDR *, int32_t *);
-extern bool_t	xdr_u_int32_t(XDR *, u_int32_t *);
-extern bool_t	xdr_int64_t(XDR *, int64_t *);
-extern bool_t	xdr_u_int64_t(XDR *, u_int64_t *);
 extern bool_t	xdr_bool(XDR *, bool_t *);
 extern bool_t	xdr_enum(XDR *, enum_t *);
 extern bool_t	xdr_array(XDR *, char **, unsigned int *, unsigned int, 
@@ -261,56 +252,16 @@ extern bool_t	xdr_opaque(XDR *, caddr_t, unsigned int);
 extern bool_t	xdr_string(XDR *, char **, unsigned int);
 extern bool_t	xdr_union(XDR *, enum_t *, char *, struct xdr_discrim *, 
     xdrproc_t);
-extern bool_t	xdr_char(XDR *, char *);
-extern bool_t	xdr_u_char(XDR *, unsigned char *);
 extern bool_t	xdr_vector(XDR *, char *, unsigned int, unsigned int, 
     xdrproc_t);
-extern bool_t	xdr_float(XDR *, float *);
-extern bool_t	xdr_double(XDR *, double *);
 extern bool_t	xdr_reference(XDR *, caddr_t *, unsigned int, xdrproc_t);
 extern bool_t	xdr_pointer(XDR *, caddr_t *, unsigned int, xdrproc_t);
-extern bool_t	xdr_wrapstring(XDR *, char **);
-extern void	xdr_free(xdrproc_t, char *);
-__END_DECLS
-
-/*
- * Common opaque bytes objects used by many rpc protocols;
- * declared here due to commonality.
- */
-#define MAX_NETOBJ_SZ 1024 
-struct netobj {
-	unsigned int	 n_len;
-	char		*n_bytes;
-};
-typedef struct netobj netobj;
-extern bool_t   xdr_netobj(XDR *, struct netobj *);
 
 /*
  * These are the public routines for the various implementations of
  * xdr streams.
  */
-__BEGIN_DECLS
 /* XDR using memory buffers */
 extern void   xdrmem_create(XDR *, char *, unsigned int, enum xdr_op);
-
-#ifdef _STDIO_H_
-/* XDR using stdio library */
-extern void   xdrstdio_create(XDR *, FILE *, enum xdr_op);
-#endif
-
-/* XDR pseudo records for tcp */
-extern void   xdrrec_create(XDR *, unsigned int, unsigned int, char *,
-			    int (*)(caddr_t, caddr_t, int),
-			    int (*)(caddr_t, caddr_t, int));
-
-/* make end of xdr record */
-extern bool_t xdrrec_endofrecord(XDR *, int);
-
-/* move to beginning of next record */
-extern bool_t xdrrec_skiprecord(XDR *);
-
-/* true if no more input */
-extern bool_t xdrrec_eof(XDR *);
-__END_DECLS
 
 #endif /* !_RPC_XDR_H */

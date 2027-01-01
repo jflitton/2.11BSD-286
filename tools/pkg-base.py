@@ -151,6 +151,7 @@ PACKAGES = [
     ('wget', 'wget, which fetches files over HTTP and FTP'),
     ('tinyirc', 'tinyirc, an IRC client'),
     ('uweb', 'uweb, a web server'),
+    ('unfsd', 'unfsd, an NFS server'),
 ]
 
 
@@ -175,6 +176,9 @@ MESSAGES = {
     'uweb': [
         'To start uweb when the system starts, add the line uweb=YES to /etc/rc.conf.',
         'Its pages are in /var/www/docs.'],
+    'unfsd': [
+        'To start unfsd when the system starts, name the directories to share in',
+        '/etc/exports (man exports) and add the line unfsd=YES to /etc/rc.conf.'],
     'learn': [
         'The lessons on C need the C compiler: pkg install cc.  The lessons on eqn and',
         'macros need nroff: pkg install text.'],
@@ -191,6 +195,7 @@ NEEDS = {
     'writing': ['text'],                # refer is for nroff, and reads its eign
     'games': ['dict'],                  # hangman, boggle and words read the words
     'uweb': ['base-runtime>=1.1p3'],    # its /etc/rc runs /usr/local/etc/rc.d
+    'unfsd': ['base-runtime>=1.1p3'],
     # The C library's system calls are made from the kernel's table of
     # them, sys/sys/init_sysent.c (docs/building-on-the-286.md).
     'src-clibs': ['src-kernel'],
@@ -336,6 +341,8 @@ RULES = [
     ('zmodem', ['usr/local/crc', 'usr/local/rb', 'usr/local/sb']),
     ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
     ('uweb', ['usr/local/uweb', 'usr/local/etc/rc.d/uweb.sh', 'var/www']),
+    ('unfsd', ['usr/local/unfsd', 'usr/local/portmap',
+               'usr/local/etc/rc.d/unfsd.sh']),
     ('base-sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
      ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise
@@ -366,6 +373,7 @@ MAN_AFTER = [
     ('lp', ['usr/man/cat5/printcap.0']),
     ('tn3270', ['usr/man/cat5/map3270.0']),
     ('base-sudo', ['usr/local/man/cat5/sudoers.0']),
+    ('unfsd', ['usr/local/man/cat5/exports.0']),
     ('base-man', ['usr/man']),
 ]
 
@@ -442,7 +450,7 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-pkg', ['local/pkg']),
 ] + [('src-' + name, ['local/' + name]) for name in (
     'afio', 'bench', 'cxref', 'ddd', 'gzip', 'less', 'mtools', 'qterm', 'sudo',
-    'tinyirc', 'uweb', 've', 'welcome', 'wget', 'zmodem')] + [
+    'tinyirc', 'unfsd', 'uweb', 've', 'welcome', 'wget', 'zmodem')] + [
     # crt is the C library's, but the kernel and the boot programs are built
     # from its long arithmetic too, and src-kernel must build alone.
     ('src-kernel', ['sys', 'lib/libc/i286/crt']),

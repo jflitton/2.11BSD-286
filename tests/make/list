@@ -965,6 +965,7 @@
 /usr/local/ddd f 755 0.0
 /usr/local/etc d 755 0.0
 /usr/local/etc/rc.d d 755 0.0
+/usr/local/etc/rc.d/unfsd.sh f 644 0.0
 /usr/local/etc/rc.d/uweb.sh f 644 0.0
 /usr/local/gunzip f 755 0.0 = /usr/local/gunzip
 /usr/local/gzcat f 755 0.0 = /usr/local/gunzip
@@ -1017,12 +1018,15 @@
 /usr/local/man/cat1/welcome.0 f 444 0.10
 /usr/local/man/cat1/wget.0 f 444 0.10
 /usr/local/man/cat5 d 755 0.0
+/usr/local/man/cat5/exports.0 f 444 0.10
 /usr/local/man/cat5/sudoers.0 f 444 0.10
 /usr/local/man/cat8 d 755 0.0
 /usr/local/man/cat8/adduser.0 f 444 0.10
 /usr/local/man/cat8/pkg.0 f 444 0.10
+/usr/local/man/cat8/portmap.0 f 444 0.10
 /usr/local/man/cat8/sudo.0 f 444 0.10 = /usr/local/man/cat8/sudo.0
 /usr/local/man/cat8/sudoedit.0 f 444 0.10 = /usr/local/man/cat8/sudo.0
+/usr/local/man/cat8/unfsd.0 f 444 0.10
 /usr/local/man/cat8/uweb.0 f 444 0.10
 /usr/local/man/cat8/visudo.0 f 444 0.10
 /usr/local/man/whatis f 664 0.0
@@ -1041,6 +1045,7 @@
 /usr/local/mtype f 755 0.0
 /usr/local/mwrite f 755 0.0
 /usr/local/pkg f 755 0.0
+/usr/local/portmap f 755 0.0
 /usr/local/qterm f 755 0.0
 /usr/local/rb f 755 0.0 = /usr/local/rb
 /usr/local/rx f 755 0.0 = /usr/local/rb
@@ -1051,6 +1056,7 @@
 /usr/local/sx f 755 0.0 = /usr/local/sb
 /usr/local/sz f 755 0.0 = /usr/local/sb
 /usr/local/tinyirc f 755 0.0
+/usr/local/unfsd f 755 0.0
 /usr/local/uweb f 755 0.0
 /usr/local/ve f 755 0.0
 /usr/local/visudo f 755 0.0

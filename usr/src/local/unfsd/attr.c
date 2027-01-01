@@ -1,4 +1,3 @@
-
 /*
  * UNFS3 attribute handling
  * (C) 2004, Pascal Schmidt
@@ -7,29 +6,16 @@
 
 #include "config.h"
 
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <rpc/rpc.h>
-#include <fcntl.h>
-#include <time.h>
-#ifndef WIN32
-#include <unistd.h>
-#endif
-#include <utime.h>
-#include <errno.h>
-#include <dirent.h>
-#include <stdlib.h>
-#include <string.h>
+#include <sys/time.h>
 
-#include "backend.h"
 #include "nfs.h"
+#include "mount.h"
 #include "attr.h"
 #include "error.h"
 #include "fh.h"
-#include "fh_cache.h"
 #include "daemon.h"
 #include "user.h"
-#include "Config/exports.h"
+#include "exports.h"
 
 /*
  * check whether stat_cache is for a regular file
@@ -42,44 +28,16 @@ nfsstat3 is_reg(void)
         return NFS3ERR_STALE;
     else if (S_ISREG(st_cache.st_mode))
         return NFS3_OK;
+    else if (S_ISDIR(st_cache.st_mode))
+        return NFS3ERR_ISDIR;
     else
         return NFS3ERR_INVAL;
 }
 
 /*
- * find stat bit corresponding to given NFS file type
- */
-mode_t type_to_mode(ftype3 ftype)
-{
-    switch (ftype) {
-        case NF3REG:
-            return S_IFREG;
-        case NF3DIR:
-            return S_IFDIR;
-        case NF3LNK:
-            return S_IFLNK;
-        case NF3CHR:
-            return S_IFCHR;
-        case NF3BLK:
-            return S_IFBLK;
-        case NF3FIFO:
-            return S_IFIFO;
-        case NF3SOCK:
-            return S_IFSOCK;
-    }
-
-    /* fix gcc warning */
-    return 0;
-}
-
-/*
  * post_op_attr for error returns
  */
-#ifdef __GNUC__
-static post_op_attr error_attr = {.attributes_follow = FALSE };
-#else
 static post_op_attr error_attr = { FALSE };
-#endif
 
 /*
  * return pre-operation attributes
@@ -109,114 +67,55 @@ pre_op_attr get_pre_cached(void)
 /*
  * compute post-operation attributes given a stat buffer
  */
-post_op_attr get_post_buf(backend_statstruct buf, struct svc_req * req)
+post_op_attr get_post_buf(const struct stat *buf)
 {
     post_op_attr result;
+    fattr3 *attr = &result.post_op_attr_u.attributes;
+    u_short mode = buf->st_mode;
 
     result.attributes_follow = TRUE;
 
-    if (S_ISDIR(buf.st_mode))
-        result.post_op_attr_u.attributes.type = NF3DIR;
-    else if (S_ISBLK(buf.st_mode))
-        result.post_op_attr_u.attributes.type = NF3BLK;
-    else if (S_ISCHR(buf.st_mode))
-        result.post_op_attr_u.attributes.type = NF3CHR;
-#ifdef S_ISLNK
-    else if (S_ISLNK(buf.st_mode))
-        result.post_op_attr_u.attributes.type = NF3LNK;
-#endif				       /* S_ISLNK */
-#ifdef S_ISSOCK
-    else if (S_ISSOCK(buf.st_mode))
-        result.post_op_attr_u.attributes.type = NF3SOCK;
-#endif				       /* S_ISSOCK */
-    else if (S_ISFIFO(buf.st_mode))
-        result.post_op_attr_u.attributes.type = NF3FIFO;
-    else
-        result.post_op_attr_u.attributes.type = NF3REG;
+    switch (mode & S_IFMT) {
+        case S_IFDIR:
+            attr->type = NF3DIR;
+            break;
+        case S_IFBLK:
+            attr->type = NF3BLK;
+            break;
+        case S_IFCHR:
+            attr->type = NF3CHR;
+            break;
+        case S_IFLNK:
+            attr->type = NF3LNK;
+            break;
+        case S_IFSOCK:
+            attr->type = NF3SOCK;
+            break;
+        default:
+            attr->type = NF3REG;
+            break;
+    }
 
     /* adapt permissions for executable files */
-    if (opt_readable_executables && S_ISREG(buf.st_mode)) {
-        if (buf.st_mode & S_IXUSR)
-            buf.st_mode |= S_IRUSR;
-        if (buf.st_mode & S_IXGRP)
-            buf.st_mode |= S_IRGRP;
-        if (buf.st_mode & S_IXOTH)
-            buf.st_mode |= S_IROTH;
-    }
+    if (opt_readable_executables && S_ISREG(mode))
+        mode |= (mode & 0111) << 2;
 
-    result.post_op_attr_u.attributes.mode = buf.st_mode & 0xFFFF;
-    result.post_op_attr_u.attributes.nlink = buf.st_nlink;
-
-    /* If -s, translate uids */
-    if (opt_singleuser) {
-        unsigned int req_uid = 0;
-        unsigned int req_gid = 0;
-        struct authunix_parms *auth = (struct authunix_parms *) req->rq_clntcred;
-        uid_t ruid = backend_getuid();
-
-        if (req->rq_cred.oa_flavor == AUTH_UNIX) {
-            req_uid = auth->aup_uid;
-            req_gid = auth->aup_gid;
-        }
-
-        if ((buf.st_uid == ruid) || (ruid == 0))
-            result.post_op_attr_u.attributes.uid = req_uid;
-        else
-            result.post_op_attr_u.attributes.uid = 0;
-
-        if ((buf.st_gid == backend_getgid()) || (ruid == 0))
-            result.post_op_attr_u.attributes.gid = req_gid;
-        else
-            result.post_op_attr_u.attributes.gid = 0;
-    } else {
-        /* Normal case */
-        result.post_op_attr_u.attributes.uid = buf.st_uid;
-        result.post_op_attr_u.attributes.gid = buf.st_gid;
-    }
-
-    result.post_op_attr_u.attributes.size = buf.st_size;
-    result.post_op_attr_u.attributes.used = buf.st_blocks * 512;
-    result.post_op_attr_u.attributes.rdev.specdata1 =
-        (buf.st_rdev >> 8) & 0xFF;
-    result.post_op_attr_u.attributes.rdev.specdata2 = buf.st_rdev & 0xFF;
-    result.post_op_attr_u.attributes.fsid = buf.st_dev;
-
-    /* If this is a removable export point, we should return the preset fsid
-       for all objects which resides in the same file system as the exported
-       directory */
-    if (exports_opts & OPT_REMOVABLE) {
-        backend_statstruct epbuf;
-
-        if (backend_lstat(export_path, &epbuf) != -1 &&
-            buf.st_dev == epbuf.st_dev) {
-            result.post_op_attr_u.attributes.fsid = export_fsid;
-        }
-    }
-
-    /* Always truncate fsid to a 32-bit value, even though the fsid is
-       defined as a uint64. We only use 32-bit variables for
-       fsid/dev_t:s internally. This caused problems on systems where
-       dev_t is signed, such as 32-bit OS X. */
-    result.post_op_attr_u.attributes.fsid &= 0xFFFFFFFF;
-
-    if(opt_32_bit_truncate) {
-        /* Recent Linux kernels (2.6.24 and newer) expose large fileids even to
-           non-LFS 32-bit applications, unless kernel parameter
-           nfs.enable_ino64=0. This means that applications will fail with
-           EOVERFLOW. On Windows, we always have large st_ino:s. To avoid
-           trouble, we truncate to 32 bits */
-        result.post_op_attr_u.attributes.fileid =
-            (buf.st_ino >> 32) ^ (buf.st_ino & 0xffffffff);
-    } else {
-        result.post_op_attr_u.attributes.fileid = buf.st_ino;
-    }
-
-    result.post_op_attr_u.attributes.atime.seconds = buf.st_atime;
-    result.post_op_attr_u.attributes.atime.nseconds = 0;
-    result.post_op_attr_u.attributes.mtime.seconds = buf.st_mtime;
-    result.post_op_attr_u.attributes.mtime.nseconds = 0;
-    result.post_op_attr_u.attributes.ctime.seconds = buf.st_ctime;
-    result.post_op_attr_u.attributes.ctime.nseconds = 0;
+    attr->mode = mode & 07777;
+    attr->nlink = buf->st_nlink;
+    attr->uid = buf->st_uid;
+    attr->gid = buf->st_gid;
+    attr->size = buf->st_size;
+    attr->used = (uint32) buf->st_blocks * DEV_BSIZE;
+    attr->rdev.specdata1 = major(buf->st_rdev);
+    attr->rdev.specdata2 = minor(buf->st_rdev);
+    attr->fsid = (u_short) buf->st_dev;
+    attr->fileid = buf->st_ino;
+    attr->atime.seconds = buf->st_atime;
+    attr->atime.nseconds = 0;
+    attr->mtime.seconds = buf->st_mtime;
+    attr->mtime.nseconds = 0;
+    attr->ctime.seconds = buf->st_ctime;
+    attr->ctime.nseconds = 0;
 
     return result;
 }
@@ -224,45 +123,53 @@ post_op_attr get_post_buf(backend_statstruct buf, struct svc_req * req)
 /*
  * lowlevel routine for getting post-operation attributes
  */
-static post_op_attr get_post_ll(const char *path, uint32 dev, uint64 ino,
-                                struct svc_req *req)
+static post_op_attr get_post_ll(const char *path, dev_t dev, ino_t ino)
 {
-    backend_statstruct buf;
-    int res;
+    struct stat buf;
 
-    if (!path)
-        return error_attr;
-
-    res = backend_lstat(path, &buf);
-    if (res == -1)
+    if (!path || lstat(path, &buf) == -1)
         return error_attr;
 
     /* protect against local fs race */
     if (dev != buf.st_dev || ino != buf.st_ino)
         return error_attr;
 
-    fix_dir_times(path, &buf);
-
-    return get_post_buf(buf, req);
+    return get_post_buf(&buf);
 }
 
 /*
  * return post-operation attributes, using fh for old dev/ino
  */
-post_op_attr get_post_attr(const char *path, nfs_fh3 nfh,
-                           struct svc_req * req)
+post_op_attr get_post_attr(const char *path, nfs_fh3 nfh)
 {
-    unfs3_fh_t fh = fh_decode(&nfh);
+    unfs3_fh_t *fh = fh_decode(nfh);
 
-    return get_post_ll(path, fh.dev, fh.ino, req);
+    if (fh == NULL)
+        return error_attr;
+    return get_post_ll(path, fh->dev, fh->ino);
 }
 
 /*
  * return post-operation attributes, using stat cache for old dev/ino
  */
-post_op_attr get_post_stat(const char *path, struct svc_req * req)
+post_op_attr get_post_stat(const char *path)
 {
-    return get_post_ll(path, st_cache.st_dev, st_cache.st_ino, req);
+    if (!st_cache_valid)
+        return error_attr;
+    return get_post_ll(path, st_cache.st_dev, st_cache.st_ino);
+}
+
+/*
+ * 80286: return post-operation attributes of an open file, which takes no
+ * search for its path
+ */
+post_op_attr get_post_fd(int fd)
+{
+    struct stat buf;
+
+    if (fstat(fd, &buf) == -1)
+        return error_attr;
+    return get_post_buf(&buf);
 }
 
 /*
@@ -270,12 +177,12 @@ post_op_attr get_post_stat(const char *path, struct svc_req * req)
  *
  * fd_decomp must be called before to fill the stat cache
  */
-post_op_attr get_post_cached(struct svc_req * req)
+post_op_attr get_post_cached(void)
 {
     if (!st_cache_valid)
         return error_attr;
 
-    return get_post_buf(st_cache, req);
+    return get_post_buf(&st_cache);
 }
 
 /*
@@ -283,344 +190,199 @@ post_op_attr get_post_cached(struct svc_req * req)
  *
  * there is no futimes() function in POSIX or Linux
  */
-static nfsstat3 set_time(const char *path, backend_statstruct buf, sattr3 new)
+static nfsstat3 set_time(const char *path, struct stat *buf, sattr3 *new)
 {
-    time_t new_atime, new_mtime;
     struct timeval stamps[2];
-    int res;
 
     /* set atime and mtime */
-    if (new.atime.set_it != DONT_CHANGE || new.mtime.set_it != DONT_CHANGE) {
+    if (new->atime.set_it != DONT_CHANGE || new->mtime.set_it != DONT_CHANGE) {
 
         /* compute atime to set */
-        if (new.atime.set_it == SET_TO_SERVER_TIME)
-            new_atime = time(NULL);
-        else if (new.atime.set_it == SET_TO_CLIENT_TIME)
-            new_atime = new.atime.set_atime_u.atime.seconds;
+        if (new->atime.set_it == SET_TO_SERVER_TIME)
+            stamps[0].tv_sec = time(NULL);
+        else if (new->atime.set_it == SET_TO_CLIENT_TIME)
+            stamps[0].tv_sec = new->atime.set_atime_u.atime.seconds;
         else			       /* DONT_CHANGE */
-            new_atime = buf.st_atime;
+            stamps[0].tv_sec = buf->st_atime;
 
         /* compute mtime to set */
-        if (new.mtime.set_it == SET_TO_SERVER_TIME)
-            new_mtime = time(NULL);
-        else if (new.mtime.set_it == SET_TO_CLIENT_TIME)
-            new_mtime = new.mtime.set_mtime_u.mtime.seconds;
+        if (new->mtime.set_it == SET_TO_SERVER_TIME)
+            stamps[1].tv_sec = time(NULL);
+        else if (new->mtime.set_it == SET_TO_CLIENT_TIME)
+            stamps[1].tv_sec = new->mtime.set_mtime_u.mtime.seconds;
         else			       /* DONT_CHANGE */
-            new_mtime = buf.st_mtime;
+            stamps[1].tv_sec = buf->st_mtime;
 
-        stamps[0].tv_sec = new_atime;
         stamps[0].tv_usec = 0;
-        stamps[1].tv_sec = new_mtime;
         stamps[1].tv_usec = 0;
 
-#if HAVE_LUTIMES
-        res = backend_lutimes(path, stamps);
-#else
-        res = backend_utimes(path, stamps);
-#endif
-
-        if (res == -1)
-            return setattr_err();
+        /* 80286: whoever may write a file may set the present time */
+        if (utimes(path, new->atime.set_it == SET_TO_SERVER_TIME &&
+                   new->mtime.set_it == SET_TO_SERVER_TIME ?
+                   NULL : stamps) == -1)
+            return object_err();
     }
 
     return NFS3_OK;
 }
 
 /*
- * race unsafe setting of attributes
+ * set attributes of an object
+ *
+ * 80286: old is what lstat said of it.  The object is opened, so that what
+ * is changed is the one the client means even if a program on this machine
+ * has just put another in its place.
  */
-static nfsstat3 set_attr_unsafe(const char *path, nfs_fh3 nfh, sattr3 new)
+nfsstat3 set_attr(const char *path, struct stat *old, sattr3 *new,
+                  struct svc_req *req)
 {
-    unfs3_fh_t fh = fh_decode(&nfh);
-    uid_t new_uid;
-    gid_t new_gid;
-    backend_statstruct buf;
-    int res;
+    struct stat buf;
+    nfsstat3 status = NFS3_OK;
+    uid_t new_uid = -1;
+    gid_t new_gid = -1;
+    u_short new_mode = old->st_mode & 07777;
+    int new_ids, fd = -1;
+    int res = 0;
 
-    res = backend_lstat(path, &buf);
-    if (res != 0)
-        return NFS3ERR_STALE;
+    /* an id that does not fit cannot be given to a file */
+    if ((new->uid.set_it && new->uid.set_uid3_u.uid > 65534L) ||
+        (new->gid.set_it && new->gid.set_gid3_u.gid > 65534L))
+        return NFS3ERR_INVAL;
+    if (new->uid.set_it && new->uid.set_uid3_u.uid != old->st_uid)
+        new_uid = new->uid.set_uid3_u.uid;
+    if (new->gid.set_it && new->gid.set_gid3_u.gid != old->st_gid)
+        new_gid = new->gid.set_gid3_u.gid;
+    new_ids = new_uid != (uid_t) -1 || new_gid != (gid_t) -1;
+    if (new->mode.set_it)
+        new_mode = new->mode.set_mode3_u.mode & 07777;
 
-    /* check local fs race */
-    if (buf.st_dev != fh.dev || buf.st_ino != fh.ino)
-        return NFS3ERR_STALE;
+    /*
+     * 80286: chown, chmod and utimes change what a symbolic link points to.
+     * A link's own mode and times cannot be set and do not matter.  Its
+     * owner does: say that it cannot be set.
+     */
+    if (S_ISLNK(old->st_mode))
+        return new_ids ? NFS3ERR_INVAL : NFS3_OK;
+
+    if (new->size.set_it) {
+        if (S_ISDIR(old->st_mode))
+            return NFS3ERR_ISDIR;
+        if (!S_ISREG(old->st_mode))
+            return NFS3ERR_INVAL;
+        if (new->size.set_size3_u.size > MAXFILESIZE)
+            return NFS3ERR_FBIG;
+    }
+
+    /*
+     * 80286: open only if there is something to do with the file.  Opening
+     * a device can do something by itself, such as rewind a tape.
+     */
+    if ((new->size.set_it || new_ids ||
+         new_mode != (old->st_mode & 07777)) &&
+        (S_ISREG(old->st_mode) || S_ISDIR(old->st_mode))) {
+        if (new->size.set_it) {
+            /* as in WRITE, the owner may always write */
+            if (is_owner(old->st_uid, req))
+                switch_to_root();
+            fd = open((char *) path, O_WRONLY, 0);
+        } else
+            fd = open((char *) path, O_RDONLY, 0);
+        if (fd != -1) {
+            if (fstat(fd, &buf) == -1 || buf.st_dev != old->st_dev ||
+                buf.st_ino != old->st_ino || buf.st_gen != old->st_gen) {
+                close(fd);
+                switch_user(req);
+                return NFS3ERR_STALE;
+            }
+        } else if (new->size.set_it) {
+            status = object_err();
+            switch_user(req);
+            return status;
+        }
+    }
 
     /* set file size */
-    if (new.size.set_it == TRUE) {
-        res = backend_truncate(path, new.size.set_size3_u.size);
-        if (res == -1)
-            return setattr_err();
+    if (new->size.set_it) {
+        if (ftruncate(fd, (off_t) new->size.set_size3_u.size) == -1)
+            status = object_err();
+        switch_user(req);
     }
 
     /* set uid and gid */
-    if (new.uid.set_it == TRUE || new.gid.set_it == TRUE) {
-        if (new.uid.set_it == TRUE)
-            new_uid = new.uid.set_uid3_u.uid;
+    if (status == NFS3_OK && new_ids) {
+        if (fd != -1)
+            res = fchown(fd, new_uid, new_gid);
         else
-            new_uid = -1;
-        if (new_uid == buf.st_uid)
-            new_uid = -1;
-
-        if (new.gid.set_it == TRUE)
-            new_gid = new.gid.set_gid3_u.gid;
-        else
-            new_gid = -1;
-
-        res = backend_lchown(path, new_uid, new_gid);
+            res = chown(path, new_uid, new_gid);
         if (res == -1)
-            return setattr_err();
+            status = object_err();
     }
 
-    /* set mode */
-    if (new.mode.set_it == TRUE) {
-        res = backend_chmod(path, new.mode.set_mode3_u.mode);
+    /* set mode, also if it is to stay: chown may have changed it */
+    if (status == NFS3_OK && new->mode.set_it &&
+        (new_ids || new_mode != (old->st_mode & 07777))) {
+        if (fd != -1)
+            res = fchmod(fd, new_mode);
+        else
+            res = chmod(path, new_mode);
         if (res == -1)
-            return setattr_err();
+            status = object_err();
     }
 
-    return set_time(path, buf, new);
+    /* error on close probably means attributes didn't make it */
+    if (fd != -1 && close(fd) == -1 && status == NFS3_OK)
+        status = NFS3ERR_IO;
+
+    /* finally, set times */
+    if (status == NFS3_OK)
+        status = set_time(path, old, new);
+
+    return status;
 }
 
 /*
- * set attributes of an object
+ * 80286: set the attributes that a request to create an object gives.  The
+ * object has just been made, with the mode of create_mode, and old is what
+ * lstat says of it, before and after.  Only root can give it an owner:
+ * others get their own, whatever they ask for.
  */
-nfsstat3 set_attr(const char *path, nfs_fh3 nfh, sattr3 new)
+nfsstat3 set_new_attr(const char *path, struct stat *old, sattr3 *new,
+                      struct svc_req *req)
 {
-    unfs3_fh_t fh = fh_decode(&nfh);
-    int res, fd;
-    uid_t new_uid;
-    gid_t new_gid;
-    backend_statstruct buf;
+    nfsstat3 status;
 
-    res = backend_lstat(path, &buf);
-    if (res != 0)
-        return NFS3ERR_STALE;
-
-    /*
-     * don't open(2) device nodes, it could trigger
-     * module loading on the server
-     */
-    if (S_ISBLK(buf.st_mode) || S_ISCHR(buf.st_mode))
-        return set_attr_unsafe(path, nfh, new);
-
-#ifdef S_ISLNK
-    /*
-     * opening a symlink would open the underlying file,
-     * don't try to do that
-     */
-    if (S_ISLNK(buf.st_mode))
-        return set_attr_unsafe(path, nfh, new);
-#endif
-
-    /*
-     * open object for atomic setting of attributes
-     */
-    fd = backend_open(path, O_WRONLY | O_NONBLOCK);
-    if (fd == -1)
-        fd = backend_open(path, O_RDONLY | O_NONBLOCK);
-
-    if (fd == -1)
-        return set_attr_unsafe(path, nfh, new);
-
-    res = backend_fstat(fd, &buf);
-    if (res == -1) {
-        backend_close(fd);
-        return NFS3ERR_STALE;
+    if (get_uid(req) != 0) {
+        new->uid.set_it = FALSE;
+        new->gid.set_it = FALSE;
     }
+    if (new->size.set_it && new->size.set_size3_u.size == 0)
+        new->size.set_it = FALSE;
+    /* it has the server's time already */
+    if (new->atime.set_it != SET_TO_CLIENT_TIME)
+        new->atime.set_it = DONT_CHANGE;
+    if (new->mtime.set_it != SET_TO_CLIENT_TIME)
+        new->mtime.set_it = DONT_CHANGE;
 
-    /* check local fs race */
-    if (fh.dev != buf.st_dev || fh.ino != buf.st_ino ||
-        fh.gen != backend_get_gen(buf, fd, path)) {
-        backend_close(fd);
-        return NFS3ERR_STALE;
-    }
+    /* most often nothing is left to do */
+    if (!new->uid.set_it && !new->gid.set_it && !new->size.set_it &&
+        new->atime.set_it == DONT_CHANGE && new->mtime.set_it == DONT_CHANGE &&
+        create_mode(new) == (old->st_mode & 07777))
+        return NFS3_OK;
 
-    /* set file size */
-    if (new.size.set_it == TRUE) {
-        res = backend_ftruncate(fd, new.size.set_size3_u.size);
-        if (res == -1) {
-            backend_close(fd);
-            return setattr_err();
-        }
-    }
-
-    /* set uid and gid */
-    if (new.uid.set_it == TRUE || new.gid.set_it == TRUE) {
-        if (new.uid.set_it == TRUE)
-            new_uid = new.uid.set_uid3_u.uid;
-        else
-            new_uid = -1;
-        if (new_uid == buf.st_uid)
-            new_uid = -1;
-
-        if (new.gid.set_it == TRUE)
-            new_gid = new.gid.set_gid3_u.gid;
-        else
-            new_gid = -1;
-
-        res = backend_fchown(fd, new_uid, new_gid);
-        if (res == -1) {
-            backend_close(fd);
-            return setattr_err();
-        }
-    }
-
-    /* set mode */
-    if (new.mode.set_it == TRUE) {
-        res = backend_fchmod(fd, new.mode.set_mode3_u.mode);
-        if (res == -1) {
-            backend_close(fd);
-            return setattr_err();
-        }
-    }
-
-    res = backend_close(fd);
-    if (res == -1) {
-        /* error on close probably means attributes didn't make it */
-        return NFS3ERR_IO;
-    }
-
-    /* finally, set times */
-    return set_time(path, buf, new);
+    status = set_attr(path, old, new, req);
+    if (status == NFS3_OK && lstat(path, old) == -1)
+        status = object_err();
+    return status;
 }
 
 /*
  * deduce mode from given settable attributes
  * default to rwxrwxr-x if no mode given
  */
-mode_t create_mode(sattr3 new)
+mode_t create_mode(const sattr3 *new)
 {
-    if (new.mode.set_it == TRUE)
-        return new.mode.set_mode3_u.mode;
+    if (new->mode.set_it)
+        return new->mode.set_mode3_u.mode & 07777;
     else
-        return S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IWGRP | S_IXGRP |
-               S_IROTH | S_IXOTH;
-}
-
-/*
- * check whether an sattr3 is settable atomically on a create op
- */
-nfsstat3 atomic_attr(sattr3 attr)
-{
-    uid_t used_uid = mangle_uid(attr.uid.set_uid3_u.uid);
-    gid_t used_gid = mangle_gid(attr.gid.set_gid3_u.gid);
-
-    if ((attr.uid.set_it == TRUE && used_uid != backend_geteuid()) ||
-        (attr.gid.set_it == TRUE && used_gid != backend_getegid()) ||
-        (attr.size.set_it == TRUE && attr.size.set_size3_u.size != 0) ||
-        attr.atime.set_it == SET_TO_CLIENT_TIME ||
-        attr.mtime.set_it == SET_TO_CLIENT_TIME)
-        return NFS3ERR_INVAL;
-    else
-        return NFS3_OK;
-}
-
-/*
- * generate a hash based on directory contents
- */
-static uint32 directory_hash(const char *path)
-{
-    backend_dirstream *search;
-    struct dirent *this;
-    uint32 hval = 0;
-
-    search = backend_opendir(path);
-    if (!search) {
-        return 0;
-    }
-
-    hval = fnv1a_32("");
-    while ((this = backend_readdir(search)) != NULL) {
-        hval = fnv1a_32_update(this->d_name, hval);
-    }
-
-    backend_closedir(search);
-    return hval;
-}
-
-struct bad_dir_entry {
-    char *path;
-    uint32_t hash;
-    time_t time;
-    time_t last_used;
-};
-
-#define BAD_DIR_CACHE_SIZE 256
-static struct bad_dir_entry bad_dir_cache[BAD_DIR_CACHE_SIZE];
-
-/*
- * returns a free bad dir cache entry, picking the least recently used
- * one if necessary
- */
-static struct bad_dir_entry* get_free_bad_dir_entry(void)
-{
-    int best;
-
-    best = 0;
-    for (int i = 0; i < BAD_DIR_CACHE_SIZE; i++) {
-        if (bad_dir_cache[i].path == NULL) {
-            best = i;
-            break;
-        }
-
-        if (bad_dir_cache[i].last_used < bad_dir_cache[best].last_used)
-            best = i;
-    }
-
-    free(bad_dir_cache[best].path);
-    bad_dir_cache[best].path = NULL;
-
-    return &bad_dir_cache[best];
-}
-
-/*
- * returns a matching bad dir cache entry, or a new one if necessary
- */
-static struct bad_dir_entry* find_bad_dir_entry(const char *path)
-{
-    struct bad_dir_entry *new_entry;
-
-    for (int i = 0; i < BAD_DIR_CACHE_SIZE; i++) {
-        if (bad_dir_cache[i].path == NULL)
-            continue;
-
-        if (strcmp(path, bad_dir_cache[i].path) == 0) {
-            bad_dir_cache[i].last_used = time(NULL);
-            return &bad_dir_cache[i];
-        }
-    }
-
-    new_entry = get_free_bad_dir_entry();
-
-    new_entry->path = strdup(path);
-    new_entry->hash = 0;
-    new_entry->time = 0;
-    new_entry->last_used = time(NULL);
-
-    return new_entry;
-}
-
-/*
- * adjust mtime/ctime for broken directories (happens with FAT)
- */
-void fix_dir_times(const char *path, backend_statstruct *buf)
-{
-    struct bad_dir_entry *entry;
-    uint32 hash;
-
-    if (!S_ISDIR(buf->st_mode))
-        return;
-    if ((buf->st_mtime != 0) && (buf->st_ctime != 0))
-        return;
-
-    entry = find_bad_dir_entry(path);
-
-    hash = directory_hash(path);
-    if (hash != entry->hash) {
-        entry->hash = hash;
-        entry->time = time(NULL);
-    }
-
-    buf->st_mtime = entry->time;
-    buf->st_ctime = entry->time;
+        return 0775;
 }

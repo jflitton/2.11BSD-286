@@ -7,26 +7,19 @@
 #define _NFS_PROT_H_RPCGEN
 
 /* for lack of a better place */
-#ifdef __GNUC__
-#define U(x) x __attribute__ ((unused))
-#else
 #define U(x) x
-#endif
-
-#ifdef HAVE_STDINT_H
-#include <stdint.h>
-#endif
 
 #include <rpc/rpc.h>
 
-#define UNIX_PATH_MAX 108
-
+/*
+ * 80286: the sizes.  Everything a request or a reply holds has to fit in a
+ * 64K data segment, and a path in the kernel's MAXPATHLEN.
+ */
 #define NFS_PORT 2049
-#define NFS_MAXDATA_TCP 524288
-#define NFS_MAXDATA_UDP 32768
-#define NFS_MAX_UDP_PACKET (NFS_MAXDATA_UDP + 4096) /* The extra 4096 bytes are for the RPC header */
-#define NFS_MAXPATHLEN 1024
-#define NFS_MAXNAMLEN 255
+#define NFS_MAXDATA 8192
+#define NFS_MAXPATHLEN 256
+#define NFS_MAXNAMLEN 63
+#define MAXFILESIZE 0x7fffffffL
 #define NFS_FIFO_DEV -1
 #define NFSMODE_FMT 0170000
 #define NFSMODE_DIR 0040000
@@ -37,35 +30,19 @@
 #define NFSMODE_SOCK 0140000
 #define NFSMODE_FIFO 0010000
 
-typedef char *filename;
-
-typedef char *nfspath;
 #define NFS3_FHSIZE 64
 #define NFS3_COOKIEVERFSIZE 8
 #define NFS3_CREATEVERFSIZE 8
 #define NFS3_WRITEVERFSIZE 8
 
-#ifndef HAVE_UINT64
-typedef uint64_t uint64;
-#endif
+/*
+ * 80286: there is no 64-bit type.  The high half is sent as zero.  A number
+ * received with something in its high half becomes the largest uint64, which
+ * is past the end of any file here.
+ */
+typedef unsigned long uint64;
 
-#ifndef HAVE_INT64
-typedef int64_t int64;
-#endif
-
-#ifndef HAVE_UINT32
-typedef uint32_t uint32;
-#endif
-
-#ifndef HAVE_INT32
-typedef int32_t int32;
-#endif
-
-#ifndef HAVE_OFF64_T
-#if defined(__APPLE__) || defined(__linux__)
-typedef off_t off64_t;
-#endif
-#endif
+typedef unsigned long uint32;
 
 typedef char *filename3;
 
@@ -93,6 +70,7 @@ typedef uint32 mode3;
 
 typedef uint32 count3;
 
+/* 80286: an enum may be smaller than the int that xdr_enum wants */
 enum nfsstat3 {
         NFS3_OK = 0,
         NFS3ERR_PERM = 1,
@@ -122,9 +100,9 @@ enum nfsstat3 {
         NFS3ERR_TOOSMALL = 10005,
         NFS3ERR_SERVERFAULT = 10006,
         NFS3ERR_BADTYPE = 10007,
-        NFS3ERR_JUKEBOX = 10008
+        NFS3ERR_JUKEBOX = 10008,
 };
-typedef enum nfsstat3 nfsstat3;
+typedef enum_t nfsstat3;
 
 enum ftype3 {
         NF3REG = 1,
@@ -135,7 +113,7 @@ enum ftype3 {
         NF3SOCK = 6,
         NF3FIFO = 7
 };
-typedef enum ftype3 ftype3;
+typedef enum_t ftype3;
 
 struct specdata3 {
         uint32 specdata1;
@@ -216,7 +194,7 @@ enum time_how {
         SET_TO_SERVER_TIME = 1,
         SET_TO_CLIENT_TIME = 2
 };
-typedef enum time_how time_how;
+typedef enum_t time_how;
 
 struct set_mode3 {
         bool_t set_it;
@@ -455,7 +433,7 @@ enum stable_how {
         DATA_SYNC = 1,
         FILE_SYNC = 2
 };
-typedef enum stable_how stable_how;
+typedef enum_t stable_how;
 
 struct WRITE3args {
         nfs_fh3 file;
@@ -496,7 +474,7 @@ enum createmode3 {
         GUARDED = 1,
         EXCLUSIVE = 2
 };
-typedef enum createmode3 createmode3;
+typedef enum_t createmode3;
 
 struct createhow3 {
         createmode3 mode;
@@ -540,26 +518,8 @@ struct MKDIR3args {
 };
 typedef struct MKDIR3args MKDIR3args;
 
-struct MKDIR3resok {
-        wcc_data dir_wcc;
-        post_op_fh3 obj;
-        post_op_attr obj_attributes;
-};
-typedef struct MKDIR3resok MKDIR3resok;
-
-struct MKDIR3resfail {
-        wcc_data dir_wcc;
-};
-typedef struct MKDIR3resfail MKDIR3resfail;
-
-struct MKDIR3res {
-        nfsstat3 status;
-        union {
-                MKDIR3resok resok;
-                MKDIR3resfail resfail;
-        } MKDIR3res_u;
-};
-typedef struct MKDIR3res MKDIR3res;
+/* 80286: the same as CREATE, and as one type they can share code */
+typedef struct CREATE3res MKDIR3res;
 
 struct symlinkdata3 {
         sattr3 symlink_attributes;
@@ -573,26 +533,7 @@ struct SYMLINK3args {
 };
 typedef struct SYMLINK3args SYMLINK3args;
 
-struct SYMLINK3resok {
-        wcc_data dir_wcc;
-        post_op_fh3 obj;
-        post_op_attr obj_attributes;
-};
-typedef struct SYMLINK3resok SYMLINK3resok;
-
-struct SYMLINK3resfail {
-        wcc_data dir_wcc;
-};
-typedef struct SYMLINK3resfail SYMLINK3resfail;
-
-struct SYMLINK3res {
-        nfsstat3 status;
-        union {
-                SYMLINK3resok resok;
-                SYMLINK3resfail resfail;
-        } SYMLINK3res_u;
-};
-typedef struct SYMLINK3res SYMLINK3res;
+typedef struct CREATE3res SYMLINK3res;
 
 struct devicedata3 {
         sattr3 dev_attributes;
@@ -615,26 +556,7 @@ struct MKNOD3args {
 };
 typedef struct MKNOD3args MKNOD3args;
 
-struct MKNOD3resok {
-        wcc_data dir_wcc;
-        post_op_fh3 obj;
-        post_op_attr obj_attributes;
-};
-typedef struct MKNOD3resok MKNOD3resok;
-
-struct MKNOD3resfail {
-        wcc_data dir_wcc;
-};
-typedef struct MKNOD3resfail MKNOD3resfail;
-
-struct MKNOD3res {
-        nfsstat3 status;
-        union {
-                MKNOD3resok resok;
-                MKNOD3resfail resfail;
-        } MKNOD3res_u;
-};
-typedef struct MKNOD3res MKNOD3res;
+typedef struct CREATE3res MKNOD3res;
 
 struct REMOVE3args {
         diropargs3 object;
@@ -746,16 +668,13 @@ struct READDIR3args {
 };
 typedef struct READDIR3args READDIR3args;
 
-struct entry3 {
-        fileid3 fileid;
-        filename3 name;
-        cookie3 cookie;
-        struct entry3 *nextentry;
-};
-typedef struct entry3 entry3;
-
+/*
+ * 80286: the entries are not a list but the bytes to send, which READDIR
+ * makes straight from the directory.
+ */
 struct dirlist3 {
-        entry3 *entries;
+        u_int entries_len;
+        char *entries_val;
         bool_t eof;
 };
 typedef struct dirlist3 dirlist3;
@@ -781,38 +700,6 @@ struct READDIR3res {
 };
 typedef struct READDIR3res READDIR3res;
 
-struct READDIRPLUS3args {
-        nfs_fh3 dir;
-        cookie3 cookie;
-        cookieverf3 cookieverf;
-        count3 dircount;
-        count3 maxcount;
-};
-typedef struct READDIRPLUS3args READDIRPLUS3args;
-
-struct entryplus3 {
-        fileid3 fileid;
-        filename3 name;
-        cookie3 cookie;
-        post_op_attr name_attributes;
-        post_op_fh3 name_handle;
-        struct entryplus3 *nextentry;
-};
-typedef struct entryplus3 entryplus3;
-
-struct dirlistplus3 {
-        entryplus3 *entries;
-        bool_t eof;
-};
-typedef struct dirlistplus3 dirlistplus3;
-
-struct READDIRPLUS3resok {
-        post_op_attr dir_attributes;
-        cookieverf3 cookieverf;
-        dirlistplus3 reply;
-};
-typedef struct READDIRPLUS3resok READDIRPLUS3resok;
-
 struct READDIRPLUS3resfail {
         post_op_attr dir_attributes;
 };
@@ -821,7 +708,6 @@ typedef struct READDIRPLUS3resfail READDIRPLUS3resfail;
 struct READDIRPLUS3res {
         nfsstat3 status;
         union {
-                READDIRPLUS3resok resok;
                 READDIRPLUS3resfail resfail;
         } READDIRPLUS3res_u;
 };
@@ -832,11 +718,18 @@ struct FSSTAT3args {
 };
 typedef struct FSSTAT3args FSSTAT3args;
 
+/* 80286: a file system can be larger than 4 GB */
+struct fssize3 {
+        uint32 high;
+        uint32 low;
+};
+typedef struct fssize3 fssize3;
+
 struct FSSTAT3resok {
         post_op_attr obj_attributes;
-        size3 tbytes;
-        size3 fbytes;
-        size3 abytes;
+        fssize3 tbytes;
+        fssize3 fbytes;
+        fssize3 abytes;
         size3 tfiles;
         size3 ffiles;
         size3 afiles;
@@ -991,7 +884,7 @@ extern  LINK3res * nfsproc3_link_3_svc(LINK3args *, struct svc_req *);
 #define NFSPROC3_READDIR 16
 extern  READDIR3res * nfsproc3_readdir_3_svc(READDIR3args *, struct svc_req *);
 #define NFSPROC3_READDIRPLUS 17
-extern  READDIRPLUS3res * nfsproc3_readdirplus_3_svc(READDIRPLUS3args *, struct svc_req *);
+extern  READDIRPLUS3res * nfsproc3_readdirplus_3_svc(void *, struct svc_req *);
 #define NFSPROC3_FSSTAT 18
 extern  FSSTAT3res * nfsproc3_fsstat_3_svc(FSSTAT3args *, struct svc_req *);
 #define NFSPROC3_FSINFO 19
@@ -1000,6 +893,5 @@ extern  FSINFO3res * nfsproc3_fsinfo_3_svc(FSINFO3args *, struct svc_req *);
 extern  PATHCONF3res * nfsproc3_pathconf_3_svc(PATHCONF3args *, struct svc_req *);
 #define NFSPROC3_COMMIT 21
 extern  COMMIT3res * nfsproc3_commit_3_svc(COMMIT3args *, struct svc_req *);
-extern int nfs3_program_3_freeresult (SVCXPRT *, xdrproc_t, caddr_t);
 
 #endif /* !_NFS_PROT_H_RPCGEN */

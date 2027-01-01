@@ -34,8 +34,8 @@ puts that behaviour in separate programs of its own, which are installed
 beside upstream's and do not replace them. The port's programs are
 `adduser`, `bench` (a benchmark), `ve` (an editor in the style of
 `vim`), `gzip`, `wget`, `tinyirc` (an IRC client), `uweb` (a web
-server), `sudo` and `pkg` ([pkg](pkg.md)). They are kept where 2.11BSD
-keeps a site's own programs:
+server), `unfsd` (an NFS server), `sudo` and `pkg` ([pkg](pkg.md)). They
+are kept where 2.11BSD keeps a site's own programs:
 
 - Each has a directory in `usr/src/local`. The Makefile there,
   `usr/src/local/Makefile`, lists the port's programs in `PORT` and
@@ -699,6 +699,7 @@ These notes say what the port changed in each program, and why.
 | [`local/mtools`](../usr/src/local/mtools/README.286) | `mtools` |
 | [`local/sudo`](../usr/src/local/sudo/README.286) | `sudo`, `visudo` |
 | [`local/tinyirc`](../usr/src/local/tinyirc/README.286) | `tinyirc` |
+| [`local/unfsd`](../usr/src/local/unfsd/README.286) | `unfsd`, `portmap` |
 | [`local/uweb`](../usr/src/local/uweb/README.286) | `uweb` |
 | [`local/ve`](../usr/src/local/ve/README.286) | `ve` |
 | [`local/wget`](../usr/src/local/wget/README.286) | `wget` |

@@ -45,14 +45,15 @@
 #include <rpc/types.h>		/* some typedefs */
 #include <netinet/in.h>
 
+#ifndef INADDR_LOOPBACK
+#define	INADDR_LOOPBACK	0x7f000001L
+#endif
+
 /* external data representation interfaces */
 #include <rpc/xdr.h>		/* generic (de)serializer */
 
 /* Client side only authentication */
 #include <rpc/auth.h>		/* generic authenticator (client side) */
-
-/* Client side (mostly) remote procedure call */
-#include <rpc/clnt.h>		/* generic rpc stuff */
 
 /* Client side (mostly) pmap functions */
 #include <rpc/pmap_clnt.h>	/* generic pmap stuff */
@@ -60,49 +61,18 @@
 /* semi-private protocol headers */
 #include <rpc/rpc_msg.h>	/* protocol for rpc messages */
 #include <rpc/auth_unix.h>	/* protocol for unix style cred */
-/*
- *  Uncomment-out the next line if you are building the rpc library with    
- *  DES Authentication (see the README file in the secure_rpc/ directory).
- */
-#ifdef notdef
-#include <rpc/auth_des.h>	/* protocol for des style cred */
-#endif
 
 /* Server side only remote procedure callee */
 #include <rpc/svc.h>		/* service manager and multiplexer */
 #include <rpc/svc_auth.h>	/* service side authenticator */
 
 /*
- * COMMENT OUT THE NEXT INCLUDE (or add to the #ifndef) IF RUNNING ON
- * A VERSION OF UNIX THAT USES SUN'S NFS SOURCE.  These systems will
- * already have the structures defined by <rpc/netdb.h> included in <netdb.h>.
+ * 80286: the longest message of a small service such as the port mapper.
+ * The credentials and the verifier can take 816 bytes of it.
  */
-/* routines for parsing /etc/rpc */
-
-struct rpcent {
-      char    *r_name;        /* name of server for this rpc program */
-      char    **r_aliases;    /* alias list */
-      int     r_number;       /* rpc program number */
-};
-
-__BEGIN_DECLS
-extern struct rpcent *getrpcbyname(char *);
-extern struct rpcent *getrpcbynumber(int);
-extern struct rpcent *getrpcent(void);
-extern void setrpcent(int);
-extern void endrpcent(void);
-
-extern int get_myaddress(struct sockaddr_in *);
-extern int registerrpc(int, int, int, char *(*)(char [UDPMSGSIZE]),
-	xdrproc_t, xdrproc_t);
-extern int callrpc(char *, int, int, int, xdrproc_t, char *,
-	xdrproc_t , char *);
-extern int getrpcport(char *, int, int, int);
+#define UDPMSGSIZE	1024
+#define RPCSMALLMSGSIZE	1024
 
 extern bool_t xdr_opaque_auth(XDR *, struct opaque_auth *);
-
-extern int _rpc_dtablesize(void);
-
-__END_DECLS
 
 #endif /* !_RPC_RPC_H */

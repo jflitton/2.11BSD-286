@@ -1,0 +1,87 @@
+unfsd
+=====
+
+unfsd is an NFS server. Other machines can mount directories of this one
+with it. 2.11BSD has no NFS, neither a client nor a server.
+
+This is UNFS3 0.11.0, by Pascal Schmidt and others, from
+https://unfs3.github.io. It serves version 3 of NFS as an ordinary
+program. The usual NFS server is in the kernel, which has no room for one
+here. The remote procedure calls under it are OpenBSD's library, in rpc,
+and portmap, in portmap, is OpenBSD's too. The $OpenBSD line at the top
+of a file has its revision.
+
+CREDITS, LICENSE and README.md are UNFS3's. The Makefiles, config.h,
+exports.c, exports.5, unfsd.8 and unfsd.sh are this port's own. /etc/rc
+runs unfsd.sh, which starts portmap and unfsd with the system if
+/etc/rc.conf has unfsd=YES.
+
+One process answers every client, one request at a time. unfsd is a
+small-model program with 62K of code. In 86Box, a 10 MHz 286 reads and
+writes files for a client on an NE2000 at about 85K a second.
+
+The changes are marked 80286.
+
+These are bugs in UNFS3 0.11.0 that are fixed:
+
+- A client that asked what a user may do with a file was told that
+  everyone may do everything. UNFS3 asked access(2), which answers for
+  the real user, root, and not for the user of the request. The answer
+  now comes from the file's mode.
+- A file is kept open for a moment after a request to read or write it.
+  Another user's request could use it then, whatever its mode. Each
+  request is now checked against the mode first.
+- An export of /home let a client into /home2 as well.
+- The option secure was looked at only when a client mounted. Any user on
+  the client could then send requests from another port, in anyone's
+  name. It is now looked at for each request.
+- A client could ask for the directory above the exported one, and was
+  told its owner, its dates and its size.
+- Making a file that existed already emptied it, even if the client
+  did not ask for that.
+- A symbolic link that a client had made could lead the server to create a
+  file, or to change one's mode or dates, outside the exported directory.
+- The value that tells a client that the server has restarted, so that it
+  sends again what it wrote last, had 2 bytes that changed and 6 that were
+  always 0. Two starts of the server could have the same one.
+- /etc/exports was read again in the signal's handler, which could
+  interrupt malloc.
+- The list of what is mounted grew with each mount, without end.
+
+These are different because of 2.11BSD:
+
+- setgroups sets the effective group too. UNFS3 set the group and then the
+  groups, and lost the first.
+- Root can unlink a directory, and the file system is then damaged. A
+  request to remove a file first looks whether it is one.
+- A file's handle has the generation number of its inode. 2.11BSD had
+  none, and a client with an old handle could get another file that had
+  been given the same inode. The kernel now has the number, and stat(2)
+  gives it in st_gen. On an older kernel it is always 0, and everything
+  else works.
+- The cookie that a client goes on reading a directory with is the place in
+  the directory of the next entry. UNFS3 counts entries, and read the
+  directory from its start for each reply.
+- Few files can be open, so 8 are kept open and 8 clients connected. The
+  connection that has been idle the longest is closed for the next one, and
+  its client connects again when it needs to.
+- A reply is made in the same memory that the request came in, so that two
+  buffers of 9K are enough.
+
+These are left out: UDP, IPv6, AFS, Windows, clusters, passwords, removable
+media, the options -b, -c, -s, -t, -u and -3, and the request READDIRPLUS,
+which clients do without.
+
+These are new here:
+
+- /etc/exports is read by hand-written code, not by yacc and lex. An error
+  in one line is reported with the line's number, and the other lines
+  count. UNFS3 exported nothing at all.
+- A refused mount is logged, with the client and the directory.
+
+portmap opens its sockets and registers itself before it goes into the
+background, so that unfsd can start right after it. It does not make calls
+for its clients (CALLIT).
+
+tests/nfs runs unfsd with a client of its own on the host, which sends
+every request, right ones and wrong ones.

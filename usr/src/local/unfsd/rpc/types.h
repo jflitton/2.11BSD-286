@@ -41,8 +41,13 @@
 #ifndef _RPC_TYPES_H
 #define _RPC_TYPES_H
 
-#define	bool_t	int32_t
-#define	enum_t	int32_t
+#include <sys/types.h>
+#include <sys/time.h>
+#include <stdlib.h>
+
+/* 80286: both are sent in 32 bits.  <sys/types.h>'s bool_t is a char. */
+#define	bool_t	int
+#define	enum_t	int
 #define __dontcare__	-1
 
 #ifndef FALSE
@@ -57,10 +62,5 @@
 
 #define mem_alloc(bsize)	malloc(bsize)
 #define mem_free(ptr, bsize)	free(ptr)
-
-#ifndef makedev /* ie, we haven't already included it */
-#include <sys/types.h>
-#endif
-#include <sys/time.h>
 
 #endif /* !_RPC_TYPES_H */

@@ -180,6 +180,7 @@ doesn't start the server by itself:
 | `ntpd` | the clock, from the machines in `/etc/ntp.conf` | `ntp` |
 | `sendmail` | mail from other machines ([mail](#mail)) | |
 | `uweb` | the web server, whose line you add yourself ([serving web pages](#serving-web-pages)) | `uweb` |
+| `unfsd` | the NFS server, whose line you add yourself ([sharing directories](#sharing-directories-with-other-machines)) | `unfsd` |
 | `lpd` | the printer spooler ([printers](#printers)) | `lp` |
 | `accounting` | a record of each command as it ends, for `lastcomm` and `sa` | `acct` |
 
@@ -282,6 +283,67 @@ by anyone who knows their names.
 `https://` doesn't work, and it doesn't run programs or take forms. It
 records each request in `/usr/adm/daemonlog`. `man uweb` says how to use
 another directory or port, and how to stop it.
+
+## Sharing directories with other machines
+
+`unfsd` is an NFS server. With it, a Linux machine, a Mac or another Unix
+system can mount a directory of the 286 and use the files there as if they
+were its own. The 286 can't mount directories of other machines.
+
+1. Install it with `pkg install unfsd`.
+2. In `/etc/exports`, which you make, give each directory a line that says
+   who may mount it. This one lets every machine whose address begins with
+   `192.168.0.` read and change what is in `/home`:
+
+   ```
+   /home 192.168.0.0/24(rw)
+   ```
+
+   Without `(rw)`, they can only read.
+3. Add the line `unfsd=YES` at the end of `/etc/rc.conf`, so that the
+   server starts each time the system starts. To start it now, type these
+   as root:
+
+   ```sh
+   /usr/local/portmap
+   /usr/local/unfsd
+   ```
+
+4. Mount the directory on the other machine, with the 286's address in
+   place of `192.168.0.40`. On Linux, with the package for NFS clients
+   (`nfs-common` on Debian) installed:
+
+   ```sh
+   sudo mount -t nfs -o vers=3,nolock 192.168.0.40:/home /mnt
+   ```
+
+   On a Mac:
+
+   ```sh
+   mkdir /tmp/home
+   sudo mount_nfs -o vers=3,tcp,resvport,nolocks 192.168.0.40:/home /tmp/home
+   ```
+
+Both systems go by the number of a user, not by the name. `id` shows
+yours. If you are user 501 on the Mac and 100 on the 286, the Mac can't
+change your files in `/home`. This line in `/etc/exports` has everything
+that the Mac does done as user 100 and group 31:
+
+```
+/home 192.168.0.12(rw,all_squash,anonuid=100,anongid=31)
+```
+
+After you change `/etc/exports`, have `unfsd` read it again:
+
+```sh
+kill -HUP `cat /var/run/unfsd.pid`
+```
+
+If a mount is refused, `/usr/adm/daemonlog` on the 286 says which machine
+asked for which directory. `/usr/local/unfsd -T` checks `/etc/exports` for
+mistakes. NFS trusts what the other machine says about its users, so share
+directories only on your own network. `man exports` has the rest of the
+options, and `man unfsd` says what the server can't do.
 
 ## Chatting on IRC
 

@@ -59,20 +59,6 @@
 static char xdr_zero[BYTES_PER_XDR_UNIT] = { 0, 0, 0, 0 };
 
 /*
- * Free a data structure using XDR
- * Not a filter, but a convenient utility nonetheless
- */
-void
-xdr_free(xdrproc_t proc, char *objp)
-{
-	XDR x;
-
-	x.x_op = XDR_FREE;
-	(*proc)(&x, objp);
-}
-DEF_WEAK(xdr_free);
-
-/*
  * XDR nothing
  */
 bool_t
@@ -83,7 +69,6 @@ xdr_void(void)
 
 	return (TRUE);
 }
-DEF_WEAK(xdr_void);
 
 
 /*
@@ -105,6 +90,8 @@ xdr_int(XDR *xdrs, int *ip)
 			return (FALSE);
 		}
 		*ip = (int) l;
+		if (*ip != l)	/* 80286: an int has 16 bits */
+			return (FALSE);
 		return (TRUE);
 
 	case XDR_FREE:
@@ -112,7 +99,6 @@ xdr_int(XDR *xdrs, int *ip)
 	}
 	return (FALSE);
 }
-DEF_WEAK(xdr_int);
 
 /*
  * XDR unsigned integers
@@ -133,6 +119,8 @@ xdr_u_int(XDR *xdrs, u_int *up)
 			return (FALSE);
 		}
 		*up = (u_int) l;
+		if (*up != l)	/* 80286: an int has 16 bits */
+			return (FALSE);
 		return (TRUE);
 
 	case XDR_FREE:
@@ -140,7 +128,6 @@ xdr_u_int(XDR *xdrs, u_int *up)
 	}
 	return (FALSE);
 }
-DEF_WEAK(xdr_u_int);
 
 
 /*
@@ -161,7 +148,6 @@ xdr_long(XDR *xdrs, long int *lp)
 
 	return (FALSE);
 }
-DEF_WEAK(xdr_long);
 
 /*
  * XDR unsigned long integers
@@ -180,94 +166,7 @@ xdr_u_long(XDR *xdrs, u_long *ulp)
 	}
 	return (FALSE);
 }
-DEF_WEAK(xdr_u_long);
 
-
-/*
- * XDR 32-bit integers
- * same as xdr_u_int32_t - open coded to save a proc call!
- */
-bool_t
-xdr_int32_t(XDR *xdrs, int32_t *int32_p)
-{
-	long l;
-
-	switch (xdrs->x_op) {
-
-	case XDR_ENCODE:
-		l = (long) *int32_p;
-		return (XDR_PUTLONG(xdrs, &l));
-
-	case XDR_DECODE:
-		if (!XDR_GETLONG(xdrs, &l)) {
-			return (FALSE);
-		}
-		*int32_p = (int32_t) l;
-		return (TRUE);
-
-	case XDR_FREE:
-		return (TRUE);
-	}
-	return (FALSE);
-}
-
-/*
- * XDR unsigned 32-bit integers
- * same as xdr_int32_t - open coded to save a proc call!
- */
-bool_t
-xdr_u_int32_t(XDR *xdrs, u_int32_t *u_int32_p)
-{
-	u_long l;
-
-	switch (xdrs->x_op) {
-
-	case XDR_ENCODE:
-		l = (u_long) *u_int32_p;
-		return (XDR_PUTLONG(xdrs, (long *)&l));
-
-	case XDR_DECODE:
-		if (!XDR_GETLONG(xdrs, (long *)&l)) {
-			return (FALSE);
-		}
-		*u_int32_p = (u_int32_t) l;
-		return (TRUE);
-
-	case XDR_FREE:
-		return (TRUE);
-	}
-	return (FALSE);
-}
-DEF_WEAK(xdr_u_int32_t);
-
-
-/*
- * XDR short integers
- */
-bool_t
-xdr_short(XDR *xdrs, short int *sp)
-{
-	long l;
-
-	switch (xdrs->x_op) {
-
-	case XDR_ENCODE:
-		l = (long) *sp;
-		return (XDR_PUTLONG(xdrs, &l));
-
-	case XDR_DECODE:
-		if (!XDR_GETLONG(xdrs, &l)) {
-			return (FALSE);
-		}
-		*sp = (short) l;
-		return (TRUE);
-
-	case XDR_FREE:
-		return (TRUE);
-	}
-	return (FALSE);
-}
-DEF_WEAK(xdr_short);
 
 /*
  * XDR unsigned short integers
@@ -288,35 +187,8 @@ xdr_u_short(XDR *xdrs, u_short *usp)
 			return (FALSE);
 		}
 		*usp = (u_short) l;
-		return (TRUE);
-
-	case XDR_FREE:
-		return (TRUE);
-	}
-	return (FALSE);
-}
-DEF_WEAK(xdr_u_short);
-
-
-/*
- * XDR 16-bit integers
- */
-bool_t
-xdr_int16_t(XDR *xdrs, int16_t *int16_p)
-{
-	long l;
-
-	switch (xdrs->x_op) {
-
-	case XDR_ENCODE:
-		l = (long) *int16_p;
-		return (XDR_PUTLONG(xdrs, &l));
-
-	case XDR_DECODE:
-		if (!XDR_GETLONG(xdrs, &l)) {
+		if (*usp != l)	/* 80286: too long for it */
 			return (FALSE);
-		}
-		*int16_p = (int16_t) l;
 		return (TRUE);
 
 	case XDR_FREE:
@@ -325,71 +197,12 @@ xdr_int16_t(XDR *xdrs, int16_t *int16_p)
 	return (FALSE);
 }
 
-/*
- * XDR unsigned 16-bit integers
- */
-bool_t
-xdr_u_int16_t(XDR *xdrs, u_int16_t *u_int16_p)
-{
-	u_long l;
-
-	switch (xdrs->x_op) {
-
-	case XDR_ENCODE:
-		l = (u_long) *u_int16_p;
-		return (XDR_PUTLONG(xdrs, (long *)&l));
-
-	case XDR_DECODE:
-		if (!XDR_GETLONG(xdrs, (long *)&l)) {
-			return (FALSE);
-		}
-		*u_int16_p = (u_int16_t) l;
-		return (TRUE);
-
-	case XDR_FREE:
-		return (TRUE);
-	}
-	return (FALSE);
-}
-
-
-/*
- * XDR a char
- */
-bool_t
-xdr_char(XDR *xdrs, char *cp)
-{
-	int i;
-
-	i = (*cp);
-	if (!xdr_int(xdrs, &i)) {
-		return (FALSE);
-	}
-	*cp = i;
-	return (TRUE);
-}
-
-/*
- * XDR an unsigned char
- */
-bool_t
-xdr_u_char(XDR *xdrs, u_char *cp)
-{
-	u_int u;
-
-	u = (*cp);
-	if (!xdr_u_int(xdrs, &u)) {
-		return (FALSE);
-	}
-	*cp = u;
-	return (TRUE);
-}
 
 /*
  * XDR booleans
  */
 bool_t
-xdr_bool(XDR *xdrs, int32_t *bp)
+xdr_bool(XDR *xdrs, bool_t *bp)
 {
 	long lb;
 
@@ -411,30 +224,18 @@ xdr_bool(XDR *xdrs, int32_t *bp)
 	}
 	return (FALSE);
 }
-DEF_WEAK(xdr_bool);
 
 /*
  * XDR enumerations
  */
 bool_t
-xdr_enum(XDR *xdrs, int32_t *ep)
+xdr_enum(XDR *xdrs, enum_t *ep)
 {
-	enum sizecheck { SIZEVAL };	/* used to find the size of an enum */
-
 	/*
 	 * enums are treated as ints
 	 */
-	if (sizeof (enum sizecheck) == sizeof (long)) {
-		return (xdr_long(xdrs, (long *)ep));
-	} else if (sizeof (enum sizecheck) == sizeof (int)) {
-		return (xdr_int(xdrs, (int *)ep));
-	} else if (sizeof (enum sizecheck) == sizeof (short)) {
-		return (xdr_short(xdrs, (short *)ep));
-	} else {
-		return (FALSE);
-	}
+	return (xdr_int(xdrs, ep));
 }
-DEF_WEAK(xdr_enum);
 
 /*
  * XDR opaque data
@@ -445,7 +246,7 @@ bool_t
 xdr_opaque(XDR *xdrs, caddr_t cp, u_int cnt)
 {
 	u_int rndup;
-	static int crud[BYTES_PER_XDR_UNIT];
+	static char crud[BYTES_PER_XDR_UNIT];
 
 	/*
 	 * if no data we are done
@@ -484,7 +285,6 @@ xdr_opaque(XDR *xdrs, caddr_t cp, u_int cnt)
 
 	return (FALSE);
 }
-DEF_WEAK(xdr_opaque);
 
 /*
  * XDR counted bytes
@@ -536,17 +336,6 @@ xdr_bytes(XDR *xdrs, char **cpp, u_int *sizep, u_int maxsize)
 	}
 	return (FALSE);
 }
-DEF_WEAK(xdr_bytes);
-
-/*
- * Implemented here due to commonality of the object.
- */
-bool_t
-xdr_netobj(XDR *xdrs, struct netobj *np)
-{
-
-	return (xdr_bytes(xdrs, &np->n_bytes, &np->n_len, MAX_NETOBJ_SZ));
-}
 
 /*
  * XDR a discriminated union
@@ -561,7 +350,7 @@ xdr_netobj(XDR *xdrs, struct netobj *np)
  */
 bool_t
 xdr_union(XDR *xdrs,
-    int32_t *dscmp,		/* enum to decide which arm to work on */
+    enum_t *dscmp,		/* enum to decide which arm to work on */
     char *unp,			/* the union itself */
     struct xdr_discrim *choices,	/* [value, xdr proc] for each arm */
     xdrproc_t dfault)		/* default xdr routine */
@@ -591,7 +380,6 @@ xdr_union(XDR *xdrs,
 	return ((dfault == NULL) ? FALSE :
 	    (*dfault)(xdrs, unp));
 }
-DEF_WEAK(xdr_union);
 
 
 /*
@@ -664,68 +452,4 @@ xdr_string(XDR *xdrs, char **cpp, u_int maxsize)
 	}
 	return (FALSE);
 }
-DEF_WEAK(xdr_string);
 
-/*
- * Wrapper for xdr_string that can be called directly from
- * routines like clnt_call
- */
-bool_t
-xdr_wrapstring(XDR *xdrs, char **cpp)
-{
-	return xdr_string(xdrs, cpp, LASTUNSIGNED);
-}
-
-bool_t
-xdr_int64_t(XDR *xdrs, int64_t *llp)
-{
-	u_long ul[2];
-
-	switch (xdrs->x_op) {
-	case XDR_ENCODE:
-		ul[0] = (u_long)((u_int64_t)*llp >> 32) & 0xffffffff;
-		ul[1] = (u_long)((u_int64_t)*llp) & 0xffffffff;
-		if (XDR_PUTLONG(xdrs, (long *)&ul[0]) == FALSE)
-			return (FALSE);
-		return (XDR_PUTLONG(xdrs, (long *)&ul[1]));
-	case XDR_DECODE:
-		if (XDR_GETLONG(xdrs, (long *)&ul[0]) == FALSE)
-			return (FALSE);
-		if (XDR_GETLONG(xdrs, (long *)&ul[1]) == FALSE)
-			return (FALSE);
-		*llp = (int64_t)
-		    (((u_int64_t)ul[0] << 32) | ((u_int64_t)ul[1]));
-		return (TRUE);
-	case XDR_FREE:
-		return (TRUE);
-	}
-	/* NOTREACHED */
-	return (FALSE);
-}
-
-bool_t
-xdr_u_int64_t(XDR *xdrs, u_int64_t *ullp)
-{
-	u_long ul[2];
-
-	switch (xdrs->x_op) {
-	case XDR_ENCODE:
-		ul[0] = (u_long)(*ullp >> 32) & 0xffffffff;
-		ul[1] = (u_long)(*ullp) & 0xffffffff;
-		if (XDR_PUTLONG(xdrs, (long *)&ul[0]) == FALSE)
-			return (FALSE);
-		return (XDR_PUTLONG(xdrs, (long *)&ul[1]));
-	case XDR_DECODE:
-		if (XDR_GETLONG(xdrs, (long *)&ul[0]) == FALSE)
-			return (FALSE);
-		if (XDR_GETLONG(xdrs, (long *)&ul[1]) == FALSE)
-			return (FALSE);
-		*ullp = (u_int64_t)
-		    (((u_int64_t)ul[0] << 32) | ((u_int64_t)ul[1]));
-		return (TRUE);
-	case XDR_FREE:
-		return (TRUE);
-	}
-	/* NOTREACHED */
-	return (FALSE);
-}
