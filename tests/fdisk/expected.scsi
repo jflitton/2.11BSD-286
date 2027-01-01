@@ -1,0 +1,41 @@
+== start
+
+Disk sd0: 64 heads, 32 sectors, 60 cylinders
+Units = cylinders of 2048 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
+status 0
+Use (W)hole disk or (E)dit the MBR? [whole] 
+Command (m for help): Partition number (1-4): First cylinder (1-60, default 1): Using default value 1
+Last cylinder or +size or +sizeM or +sizeK (1-60, default 60): Using default value 60
+
+Command (m for help): Write table to sd0?  THE 2.11BSD SYSTEM ON IT WILL BE LOST. [n] 
+Command (m for help): 
+Expert command (m for help): Write table to sd0?  THE 2.11BSD SYSTEM ON IT WILL BE LOST. [n] 
+Expert command (m for help): 
+Command (m for help): Partition number (1-4): 
+Command (m for help): 
+Disk sd0: 64 heads, 32 sectors, 60 cylinders
+Units = cylinders of 2048 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
+
+Command (m for help): No 2.11BSD partition in MBR, try again.
+
+Disk sd0: 64 heads, 32 sectors, 60 cylinders
+Units = cylinders of 2048 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
+Use (W)hole disk or (E)dit the MBR? [whole] sd0: 122880 sectors, 60 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        44 MB
+  b  swap        16 MB
+  c  whole disk  60 MB
+
+Write label to sd0?  ALL DATA ON sd0 WILL BE LOST. [n] sd0: not changed
+disk 0
+== end

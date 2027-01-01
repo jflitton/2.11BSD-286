@@ -455,6 +455,9 @@ above cover the rest.
   must warn when that erases another system's partition. `fdisk` must
   make no partition past the end of the disk after its geometry is
   changed, and must keep the boot block of a disk that is all 2.11BSD's.
+  On such a disk, IDE or SCSI, `fdisk` and `install` must say that
+  2.11BSD uses the entire disk, and `fdisk` must write no partition
+  there unless the answer to its question is `y`.
   While a partition of the disk is in use and the table gives 2.11BSD
   another part of the disk, `fdisk` must say to reboot, and `partition`
   and `install` must stop. The first sector must be right after each

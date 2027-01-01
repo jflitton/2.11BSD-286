@@ -46,6 +46,10 @@
 #	    partition;
 #	on a disk that is all 2.11BSD's, fdisk keeps the boot block
 #	    when it writes a table with no partitions;
+#	on such a disk, fdisk and install say that 2.11BSD uses the
+#	    entire disk.  fdisk asks before it writes a table that has
+#	    partitions there, and writes nothing unless the answer is y
+#	    (entire.sh);
 #	the columns of fdisk's expert table stay apart for a partition
 #	    of a 20 GB disk, and fdisk counts more than 65535 cylinders;
 #	while a partition of the disk is in use, the kernel goes on
@@ -54,7 +58,11 @@
 #	    says to reboot, and install stops.  fdisk -l, partition and
 #	    install then say so and stop, until the partition is closed.
 #
-# What the programs print must match `expected`.
+# Then a second machine starts from a SCSI disk that is all 2.11BSD's,
+# and entire.sh runs on that disk.
+#
+# What the programs print must match `expected`, and `expected.scsi` for
+# the second machine.
 #
 # TOOLS, TOOLS_KERNEL and TOOLS_PROGRAMS work as in tests/system
 # (tests/harness/system.sh).
@@ -143,6 +151,7 @@ with open("dos.img", "wb") as f:
 EOF2
 {
     echo "f /fdisk.sh 644 $here/fdisk.sh"
+    echo "f /entire.sh 644 $here/entire.sh"
     echo "f /install.sh 644 $top/usr/src/sys/i286stand/install.sh"
     for f in new empty mbr blank dos hdboot flag wide; do
         echo "f /sector.$f 644 fs/sector.$f"
@@ -168,5 +177,31 @@ if ! diff "$here/expected" got; then
     echo "fdisk: the system's output differs from $here/expected" >&2
     exit 1
 fi
+
+# The SCSI disk: the same system, with fstab naming the disk.
+proto=$top/obj/build/root.proto
+if [ "$TOOLS_PROGRAMS" = native ]; then
+    proto=$top/obj/nbuild/root.proto
+fi
+mkdir -p "$out/scsi"
+cd "$out/scsi"
+sed "s,^/dev/wd0,/dev/sd0," "$top/usr/src/etc/fstab" > fstab
+sed "s,^f /etc/fstab .*,f /etc/fstab 644 $out/scsi/fstab," "$proto" > root.proto
+python3 -I "$top/tools/mkfs.py" root.proto root.fs >/dev/null
+geometry=$(python3 -I "$top/tools/mkdisk.py" -t scsi -g 60,64,32 \
+    -b "$stand/hdboot.bin" disk.img \
+    a=root.fs b=swap:4000 d=../want.fs | tail -1)
+CPU=fast TIMEOUT=${TIMEOUT:-1800} python3 -I "$top/tests/harness/runtest.py" \
+    --hd disk.img,$geometry,scsi:330:11:5:0:DC000 --until halting \
+    --type "login: " root \
+    --type "# " 'mount /dev/sd0d /usr/src; echo "== sta""rt"; sh /usr/src/entire.sh sd0; echo "== e""nd"' \
+    --type "== end" 'umount /usr/src; echo "@ex""it 00"; shutdown -h now going down' \
+    --boot fdisk$case-scsi
+tr -d '\r' < "$top/obj/tests/fdisk$case-scsi/serial.txt" |
+    sed -n '/^== start$/,/^== end$/p' > got
+if ! diff "$here/expected.scsi" got; then
+    echo "fdisk: the system's output differs from $here/expected.scsi" >&2
+    exit 1
+fi
 echo "fdisk: a partition table was read, changed and made through the" \
-    "device for the whole disk, and install offered what the table has"
+    "device for the whole disk, and install offered what the disk has"

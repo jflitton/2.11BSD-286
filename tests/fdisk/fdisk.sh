@@ -47,12 +47,12 @@ echo "== mbr"
 (echo n; echo 1; echo; echo +100M; echo t; echo 1; echo l; echo a5
  echo t; echo 1; echo 0; echo t; echo 1; echo 5; echo a; echo 1
  echo u; echo p; echo n; echo 2; echo; echo +2048K; echo u; echo v
- echo x; echo p; echo r; echo w) | fdisk wd1
+ echo x; echo p; echo r; echo w; echo y) | fdisk wd1
 echo "status $?"
 eval "$same.mbr"; echo "first sector $?"
 
 echo "== blank"
-dd if=/dev/zero of=/dev/rwd1 count=1 2> /dev/null
+dd if=/dev/zero of=/dev/rwd1 count=2 2> /dev/null
 fdisk -l wd1
 (echo n; echo 1; echo; echo; echo n; echo 2; echo w) | fdisk wd1
 echo "status $?"
@@ -103,6 +103,15 @@ echo "status $?"
 eval "$same.flag"; echo "first sector $?"
 (echo o; echo w) | fdisk wd1 > /dev/null
 eval "$same.hdboot"; echo "first sector $?"
+
+echo "== entire"
+sh $d/entire.sh wd1
+dd if=/dev/zero of=/dev/rwd1 count=1 2> /dev/null
+fdisk -l wd1
+dd if=$d/sector.hdboot of=/dev/rwd1 count=1 2> /dev/null
+(echo n; echo 1; echo; echo; echo w; echo y) | fdisk wd1 | sed -n '$p'
+eval "$same.blank"; echo "first sector $?"
+fdisk -l wd1 | sed -n '$p'
 
 echo "== wide"
 dd if=$d/sector.wide of=/dev/rwd1 count=1 2> /dev/null

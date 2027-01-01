@@ -197,7 +197,7 @@ the automation socket.
 | a panic, the disk drivers' dump routines, `savecore`, `adb -k`, `ps -k`, `pstat -k` | `tests/crash` | 3½ minutes |
 | quotas, in the kernel or in the programs | `tests/quota` | 2½ minutes |
 | `partition`, `newfs` or `mkfs` | `tests/bigdisk` | 1 minute, 5½ when the build rebuilds every program |
-| `fdisk`, the device for a whole disk, or what `install` asks about the partition table | `tests/fdisk`; `tests/flinstall` for an install into a partition that `fdisk` made | 2 minutes; 2½ minutes |
+| `fdisk`, the device for a whole disk, or what `install` asks about the partition table | `tests/fdisk`; `tests/flinstall` for an install into a partition that `fdisk` made | ½ minute, 1½ when the build rebuilds `fdisk`; 2½ minutes |
 | UUCP, its programs or its files in `/etc` | `tests/uucp` | 2¼ minutes |
 | `f77`, its libraries, `ratfor`, `struct` or `efl`, or what `c1` does for Fortran | `tests/fortran` | 3¼ minutes, 8½ when the build rebuilds every program |
 | `pi`, `px`, `pix`, `pxp` or `eyacc` | `tests/pascal` | 3 minutes, 8¼ when the build rebuilds every program |

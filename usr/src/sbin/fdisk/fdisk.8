@@ -144,6 +144,19 @@ the program that starts the bootable partition,
 .IR /mdec/mbr .
 A disk that has partitions keeps the program it has.
 .PP
+If 2.11BSD has the whole disk, the table is empty, and
+.I fdisk
+prints
+.B "2.11BSD uses the entire disk"
+below it.
+A partition added there takes the place of that system, which will not
+start again.
+.I Fdisk
+asks before it writes such a table.
+An answer other than
+.B y
+writes nothing and returns to the commands.
+.PP
 To give 2.11BSD the free space on a disk that DOS has the start of,
 and make 2.11BSD the system that starts:
 .PP
