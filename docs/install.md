@@ -428,6 +428,11 @@ it:
 Use (W)hole disk, use the (B)SD area or (E)dit the MBR? [BSD]
 ```
 
+If 2.11BSD already has the whole disk, the table is empty and `install`
+prints `2.11BSD uses the entire disk.` below it. Installing there again
+erases that system, and so does adding a partition with `fdisk`. Both ask
+before they write anything.
+
 To start DOS again, run `fdisk wd0` as root on 2.11BSD and move the
 bootable flag back to the DOS partition with `a`. DOS's `FDISK` can move
 it too.

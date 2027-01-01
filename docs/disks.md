@@ -146,6 +146,13 @@ writes the program of `mbr.s`, which is the file `/mdec/mbr`
 the program it has. `partition -w`, which `install` runs for the whole
 disk, has `fdisk` empty the table before it writes the label.
 
+On a disk that belongs entirely to the system, the table stays empty and
+the drive's second sector has the 2.11BSD label. `fdisk` looks for that
+label when the table is empty, and prints `2.11BSD uses the entire disk.`
+below the table. Adding a partition to such a disk replaces the system's
+boot block with the program of `mbr.s`, and the system no longer starts.
+So `fdisk` asks before it writes a table with partitions there.
+
 ## The largest file system
 
 A partition can be at most 2047 MB, because a file system must be smaller

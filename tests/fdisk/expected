@@ -79,6 +79,7 @@ Disk wd1: 16 heads, 63 sectors, 1024 cylinders
 Units = cylinders of 1008 * 512 bytes
 
  Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
 == edit
 Use (W)hole disk or (E)dit the MBR? [whole] 
 Command (m for help): No 2.11BSD partition in MBR, try again.
@@ -87,6 +88,7 @@ Disk wd1: 16 heads, 63 sectors, 1024 cylinders
 Units = cylinders of 1008 * 512 bytes
 
  Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
 Use (W)hole disk or (E)dit the MBR? [whole] wd1: 1032192 sectors, 504 MB
 Swap is disk space that the system uses as extra memory.
 Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
@@ -148,7 +150,7 @@ Partition 2 does not end on cylinder boundary:
  4 00   0   0    0   0   0    0        0        0 00
 
 Expert command (m for help): 
-Command (m for help): The partition table has been altered!
+Command (m for help): Write table to wd1?  THE 2.11BSD SYSTEM ON IT WILL BE LOST. [n] The partition table has been altered!
 
 Syncing disks.
 status 0
@@ -262,6 +264,53 @@ until you decide to write them. After that, of course, the previous
 content won't be recoverable.
 
 first sector 0
+== entire
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
+status 0
+Use (W)hole disk or (E)dit the MBR? [whole] 
+Command (m for help): Partition number (1-4): First cylinder (1-1024, default 1): Using default value 1
+Last cylinder or +size or +sizeM or +sizeK (1-1024, default 1024): Using default value 1024
+
+Command (m for help): Write table to wd1?  THE 2.11BSD SYSTEM ON IT WILL BE LOST. [n] 
+Command (m for help): 
+Expert command (m for help): Write table to wd1?  THE 2.11BSD SYSTEM ON IT WILL BE LOST. [n] 
+Expert command (m for help): 
+Command (m for help): Partition number (1-4): 
+Command (m for help): 
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
+
+Command (m for help): No 2.11BSD partition in MBR, try again.
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Units = cylinders of 1008 * 512 bytes
+
+ Nr Boot    Start       End    Blocks   Id  System
+2.11BSD uses the entire disk.
+Use (W)hole disk or (E)dit the MBR? [whole] wd1: 1032192 sectors, 504 MB
+Swap is disk space that the system uses as extra memory.
+Swap size in MB (1-32) [16]: Source code partition (/usr/src) size in MB (0 for none) [0]: 
+  a  root        488 MB
+  b  swap        16 MB
+  c  whole disk  504 MB
+
+Write label to wd1?  ALL DATA ON wd1 WILL BE LOST. [n] wd1: not changed
+disk 0
+
+Disk wd1: 16 heads, 63 sectors, 1024 cylinders
+Disk wd1 doesn't contain a valid partition table
+2.11BSD uses the entire disk.
+Syncing disks.
+first sector 0
+  1             1      1024    516064+  b9  2.11BSD
 == wide
 Nr AF  Hd Sec  Cyl  Hd Sec  Cyl    Start     Size ID
  1 00   1   1    0  15  63 1023       63  4096512 06

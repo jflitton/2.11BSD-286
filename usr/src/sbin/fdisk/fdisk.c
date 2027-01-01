@@ -20,6 +20,16 @@
  * 2.11BSD's: its program is the system's boot block, which does not
  * start the partition flagged bootable.
  *
+ * A disk that is all 2.11BSD's has the system's label in its second
+ * sector and no partitions in its table.  fdisk says so below the empty
+ * table, and install prints that too.  FreeBSD's fdisk shows such a
+ * disk as FreeBSD's because FreeBSD's boot block has a table with an
+ * entry for it (sys/boot/i386/boot2/boot1.s in 4.11).  The label is
+ * read here instead, because the disks that are in use have no such
+ * entry.  Before a table that has partitions replaces the boot block of
+ * such a disk, fdisk asks, as FreeBSD's fdisk does before it writes any
+ * table.
+ *
  * The kernel reads the table when a partition of the disk is next
  * opened with none of them open, so no ioctl makes it read the table
  * again.  One asks whether the kernel still uses another table, as it
@@ -60,6 +70,7 @@ extern	int errno;
 #define	RRPART		_IO('d', 120)	/* PCDIOCRRPART in pcdisk.h */
 #define	BSD211		0xb9		/* 2.11BSD's type */
 #define	NONE		0x7fffffffL
+#define	ALLOURS		"2.11BSD uses the entire disk.\n"
 
 #define	PT(i)		(sec + CODESIZE + 16 * (i))
 #define	P_BOOT		0
@@ -121,6 +132,7 @@ static char	path[80];
 static int	fd;
 static unsigned char sec[512];		/* the first sector */
 static int	newcode;		/* it gets MBR's program */
+static int	entire;			/* the disk is all 2.11BSD's */
 static int	changed;
 static int	ofd = 1;		/* where say and num write */
 static int	cylunits = 1;		/* count in cylinders, not sectors */
@@ -465,6 +477,38 @@ list_geometry(void)
 	sayn("%d cylinders\n", cylinders, 0L);
 }
 
+/* Whether the table has no partitions */
+static int
+empty(void)
+{
+	register int i;
+
+	for (i = 0; i < 4; i++)
+		if (PT(i)[P_TYPE])
+			return (0);
+	return (1);
+}
+
+/*
+ * Whether the disk's second sector has a 2.11BSD label that the kernel
+ * would use (readdisklabel in sys/sys/ufs_disksubr.c).
+ */
+static int
+labelled(void)
+{
+	static u_short buf[256];
+	register struct disklabel *lp = (struct disklabel *)buf;
+	register u_short *p, sum = 0;
+
+	if (read(fd, buf, sizeof buf) != sizeof buf ||
+	    lp->d_magic != DISKMAGIC || lp->d_magic2 != DISKMAGIC ||
+	    lp->d_npartitions > MAXPARTITIONS)
+		return (0);
+	for (p = buf; p < (u_short *)&lp->d_partitions[lp->d_npartitions]; p++)
+		sum ^= *p;
+	return (sum == 0);
+}
+
 static void
 list_table(void)
 {
@@ -498,6 +542,8 @@ list_table(void)
 		say("\n");
 		check_consistency(i);
 	}
+	if (entire && empty())
+		say(ALLOURS);
 }
 
 /* The expert's table: each entry as it is stored */
@@ -767,14 +813,18 @@ Reboot your system to ensure the partition table is updated.\n");
 static void
 write_table(void)
 {
-	register int i;
 	int m;
 
 	if (changed) {
+		if (entire && !empty()) {
+			say("Write table to ");
+			say(disk);
+			if (ask("?  THE 2.11BSD SYSTEM ON IT WILL BE LOST. [n] ")
+			    != 'y' && *lp != 'Y')
+				return;
+		}
 		/* An empty table leaves the program alone. */
-		for (i = 0; i < 4 && !PT(i)[P_TYPE]; i++)
-			;
-		if (newcode && i < 4) {
+		if (newcode && !empty()) {
 			if ((m = open(MBR, O_RDONLY)) < 0 ||
 			    read(m, sec, CODESIZE) != CODESIZE) {
 				ofd = 2;
@@ -830,6 +880,7 @@ xselect(void)
 			break;
 		case 'w':
 			write_table();
+			break;
 		default:
 			xmenu();
 		}
@@ -879,7 +930,6 @@ int
 main(int argc, char **argv)
 {
 	struct disklabel dl;
-	register int i;
 	int lflag = 0, valid;
 
 	if (argc > 1 && strcmp(argv[1], "-l") == 0) {
@@ -907,6 +957,8 @@ main(int argc, char **argv)
 	}
 	update_units();
 	valid = sec[510] == 0x55 && sec[511] == 0xaa;
+	newcode = !valid || empty();
+	entire = newcode && labelled();
 	if (lflag) {
 		if (valid)
 			list_table();
@@ -916,14 +968,13 @@ main(int argc, char **argv)
 			say("Disk ");
 			say(disk);
 			say(" doesn't contain a valid partition table\n");
+			ofd = 1;
+			if (entire)
+				say(ALLOURS);
 		}
 		exit(stale());
 	}
 	warn_geometry();
-	newcode = 1;
-	for (i = 0; valid && i < 4; i++)
-		if (PT(i)[P_TYPE])
-			newcode = 0;
 	if (!valid) {
 		ofd = 2;
 		say("Device contains no valid DOS partition table\n");
@@ -966,6 +1017,7 @@ main(int argc, char **argv)
 			break;
 		case 'w':
 			write_table();
+			break;
 		case 'x':
 			xselect();
 			break;
