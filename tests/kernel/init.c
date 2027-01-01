@@ -231,12 +231,15 @@ main(argc, argv, envp)
 	 * shell's does when it calls malloc before it runs a program.  The
 	 * break starts 16 bytes into a click here, and what the child adds
 	 * ends in the same click.  When the parent moves the break again,
-	 * the kernel must clear only what the parent adds.
+	 * the kernel must clear only what the parent adds.  The parent asks
+	 * for the break itself: a compiler can keep p in a register, and
+	 * then the parent does not get what the child puts in p.
 	 */
 	sbrk(512 - ((int)sbrk(0) & 511) + 16);
+	p = sbrk(0);
 	pid = vfork();
 	if (pid == 0) {
-		p = sbrk(100);
+		sbrk(100);
 		for (n = 0; n < 100; n++)
 			p[n] = 'v';
 		_exit(0);
