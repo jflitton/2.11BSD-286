@@ -1,0 +1,88 @@
+# mount /dev/wd0d /mnt; sh /mnt/main.sh
+ portmap unfsd
+== the same on the local disk and on the server
+127.0.0.1:/nfs/rw on /n
+basics: the same       29 lines
+names: the same       33 lines
+dirs: the same       40 lines
+data: the same       19 lines
+removed: the same       18 lines
+many: the same        6 lines
+other: the same       23 lines
+misc: the same       14 lines
+== programs
+run from the server
+tar: the same files
+compiled there
+Filesystem on
+127.0.0.1:/nfs/rw /n
+127.0.0.1:/nfs/rw /n
+== another machine's changes
+first
+second, longer
+another file
+/n/f: No such file or directory
+written
+written
+later
+== unmount, and mount again
+umount: /n on /n: Device busy
+under the mount
+second, longer
+under the mount
+== read-only
+127.0.0.1:/nfs/rw on /n (read-only)
+second, longer
+sh: /n/f: cannot create
+sh: /n/new: cannot create
+/n/f: rename: mv: Read-only file system
+/n/g: Read-only file system
+/n/g: Read-only file system
+mkdir: /n/g: Read-only file system
+chmod: /n/f: Read-only file system
+c     c.c   d     echo  f     log
+mount_nfs: 127.0.0.1:/nfs/rw: /n: Device busy
+== four at a time
+mount_nfs: 127.0.0.1:/nfs/rw: /dev/nfs0-3: Device busy
+4
+0
+== what cannot be mounted
+mount_nfs: 127.0.0.1:/nowhere: mountd: Permission denied
+usage: mount_nfs [-bs] [-o options] host:/directory node
+mount_nfs: no.such.host: unknown host
+mount_nfs: 127.0.0.1:/nfs/rw: mountd: Connection refused
+mount_nfs: -o wrong: option not supported
+== an open file becomes a device
+first
+/n/x: Stale NFS file handle
+then: 
+crw-r--r-- root 99, 0
+== a symbolic link that says it is 2 GB long
+/mnt/huge: File name too long
+/n/huge: File name too long
+== an upgraded system, without the device files
+crw------- root 15, 0 /dev/nfs0
+== the server stops for a while
+cp waits
+all of it arrived
+/mnt/main.sh: Terminated
+== the server is killed and started again
+all of it arrived
+== soft
+/n/f: Operation timed out
+second, longer
+127.0.0.1: not responding
+127.0.0.1: is alive again
+== mount_nfs is killed
+second, longer
+/n/f: Input/output error
+under the mount
+== left for the next start: the server dead, and a line in fstab
+second, longer
+nfs-done
+# mount /dev/wd0d /mnt; sh /mnt/again.sh
+== mounted by /etc/rc
+127.0.0.1:/nfs/rw on /n
+second, longer
+127.0.0.1:/nfs/rw on /n
+nfs-done

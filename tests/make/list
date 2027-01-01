@@ -85,6 +85,10 @@
 /dev/kmem c 640 0.2 1 1
 /dev/lp0 c 666 0.0 12 0
 /dev/mem c 640 0.2 1 0
+/dev/nfs0 c 600 0.0 15 0
+/dev/nfs1 c 600 0.0 15 1
+/dev/nfs2 c 600 0.0 15 2
+/dev/nfs3 c 600 0.0 15 3
 /dev/nrmt0 c 666 0.0 13 4
 /dev/nrmt1 c 666 0.0 13 5
 /dev/nrmt8 c 666 0.0 13 12
@@ -300,6 +304,7 @@
 /sbin/mknod f 755 0.10
 /sbin/mkpasswd f 755 0.10
 /sbin/mount f 755 0.10
+/sbin/mount_nfs f 755 0.10
 /sbin/ncheck f 755 0.10
 /sbin/netsetup f 755 0.10
 /sbin/newfs f 755 0.10
@@ -758,6 +763,7 @@
 /usr/include/sys/msgbuf.h f 444 0.0
 /usr/include/sys/mtio.h f 444 0.0
 /usr/include/sys/namei.h f 444 0.0
+/usr/include/sys/nfsio.h f 444 0.0
 /usr/include/sys/param.h f 444 0.0
 /usr/include/sys/proc.h f 444 0.0
 /usr/include/sys/protosw.h f 444 0.0
@@ -1985,6 +1991,7 @@
 /usr/man/cat4/mtio.0 f 444 0.10
 /usr/man/cat4/ne.0 f 444 0.10
 /usr/man/cat4/networking.0 f 444 0.10
+/usr/man/cat4/nfs.0 f 444 0.10
 /usr/man/cat4/npx.0 f 444 0.10
 /usr/man/cat4/null.0 f 444 0.10 = /usr/man/cat4/null.0
 /usr/man/cat4/psm.0 f 444 0.10
@@ -2148,6 +2155,7 @@
 /usr/man/cat8/mknod.0 f 444 0.10
 /usr/man/cat8/mkpasswd.0 f 444 0.10
 /usr/man/cat8/mount.0 f 444 0.10
+/usr/man/cat8/mount_nfs.0 f 444 0.10
 /usr/man/cat8/moused.0 f 444 0.10
 /usr/man/cat8/named.0 f 444 0.10
 /usr/man/cat8/nc.0 f 444 0.10
