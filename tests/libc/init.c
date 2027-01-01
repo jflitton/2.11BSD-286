@@ -611,6 +611,7 @@ signals()
 {
 	struct sigaction sa, osa;
 	sigset_t set, oset;
+	struct timespec ts;
 	int r;
 	volatile int stage = 0;
 
@@ -656,6 +657,34 @@ signals()
 	alarm(1);
 	pause();
 	check(caught == SIGALRM, "alarm and pause");
+
+	/* pselect waits with the mask it is given.  A blocked signal that
+	   this mask lets in runs its handler, and is blocked again after. */
+	caught = 0;
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR1);
+	sigprocmask(SIG_BLOCK, &set, &oset);
+	kill(getpid(), SIGUSR1);
+	ts.tv_sec = 2;
+	ts.tv_nsec = 0;
+	r = pselect(0, (fd_set *)0, (fd_set *)0, (fd_set *)0, &ts, &oset);
+	check(r == -1 && errno == EINTR && caught == SIGUSR1,
+	    "pselect lets a blocked signal in");
+	sigprocmask(SIG_BLOCK, (sigset_t *)0, &set);
+	check(sigismember(&set, SIGUSR1), "and it is blocked again after");
+	ts.tv_sec = 0;
+	ts.tv_nsec = 100000000L;
+	r = pselect(0, (fd_set *)0, (fd_set *)0, (fd_set *)0, &ts, &oset);
+	sigprocmask(SIG_BLOCK, (sigset_t *)0, &set);
+	check(r == 0 && sigismember(&set, SIGUSR1),
+	    "and so it is when no signal came");
+	/* the mask from before that pselect must not come back later */
+	sigprocmask(SIG_SETMASK, &oset, (sigset_t *)0);
+	caught = 0;
+	kill(getpid(), SIGALRM);
+	sigprocmask(SIG_BLOCK, (sigset_t *)0, &set);
+	check(caught == SIGALRM && !sigismember(&set, SIGUSR1),
+	    "a later signal leaves the mask alone");
 }
 
 timing()
