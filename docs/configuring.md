@@ -324,6 +324,9 @@ were its own. The 286 can't mount directories of other machines.
    sudo mount_nfs -o vers=3,tcp,resvport,nolocks 192.168.0.40:/home /tmp/home
    ```
 
+   Beside some files the Mac makes another, such as `._notes` for `notes`.
+   It keeps attributes there that 2.11BSD has no place for.
+
 Both systems go by the number of a user, not by the name. `id` shows
 yours. If you are user 501 on the Mac and 100 on the 286, the Mac can't
 change your files in `/home`. This line in `/etc/exports` has everything
