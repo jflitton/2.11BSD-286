@@ -29,6 +29,11 @@
 /usr/spool/mqueue/syslog.*
 /usr/msgs/bounds
 /usr/spool/mail/root
+/usr/spool/uucp/ERRLOG	# its /etc/uucp/clean.daily: UUCP's logs, new
+/usr/spool/uucp/LOGFILE	# and empty, and the directory for the old ones
+/usr/spool/uucp/SYSLOG
+/usr/spool/uucp/uucplog.archives
+/usr/spool/uucp/uucplog.archives/*
 /usr/adm/messages.*	# /usr/adm/weekly, each Sunday night: the logs
 /usr/adm/cron.*		# it rotates, and find's list of names
 /var/db/find.codes
