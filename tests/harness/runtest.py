@@ -8,13 +8,15 @@ usage: runtest.py NAME SOURCE...
                   [--tape IMAGE,DRIVE,ID[,ro]]...
                   [--fda IMAGE[,SIZE]] [--fdb IMAGE[,SIZE]] [--until TEXT]
                   [--end TEXT]
-                  [--resets N] [--net CARD[:PORT:IRQ]] [--term TYPE:COLSxROWS]
+                  [--resets N] [--net CARD[:PORT:IRQ]] [--forward PORT[/udp]]...
+                  [--term TYPE:COLSxROWS]
                   [--slip | --com2] [--lpt] [--mouse ps2|serial]
                   [--mark TEXT] [--profile KERNEL[:MS]]
                   [--type AFTER TEXT | --key AFTER TEXT | --telnet AFTER TEXT |
                    --display AFTER STATE | --poke AFTER ADDRESS:BYTES |
                    --point AFTER MOVES | --cells AFTER LABEL |
-                   --diskette AFTER IMAGE | --type2 AFTER TEXT]...
+                   --diskette AFTER IMAGE | --type2 AFTER TEXT |
+                   --host AFTER COMMAND]...
                   --boot NAME [EXECUTABLE [FILESYSTEM]]
 
 The first form builds a small-model program that runs in real mode.  Each
@@ -170,7 +172,16 @@ telnet connection to that port, opened at the first --telnet, once the
 connection has shown AFTER since the last --telnet.  What the machine
 writes on the connection is printed after what it wrote to the serial
 port, under a line "telnet:".  86Box with the automation socket only.
-The connection refuses to give a terminal type or a window size unless
+Each --forward forwards another free host port in the same way, to the
+machine's PORT, a TCP port, or with /udp a UDP port.  --host runs COMMAND
+with sh on the host, once the machine has written AFTER to the serial
+port since the last --type.  The next step waits until COMMAND has ended.
+The host ports are in its environment, as TCP_PORT and UDP_PORT, such as
+TCP_2049.  What it prints goes to host.txt in the run's directory.  If
+its status is not 0, the run fails.  The machine runs as fast as the host
+can while COMMAND runs, so COMMAND's own time limits are not in the
+machine's time.
+The telnet connection refuses to give a terminal type or a window size unless
 --term is given.  It then gives TYPE, and a window COLS wide and ROWS
 high.
 
@@ -401,6 +412,7 @@ END = None              # --end: what ends the run as "@exit 00" would
 RESETS = 0              # --resets: how many resets are not failures
 TYPE = []               # --type, --key, --telnet: [kind, after, text]
 NET = None              # --net: (card, port, irq, the host's port)
+FORWARD = []            # --forward: [protocol, the machine's port, the host's]
 SLIP = False            # --slip: COM2 is a SLIP line that sends packets back
 SLIPSAID = None         # --slip's report of what it did
 COM2 = False            # --com2: COM2 is a line with a terminal on it
@@ -429,12 +441,42 @@ class Typist:
         self.since = 0          # where in the output the last was typed
         self.before = None      # the screen the last --key waited for
         self.netsince = 0       # where in the telnet text the last was sent
+        self.command = None     # the --host command that is running
 
     def kind(self):
         """What the next step types on: "serial", "key", "telnet", or
         None.  Or "display", for a --display, "poke", for a --poke,
-        "diskette", for a --diskette, or "serial2", for a --type2."""
-        return self.todo[0][0] if self.todo else None
+        "diskette", for a --diskette, "serial2", for a --type2, or "host",
+        for a --host.  None while a --host's command runs."""
+        return self.todo[0][0] if self.todo and not self.command else None
+
+    def nexthost(self, text, out):
+        """Start the command of a --host now that TEXT has been written.
+        Like a --diskette, a --host does not move the point that AFTER is
+        looked for from.  Returns what to say of a command that failed."""
+        if self.command:
+            status = self.command.poll()
+            if status is None:
+                return None
+            self.command = None
+            if status:
+                with open(os.path.join(out, "host.txt"), errors="replace") as f:
+                    return ("the command on the host ended with status %d\n%s"
+                            % (status, f.read()[-4000:]))
+        if self.kind() == "host" and self.todo[0][1] in text[self.since:]:
+            with open(os.path.join(out, "86box", "86box.log"),
+                      errors="replace") as f:
+                for line in f:
+                    if "Failed to forward" in line:
+                        return line.strip() + "\n"
+            command = self.todo.pop(0)[2]
+            env = dict(os.environ)
+            for proto, inside, outside in FORWARD:
+                env["%s_%d" % (proto.upper(), inside)] = str(outside)
+            with open(os.path.join(out, "host.txt"), "ab") as f:
+                self.command = subprocess.Popen(["sh", "-c", command], env=env,
+                                                stdout=f, stderr=f)
+        return None
 
     def nextnet(self, text):
         """What to send on the telnet connection now that TEXT has come
@@ -871,10 +913,11 @@ NETPORTS = {"3c503": "300:5", "3c509b": "300:10",
             "3c529": "200:3"}                       # the rest: 300:3
 
 
-def free_port():
-    """A host TCP port that nothing is listening on now."""
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
+def free_port(proto="tcp"):
+    """A host port that nothing uses now, for PROTO, on any interface."""
+    s = socket.socket(type=socket.SOCK_DGRAM if proto == "udp"
+                      else socket.SOCK_STREAM)
+    s.bind(("", 0))
     port = s.getsockname()[1]
     s.close()
     return port
@@ -1206,6 +1249,9 @@ def machine_config(img, com1, path=os.path.abspath):
         w("mac = 12:34:56\n\n"
           "[SLiRP Port Forwarding #1]\n0_protocol = tcp\n"
           "0_external = %d\n0_internal = 23\n" % hostport)
+        for n, (proto, inside, outside) in enumerate(FORWARD, 1):
+            w("%d_protocol = %s\n%d_external = %d\n%d_internal = %d\n"
+              % (n, proto, n, outside, n, inside))
     if video and VIDEOS[video][1]:
         w("\n[IBM EGA]\nmonitor_type = %d\n" % VIDEOS[video][1])
     if MOUSE == "serial":
@@ -1454,6 +1500,7 @@ def run_86box_socket(box, img, out):
     live = open(os.path.join(out, "serial.txt"), "wb")
     seen = None
     tel = None
+    typist = None
     try:
         auto = Automation(path, p)
         # The BIOS has finished with its own exceptions and resets once
@@ -1545,6 +1592,8 @@ def run_86box_socket(box, img, out):
                 if sampler and now >= sample:
                     sampler.sample(now)
             return now
+        if any(t[0] == "host" for t in TYPE):
+            open(os.path.join(out, "host.txt"), "w").close()
         resets = RESETS
         booting = None          # where the serial output was at a reset
         slippos = 0
@@ -1570,6 +1619,10 @@ def run_86box_socket(box, img, out):
                 for c in typist.nextserial2(raw.decode("latin-1")) or b"":
                     auto.ask("serial write 2 %02x" % c)
                     advance(20)
+            seen = typist.nexthost(raw.decode("latin-1"), out)
+            if seen:
+                seen += describe(auto, mark)
+                break
             image = typist.nextdiskette(raw.decode("latin-1"))
             if image is not None:
                 auto.ask("fdd eject 0")
@@ -1680,6 +1733,9 @@ def run_86box_socket(box, img, out):
             p.wait()
         shutil.rmtree(tmp, ignore_errors=True)
         live.close()
+        if typist and typist.command:
+            typist.command.kill()
+            typist.command.wait()
     if tel:
         tel.poll()
         tel.close()
@@ -1691,8 +1747,8 @@ def run_86box_socket(box, img, out):
 
 
 def run_86box_pty(box, img, out):
-    if any(t[0] in ("key", "telnet", "display", "poke", "mouse", "cells") for t in TYPE):
-        sys.exit("--key, --telnet, --display, --poke, --point and --cells need an 86Box with the automation socket")
+    if any(t[0] in ("key", "telnet", "display", "poke", "mouse", "cells", "host") for t in TYPE):
+        sys.exit("--key, --telnet, --display, --poke, --point, --cells and --host need an 86Box with the automation socket")
     if MARK or PROFILE:
         sys.exit("--mark and --profile need an 86Box with the automation socket")
     p, vm = start_86box(box, img, out,
@@ -1904,6 +1960,14 @@ def main():
             sys.exit("--net 3c529: PORT is 200 to 4E00 in steps of 400, and "
                      "IRQ is 3, 5, 7, 9, 10, 11, 12 or 15")
         del sys.argv[1:3]
+    while len(sys.argv) > 2 and sys.argv[1] == "--forward":
+        port, _, proto = sys.argv[2].partition("/")
+        if emu != "86box" or not NET or not port.isdigit() or \
+                proto not in ("", "tcp", "udp"):
+            sys.exit("--forward: needs 86Box, --net, and PORT or PORT/udp")
+        proto = proto or "tcp"
+        FORWARD.append((proto, int(port), free_port(proto)))
+        del sys.argv[1:3]
     if len(sys.argv) > 1 and sys.argv[1] == "--slip":
         if emu != "86box":
             sys.exit("--slip: needs 86Box")
@@ -1954,7 +2018,7 @@ def main():
     kinds = {"--type": "serial", "--key": "key", "--telnet": "telnet",
              "--display": "display", "--poke": "poke", "--point": "mouse",
              "--cells": "cells", "--diskette": "diskette",
-             "--type2": "serial2"}
+             "--type2": "serial2", "--host": "host"}
     while len(sys.argv) > 3 and sys.argv[1] in kinds:
         if sys.argv[1] == "--telnet" and not NET:
             sys.exit("--telnet: needs --net")
