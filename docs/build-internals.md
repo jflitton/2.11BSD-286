@@ -432,6 +432,35 @@ system's `make` does not do. So the host build gives such a name to
 host's `cc` links an object named twice only once, as the system's does.
 `hack` names one twice.
 
+### Differences between hosts
+
+The system comes out the same on a Mac and on Linux, with GCC or clang,
+and with any GNU `make` from 3.81 on. These differences between hosts had
+to be dealt with for that:
+
+- GNU `make` from version 4 passes a command that takes up several lines
+  of a Makefile to the shell as it stands. The system's `make` passes it
+  as one line, and so does `sh.py`.
+- GCC looks for `as` and `ld` in the `PATH`, where the build has the
+  286's. When a Makefile runs a program that it built, `sh.py` compiles
+  that program for the host without the build's commands in the `PATH`.
+- A `char` has no sign on a 64-bit ARM with Linux, so the host's compiler
+  is told that it has one (`-fsigned-char`).
+- Linux has no `fgetln`, which `mkstr` uses, and no `struct sgttyb`, which
+  `nroff` uses. `tools/hostmkstr.h` and `tools/hostsgtty.h` stand in for
+  them.
+- On Linux the heap ends exactly where `sbrk` puts the end, and `c1` read a
+  few bytes past it. `c1` now always has memory for a whole tree node after
+  the newest one.
+- `tar` and `expr` are in `/bin` on some hosts and in `/usr/bin` on
+  others, so the build looks in both.
+- `git` writes the files of a checkout one after another, so `sudo`'s
+  ready-made `toke.c` can be older than `toke.l`. `sudo`'s Makefile says
+  not to make it again.
+
+`tests/hostbuild/hosts.py` checks these, and `tests/hostbuild/list.py`
+lists what a build made, to compare it with another host's.
+
 ## What it needed
 
 The system could not build itself, or match the host's build, without

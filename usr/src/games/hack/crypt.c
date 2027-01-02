@@ -808,7 +808,7 @@ scanstring (string, word, crypt)
            &&  (cp == string  ||  !isalpha (cp[-1]))
            &&  (cp == end     ||  !isalpha (cp[wlen])))
       { strncpy (cp, crypt, clen);
-        strcpy  (cp + clen, cp + wlen);
+        bcopy   (cp + wlen, cp + clen, strlen (cp + wlen) + 1);
         cp  += clen;
         end -= wlen-clen;
       }

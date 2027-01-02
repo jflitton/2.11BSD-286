@@ -46,7 +46,7 @@ fi
 
 # The test programs, init, child, relay and expand, in the small model.
 cd "$out"
-${HOSTCC:-cc} -std=gnu89 -w -o mkstubs \
+${HOSTCC:-cc} -std=gnu89 -w -fsigned-char -o mkstubs \
     "$top/usr/src/lib/libc/i286/sys/mkstubs.c"
 ./mkstubs -k "$top/usr/src/sys/sys/init_sysent.c" \
     "$here/syscalls.tab" "$top/usr/include/syscall.h" > stubs.s

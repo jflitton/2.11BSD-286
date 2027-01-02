@@ -23,6 +23,12 @@ COMMAND, in the C locale, since the system has no other.  A FILE is a
 script: sh.py reads it, changes its commands in the same way, and runs
 it with its ARGs.
 
+A COMMAND may take up several lines of a Makefile, each but the last
+ending in \\.  The system's make passes it as one line, with a space in
+place of the \\, the end of the line and the blanks after it.  GNU make
+since version 4 leaves all of that for the shell, so sh.py puts the
+space there.
+
 A Makefile may build a program and then run it: ./proc in bin/awk, or
 ../eyacc/eyacc in ucb/pascal/pi, which is built in another directory.
 Such a program is built for the 286, so sh.py runs a version for the
@@ -44,6 +50,7 @@ import fnmatch
 import glob
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -84,10 +91,12 @@ HOST = {
     "usr.bin/roff/nroff_term/*.tab.tmp": "-I../common_source mktab.c "
                                          "{stem}.c",
 }
-HOSTCC = ["/usr/bin/cc", "-std=gnu89", "-w", "-fno-strict-aliasing",
-          "-Wno-error=return-mismatch", "-Wno-error=int-conversion",
-          "-Wno-error=implicit-function-declaration",
-          "-Wno-error=implicit-int"]
+# The host's compiler, which the environment's HOSTCC names, and the same
+# flags as in commands.sh.
+HOSTCC = shlex.split(os.environ.get("HOSTCC") or "cc") + [
+    "-std=gnu89", "-w", "-fno-strict-aliasing", "-fsigned-char",
+    "-Wno-return-mismatch", "-Wno-error=int-conversion",
+    "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int"]
 # NAME finds a path, and ROOT says whether it is in the system's root.
 # ASSIGN finds a path assigned to a shell variable, as in
 # dict=/usr/dict/words, but not one inside a flag, as in -DLOG=/var/log.
@@ -160,9 +169,14 @@ def host(name, where="."):
         if not os.path.isfile(p) or any(
                 os.path.getmtime(s) > os.path.getmtime(p) for s in srcs):
             os.makedirs(os.path.dirname(p), exist_ok=True)
+            # Without OUT/bin in PATH, where cc, as and ld are the 286's.
+            # GCC looks for as and ld there.
+            path = os.pathsep.join(
+                d for d in os.environ.get("PATH", os.defpath).split(os.pathsep)
+                if os.path.realpath(d) != os.path.realpath(out + "/bin"))
             subprocess.check_call(HOSTCC + ["-o", p] + [
                 w if w.startswith("-") else os.path.join(where, w)
-                for w in words])
+                for w in words], env=dict(os.environ, PATH=path))
         return p
     return p if os.path.isfile(p) else None
 
@@ -215,6 +229,7 @@ if args and not args[0].startswith("-") and os.path.isfile(args[0]):
     text = PATH.sub("PATH=" + out + "/bin:", NAME.sub(root, text))
     args = ["-c", text, args[0]] + args[1:]
 elif len(args) >= 2 and args[0] == "-c":
+    args[1] = re.sub(r"\\\n[ \t]*", " ", args[1])
     args[1] = MADE.sub(here, args[1])
     alone = ALONE.match(args[1])
     if alone and (theirs(alone.group(1)) if alone.group(1).startswith(".")

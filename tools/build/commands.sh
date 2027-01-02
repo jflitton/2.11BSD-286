@@ -28,9 +28,10 @@
 #	ld		the same, set to find the root's libraries
 #			(ld.py).  With the cross compiler, cc.py links.
 #	yacc, lex	the same
-#	xstr, mkstr, tsort, what  the tree's (ucb/xstr.c, ucb/mkstr,
-#			usr.bin/tsort.c, ucb/what.c), compiled for the
-#			host
+#	xstr, mkstr, tsort, what, unifdef  the tree's (ucb/xstr.c,
+#			ucb/mkstr, usr.bin/tsort.c, ucb/what.c,
+#			ucb/unifdef.c), compiled for the host.  tcsh's
+#			Makefile runs unifdef.
 #	ar, ranlib	ar.py.  ar.py writes the whole library each time
 #			with tools/ar.py, including ranlib's symbol table.
 #			A library of the cross compiler's objects gets no
@@ -108,6 +109,12 @@
 #			system.  So a rule that creates one does not run.
 #			make does not pass -o on to the makes it runs, so
 #			each of them gets -o here.
+#
+# HOSTCC in the environment names the host's C compiler, cc by default.
+# The flags it gets here are right for GCC 11 and later and for clang.  A
+# char is signed, as on the 286, which GCC and clang need to be told on
+# some machines.
+set -e
 top=$1 out=$2 mode=${3:-native} libroot=${4:-$2/dest}
 hostmake=$(command -v make)
 b=$out/bin
@@ -116,9 +123,9 @@ h=$out/hostbin
 here=$top/tools/build
 rm -rf "$b" "$c"
 mkdir -p "$b" "$c" "$h"
-hostcc="cc -std=gnu89 -w -fno-strict-aliasing -Wno-error=return-mismatch
-    -Wno-error=int-conversion -Wno-error=implicit-function-declaration
-    -Wno-error=implicit-int"
+hostcc="${HOSTCC:-cc} -std=gnu89 -w -fno-strict-aliasing -fsigned-char
+    -Wno-return-mismatch -Wno-error=int-conversion
+    -Wno-error=implicit-function-declaration -Wno-error=implicit-int"
 s=$top/usr/src
 fresh() {	# fresh FILE SOURCE...: whether FILE is newer than each SOURCE
     f=$1
@@ -126,11 +133,14 @@ fresh() {	# fresh FILE SOURCE...: whether FILE is newer than each SOURCE
     for x; do [ "$f" -nt "$x" ] || return 1; done
 }
 [ "$h/xstr" -nt "$s/ucb/xstr.c" ] || $hostcc -o "$h/xstr" "$s/ucb/xstr.c"
-[ "$h/mkstr" -nt "$s/ucb/mkstr/mkstr.c" ] ||
-    $hostcc -o "$h/mkstr" "$s/ucb/mkstr/mkstr.c"
+fresh "$h/mkstr" "$s/ucb/mkstr/mkstr.c" "$top/tools/hostmkstr.h" ||
+    $hostcc -include "$top/tools/hostmkstr.h" -o "$h/mkstr" \
+        "$s/ucb/mkstr/mkstr.c"
 [ "$h/tsort" -nt "$s/usr.bin/tsort.c" ] ||
     $hostcc -o "$h/tsort" "$s/usr.bin/tsort.c"
 [ "$h/what" -nt "$s/ucb/what.c" ] || $hostcc -o "$h/what" "$s/ucb/what.c"
+[ "$h/unifdef" -nt "$s/ucb/unifdef.c" ] ||
+    $hostcc -o "$h/unifdef" "$s/ucb/unifdef.c"
 mkdir -p "$h/share/zoneinfo" "$h/games/fortune" "$h/games/monop" \
     "$h/games/phantasia" "$h/include/sys"
 ln -sf "$top/obj/host/zic" "$h/share/zoneinfo/zic"
@@ -138,7 +148,8 @@ cp "$s/sys/h/localopts.h" "$h/include/sys"
 [ "$h/spellin" -nt "$s/usr.bin/spell/spellin.c" ] ||
     $hostcc -Dunix -I"$h/include" -o "$h/spellin" "$s/usr.bin/spell/spellin.c"
 fresh "$h/tbl" "$s"/usr.bin/tbl/t* ||
-    $hostcc -Dunix -o "$h/tbl" "$s"/usr.bin/tbl/t[0-9a-z].c
+    $hostcc -Dunix -Dgettext=tblgettext -o "$h/tbl" \
+        "$s"/usr.bin/tbl/t[0-9a-z].c
 # strfile -r FILE writes FILE.dat.  initdeck writes cards.pck from
 # cards.inp.  setfiles fills phantasia's directory with umask(077), as
 # the real setfiles does.
@@ -172,7 +183,7 @@ python() {	# python NAME SCRIPT ARG...: make OUT/bin/NAME run SCRIPT
     ln "$h/client" "$b/$n"
 }
 rm -f "$h/client"
-cc -O -DCOMMANDS="\"$c\"" -o "$h/client" "$here/client.c" || exit 1
+${HOSTCC:-cc} -O -DCOMMANDS="\"$c\"" -o "$h/client" "$here/client.c"
 python sh "$here/sh.py" "$h" "$out"
 python cc "$here/cc.py" "$top" "$out" "$mode" "$libroot"
 python install "$here/install.py" "$out"
@@ -182,7 +193,8 @@ cat > "$b/expr" <<'END'
 if [ "$1" = substr ]; then
     printf '%s\n' "$2" | cut -c"$3"-"$(($3 + $4 - 1))"
 else
-    exec /bin/expr "$@"
+    PATH=/usr/bin:/bin
+    exec expr "$@"
 fi
 END
 cat > "$b/cpp" <<END
@@ -201,7 +213,9 @@ python ex "$here/ex.py" "$top"
 python ed "$here/ex.py" "$top" -ed
 python tar "$here/tar.py" "$out"
 run makewhatis "$b/sh" "$s/usr.sbin/makewhatis/makewhatis.sh"
-for t in xstr mkstr tsort what spellin tbl; do run $t "$h/$t"; done
+for t in xstr mkstr tsort what unifdef spellin tbl; do
+    run $t "$h/$t"
+done
 python mkerrlst "$top/tools/mkerrlst.py" \
     "$s/usr.lib/liberrlst/errlst.c" "$out/dest/etc/syserrlst"
 run manroff nroff -man -h

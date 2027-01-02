@@ -1586,7 +1586,7 @@ bad:	error("bad #define");
 void
 warning(const char *fmt, ...)
 {
-	register va_list ap;
+	va_list ap;
 
 	if (ifiles != NULL)
 		fprintf(stderr, "%s:%d: warning: ",
@@ -1603,7 +1603,7 @@ warning(const char *fmt, ...)
 void
 error(const char *fmt, ...)
 {
-	register va_list ap;
+	va_list ap;
 
 	write(1, pb.buf, pb.cptr);
 	if (ifiles != NULL)

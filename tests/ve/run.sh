@@ -25,7 +25,7 @@ cc=${HOSTCC:-cc}
 # they are declared static, which the host compiler rejects; -Dstatic=
 # removes the word static.  -D__far= makes __far mean nothing on the
 # host.
-old="-std=gnu89 -g -w -Wno-return-type -Wno-error=return-mismatch"
+old="-std=gnu89 -g -w -fsigned-char -Wno-return-type -Wno-return-mismatch"
 $cc $old -Dstatic= -c -o "$out/termcap.o" "$lib/termcap.c"
 $cc $old -D__far= -I"$here/host" -I"$src" -o "$out/ve" \
     "$src/main.c" "$src/term.c" "$src/screen.c" "$src/text.c" \

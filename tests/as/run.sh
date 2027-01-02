@@ -83,7 +83,7 @@ done
 # ve's assembly: ve is the only program with assembly of its own
 both "$top/usr/src/local/ve/fmem.s" -I "$libc/crt/"
 both "$top/usr/src/local/ve/fmem.s" -I "$libc/crt/" -DFAR
-${HOSTCC:-cc} -std=gnu89 -w -o "$out/mkstubs" "$libc/sys/mkstubs.c"
+${HOSTCC:-cc} -std=gnu89 -w -fsigned-char -o "$out/mkstubs" "$libc/sys/mkstubs.c"
 for m in s m l; do
     rm -rf "$out/stubs/$m"
     mkdir -p "$out/stubs/$m"

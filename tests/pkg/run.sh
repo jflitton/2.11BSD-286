@@ -13,7 +13,7 @@ top=$(cd "$(dirname "$0")/../.." && pwd)
 out=$top/obj/tests/pkg
 src=$top/usr/src/local/pkg
 mkdir -p "$out"
-cc -O -DDEFAULT_SERVER='""' -o "$out/pkg" \
+${HOSTCC:-cc} -O -DDEFAULT_SERVER='""' -o "$out/pkg" \
     "$src/main.c" "$src/db.c" "$src/install.c" "$src/repo.c" "$src/http.c" \
     "$src/tar.c" "$src/sha.c" "$src/blake2s.c" "$src/ed25519.c" "$src/util.c"
 python3 -I "$top/tools/ed25519.py" selftest

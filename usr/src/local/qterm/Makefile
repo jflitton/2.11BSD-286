@@ -3,7 +3,7 @@
 # profit and the author is credited appropriately.
 #
 #if     !defined(lint) && defined(DOSCCS)
-static char sccsid[] = "@(#)Makefile    5.2 (2.11BSD) 2025/12/24";
+#static char sccsid[] = "@(#)Makefile    5.2 (2.11BSD) 2025/12/24";
 #endif
 
 #

@@ -59,9 +59,10 @@ QEMU and on a real PC.
 
 ## Building it
 
-You can build the system on Linux or macOS with a C compiler, GNU make
-and Python 3. Keep the source on a case-sensitive file system, because
-some file names in the tree differ only in case. Then run:
+You can build the system on Linux or macOS with a C compiler (GCC 11 or
+later, or clang), GNU make and Python 3.9 or later. Keep the source on a
+case-sensitive file system, because some file names in the tree differ
+only in case. Then run:
 
 ```sh
 make -C usr/src/sys/PC                # the kernel

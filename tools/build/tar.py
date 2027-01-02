@@ -12,6 +12,7 @@ and group, as chown.py's lines do.  tar.py reads the archive from a
 file of its own, to list it.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,16 +20,17 @@ import tempfile
 out = sys.argv[1]
 args = sys.argv[2:]
 dest = out + "/dest"
+tar = shutil.which("tar", path="/usr/bin:/bin")
 if not args or "x" not in args[0]:
-    os.execv("/usr/bin/tar", ["tar"] + args)
+    os.execv(tar, ["tar"] + args)
 key, rest = args[0], args[1:]
 if "f" not in key or rest[:1] != ["-"]:
     sys.exit("tar.py: x only from the standard input, xf -")
 with tempfile.NamedTemporaryFile(dir=out) as a:
     a.write(sys.stdin.buffer.read())
     a.flush()
-    status = subprocess.call(["/usr/bin/tar", key, a.name] + rest[1:])
-    names = subprocess.run(["/usr/bin/tar", "tf", a.name], check=True,
+    status = subprocess.call([tar, key, a.name] + rest[1:])
+    names = subprocess.run([tar, "tf", a.name], check=True,
                            capture_output=True, text=True).stdout.split()
 with open(out + "/meta", "a") as m:
     for n in names:

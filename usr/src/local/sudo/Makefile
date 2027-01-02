@@ -6,8 +6,9 @@
 # of its own.  The objects the two share go in libsudo.a, so that each
 # takes only what it uses.  gram.c and toke.c are made from gram.y and
 # toke.l by byacc and flex, and come with sudo; they are not made again
-# here.  The manual pages are sudo's own, with this system's paths and
-# settings filled in.  /etc/sudoers is usr/src/etc/sudoers.
+# here, even when gram.y or toke.l is newer.  The manual pages are
+# sudo's own, with this system's paths and settings filled in.
+# /etc/sudoers is usr/src/etc/sudoers.
 #
 BINDIR=	/usr/local
 MANDIR=	/usr/local/man
@@ -43,6 +44,9 @@ sudo:	${SUDOOBJS} ${LIB}
 
 visudo:	visudo.o ${LIB}
 	${CC} ${LDFLAGS} -ml -stack 12288 -o $@ visudo.o ${LIB}
+
+gram.c toke.c:
+	@:
 
 ${LIB}:	${LIBOBJS}
 	rm -f ${LIB}

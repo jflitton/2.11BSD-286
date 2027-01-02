@@ -1,0 +1,83 @@
+# Builds the system on Linux for each pull request, and for main when it
+# changes: with the oldest GCC that the documents name, with a recent
+# one, and with clang on a 64-bit ARM.  All three must make the same
+# system, file by file.  Then it runs the test suites that need no
+# emulator.
+name: Linux build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '*.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gcc-11, runner: ubuntu-26.04, image: 'gcc:11', hostcc: gcc }
+          - { name: gcc-16, runner: ubuntu-26.04, image: 'gcc:16', hostcc: gcc }
+          # tests/ve checks a file that the user may not write, so it
+          # can't run as root, as the containers do.
+          - { name: clang-arm64, runner: ubuntu-26.04-arm, hostcc: clang, more: ve }
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 60
+    env:
+      HOSTCC: ${{ matrix.hostcc }}
+    steps:
+      # The manual's pages are dated by their files' commits, so the build
+      # needs the history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Let git read the checkout inside a container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Show the compiler, make and Python
+        run: $HOSTCC --version && make --version && python3 --version
+      - name: Build the kernel and the boot programs
+        run: make -C usr/src/sys/PC && make -C usr/src/sys/i286stand
+      - name: Build the rest and the root file system
+        run: make -C usr/src root
+      - name: Run the suites that need no emulator
+        run: sh tests/run.sh hostbuild docs layouts lock vt ${{ matrix.more }}
+      - name: List what was built
+        run: python3 -I tests/hostbuild/list.py > ${{ matrix.name }}.list
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}.list
+      - name: Keep the logs of a build that failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ matrix.name }}
+          path: |
+            obj/nbuild/log
+            obj/tests/logs
+
+  same:
+    name: the three builds are the same
+    needs: build
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: lists
+          merge-multiple: true
+      - run: |
+          wc -l lists/*.list
+          diff lists/gcc-11.list lists/gcc-16.list
+          diff lists/gcc-11.list lists/clang-arm64.list

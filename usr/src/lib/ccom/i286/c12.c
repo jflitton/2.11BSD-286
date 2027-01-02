@@ -1241,6 +1241,11 @@ tconst(val, type)
 	return(p);
 }
 
+/*
+ * Get a block for a node.  Some functions read a node's tr1 before they
+ * look at its op, and a constant's block is too short to have a tr1.
+ * So there is always memory for a whole tnode after the newest block.
+ */
 union tree *
 getblk(size)
 {
@@ -1249,7 +1254,8 @@ getblk(size)
 	if (size&01)
 		size++;
 	p = (union tree *)curbase;
-	if ((curbase += size) >= coremax) {
+	curbase += size;
+	if (curbase+sizeof(struct tnode) >= coremax) {
 		if (sbrk(1024) == (char *)-1) {
 			error("Out of space-- c1");
 			exit(1);

@@ -29,7 +29,8 @@ shutil.rmtree(work, ignore_errors=True)
 for d in ("bin", "commands", "scripts", "with", "without"):
     os.makedirs(os.path.join(work, d))
 client = os.path.join(work, "client")
-subprocess.check_call(["cc", "-O", "-Wall", "-DCOMMANDS=\"%s/commands\"" % work,
+subprocess.check_call(os.environ.get("HOSTCC", "cc").split() +
+                      ["-O", "-Wall", "-DCOMMANDS=\"%s/commands\"" % work,
                        "-o", client, os.path.join(BUILD, "client.c")])
 bad = 0
 
@@ -76,11 +77,11 @@ def wait(what, until, seconds=10):
 
 
 def gone(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    return False
+    """Whether process PID has ended.  In a container it may stay in the
+    list of processes after that, with nothing to wait for it."""
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                           stdout=subprocess.PIPE, text=True).stdout.strip()
+    return not state or state.startswith("Z")
 
 
 def both(what, argv, env={}, want=None, **kw):
