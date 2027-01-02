@@ -212,6 +212,13 @@ fromtop:
 		for (i = 0; i < INOPB; i++, ino++, dp++) {
 			if (dp->di_mode != 0)
 				continue;
+			/*
+			 * 80286: inode 1 is free on some disks.  If it were
+			 * listed, and were the only one, the loop above would
+			 * discard it and come back here for ever.
+			 */
+			if (ino <= ROOTINO)
+				continue;
 			if (ifind(pip->i_dev, ino))
 				continue;
 			fs->fs_inode[fs->fs_ninode++] = ino;
