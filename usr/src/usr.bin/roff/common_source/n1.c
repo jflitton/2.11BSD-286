@@ -325,7 +325,7 @@ init1(a)
 char a;
 {
 	register char *p;
-	static char buf[] = "/tmp/taXXXXX";
+	static char buf[] = "/tmp/taXXXXXX";
 	register i;
 
 #ifndef NROFF
