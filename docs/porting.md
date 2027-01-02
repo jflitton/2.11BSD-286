@@ -93,10 +93,11 @@ what the commands printed, look in `obj/nbuild/log`.
 `libwrap` for `tcpd`.
 
 The build also needs a C compiler for the build host, which is `cc`
-unless `HOSTCC` names another. The build uses the host's C compiler to
-compile the system's compiler and the tree's `yacc`, `lex`, `nroff`,
-`eqn` and `zic` ([grammars](#grammars-yacc-and-lex)), which the build
-runs on the host.
+unless `HOSTCC` names another
+([the options](building-and-testing.md#building)). The build uses the
+host's C compiler to compile the system's compiler and the tree's
+`yacc`, `lex`, `nroff`, `eqn` and `zic`
+([grammars](#grammars-yacc-and-lex)), which the build runs on the host.
 
 The medium-model programs are `csh`, `ex`, `tcsh`, `sendmail`, `jove`,
 `kermit`, `rn`, `ve`, `f77`, `f77pass1` and `efl`, the games `hack`,

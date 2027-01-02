@@ -10,6 +10,8 @@ and Python 3. This computer is called the host in these documents. Its
 compiler builds the system's own compiler, and the tree's `yacc`, `lex`,
 `nroff`, `eqn` and `zic`, to run on the host.
 
+- The C compiler can be GCC 11 or later, or clang. Python must be 3.9 or
+  later. The system comes out the same with any of them.
 - Keep the repository on a case-sensitive file system, because some file
   names in the tree differ only in case.
 - The tests need 86Box 6.0 or later. A build of 86Box with the
@@ -89,6 +91,7 @@ These options go on the `make` command line:
 | `KERNEL=`, `STAND=` | another kernel, or another directory with `/boot` and the boot block |
 | `JOBS=` | how many commands run at once; by default one per processor |
 | `STRIP=no` | keep the symbols in the root's programs |
+| `HOSTCC=` | the host's C compiler, if it isn't `cc`, as in `HOSTCC=gcc-15`; give it to each `make` command |
 | `WHOLE=yes` | compile everything again if a header has changed since everything was last compiled |
 | `SERVER=no` | start Python again for each command of the build, instead of keeping one running; the result is the same, and takes more than twice as much processor time |
 | `TOOLS=cross` | build with the cross compiler, in `obj/PC`, `obj/stand` and `obj/build` |
@@ -188,7 +191,7 @@ the automation socket.
 | `login`, `init`, Ctrl-Alt-Del, the shells, `telnetd`, `vi`, `top`, or the kernel's reading and setting of the clock chip | `tests/system` | 1¼ minutes, 6 when the build rebuilds every program |
 | a header | the build that `tests/programs` or `tests/system` starts with, which rebuilds the directories that use the header | 1 to 5 minutes |
 | the tools every program is built with | the build that `tests/programs` or `tests/system` starts with, which rebuilds everything | 5 minutes |
-| the host build itself, in `tools/build` | `tests/hostbuild`, and with `FULL=1` for what is built again and when | 5 seconds; 20 minutes |
+| the host build itself, in `tools/build` | `tests/hostbuild`, and with `FULL=1` for what is built again and when; for other compilers and versions of `make`, [the Linux build on GitHub](#sending-a-change) | 10 seconds; 20 minutes |
 | a Makefile, a large source, the compiler or the other tools | `tests/self/changed.sh` | |
 | the AT disk driver, for IDE, MFM, RLL and XT-IDE disks | `tests/kernel` | |
 | the memory the kernel or `/boot` finds, or how `/boot` loads the miniroot | `tests/kernel` | |
@@ -286,3 +289,10 @@ such as a backup. The comment in the script gives the rules in full.
 
 Open a pull request against `main`. [CONTRIBUTING.md](../CONTRIBUTING.md)
 has the rules.
+
+GitHub then builds the system on Linux three times, with GCC 11, with
+GCC 16, and with clang on a 64-bit ARM, and checks that all three made the
+same files (`.github/workflows/linux.yml`). It also runs the suites that
+need neither an emulator nor the cross compiler, which are `hostbuild`,
+`docs`, `layouts`, `lock`, `ve` and `vt`. It can't run the suites that
+boot the system, so run those yourself.
