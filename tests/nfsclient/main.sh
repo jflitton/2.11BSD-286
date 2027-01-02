@@ -132,6 +132,10 @@ mount 127.0.0.1:nowhere /n
 mount no.such.host:/nfs/rw /n
 mount -o port=1,mountport=1 $m /n
 mount -o wrong $m /n
+# as if the package nfs were not installed
+mv /sbin/mount_nfs /sbin/mount_nfs-
+mount $m /n
+mv /sbin/mount_nfs- /sbin/mount_nfs
 echo "== an open file becomes a device"
 # The same inode is a file on one disk and a device on the other, so the
 # server, started again with the other disk, gives both the same handle.

@@ -310,8 +310,14 @@ mountfs(vfstype, spec, name, flags, options, mntopts)
 				warn("exec %s for %s", execname, name);
 		} while (*++edir != NULL);
 
-		if (errno == ENOENT)
-			warn("exec %s for %s", execname, name);
+		if (errno == ENOENT) {
+			/* 80286: a package of its own; as /etc/rc says it */
+			if (strcmp(vfstype, "nfs") == 0)
+				warnx("%s not mounted: type `pkg install nfs'",
+				    name);
+			else
+				warn("exec %s for %s", execname, name);
+		}
 		_exit(1);
 		/* NOTREACHED */
 	default:				/* Parent. */

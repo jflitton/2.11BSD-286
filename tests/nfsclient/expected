@@ -77,6 +77,7 @@ usage: mount_nfs [-bs] [-o options] host:/directory node
 mount_nfs: no.such.host: unknown host
 mount_nfs: 127.0.0.1:/nfs/rw: mountd: Connection refused
 mount_nfs: -o wrong: option not supported
+mount: /n not mounted: type `pkg install nfs'
 == an open file becomes a device
 first
 /n/x: Stale NFS file handle
