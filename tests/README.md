@@ -230,6 +230,11 @@ above cover the rest.
   end in an error or a signal, and the kernel must carry on. It then calls
   `recvfrom` with null pointers for the sender's address, which must work.
 
+  The test program also makes files until the root file system runs out of
+  inodes, and must then get the error "No space left on device". On the
+  first boot, inode 1 is still free at that point. Unix never gives inode 1
+  to a file, so the kernel must report the error then too.
+
   The next two boots add a hard disk that holds nothing the system uses,
   SCSI and then IDE. The test program writes to a partition of that disk,
   closes it and opens the drive again at once, while the blocks are still
