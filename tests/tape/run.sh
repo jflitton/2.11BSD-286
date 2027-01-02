@@ -48,7 +48,7 @@ cd "$out"
 sed "s,^/dev/wd0,/dev/sd0," "$top/usr/src/etc/fstab" > fstab
 sed "s,^f /etc/fstab .*,f /etc/fstab 644 $out/fstab," "$proto" > root.proto
 echo "f /root/tape.sh 644 $here/tape.sh" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 # A file system to dump: the kernel's headers and the PC's drivers.
 {

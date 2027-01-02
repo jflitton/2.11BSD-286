@@ -64,7 +64,7 @@ for mouse in ps2 serial; do
     mkdir -p "$out"
     cd "$out"
     cp "$proto" root.proto
-    python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+    python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
     geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
         -b "$stand/hdboot.bin" -m "$stand/mbr.bin" mouse.img \
         a=root.fs b=swap:4000 | tail -1)

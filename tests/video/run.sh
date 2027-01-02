@@ -90,7 +90,7 @@ for video in ${ADAPTERS:-mda hercules cga ega ega-mono}; do
     cd "$out"
     rm -f screen.[0-9]*
     cp "$proto" root.proto
-    python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+    python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
     geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 900,15,17 \
         -b "$stand/hdboot.bin" -m "$stand/mbr.bin" video.img \
         a=root.fs b=swap:4000 | tail -1)

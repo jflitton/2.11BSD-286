@@ -62,7 +62,7 @@ sed -e "s,^f /unix \([^ ]*\) .*,f /unix \1 $out/kernel/unix," \
 echo "f /root/quota.sh 644 $here/quota.sh" >> root.proto
 echo "f /root/user.sh 644 $here/user.sh" >> root.proto
 echo "f /root/ed.sh 755 $here/ed.sh" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 # /home holds quser's directory with a .hushlogin in it, so login
 # prints nothing but the quota warnings it has the kernel print.

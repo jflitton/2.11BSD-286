@@ -67,7 +67,7 @@ sed -e "s,^\(f /etc/master.passwd [^ ]*\) .*,\1 $out/etc/master.passwd," \
     -e "s,^\(f /etc/uucp/USERFILE [^ ]*\) .*,\1 $out/etc/USERFILE," \
     "$proto" > root.proto
 echo "f /root/uucp.sh 644 $here/uucp.sh" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" uucp.img \

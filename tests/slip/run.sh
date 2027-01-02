@@ -49,7 +49,7 @@ sed -e "s,^\(f /etc/rc.conf [^ ]*\) .*,\1 $out/etc/rc.conf," \
     "$proto" > root.proto
 echo "f /root/.rhosts 600 $out/etc/rhosts" >> root.proto
 echo "f /root/slip.sh 644 $here/slip.sh" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" slip.img \

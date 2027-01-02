@@ -69,7 +69,7 @@ sed -e "s,^f /usr/sbin/sendmail .*,f /usr/sbin/sendmail 6755:0.2 $out/sendmail,"
     -e "s,^\(f /usr/share/misc/sendmail.hf [^ ]*\) .*,\1 $mx/lib/sendmail.hf," \
     "$proto" > root.proto
 echo "f /root/mx.sh 644 $here/mx.sh" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" mx.img \
