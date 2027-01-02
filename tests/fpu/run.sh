@@ -70,7 +70,7 @@ open(sys.argv[1], "wb").write(
     echo "f /root/fpu.sh 644 $here/fpu.sh" >> root.proto
     echo "f /root/fpcheck.c 644 $here/fpcheck.c" >> root.proto
     echo "f /root/fpcw.s 644 $here/fpcw.s" >> root.proto
-    python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+    python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
     geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
         -b "$stand/hdboot.bin" -m "$stand/mbr.bin" fpu.img \
         a=root.fs b=swap:4000 | tail -1)

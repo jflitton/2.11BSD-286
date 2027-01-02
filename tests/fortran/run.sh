@@ -53,7 +53,7 @@ for f in george select matmul; do
 done >> root.proto
 echo "f /root/ioinit.f 644 $top/usr/src/usr.lib/libU77/ioinit.f" >> root.proto
 echo "f /root/ioinit.ref 644 $top/tools/build/ioinit.s" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" fortran.img \

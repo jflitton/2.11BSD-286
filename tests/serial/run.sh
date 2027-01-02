@@ -52,7 +52,7 @@ echo 'sysctl -w kern.securelevel=-1 > /dev/null' >> rc.conf
 sed "s,^\(f /etc/rc.conf [^ ]*\) .*,\1 $out/rc.conf," "$proto" > root.proto
 echo "f /root/serial.sh 644 $here/serial.sh" >> root.proto
 echo "f /root/kmsg.c 644 $here/kmsg.c" >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" serial.img \
     a=root.fs b=swap:4000 | tail -1)

@@ -37,7 +37,7 @@ cp "$proto" root.proto
 for f in pascal.sh t1.p t2.p t3.p t4.p t5.p errors.p prof.p; do
     echo "f /root/$f 644 $here/$f"
 done >> root.proto
-python3 -I "$top/tools/mkfs.py" -s 24000 root.proto root.fs >/dev/null
+python3 -I "$top/tools/mkfs.py" -s 28000 root.proto root.fs >/dev/null
 
 geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 977,5,17 \
     -b "$stand/hdboot.bin" -m "$stand/mbr.bin" pascal.img \

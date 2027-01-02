@@ -80,7 +80,7 @@ disk() {
         echo "f /root/single.sh 644 $here/single.sh"
         echo "f /root/late.sh 644 $here/late.sh"
     } >> $1.proto
-    python3 -I "$top/tools/mkfs.py" -s 24000 $1.proto $1.fs >/dev/null
+    python3 -I "$top/tools/mkfs.py" -s 28000 $1.proto $1.fs >/dev/null
     geometry=$(python3 -I "$top/tools/mkdisk.py" -p -g 900,15,17 \
         -b "$stand/hdboot.bin" -m "$stand/mbr.bin" $1.img \
         a=$1.fs b=swap:4000 | tail -1)
