@@ -193,7 +193,8 @@ cat > "$b/expr" <<'END'
 if [ "$1" = substr ]; then
     printf '%s\n' "$2" | cut -c"$3"-"$(($3 + $4 - 1))"
 else
-    exec /bin/expr "$@"
+    PATH=/usr/bin:/bin
+    exec expr "$@"
 fi
 END
 cat > "$b/cpp" <<END

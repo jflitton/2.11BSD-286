@@ -9,6 +9,7 @@ something that was different on a Mac, with clang and GNU make 3.81, and
 on Linux, with GCC and GNU make 4.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -157,6 +158,19 @@ r = run([os.path.join(out, "bin", "make"), "-r", "-k", "-j4"],
         MAKEFILES=os.path.join(BUILD, "rules.mk"))
 result("a make that a Makefile runs does one thing at a time",
        r.returncode == 0, r.stdout[-600:])
+
+# Some hosts have tar and expr in /bin, and others in /usr/bin.  sh,
+# chmod and dd are in /bin on all of them.
+names = {}
+for f in sorted(os.listdir(BUILD)):
+    if not f.endswith((".py", ".sh")):
+        continue
+    with open(os.path.join(BUILD, f)) as source:
+        for n in re.findall(r'(?:exec |[\[(]")(/(?:usr/)?bin/\w+)',
+                            source.read()):
+            if n not in ("/bin/sh", "/bin/chmod", "/bin/dd"):
+                names.setdefault(f, set()).add(n)
+result("the build looks for the host's tar and expr", not names, str(names))
 
 # git gives the files of a checkout the time it wrote them, so a
 # scanner that comes ready-made can be older than what it was made from.

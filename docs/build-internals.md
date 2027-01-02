@@ -452,6 +452,8 @@ to be dealt with for that:
 - On Linux the heap ends exactly where `sbrk` puts the end, and `c1` read a
   few bytes past it. `c1` now always has memory for a whole tree node after
   the newest one.
+- `tar` and `expr` are in `/bin` on some hosts and in `/usr/bin` on
+  others, so the build looks in both.
 - `git` writes the files of a checkout one after another, so `sudo`'s
   ready-made `toke.c` can be older than `toke.l`. `sudo`'s Makefile says
   not to make it again.
