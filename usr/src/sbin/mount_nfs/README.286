@@ -1,0 +1,52 @@
+mount_nfs
+
+mount_nfs mounts a directory of an NFS server. 2.11BSD has no NFS, so it
+is new for this port, as is the part of the kernel that it works with.
+The system's NFS server is another program, unfsd (usr/src/local/unfsd).
+
+Other systems have the NFS client in the kernel. This kernel has about
+2,000 bytes left in its data segment, which is not enough for it. So the
+work is divided the way Eighth Edition UNIX divided its network file
+system: the kernel passes each request for a file to a program, and the
+program talks to the server. In the kernel, sys/sys/sys_nfs.c and the
+parts of the file system marked #ifdef NFS take about 6K of code. All of
+NFS itself is in mount_nfs:
+
+- mount_nfs.c reads the options, asks the server's mountd for the
+  directory, mounts it, and then works in the background until it is
+  unmounted;
+- rpc.c makes the calls to the server, over TCP, one at a time. It
+  connects again when the connection is lost;
+- nfs.c answers the kernel's requests. It numbers the files, and keeps
+  their attributes and names, and three blocks of 8K of their data.
+
+The requests are in <sys/nfsio.h>, and nfs(4) says how the device
+/dev/nfs0 passes them. mount_nfs makes its device file if there is none,
+because packages have no device files.
+
+What it does and why:
+
+- The kernel looks up names in a directory of a server one at a time, by
+  asking mount_nfs, and does not put them in its own name cache. mount_nfs
+  forgets them when it should, which the kernel's cache cannot do.
+- A file has a number from 2 to 101 in the kernel, which is its place in
+  mount_nfs's table. NFS gives a file a number of up to 64 bits, and the
+  kernel has 16 for it. stat(2) gives a number made from the server's, so
+  two files can have the same one, though it happens seldom.
+- Writes are put together into blocks of 8K, and go to the server when
+  the block is full, when the file is closed, or after 30 seconds. They
+  are written as unstable, and COMMIT then has the server put them on its
+  disk. If the server was started again in between, they are written
+  again.
+- The next block of a file that is read in order is asked for before it
+  is needed.
+- A directory is read from the server with READDIR, and given to the
+  kernel as a 2.11BSD directory, in blocks of 512 bytes.
+- Permission is the server's to decide, with ACCESS, as in NetBSD.
+
+The options are those of NetBSD's mount_nfs that make sense here. NFS
+version 2, UDP, and locks on the server (lockd) are left out.
+
+tests/nfsclient mounts a directory from unfsd on the same machine. It
+runs a program of about 200 file operations there and on the local disk,
+which must do the same, and tries a server that stops answering.

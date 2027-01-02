@@ -288,7 +288,7 @@ another directory or port, and how to stop it.
 
 `unfsd` is an NFS server. With it, a Linux machine, a Mac or another Unix
 system can mount a directory of the 286 and use the files there as if they
-were its own. The 286 can't mount directories of other machines.
+were its own. The other way round is [below](#using-directories-of-other-machines).
 
 1. Install it with `pkg install unfsd`.
 2. In `/etc/exports`, which you make, give each directory a line that says
@@ -347,6 +347,52 @@ asked for which directory. `/usr/local/unfsd -T` checks `/etc/exports` for
 mistakes. NFS trusts what the other machine says about its users, so share
 directories only on your own network. `man exports` has the rest of the
 options, and `man unfsd` says what the server can't do.
+
+## Using directories of other machines
+
+The 286 can mount a directory that another machine shares with NFS, and
+use the files there as if they were on its own disk. The other machine can
+be running Linux, one of the BSDs, macOS, or 2.11BSD with `unfsd`.
+
+1. Install the NFS client with `pkg install nfs`.
+2. Have the other machine share the directory. On Linux, with the package
+   for NFS servers (`nfs-kernel-server` on Debian) installed, give it a
+   line in `/etc/exports`, with the 286's address in place of
+   `192.168.0.40`, and then run `exportfs -ra`:
+
+   ```
+   /home/me 192.168.0.40(rw,no_subtree_check)
+   ```
+
+3. Mount it on the 286, with the other machine's address in place of
+   `192.168.0.12`:
+
+   ```sh
+   mkdir /linux
+   mount 192.168.0.12:/home/me /linux
+   ```
+
+   `umount /linux` unmounts it.
+
+To have the directory mounted each time the system starts, add a line to
+`/etc/fstab`:
+
+```
+192.168.0.12:/home/me	/linux	nfs	rw,bg	0	0
+```
+
+With `bg` the system starts without waiting if the other machine is off,
+and mounts the directory once that machine is there.
+
+The server goes by the number of a user, not by the name. `id` shows
+yours. As root you may have fewer rights there than as yourself, because a
+server takes root for a user with no rights unless its line in
+`/etc/exports` has `no_root_squash`.
+
+If the other machine stops answering, programs that use its files wait
+until it is back. You can stop such a program with Control-C. `man
+mount_nfs` has the options, such as the one that gives up instead, and
+says what the client can't do.
 
 ## Chatting on IRC
 

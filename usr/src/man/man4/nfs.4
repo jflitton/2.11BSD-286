@@ -1,0 +1,78 @@
+.\" Public Domain.
+.\"
+.\"	@(#)nfs.4	1.1 (2.11BSD) 2027/1/1
+.\"
+.TH NFS 4 "January 1, 2027"
+.UC 2
+.SH NAME
+nfs \- files on an NFS server
+.SH SYNOPSIS
+.ft B
+.nf
+/sys/conf/PC:
+.ta .5i +\w'NNFS  'u +\w'4  'u
+	NNFS	4	# directories mounted at a time, or 0 for none
+.DT
+
+major device number(s):
+	raw: 15
+minor device encoding:
+	the number of the mount
+.fi
+.ft R
+.SH DESCRIPTION
+The kernel does not speak NFS.
+For a directory that is mounted from an NFS server it hands each request,
+such as to look up a name or to read a block, to a program, and waits for
+the program's answer.
+The program is
+.IR mount_nfs (8),
+and
+.I nfs
+is the device the two talk through.
+Eighth Edition UNIX divided its network file system in this way.
+.PP
+One process at a time may have a device open.
+Before the program calls
+.IR mount (2),
+with the name of the device as the special file, it writes a reply with the
+attributes of the directory, followed by the name for the mount table.
+After that, each
+.I read
+waits for a request.
+The program answers it with one
+.IR write .
+Both are a
+.BR "struct nfsmsg" ,
+which
+.B <sys/nfsio.h>
+describes with the requests.
+A request that has data gives it at a second
+.IR read .
+A reply has its data behind the structure, in the same
+.IR write .
+.PP
+The program numbers the files it knows, from 2 for the directory that is
+mounted up to 255, and the kernel uses these numbers.
+.PP
+One
+.IR ioctl (2)
+applies:
+.TP
+.B NFSIOCHELD
+Get a
+.BR "struct nfsheld" ,
+with a bit for each file that the kernel still uses.
+The program may give the numbers of the others to new files.
+.PP
+.I Read
+returns 0 when the directory has been unmounted.
+If the program closes the device before that, requests fail with EIO until
+the directory is unmounted.
+.PP
+The kernel takes 8 kilobytes of memory for each device while it is open.
+.SH FILES
+/dev/nfs0 to /dev/nfs3
+.SH "SEE ALSO"
+mount(2),
+mount_nfs(8)

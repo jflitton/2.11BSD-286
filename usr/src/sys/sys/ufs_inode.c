@@ -195,6 +195,24 @@ loop:
 	dqrele(*xdq);
 	QUOTAUNMAP();
 #endif
+#ifdef NFS
+	/*
+	 * 80286: who asks for a file on a server fills in the inode
+	 * (nfsget, nfsmount).
+	 */
+	if (INNFS(ip)) {
+#ifdef QUOTA
+		QUOTAMAP();
+		*xdq = NODQUOT;
+		QUOTAUNMAP();
+#endif
+		ip->i_mode = 0;
+		ip->i_flags = 0;
+		*XIGEN(ip) = 0;
+		bzero(ip->i_addr, sizeof (ip->i_addr));
+		return (ip);
+	}
+#endif
 	bp = bread(dev, itod(ino));
 	/*
 	 * Check I/O errors
@@ -317,6 +335,11 @@ irele(ip)
 {
 	if (ip->i_count == 1) {
 		ip->i_flag |= ILOCKED;
+#ifdef NFS
+		if (INNFS(ip))
+			nfsinactive(ip);
+		else
+#endif
 		if (ip->i_nlink <= 0 && ip->i_fs->fs_ronly == 0) {
 			itrunc(ip, (u_long)0, 0);
 			ip->i_mode = 0;
@@ -350,6 +373,20 @@ irele(ip)
 		 * where i_mode == 0, the inode will probably be wanted
 		 * again soon for an ialloc, so possibly we should keep it)
 		 */
+#ifdef NFS
+		/*
+		 * 80286: nobody will look for this one again (nfsinactive),
+		 * so it is the first to take.
+		 */
+		if (ip->i_number == 0 && ifreeh) {
+			ip->i_freef = ifreeh;
+			ifreeh->i_freeb = &ip->i_freef;
+			ip->i_freeb = &ifreeh;
+			ifreeh = ip;
+			ip->i_count--;
+			return;
+		}
+#endif
 		if (ifreeh) {
 			*ifreet = ip;
 			ip->i_freeb = ifreet;
@@ -390,6 +427,12 @@ iupdat(ip, ta, tm, waitfor)
 
 	if ((tip->i_flag & (IUPD|IACC|ICHG|IMOD)) == 0)
 		return;
+#ifdef NFS
+	if (INNFS(tip)) {		/* 80286: the server keeps the times */
+		tip->i_flag &= ~(IUPD|IACC|ICHG|IMOD);
+		return;
+	}
+#endif
 	if (tip->i_fs->fs_ronly)
 		return;
 	bp = bread(tip->i_dev, itod(tip->i_number));
@@ -487,6 +530,14 @@ itrunc(oip,length, ioflags)
 	 */
 	if ((oip->i_mode & IFMT) == IFCHR || (oip->i_mode & IFMT) == IFBLK)
 		return;
+#ifdef NFS
+	if (INNFS(oip)) {
+		/* rmdir empties the directory it has removed */
+		if ((oip->i_mode & IFMT) == IFREG)
+			(void) nfstrunc(oip, length);
+		return;
+	}
+#endif
 
 	aflags = B_CLRBUF;
 	if (ioflags & IO_SYNC)

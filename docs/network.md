@@ -704,6 +704,7 @@ Other documents describe these parts of the network:
 - [`uweb`](../usr/src/local/uweb/README.286), a web server
 - [`unfsd`](../usr/src/local/unfsd/README.286), an NFS server, with
   `portmap` and the RPC library that both use
+- [`mount_nfs`](../usr/src/sbin/mount_nfs/README.286), the NFS client
 - [`rn`](../usr/src/new/rn/README.286), which reads news from an NNTP
   server, and [`nntpd`](../usr/src/new/nntp/README.286), which serves
   news

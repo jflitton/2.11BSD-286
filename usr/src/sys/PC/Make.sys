@@ -31,7 +31,7 @@ CFILES=	${S}/init_main.c ${S}/init_sysent.c ${S}/kern_acct.c		\
 	${S}/quota_ufs.c						\
 	${S}/subr_log.c ${S}/subr_prf.c ${S}/subr_rmap.c		\
 	${S}/subr_xxx.c ${S}/sys_generic.c ${S}/sys_inode.c		\
-	${S}/sys_kern.c ${S}/sys_pipe.c					\
+	${S}/sys_kern.c ${S}/sys_nfs.c ${S}/sys_pipe.c			\
 	${S}/sys_process.c ${S}/syscalls.c ${S}/tty.c ${S}/tty_conf.c	\
 	${S}/tty_pty.c ${S}/tty_subr.c ${S}/tty_tty.c			\
 	${S}/ufs_alloc.c ${S}/ufs_bio.c ${S}/ufs_bmap.c			\
@@ -49,6 +49,7 @@ OBJS=	init_main.o init_sysent.o kern_acct.o kern_clock.o		\
 	quota_kern.o quota_subr.o quota_sys.o quota_ufs.o		\
 	subr_log.o subr_prf.o subr_rmap.o				\
 	subr_xxx.o sys_generic.o sys_inode.o sys_kern.o			\
+	sys_nfs.o							\
 	sys_pipe.o sys_process.o syscalls.o tty.o tty_conf.o tty_pty.o	\
 	tty_subr.o tty_tty.o ufs_alloc.o ufs_bio.o ufs_bmap.o		\
 	ufs_dsort.o ufs_fio.o ufs_inode.o ufs_mount.o ufs_namei.o	\

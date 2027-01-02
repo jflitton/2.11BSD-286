@@ -183,9 +183,14 @@ The argument following the
 is used to indicate the file system type.
 The type
 .I ufs
-is the default.  \fIufs\fP is the only value supported by 2.11BSD other 
-than \fIswap\fP.  Thus
-the \fB\-t\fP is rarely be used.
+is the default, except that a
+.I special
+with a colon in it, as in
+.IR host:/directory ,
+is of type
+.I nfs
+and is mounted by
+.IR mount_nfs (8).
 The \fB\-t\fP option can be used
 to indicate that the actions should only be taken on
 filesystems of the specified type.
@@ -212,8 +217,8 @@ mount will attempt to execute a program in
 where
 .I XXX
 is replaced by the type name.
-For example, mfs filesystems are mounted by the program
-.IR /sbin/mount_mfs .
+For example, nfs filesystems are mounted by the program
+.IR /sbin/mount_nfs .
 .TP 10
 \fB\-u\fP
 The
@@ -257,6 +262,7 @@ file system table
 .SH SEE ALSO
 mount(2),
 fstab(5),
+mount_nfs(8),
 umount(8)
 .SH BUGS
 It is possible for a corrupted file system to cause a crash.
@@ -264,7 +270,7 @@ It is possible for a corrupted file system to cause a crash.
 .B mount
 and this manpage were ported from 4.4BSD-Lite to 2.11BSD to gain the
 ability to set the various flags such as \fBnodev\fP, \fBnosuid\fP and
-so on.   Multiple filesystem types are not supported and several of the
+so on.   The only types are \fIufs\fP and \fInfs\fP, and several of the
 options and flags are not implemented.
 .SH HISTORY
 A

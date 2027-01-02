@@ -132,6 +132,7 @@ PACKAGES = [
     ('plot', 'plot and its filters and libraries for each device, graph and spline'),
     ('named', 'named, the name server'),
     ('ntp', 'ntpd, which sets the clock from other machines'),
+    ('nfs', 'mount_nfs, which mounts directories of NFS servers'),
     ('uucp', 'UUCP: uucp, uux, uucico and the rest'),
     ('writing', 'spell, style, diction, and refer with its bibliographies'),
     ('jove', 'jove, an editor like Emacs'),
@@ -196,6 +197,8 @@ NEEDS = {
     'games': ['dict'],                  # hangman, boggle and words read the words
     'uweb': ['base-runtime>=1.1p3'],    # its /etc/rc runs /usr/local/etc/rc.d
     'unfsd': ['base-runtime>=1.1p3'],
+    'nfs': ['base-kernel>=1.3p1', 'base-runtime>=1.3p1'],   # /dev/nfs, and mount
+    'src-nfs': ['src-runtime'],         # mount's mntopts.h
     # The C library's system calls are made from the kernel's table of
     # them, sys/sys/init_sysent.c (docs/building-on-the-286.md).
     'src-clibs': ['src-kernel'],
@@ -299,6 +302,7 @@ RULES = [
          'libplot?*.a', 'libvt0.a')]),
     ('named', ['usr/sbin/named']),
     ('ntp', ['etc/ntp.conf', 'usr/sbin/ntpd', 'usr/sbin/ntpdc']),
+    ('nfs', ['sbin/mount_nfs']),
     ('uucp', ['etc/uucp'] + files('usr/bin', 'ruusend', 'uucp', 'uulog', 'uuname',
                                   'uupoll', 'uuq', 'uusnap', 'uux') +
      files('usr/sbin', 'uucico', 'uuclean') + files('usr/libexec', 'uucpd', 'uuxqt') +
@@ -433,6 +437,7 @@ SRC_RULES = [(pkg, ['usr/src/' + p for p in patterns]) for pkg, patterns in [
     ('src-plot', ['usr.bin/graph', 'usr.bin/plot', 'usr.bin/spline.c', 'usr.bin/tk.c']),
     ('src-named', ['usr.sbin/named']),
     ('src-ntp', ['usr.sbin/ntp']),
+    ('src-nfs', ['sbin/mount_nfs']),
     ('src-uucp', ['usr.bin/uucp']),
     ('src-writing', ['usr.bin/diction', 'usr.bin/refer', 'usr.bin/spell']),
     ('src-text', files('usr.bin', 'checkeq.c', 'eqn', 'neqn', 'ptx.c', 'roff', 'tbl',

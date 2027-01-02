@@ -68,7 +68,11 @@ vn_open(ndp, fmode, cmode)
 	{
 	register struct inode *ip;
 	register int error;
+#ifdef	NFS
+	int	mode = fmode, tries = 0;
 
+again:
+#endif
 	if	(fmode & O_CREAT)
 		{
 		if	((fmode & O_EXCL) == 0)
@@ -167,6 +171,18 @@ bad:
  * locked (i.e. from namei).
 */
 	iput(ip);
+#ifdef	NFS
+/*
+ * 80286: another machine has put a new file in the place of the one that the
+ * name was for.  mount_nfs has forgotten that one now, so look again.
+*/
+	if	(error == ESTALE && tries++ == 0)
+		{
+		u.u_error = 0;
+		fmode = mode;
+		goto again;
+		}
+#endif
 	return(error);
 retuerr:
 	return(u.u_error);	/* XXX - Bletch */
@@ -209,6 +225,20 @@ vn_closefile(fp)
 	register struct file *fp;
 	{
 	register struct inode *ip = (struct inode *)fp->f_data;
+#ifdef NFS
+	register int error;
+
+/*
+ * 80286: close is the last chance to say that data did not get to the server.
+*/
+	if	(INNFS(ip) && (fp->f_flag & FWRITE) &&
+		 (ip->i_mode & IFMT) == IFREG && (error = nfsflush(ip)))
+		{
+		fp->f_data = (caddr_t)0;
+		irele(ip);
+		return(error);
+		}
+#endif
 
 /*
  * Need to clear the inode pointer in the file structure so that the

@@ -14,6 +14,8 @@ df \- disk free
 .B \-h
 ] [
 .B \-i
+] [
+.B \-n
 ] [ filesystem ... ] [ file ... ]
 .SH DESCRIPTION
 .I Df
@@ -39,6 +41,12 @@ Use megabytes instead of 1K blocks.
 .TP
 .B \-i
 Report also the number of inodes which are used and free.
+.TP
+.B \-n
+Do not ask NFS servers for their numbers, and print 0 for them.
+A server that is down makes
+.I df
+wait.
 .SH FILES
 /etc/fstab	list of normally mounted filesystems
 .SH "SEE ALSO"

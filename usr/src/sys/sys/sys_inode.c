@@ -136,7 +136,13 @@ rwip(ip, uio, ioflag)
 		{
 		case IFREG:
 		    if	(ioflag & IO_APPEND)
+			{
+#ifdef NFS
+			if	(INNFS(ip) && nfsgetattr(ip))
+				return(u.u_error);
+#endif
 			uio->uio_offset = ip->i_size;
+			}
 		    if	(ip->i_flags & APPEND && uio->uio_offset != ip->i_size)
 			return(EPERM);
 		    break;
@@ -191,6 +197,10 @@ rwip(ip, uio, ioflag)
 		psignal(u.u_procp, SIGXFSZ);
 		return (EFBIG);
 	}
+#ifdef	NFS
+	if (INNFS(ip) && type != IFBLK)
+		return (nfsrw(ip, uio));
+#endif
 #ifdef	QUOTA
 	/*
 	 * we do bytes, see the comment on 'blocks' in ino_stat().
@@ -425,6 +435,10 @@ ino_stat(ip, sb)
 	ic2 = &ip->i_ic2;
 #endif
 #endif
+#ifdef	NFS
+	if (INNFS(ip) && nfsgetattr(ip))
+		return (u.u_error);
+#endif
 
 /*
  * inlined ITIMES which takes advantage of the common times pointer.
@@ -441,6 +455,10 @@ ino_stat(ip, sb)
 	}
 	sb->st_dev = ip->i_dev;
 	sb->st_ino = ip->i_number;
+#ifdef	NFS
+	if (INNFS(ip))
+		sb->st_ino = ip->i_nfs.I_ino;
+#endif
 	sb->st_mode = ip->i_mode;
 	sb->st_nlink = ip->i_nlink;
 	sb->st_uid = ip->i_uid;

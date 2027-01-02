@@ -30,16 +30,17 @@ struct statfs {
 };
 
 /*
- * File system types.  Since only UFS is supported the others are not
- * specified at this time.
+ * File system types.
  */
 #define	MOUNT_NONE	0
 #define	MOUNT_UFS	1	/* Fast Filesystem */
-#define	MOUNT_MAXTYPE	1
+#define	MOUNT_NFS	2	/* 80286: Sun-compatible Network File System */
+#define	MOUNT_MAXTYPE	2
 
 #define	INITMOUNTNAMES { \
 	"none",		/* 0 MOUNT_NONE */ \
 	"ufs",		/* 1 MOUNT_UFS */ \
+	"nfs",		/* 2 MOUNT_NFS */ \
 	0,				  \
 }
 

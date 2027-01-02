@@ -58,6 +58,25 @@ smount()
 */
 	copyinstr(uap->freg, mnton, sizeof (mnton) - 1, &lenon);
 	copyinstr(uap->fspec, mntfrom, sizeof (mntfrom) - 1, &lenfrom);
+#ifdef	NFS
+	if	(major(dev) == NFSMAJOR)
+		{
+		if	(uap->flags & MNT_UPDATE)
+			{
+			error = EOPNOTSUPP;
+			goto	cmnout;
+			}
+		if	(ip->i_count != 1 || ip->i_number == ROOTINO)
+			{
+			error = EBUSY;
+			goto	cmnout;
+			}
+		fs = nfsmount(dev, uap->flags, ip, mntfrom, &lenfrom);
+		if	(fs == 0)
+			return(0);
+		goto	updname;
+		}
+#endif
 
 	if	(uap->flags & MNT_UPDATE)
 		{
@@ -299,6 +318,10 @@ unmount1(fname)
 	return (EINVAL);
 found:
 	xumount(dev);	/* remove unused sticky files from text table */
+#ifdef NFS
+	if (major(dev) == NFSMAJOR)
+		return (nfsunmount(mp));
+#endif
 	nchinval(dev);	/* flush the name cache */
 	aflag = mp->m_flags & MNT_ASYNC;
 	mp->m_flags &= ~MNT_ASYNC;	/* Don't want async when unmounting */
@@ -367,6 +390,22 @@ getmdev(pdev, fname)
 			return (ENODEV); /* needs translation */
 		return (u.u_error);
 	}
+#ifdef NFS
+	/*
+	 * 80286: mount_nfs mounts its character device.  The name in the
+	 * mount table is the server's, so umount gives the directory.
+	 */
+	if (INNFS(ip) && ip->i_number == ROOTINO) {
+		*pdev = ip->i_dev;
+		iput(ip);
+		return (0);
+	}
+	if ((ip->i_mode&IFMT) == IFCHR && major(ip->i_rdev) == NFSMAJOR) {
+		*pdev = ip->i_rdev;
+		iput(ip);
+		return (0);
+	}
+#endif
 	if ((ip->i_mode&IFMT) != IFBLK) {
 		iput(ip);
 		return (ENOTBLK);

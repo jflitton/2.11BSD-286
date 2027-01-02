@@ -79,10 +79,15 @@ For swap partitions, this field should be specified as ``none''.
 The third field,
 .IR fs_vfstype ,
 describes the type of the filesystem.
-The system currently supports only two types of filesystems:
+The system currently supports three types of filesystems:
 .TP 15
 .I ufs 
 a local UNIX filesystem
+.TP 15
+.I nfs 
+a directory of another machine, named as \fIhost:/directory\fP in
+.IR fs_spec ;
+see mount_nfs(8) for its options
 .TP 15
 .I swap 
 a disk partition to be used for swapping

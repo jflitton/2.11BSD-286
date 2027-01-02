@@ -313,6 +313,7 @@ to turn the daemon on instead (`MESSAGES` in `tools/pkg-base.py`):
 | `plot` | plot and its filters and libraries for each device, graph and spline |
 | `named` | named, the name server |
 | `ntp` | ntpd, which sets the clock from other machines |
+| `nfs` | mount_nfs, which mounts directories of NFS servers |
 | `uucp` | UUCP: uucp, uux, uucico and the rest |
 | `writing` | spell, style, diction, and refer with its bibliographies |
 | `jove` | jove, an editor like Emacs |
@@ -341,7 +342,7 @@ the headers are their own source. The list of words has no source either,
 so `src-dict` has only `look`'s.
 
 An optional package may use what is in the `base-` packages and in the
-packages it [needs](#packages-that-need-others). Five packages need
+packages it [needs](#packages-that-need-others). Six packages need
 others (`NEEDS` in `tools/pkg-base.py`):
 
 | package | needs | because |
@@ -351,6 +352,7 @@ others (`NEEDS` in `tools/pkg-base.py`):
 | `writing` | `text` | `refer` prepares a document for `nroff`, and reads `nroff`'s list of common words |
 | `games` | `dict` | hangman, boggle and words read `/usr/dict/words` |
 | `src-clibs` | `src-kernel` | the C library's system calls are made from the kernel's table of them, `sys/sys/init_sysent.c` |
+| `src-nfs` | `src-runtime` | `mount_nfs` is built with a header of `mount`'s |
 
 `learn` needs no package. Only its lessons on C, on `eqn` and on macros
 use the compiler or `nroff`, and its message says which package each of

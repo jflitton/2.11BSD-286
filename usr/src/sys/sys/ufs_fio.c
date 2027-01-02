@@ -67,6 +67,10 @@ access(ip, mode)
 			return (1);
 		}
 	}
+#ifdef NFS
+	if (INNFS(ip))			/* 80286: the server knows */
+		return (nfsaccess(ip, mode));
+#endif
 	/*
 	 * If you're the super-user,
 	 * you always get access.
@@ -126,6 +130,10 @@ ufs_setattr(ip, vap)
 
 	if	(ip->i_fs->fs_ronly)	/* can't change anything on a RO fs */
 		return(EROFS);
+#ifdef	NFS
+	if	(INNFS(ip))
+		return(nfssetattr(ip, vap));
+#endif
 	if	(vap->va_flags != VNOVAL)
 		{
 		if	(u.u_uid != ip->i_uid && !suser())

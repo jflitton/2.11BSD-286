@@ -45,7 +45,8 @@ system does not have:
   swapon(2) and rc.conf(5), and the 286's a.out(5), which ld's Makefile
   installs in place of upstream's;
 - section 4: the pages for the PC's devices, which are aha, com, cons,
-  ec, ep, fl, lp, ne, npx, psm, rd, sd, st and wd, and upstream's pages
+  ec, ep, fl, lp, ne, npx, psm, rd, sd, st and wd, this port's nfs, and
+  upstream's pages
   that are not for PDP-11 devices: intro, fd, mem, mtio, null, pty, tty,
   and the network's. ec(4) upstream is another 3Com card's page, so
   its text here is new;

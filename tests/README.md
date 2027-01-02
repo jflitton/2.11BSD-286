@@ -82,6 +82,7 @@ These suites use the installed system, booted to multi-user:
 | `tests/programs/run.sh` | The programs that work on text and files, the file system tools, the compiler and what goes with it, and the games. Programs that run with more rights than their user must also survive environment variables that are too long |
 | `tests/network/run.sh` | The network's programs, over an emulated NE2000 |
 | `tests/nfs/run.sh` | `unfsd`, the NFS server, and `portmap` |
+| `tests/nfsclient/run.sh` | `mount_nfs`, the NFS client, on a directory of the system's own server |
 | `tests/crash/run.sh` | Crash dumps, on an IDE disk and a SCSI disk, and that `/etc/rc` removes the lock a stopped `pkg` left |
 | `tests/quota/run.sh` | Disk quotas |
 | `tests/bigdisk/run.sh` | Disks of more than 2 GB, and disks shared with another system |
@@ -104,8 +105,8 @@ These suites use the installed system, booted to multi-user:
 | `tests/soak/run.sh` | The system under load for eight hours of its own time. Every check must give the right result each time, nothing in the kernel may leak, and the clock must keep time |
 
 Some tests boot the system as a real machine would have it: `tests/system`,
-`tests/network`, `tests/programs`, `tests/nfs`, `tests/crash`,
-`tests/quota`, `tests/bigdisk`, `tests/fdisk`, `tests/mx`,
+`tests/network`, `tests/programs`, `tests/nfs`, `tests/nfsclient`,
+`tests/crash`, `tests/quota`, `tests/bigdisk`, `tests/fdisk`, `tests/mx`,
 `tests/slip`, `tests/serial`, `tests/console`, `tests/lp`, `tests/mouse`,
 `tests/video`, `tests/fpu`, `tests/tape`,
 `tests/uucp`, `tests/fortran`, `tests/pascal`, `tests/prof`, `tests/bench`,
@@ -425,6 +426,18 @@ above cover the rest.
   What the system printed and logged must match `expected`, and the file
   system is checked on the host. With `ONLY`, only the named checks of
   `client.py` run.
+- `tests/nfsclient` tests the NFS client, with `unfsd` on the same machine
+  as the server, so that a check can look at a file from both sides. A
+  program (`files.c`) does about 200 things with files, once in a directory
+  on the disk and once in a directory of the server, and must print the same
+  both times. Then programs are copied there, run and compiled, and files
+  are changed behind the client's back. The directory is mounted, unmounted
+  and mounted read-only. The server is stopped, killed and started again
+  while a file is copied, and `mount_nfs` is killed. Two checks make the
+  server say what no good server says: that a symbolic link is 2 GB long,
+  and that an open file is now a device. The machine must shut
+  down while the directory is mounted and its server is dead. When it starts
+  again, `/etc/rc` must mount the directory from `/etc/fstab`.
 - `tests/crash` checks that a panic leaves a crash dump that can be read. It
   boots the system from a hard disk whose swap area has room for a dump, with
   `/etc/crash` a link to `/usr/crash`. In its kernel, `tools/kpatch.py` has
