@@ -12,6 +12,8 @@ copyright Jeff Flitton: README.md, docs/, tools/ and tests/, and what it
 adds to the tree:
 
     usr/src/sys/i286, i286at, i286if and i286stand, and usr/src/sys/PC
+    usr/src/sys/sys/sys_nfs.c, usr/src/sys/h/nfsio.h and
+    usr/src/sbin/mount_nfs, the NFS client
     usr/src/lib/libc/i286, ccom/i286, c2/i286 and cpp/i286
     usr/src/bin/as/i286 and ld/i286
     usr/src/usr.sbin/timed/i286
@@ -54,6 +56,31 @@ Files by others carry their own notices, among them sendmail's (Eric
 Allman), cron's (Paul Vixie), tcpd's (Wietse Venema), cpp's and two of
 stdio's (Anders Magnusson), and identd's (Peter Eriksson).  Some of
 2.11BSD's own maintainer's files say they are in the public domain.
+
+
+Programs that 2.11BSD does not have
+
+These in usr/src/local come from elsewhere.  The port's changes to each
+are under the program's own terms.
+
+    unfsd      UNFS3, copyright Pascal Schmidt, under a BSD license in
+               three clauses (LICENSE).  Its RPC library, rpc, is
+               OpenBSD's, copyright Oracle America, Inc. (rpc/LICENSE),
+               and so is portmap, copyright the Regents of the University
+               of California and Theo de Raadt (portmap/LICENSE), both
+               under three clauses too.  Programs made from them must
+               come with these notices, so the package has them in
+               /usr/local/lib/unfsd/LICENSE
+    gzip       made from zlib, copyright Jean-loup Gailly and Mark Adler,
+               under zlib's license (LICENSE)
+    sudo       copyright Todd C. Miller and others, under an ISC-style
+               license (LICENSE)
+    tinyirc    copyright Nathan Laredo, under the GNU General Public
+               License, version 2 (COPYING)
+    wget       copyright the Free Software Foundation, under the same
+               license (COPYING)
+    uweb       by Alan Cox and others, under the GNU General Public License,
+               version 3 (COPYING)
 
 
 Notices that ask more than to be kept

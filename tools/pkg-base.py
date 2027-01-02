@@ -346,7 +346,7 @@ RULES = [
     ('wget', ['usr/local/wget', 'usr/local/lib/wget', 'etc/wgetrc']),
     ('uweb', ['usr/local/uweb', 'usr/local/etc/rc.d/uweb.sh', 'var/www']),
     ('unfsd', ['usr/local/unfsd', 'usr/local/portmap',
-               'usr/local/etc/rc.d/unfsd.sh']),
+               'usr/local/etc/rc.d/unfsd.sh', 'usr/local/lib/unfsd']),
     ('base-sudo', files('usr/local', 'sudo', 'sudoedit', 'visudo') +
      ['etc/sudoers', 'etc/sudoers.d']),
     # what the directories hold otherwise
