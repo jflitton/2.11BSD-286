@@ -22,9 +22,9 @@
 TOP:=	$(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 SRC=	$(TOP)/usr/src
 H=	$(TOP)/obj/host
-HOSTCC=	cc
-HOSTCFLAGS= -std=gnu89 -w -fno-strict-aliasing \
-	-Wno-error=return-mismatch -Wno-error=int-conversion
+HOSTCC?=	cc
+HOSTCFLAGS= -std=gnu89 -w -fno-strict-aliasing -fsigned-char \
+	-Wno-return-mismatch -Wno-error=int-conversion
 YSRC=	$(SRC)/usr.bin/yacc
 LSRC=	$(SRC)/usr.bin/lex
 TM=	$(SRC)/share/tmac
@@ -71,17 +71,21 @@ $(H)/lex: $(addprefix $(LSRC)/,lmain.c sub1.c sub2.c header.c ldefs.c once.c \
 # tabcrt, and so does this build: phantasia's help is formatted with
 # -Ttn300, and backgammon's rules with -Tcrt.  This nroff is linked with
 # when.c, so the date a page says it was printed on is the one
-# nroff.py gives it.
+# nroff.py gives it.  Its <sgtty.h> is tools/hostsgtty.h.  Two of its
+# files define sjbuf, which -fcommon makes one variable, as on the system.
 NR=	$(SRC)/usr.bin/roff
 NROFF=	$(addprefix common_source/,ni.c nii.c n1.c n2.c n3.c n4.c n5.c) \
 	nroff/n6.c $(addprefix common_source/,n7.c n8.c n9.c) nroff/n10.c \
 	common_source/hytab.c nroff/ntab.c common_source/suftab.c
 $(H)/nroff: $(addprefix $(NR)/,$(NROFF)) $(wildcard $(NR)/common_source/*.h) \
-		$(TOP)/tools/build/when.c | $(H)
+		$(TOP)/tools/build/when.c $(TOP)/tools/hostsgtty.h | $(H)
 	@echo hostcc nroff
+	@mkdir -p $(H)/nroff.h
+	@cp $(TOP)/tools/hostsgtty.h $(H)/nroff.h/sgtty.h
 	@$(HOSTCC) $(HOSTCFLAGS) -Wno-error=implicit-function-declaration \
-	    -Wno-error=implicit-int -DNROFF '-D_PATH_TMAC="tmac/"' \
-	    '-D_PATH_TERMTAB="term/"' -I$(NR)/common_source -o $@ \
+	    -Wno-error=implicit-int -fcommon -DNROFF \
+	    '-D_PATH_TMAC="tmac/"' '-D_PATH_TERMTAB="term/"' \
+	    -I$(H)/nroff.h -I$(NR)/common_source -o $@ \
 	    $(addprefix $(NR)/,$(NROFF)) $(TOP)/tools/build/when.c
 $(filter-out $(addprefix %.,$(MDOC)),$(HTMAC)): $(H)/tmac/%: $(TM)/% | $(H)/tmac
 	LC_ALL=C sed 's,/usr/share/tmac/,tmac/,' $< > $@

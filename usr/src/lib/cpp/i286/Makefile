@@ -26,9 +26,9 @@
 
 TOP:=	$(abspath ../../../../..)
 H=	$(TOP)/obj/host/ccom
-HOSTCC=	cc
+HOSTCC?=	cc
 HOSTCFLAGS= -std=gnu89 -w -fno-strict-aliasing -fcommon -fsigned-char \
-	-fwrapv -Wno-error=return-mismatch -Wno-error=return-type \
+	-fwrapv -Wno-return-mismatch -Wno-error=return-type \
 	-Wno-error=implicit-function-declaration -Wno-error=implicit-int \
 	-Wno-error=int-conversion -Wno-error=incompatible-pointer-types
 

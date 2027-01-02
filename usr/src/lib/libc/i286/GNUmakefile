@@ -278,8 +278,8 @@ $(O)/crt0.o: $(MD)/csu/crt0.s $(MD)/crt/DEFS.inc $(NCC) | $(OBJ)
 # the system compiles it for itself when it builds its library
 # (tools/srcmk.py).  STUBS lists their names, with the error path
 # (cerror) among them, in the order the library holds them.
-HOSTCC=	cc
-HOSTCFLAGS= -std=gnu89 -w
+HOSTCC?=	cc
+HOSTCFLAGS= -std=gnu89 -w -fsigned-char
 MKSTUBS= $(TOP)/obj/host/mkstubs
 STUBS:=	$(shell { echo cerror; awk '$$1 !~ /^\#/ && NF { sub(/=.*/, "", $$1); \
 	print $$1 }' $(MD)/sys/syscalls.tab; } | LC_ALL=C sort)
