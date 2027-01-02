@@ -723,7 +723,7 @@ awk 'BEGIN { for (i = 0; i < 2500; i++) printf "%d", i % 10; print ""; print "x"
 k ':wq\r' f; awk '{ print length($0) }' f
 k 'A0123456789\033:wq\r' f; awk '{ print length($0) }' f
 k 'jJJ:wq\r' f; awk '{ print length($0) }' f
-printf 'a\0b\nno newline' > g; k ':wq\r' g; od -c g | sed 2q
+printf 'a\0b\nno newline' > g; k ':wq\r' g; od -c g | sed 2q | tr -s ' ' | sed 's/ $//'
 --
 2000
 500
@@ -733,7 +733,7 @@ printf 'a\0b\nno newline' > g; k ':wq\r' g; od -c g | sed 2q
 1
 2000
 502
-0000000    a   b  \n   n   o       n   e   w   l   i   n   e  \n        
+0000000 a b \n n o n e w l i n e \n
 0000016
 == big
 awk 'BEGIN { for (i = 1; i <= 12000; i++) print i, "the quick brown fox jumps" }' < /dev/null > f

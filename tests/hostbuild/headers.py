@@ -158,6 +158,9 @@ if len(sys.argv) == 2:
             ("tools/cc -ccom", ["cc", "-ccom", "-c", "-o", "a.o"]),
             ("tools/cc", ["cc", "-c", "-o", "a.o"]),
             ("tools/cc -E", ["cc", "-E"])):
+        if cmd[0] == "cc" and "-ccom" not in cmd and not shutil.which("wcc"):
+            print("    %s was not checked: Open Watcom is not here" % what)
+            continue
         r = subprocess.run([sys.executable, "%s/%s" % (tools, cmd[0])] +
                            cmd[1:] + ["-headers", "list", "a.c"],
                            cwd=code + "/prog", stdout=subprocess.DEVNULL)
