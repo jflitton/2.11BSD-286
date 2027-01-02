@@ -368,17 +368,20 @@ be running Linux, one of the BSDs, macOS, or 2.11BSD with `unfsd`.
    `192.168.0.12`:
 
    ```sh
-   mkdir /linux
-   mount 192.168.0.12:/home/me /linux
+   mkdir -p /net/linux
+   mount 192.168.0.12:/home/me /net/linux
    ```
 
-   `umount /linux` unmounts it.
+   `umount /net/linux` unmounts it. Use a directory in `/net`, or in
+   another directory made for this, rather than one directly in `/`.
+   Otherwise, commands such as `pwd` and `ls -l /` can wait for the other
+   machine when it is off.
 
 To have the directory mounted each time the system starts, add a line to
 `/etc/fstab`:
 
 ```
-192.168.0.12:/home/me	/linux	nfs	rw,bg	0	0
+192.168.0.12:/home/me	/net/linux	nfs	rw,bg	0	0
 ```
 
 With `bg` the system starts without waiting if the other machine is off,
@@ -388,6 +391,11 @@ The server goes by the number of a user, not by the name. `id` shows
 yours. As root you may have fewer rights there than as yourself, because a
 server takes root for a user with no rights unless its line in
 `/etc/exports` has `no_root_squash`.
+
+Set-uid programs and device files in the directory work on the 286 too, so
+whoever is root on the other machine can become root on yours. If you don't
+trust that machine, turn them off with `mount -o nosuid,nodev`, or with
+`rw,bg,nosuid,nodev` in `/etc/fstab`.
 
 If the other machine stops answering, programs that use its files wait
 until it is back. You can stop such a program with Control-C. `man
