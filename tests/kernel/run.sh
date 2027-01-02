@@ -102,6 +102,11 @@ echo "The kernel's test file system." > motd
 python3 -I "$here/pattern.py" pattern 40960
 python3 -I "$top/tools/mkfs.py" -s 200 proto root.fs
 python3 -I "$here/pattern.py" pattern root.fs 0x7DFE
+# Inode 1 is never a file's.  mkfs marks it as used, but tools/mkfs.py
+# did not at first, so there are disks where it is free, and this root
+# must be one.  When inode 1 is the only free one, the kernel must say
+# that no inode is free (inodes, init.c).
+dd if=/dev/zero of=root.fs bs=64 seek=32 count=1 conv=notrunc 2> /dev/null
 
 # rdswap=5000 makes the swap area in memory take most of the machine's
 # 4 MB.  The memory left over cannot hold all the test's processes at

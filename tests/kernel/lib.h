@@ -64,6 +64,7 @@ int	segfree(char __far *);
 #define	ENOMEM	12
 #define	EBUSY	16
 #define	EINVAL	22
+#define	ENOSPC	28
 #define	ENOTCONN	57
 
 #define	AF_UNIX		1

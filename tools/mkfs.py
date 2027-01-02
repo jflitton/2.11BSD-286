@@ -238,6 +238,9 @@ def main():
         assert len(d) == 64
         off = (number + 2 * INOPB - 1) * 64     # itod and itoo
         img[off:off + 64] = d
+    # No file has inode 1.  It is marked as used, an empty file with no
+    # name, as mkfs marks it (bflist, usr/src/sbin/mkfs/mkfs.c).
+    img[2 * BSIZE:2 * BSIZE + 2] = struct.pack("<H", IFREG)
 
     # The free list: the super block holds up to NICFREE block numbers,
     # and the first of them is a block holding the next NICFREE.

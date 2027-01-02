@@ -147,6 +147,7 @@ main(argc, argv, envp)
 	check(unlink("/tmp/x") == 0, "unlink");
 	check(open("/tmp/x", O_RDONLY, 0) == -1, "the old name is gone");
 	check(unlink("/tmp/y") == 0, "unlink the other name");
+	inodes();
 	sync();
 
 	/* Memory. */
@@ -363,6 +364,43 @@ main(argc, argv, envp)
 	reboot(8);				/* RB_HALT */
 	for (;;)
 		;
+}
+
+/*
+ * Make files until the root file system has no free inode for another.
+ * open must then fail with ENOSPC.  On the first boot inode 1 is still
+ * free at that point (run.sh), and the kernel must not search for ever
+ * because of it.
+ */
+inodes()
+{
+	static char name[] = "/tmp/i000";
+	int fd, n, i;
+
+	for (n = 0; n < 1000; n++) {
+		name[6] = '0' + n / 100;
+		name[7] = '0' + n / 10 % 10;
+		name[8] = '0' + n % 10;
+		if ((fd = open(name, O_RDWR | O_CREAT, 0644)) < 0)
+			break;
+		close(fd);
+	}
+	check(n > 0 && n < 1000 && errno == ENOSPC,
+	    "make files until no inode is free");
+	check(unlink("/tmp/i000") == 0 &&
+	    (fd = open("/tmp/i000", O_RDWR | O_CREAT, 0644)) >= 0,
+	    "remove one, and there is room for another");
+	close(fd);
+	check(open(name, O_RDWR | O_CREAT, 0644) == -1 && errno == ENOSPC,
+	    "but only for one");
+	for (i = 0; i < n; i++) {
+		name[6] = '0' + i / 100;
+		name[7] = '0' + i / 10 % 10;
+		name[8] = '0' + i % 10;
+		if (unlink(name) != 0)
+			break;
+	}
+	check(i == n, "remove them all");
 }
 
 long
