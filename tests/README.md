@@ -438,9 +438,13 @@ above cover the rest.
   both times. Then programs are copied there, run and compiled, and files
   are changed behind the client's back. The directory is mounted, unmounted
   and mounted read-only. The server is stopped, killed and started again
-  while a file is copied, and `mount_nfs` is killed. Two checks make the
-  server say what no good server says: that a symbolic link is 2 GB long,
-  and that an open file is now a device. The machine must shut
+  while a file is copied, and `mount_nfs` is killed. While the server is
+  stopped, two programs wait for the same directory, and commands that use
+  other directories must still work. Two checks make `unfsd` say what no
+  good server says: that a symbolic link is 2 GB long, and that an open file
+  is now a device. Another check uses a small server on the host,
+  `liar.py`, which answers with status codes that NFS does not have and has
+  a file of 3 GB. The machine must shut
   down while the directory is mounted and its server is dead. When it starts
   again, `/etc/rc` must mount the directory from `/etc/fstab`.
 - `tests/crash` checks that a panic leaves a crash dump that can be read. It

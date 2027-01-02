@@ -169,6 +169,8 @@ static
 nfscall(np)
 	register struct nfschan *np;
 {
+	register int error;
+
 	np->n_state = NS_ASKED;
 	wakeup((caddr_t)&np->n_state);
 	while (np->n_state != NS_DONE)
@@ -177,7 +179,10 @@ nfscall(np)
 				np->n_flags |= N_GONE;
 			return (u.u_error);
 		}
-	return (u.u_error = np->n_msg->nm_error);
+	error = np->n_msg->nm_error;
+	if (error < 0 || error > ELAST)		/* ERESTART, for one */
+		error = EIO;
+	return (u.u_error = error);
 }
 
 static
@@ -418,6 +423,27 @@ nfslookup(dp, ndp)
 	return (u.u_error);
 }
 
+/*
+ * Is a server's directory mounted on the one that namei has found in dp?
+ * A process that waits for the server can have the mounted directory
+ * locked.  Whoever comes to it then must not wait with dp locked: the next
+ * process would wait for dp, and soon all of them for the root.  The
+ * directory cannot go away while dp is not locked, as it is mounted on.
+ */
+nfsmounted(dp, ino)
+	register struct inode *dp;
+	ino_t ino;
+{
+	register struct mount *mp;
+	register struct inode *ip;
+
+	for (mp = &mount[0]; mp < &mount[NMOUNT]; mp++)
+		if ((ip = mp->m_inodp) && ip->i_number == ino &&
+		    ip->i_dev == dp->i_dev && major(mp->m_dev) == NFSMAJOR)
+			return (1);
+	return (0);
+}
+
 /* The inode, locked, of the file that nfslookup found in dp. */
 struct inode *
 nfsget(dp, ndp)
@@ -632,6 +658,10 @@ nfsmount(dev, flags, ip, from, lenfrom)
 	register struct fs *fs;
 	struct inode *rip;
 
+	if (minor(dev) >= NNFS) {
+		u.u_error = ENXIO;
+		goto bad;
+	}
 	if ((np->n_flags & (N_OPEN|N_MOUNT)) != N_OPEN ||
 	    np->n_msg->nm_attr.na_file != ROOTINO) {
 		u.u_error = EBUSY;

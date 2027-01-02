@@ -90,6 +90,10 @@ The port of the server's mountd, in the same way.
 and the others that
 .IR mount (8)
 has for every file system.
+Programs on the server that are set-uid, and device files there, work as
+they would on a disk.
+So whoever is root on the server can become root here, unless the mount has
+nosuid and nodev.
 .TP
 .BR hard , " intr" , " tcp" , " nfsv3"
 are accepted, as every mount is like this.
@@ -173,7 +177,13 @@ avoids that.
 Names of more than 63 characters are left out of a directory's list, and
 those with characters that are not ASCII are listed but cannot be opened.
 .PP
-The system sees at most the first 2 gigabytes of a file.
+Only the first 2 gigabytes of a file can be read or written.
+A program that reads on, or adds to such a file, gets the error ``File too
+large''.
+.PP
+While a program waits for a server that is down, others that want the same
+file or directory wait for that program.
+They cannot be interrupted until it is.
 .PP
 Locks made with
 .IR flock (2)

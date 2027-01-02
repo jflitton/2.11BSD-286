@@ -212,6 +212,12 @@ names()
 	say("symlink", symlink("loop", "loop"));
 	get("loop");
 	say("readlink a", readlink("a", path, sizeof (path)));
+	/* the longest that a link on a server can name */
+	memset(buf, 'x', sizeof (buf));
+	buf[255] = '\0';
+	say("symlink to 255 characters", symlink(buf, "long"));
+	say("readlink", readlink("long", want, sizeof (want)));
+	unlink("long");
 	unlink("s");
 	unlink("s2");
 	unlink("loop");
@@ -356,6 +362,47 @@ data(shadow)
 	    buf[9]);
 	close(fd);
 	look("hole");
+
+	/* the longest file */
+	fd = open("long", O_RDWR|O_CREAT, 0644);
+	lseek(fd, 0x7ffffffeL, 0);
+	say("write the last byte there is", write(fd, "x", 1));
+	say("write after that", write(fd, "x", 1));
+	close(fd);
+	fd = open("long", O_RDWR|O_APPEND, 0);
+	say("append", write(fd, "x", 1));
+	look("long");
+	lseek(fd, 0x7ffffffaL, 0);
+	say("read its end", read(fd, buf, 10));
+	say("read after that", read(fd, buf, 10));
+	close(fd);
+	say("unlink", unlink("long"));
+}
+
+/* A file of 3 GB, which only another machine can have (liar.py) */
+big()
+{
+	int fd;
+
+	look("big");
+	fd = open("big", O_WRONLY|O_APPEND, 0);
+	say("append", write(fd, "x", 1));
+	close(fd);
+	fd = open("big", O_RDWR, 0);
+	say("read", read(fd, buf, 10));
+	lseek(fd, 1000L, 0);
+	say("write", write(fd, "x", 1));
+	say("fsync", fsync(fd));
+	lseek(fd, 0x7fffdffaL, 0);
+	say("read up to 2 GB", read(fd, buf, 6));
+	say("read", read(fd, buf, 10));
+	lseek(fd, 0x7fffffffL, 0);
+	say("read", read(fd, buf, 10));
+	close(fd);
+	/* more than a request to the server has room for */
+	memset(buf, 'x', sizeof (buf));
+	buf[1030] = '\0';
+	say("symlink to 1030 characters", symlink(buf, "long"));
 }
 
 /* A file that is removed, or renamed over, while it is open */
@@ -447,7 +494,7 @@ many()
 /* What another user may do.  Root made all this. */
 other()
 {
-	static int groups[1] = { 31 };
+	static int groups[1] = { 31 }, wheel[1] = { 0 }, group8[1] = { 8 };
 	int pid;
 	union wait w;
 
@@ -466,6 +513,25 @@ other()
 	put("script", "#!/bin/sh\necho ran with $1\n");
 	chmod("script", 0755);
 	fflush(stdout);
+	/* what root may do with a directory must not be remembered for others */
+	if ((pid = fork()) == 0) {
+		setgroups(1, wheel);
+		setgid(0);
+		say("access by root", access("closed/x", R_OK));
+		say("again", access("closed/x", R_OK));
+		if (fork() == 0) {
+			setgroups(1, group8);
+			setgid(8);
+			setuid(1);
+			say("access by user 1 of group 8",
+			    access("closed/x", F_OK));
+			_exit(0);
+		}
+		wait((union wait *)0);
+		_exit(0);
+	}
+	while (wait(&w) != pid)
+		;
 	if ((pid = fork()) == 0) {
 		setgroups(1, groups);
 		setgid(31);
@@ -568,6 +634,7 @@ struct test {
 	char	*name;
 	int	(*func)();
 } tests[] = {
+	"big",		big,
 	"basics",	basics,
 	"names",	names,
 	"dirs",		dirs,
@@ -591,7 +658,7 @@ main(argc, argv)
 	}
 	umask(022);
 	for (t = tests; t->name; t++) {
-		if (argv[3] && strcmp(argv[3], t->name))
+		if (argv[3] ? strcmp(argv[3], t->name) : t->func == big)
 			continue;
 		printf("-- %s\n", t->name);
 		fflush(stdout);

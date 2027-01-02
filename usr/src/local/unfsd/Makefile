@@ -7,6 +7,7 @@
 BINDIR=	/usr/local
 MANDIR=	/usr/local/man
 RCDIR=	/usr/local/etc/rc.d
+LIBDIR=	/usr/local/lib/unfsd
 CFLAGS=	-O -I.
 LDFLAGS= -i
 LIB=	rpc/librpc.a
@@ -25,6 +26,7 @@ RPCSRCS= rpc/authunix_prot.c rpc/pmap_clnt.c rpc/pmap_prot.c \
 	rpc/svc_tcp.c rpc/svc_udp.c rpc/xdr.c rpc/xdr_array.c \
 	rpc/xdr_mem.c rpc/xdr_reference.c
 MAN=	unfsd.0 exports.0 portmap.0
+LICENSES= LICENSE rpc/LICENSE portmap/LICENSE
 
 all:	unfsd portmap/portmap ${MAN}
 
@@ -48,6 +50,10 @@ install: unfsd portmap/portmap ${MAN}
 	-mkdir -p ${RCDIR} ${MANDIR}/cat5 ${MANDIR}/cat8
 	-chmod 755 /usr/local/etc ${RCDIR}
 	install -c -m 644 unfsd.sh ${RCDIR}
+	-mkdir -p ${LIBDIR}
+	-chmod 755 /usr/local/lib ${LIBDIR}
+	(for i in ${LICENSES}; do cat $$i; echo; done) > ${LIBDIR}/LICENSE
+	-chmod 444 ${LIBDIR}/LICENSE
 	install -c -m 444 -o root -g staff unfsd.0 ${MANDIR}/cat8
 	install -c -m 444 -o root -g staff portmap.0 ${MANDIR}/cat8
 	install -c -m 444 -o root -g staff exports.0 ${MANDIR}/cat5
