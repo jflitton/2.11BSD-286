@@ -3,12 +3,15 @@
 == the same on the local disk and on the server
 127.0.0.1:/nfs/rw on /n
 basics: the same       29 lines
-names: the same       33 lines
+names: the same       35 lines
 dirs: the same       40 lines
-data: the same       19 lines
+data: the same       26 lines
+write after that: File too large
+append: File too large
+read after that: 0
 removed: the same       18 lines
 many: the same        6 lines
-other: the same       23 lines
+other: the same       26 lines
 misc: the same       14 lines
 == programs
 run from the server
@@ -46,7 +49,29 @@ mount_nfs: 127.0.0.1:/nfs/rw: /n: Device busy
 mount_nfs: 127.0.0.1:/nfs/rw: /dev/nfs0-3: Device busy
 4
 0
+== two programs wait for the same directory
+/etc
+rmdir: /n: Device busy
+mount_nfs says: 127.0.0.1: not responding
+/n/none not found
+drwxr-xr-x /n
+== a server that lies
+some text
+cat: read error: Input/output error
+cat: read error: Input/output error
+cat: read error: Input/output error
+-- big
+lstat big: mode 100644 links 1 uid 0 gid 0 size 2147483647
+append: File too large
+read: 10
+write: 1
+fsync: 0
+read up to 2 GB: 6
+read: File too large
+read: File too large
+symlink to 1030 characters: File name too long
 == what cannot be mounted
+/dev/nfs99 on /n: Device not configured
 mount_nfs: 127.0.0.1:/nowhere: mountd: Permission denied
 usage: mount_nfs [-bs] [-o options] host:/directory node
 mount_nfs: no.such.host: unknown host
@@ -86,3 +111,4 @@ nfs-done
 second, longer
 127.0.0.1:/nfs/rw on /n
 nfs-done
+the server was told to write 1 at 1000

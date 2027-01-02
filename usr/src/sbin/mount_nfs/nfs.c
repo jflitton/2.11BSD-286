@@ -30,7 +30,7 @@ struct file {
 	u_long	f_mnsec;		/* na_mtime's nanoseconds */
 	time_t	f_time;			/* when f_attr came, 0: too long ago */
 	u_long	f_used;			/* when used last, for reuse */
-	u_short	f_who;			/* whose access is in f_access */
+	u_char	f_who;			/* whose access is in f_access */
 	u_char	f_access;		/* NFS's bits */
 	u_char	f_dir;			/* in this directory, 0: not known */
 	char	f_name[NAMEC];		/* the file has this name */
@@ -42,6 +42,9 @@ struct file {
 #define	F_ATTR	0x01			/* f_attr has been filled in */
 #define	F_ACCESS 0x02			/* f_access too */
 #define	F_SILLY	0x04			/* removed, and still in use */
+#define	F_BIG	0x08			/* longer than na_size can say */
+
+#define	MAXSIZE	0x7fffffffL
 
 #define	TAG(f)	((int)((f) - files) + ROOTINO)
 #define	FILE(t)	(&files[(t) - ROOTINO])
@@ -95,6 +98,10 @@ struct silly {
 	struct	cred s_cred;
 } sillies[NSILLY];
 
+/* The users that f_who stands for */
+#define	NWHO	10
+struct	cred whos[NWHO];
+
 struct	nfsmsg msg;
 struct	cred rootcred;
 static	struct cred cred;		/* who made this request */
@@ -121,23 +128,25 @@ struct	blk *findblk();
 char	*malloc();
 
 /*
- * The server's errors are 4.3BSD's errno.  From 10001 on they are its own.
+ * The server's errors are 4.3BSD's errno, those that RFC 1813 lists.  From
+ * 10001 on they are its own.
  */
 static
 errof(l)
 	long l;
 {
-	if (l < 100)
+	static char errs[] = { EPERM, ENOENT, EIO, ENXIO, EACCES, EEXIST,
+	    EXDEV, ENODEV, ENOTDIR, EISDIR, EINVAL, EFBIG, ENOSPC, EROFS,
+	    EMLINK, ENAMETOOLONG, ENOTEMPTY, EDQUOT, ESTALE, EREMOTE, 0 };
+
+	if (l == 0 || l > 0 && l < 100 && index(errs, (int)l))
 		return ((int)l);
-	switch ((int)(l - 10000)) {
-	case 1:					/* bad handle */
+	if (l == 10001)				/* bad handle */
 		return (ESTALE);
-	case 3:					/* bad cookie */
+	if (l == 10003)				/* bad cookie */
 		return (EINVAL);
-	case 4:					/* not supported */
-	case 7:					/* bad type */
+	if (l == 10004 || l == 10007)		/* not supported, bad type */
 		return (EOPNOTSUPP);
-	}
 	return (EIO);
 }
 
@@ -296,8 +305,11 @@ getattrs(f, ours)
 	na->na_gid = id16(getl());
 	hi = getl();
 	na->na_size = getl();
-	if (hi || na->na_size < 0)
-		na->na_size = 0x7fffffffL;
+	f->f_flags &= ~F_BIG;
+	if (hi || na->na_size < 0) {
+		na->na_size = MAXSIZE;
+		f->f_flags |= F_BIG;
+	}
 	(void) getl();				/* space used */
 	(void) getl();
 	l = getl();
@@ -549,6 +561,29 @@ forgetname(dir, name)
 }
 
 /*
+ * The number in whos of the user of this request, with all the groups.  A
+ * new one takes the place of another, whose access is forgotten.
+ */
+static
+getwho()
+{
+	static int next;
+	register int i;
+	register struct file *f;
+
+	for (i = 0; i < NWHO; i++)
+		if (bcmp((char *)&whos[i], (char *)&cred, sizeof (cred)) == 0)
+			return (i);
+	i = next;
+	next = (next + 1) % NWHO;
+	whos[i] = cred;
+	for (f = files; f < &files[NFILES]; f++)
+		if (f->f_who == i)
+			f->f_flags &= ~F_ACCESS;
+	return (i);
+}
+
+/*
  * May the user of this request do what bits says?  The server is asked
  * about everything at once, and the answer is good as long as the
  * attributes are.
@@ -558,12 +593,9 @@ mayuse(f, bits)
 	register struct file *f;
 	int bits;
 {
-	register int error, i;
-	u_short who;
+	register int error, who;
 
-	who = cred.c_uid;
-	for (i = 0; i < NGROUPS && cred.c_groups[i] != (gid_t)NOGROUP; i++)
-		who = (who << 3 | who >> 13) ^ cred.c_groups[i];
+	who = getwho();
 	if ((f->f_flags & F_ACCESS) == 0 || f->f_who != who || !fresh(f)) {
 		call(P_ACCESS, &cred);
 		putfh(f);
@@ -978,7 +1010,7 @@ readahead(f, off)
 {
 	register struct blk *b;
 
-	if (pend || !ISREG(f) || rsize < NFS_BSIZE ||
+	if (pend || !ISREG(f) || rsize < NFS_BSIZE || off < 0 ||
 	    off >= f->f_attr.na_size || findblk(f, off) ||
 	    (b = newblk(f, off, 1)) == 0)
 		return;
@@ -1761,6 +1793,13 @@ serve()
 	case NFS_READ:
 		error = ISDIR(f) ? readdirblk(f, off, &b) :
 		    readblk(f, off, &b);
+		/*
+		 * A file that is too long ends with an error, before the
+		 * block that the kernel can have only part of.
+		 */
+		if (error == 0 && (f->f_flags & F_BIG) &&
+		    off > MAXSIZE - NFS_BSIZE)
+			error = EFBIG;
 		msg.nm_count = 0;
 		if (error || b == 0)
 			break;

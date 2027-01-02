@@ -360,7 +360,12 @@ dirloop2:
 					panic("namei: null cache ino");
 				if (pdp == dp)
 					dp->i_count++;
+#ifdef NFS
+				/* 80286: nfsmounted says why */
+				else if (isdotdot || INNFS(dp)) {
+#else
 				else if (isdotdot) {
+#endif
 					IUNLOCK(pdp);
 					igrab(dp);
 				} else {
@@ -634,6 +639,12 @@ found:
 	bp = NULL;
 #ifdef NFS
 nfsfound:
+	/* 80286: no one may remove it or put something else there */
+	if (*cp == 0 && (flag == DELETE || lockparent) &&
+	    nfsmounted(dp, ndp->ni_dent.d_ino)) {
+		u.u_error = EBUSY;
+		goto bad;
+	}
 #endif
 
 	/*
@@ -773,7 +784,11 @@ nfsfound:
 	 * that point backwards in the directory structure.
 	 */
 	pdp = dp;
+#ifdef NFS
+	if (isdotdot || nfsmounted(dp, ndp->ni_dent.d_ino)) {
+#else
 	if (isdotdot) {
+#endif
 		IUNLOCK(pdp);	/* race to get the inode */
 		dp = dirget(dp, ndp);
 		if (dp == NULL)

@@ -17,6 +17,8 @@ do
 		echo "$t differs:"
 		diff /tmp/local /tmp/nfs
 	fi
+	# the disk itself must refuse what no offset can say
+	test $t = data && egrep 'after that|append' /tmp/local
 done
 echo "== programs"
 cp /bin/echo /n/echo
@@ -90,7 +92,41 @@ done
 mount | grep -c nfs
 umount /n1 /n2 /n3 /n4
 mount | grep -c nfs
+echo "== two programs wait for the same directory"
+# The first time that mount_nfs has something to say, and while a program
+# has the directory locked.  Everything else must go on.
+cp /dev/null /usr/adm/daemonlog
+mount -o timeo=50 $m /n
+s=`/server`
+kill -STOP $s
+ls /n/none > /tmp/one 2>&1 &
+sleep 3
+ls -ld /n > /tmp/two 2>&1 &
+sleep 3
+ls -d /etc
+rmdir /n
+sleep 20
+echo "mount_nfs says:" `sed -n 's/^.*mount_nfs\[[0-9]*\]: //p' /usr/adm/daemonlog`
+kill -CONT $s
+wait
+cat /tmp/one
+awk '{print $1, $NF}' /tmp/two
+umount /n
+echo "== a server that lies"
+# It runs on the host (liar.py).
+. /mnt/port
+ifconfig ne0 inet 10.0.2.15 netmask 255.255.255.0 up
+mount -o port=$port,mountport=$port 10.0.2.2:/ /n
+cat /n/f
+cat /n/minus1
+cat /n/minus2
+cat /n/odd
+/mnt/files /n /local/shadow big
+umount /n
 echo "== what cannot be mounted"
+mknod /dev/nfs99 c 15 99
+mount /dev/nfs99 /n
+rm /dev/nfs99
 mount 127.0.0.1:/nowhere /n
 mount 127.0.0.1:nowhere /n
 mount no.such.host:/nfs/rw /n

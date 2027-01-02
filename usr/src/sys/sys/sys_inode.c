@@ -191,6 +191,10 @@ rwip(ip, uio, ioflag)
 		}
 	if (uio->uio_resid == 0)
 		return (0);
+	/* 80286: 2^31 - 1 bytes are the most that i_size can say */
+	if (uio->uio_rw == UIO_WRITE && type == IFREG &&
+	    uio->uio_offset + uio->uio_resid < 0)
+		return (EFBIG);
 	if (uio->uio_rw == UIO_WRITE && type == IFREG &&
 	    uio->uio_offset + uio->uio_resid >
 	      u.u_rlimit[RLIMIT_FSIZE].rlim_cur) {

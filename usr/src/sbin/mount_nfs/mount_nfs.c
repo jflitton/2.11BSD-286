@@ -34,6 +34,7 @@ static	char spec[MNAMELEN];		/* host:/directory */
 extern	char *optarg;
 extern	int optind;
 char	*index(), *rindex(), *strtok(), *malloc();
+long	atol();
 
 static
 usage()
@@ -43,14 +44,15 @@ usage()
 	exit(1);
 }
 
-static
-number(opt, p)
+static u_short
+number(opt, p, max)
 	char *opt, *p;
+	u_short max;
 {
-	int n = p ? atoi(p) : 0;
+	long n = p ? atol(p) : 0;
 
-	if (n <= 0)
-		errx(1, "-o %s: a number must follow", opt);
+	if (n <= 0 || n > max)
+		errx(1, "-o %s: a number from 1 to %u must follow", opt, max);
 	return (n);
 }
 
@@ -69,13 +71,13 @@ options(list)
 		else if (strcmp(opt, "soft") == 0)
 			soft = 1;
 		else if (strcmp(opt, "port") == 0)
-			nfsport = number(opt, val);
+			nfsport = number(opt, val, 0xffff);
 		else if (strcmp(opt, "mountport") == 0)
-			mntport = number(opt, val);
+			mntport = number(opt, val, 0xffff);
 		else if (strcmp(opt, "retrans") == 0)
-			retrans = number(opt, val);
+			retrans = number(opt, val, 32767);
 		else if (strcmp(opt, "timeo") == 0)	/* tenths of seconds */
-			waitticks = (number(opt, val) - 1) / (10 * TICK) + 2;
+			waitticks = (number(opt, val, 32767) - 1) / (10 * TICK) + 2;
 		else if (strcmp(opt, "hard") && strcmp(opt, "intr") &&
 		    strcmp(opt, "tcp") && strcmp(opt, "nfsv3"))
 			mntopt(opt);
@@ -265,8 +267,12 @@ domount(node)
 static
 background()
 {
-	tzset();		/* syslog must not read a file that is ours */
-	openlog("mount_nfs", LOG_PID, LOG_DAEMON);
+	/*
+	 * From now on, looking up a file can mean waiting for ourselves.  So
+	 * syslog is to have what it needs before.
+	 */
+	tzset();
+	openlog("mount_nfs", LOG_PID|LOG_NDELAY, LOG_DAEMON);
 	timer(0);		/* a child does not have its parent's timer */
 	if (daemon(0, 0) < 0)
 		err(1, "fork");
